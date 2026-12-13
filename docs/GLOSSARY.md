@@ -172,4 +172,4 @@ The single response to a free-text WhatsApp reply. Contains the Household Link o
 A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed after the wedding.
 
 **Import Batch**:
-One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone.
+One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone. Every row names the proposer whose Invitation Quota it counts against; rows that would exceed that Quota are rejected in the preview.
