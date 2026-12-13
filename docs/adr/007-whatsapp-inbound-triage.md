@@ -1,7 +1,7 @@
 # ADR-007: Off-Link WhatsApp Replies & Lightweight Triage Inbox
 
-- **Status:** Decided
-- **Context:** Many relatives—especially older family members—will reply directly to the WhatsApp API invite with free-text RSVPs or arrival times instead of clicking the Magic Link. Ignoring inbound webhook messages risks losing RSVPs and frustrating guests.
+- **Status:** Decided (amended 2026-12-14: links only auto-sent on an unambiguous match)
+- **Context:** Many relatives—especially older family members—will reply directly to the bulk WhatsApp number with free-text RSVPs or arrival times instead of using their link. One phone number can be a Contact for several Households, and new numbers appear.
 - **Decision:** Wire the Meta Cloud API inbound webhook to a two-part handler:
-  1. **Auto-Reply Fallback:** Match the sender's phone number to their Household and send a single concise auto-reply (rate-limited to once per 24h window to avoid loops) containing their Magic Link and a human Coordinator's phone number.
-  2. **Lightweight Triage Inbox:** Store inbound messages (text and media pointers) in an `inbound_messages` table linked to the Household with `unread` / `resolved` status. Admins and Coordinators can read replies in an Inbox tab and click directly into that Household's record to log their RSVP or travel details.
+  1. **Auto-Reply:** If the sender is a Contact of **exactly one** Household, send one reply (at most once per 24h) with that Household Link and a Coordinator's number. If they match **several or no** Households, send only the Coordinator's number, so no link ever reaches the wrong family.
+  2. **Triage Inbox:** Store inbound messages (text and media pointers) with `unread` / `resolved` status. Unambiguous senders are matched to their Household; others are **Unmatched** until an Admin attaches them. Admins and Coordinators click through to the Household to log the RSVP or travel details.

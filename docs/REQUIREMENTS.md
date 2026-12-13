@@ -1,27 +1,37 @@
 # Base Requirements & Architecture Plan
 
 ## Core Capabilities
+0. **Planning Stage (Proposals & Quotas):**
+   - Inviters and Admins propose Households against a per-person **Invitation Quota** (counted in Households) set by the Super Admin.
+   - Each Inviter reports to one Admin, who accepts or rejects their proposals. Nothing can be sent to a Proposed Household.
+   - Duplicate proposals (same phone) merge into one. A hard **Household Size Cap** (default 8, Super Admin setting) limits Guests per Household.
 1. **Guest & Household Management:**
-   - Group guests into Households with 1+ contacts, optional seat limits, dietary/special-needs flags, and dynamic guest additions (pre-seeded, guest-added, or Admin placeholders).
-   - **Bulk Import (MVP):** Upload CSV/Excel sheets with column mapping, E.164 (`+91` default) phone normalization, dry-run validation, and idempotent upsert.
+   - Households with 1+ Contacts (a Contact may belong to several Households), dietary/special-needs flags, and Guests that are pre-listed, self-added via link (trusted, within the Size Cap), or added by an Admin.
+   - Each Guest has a **Side** (Bride/Groom).
+   - **Bulk Import (MVP):** CSV/Excel with column mapping, E.164 (`+91` default) phone normalization, dry-run preview, and idempotent upsert.
 2. **Multi-City / Multi-Ceremony Scheduling:**
-   - Support multiple ceremonies per day across different venues and cities, with per-ceremony invited lists and media assets (PDFs and 30–60s video clips).
+   - Multiple ceremonies per day across venues and cities, each with media assets (PDFs and 30–60s video clips).
+   - **Household Invitations** with per-Guest **Exclusions**, plus **Individual Invitations** for single Guests.
 3. **Invitations (Digital & Physical):**
-   - Invitations are designed externally and uploaded per ceremony.
-   - Select specific ceremony assets per Household.
-   - Send via automated bulk WhatsApp (dedicated number), personal WhatsApp (tap-to-send for close family), or track physical delivery (`Printed -> Assigned -> Delivered`).
-4. **Shared-Household RSVP & WhatsApp Triage:**
-   - One Magic Link per Household (shared across all contacts in that Household) to prevent double-counting, supporting granular per-guest/per-ceremony updates and catering headcounts.
-   - Capture direct WhatsApp replies to the Meta Cloud API number via webhook into a lightweight Admin Triage Inbox, with an automatic fallback reply containing the Household's Magic Link and a Coordinator contact.
+   - Designed externally and uploaded per ceremony; specific assets selectable per Household.
+   - **Personal WhatsApp** (tap-to-send) is the default for every sender; **Bulk WhatsApp** (dedicated number) only for people with the Bulk Send Permission.
+   - Physical cards are identical; each Household has a tracked **Physical Delivery** (deliverer + `To deliver → Delivered`). Every card carries one **Card QR**: phone number + WhatsApp **One-Time Code** opens that Household's RSVP.
+4. **RSVP, Links & WhatsApp Triage:**
+   - One **Household Link** (RSVP for everyone, add people) and one **Guest Link** per Guest (personal Itinerary incl. shared cabs/rooms/tickets; edits only their own attendance, Stay Window and uploads). A link never shows another Household.
+   - RSVP captures attendance per Guest per Ceremony, **Travel Need** and **Stay Need** (`Host-arranged` / `Self-arranged` / `Not needed`), and **Stay Window**. No cost information.
+   - Direct WhatsApp replies land in a **Triage Inbox**; an Auto-Reply sends the Household Link only when the sender matches exactly one Household, otherwise just a Coordinator's number, and the message is marked Unmatched.
 5. **Multi-Leg Travel & Lodging (Out-of-App Booking):**
-   - Upload flight/train/cab PDFs and hotel vouchers; associate any combination of guests (across or within Households) to rooms and cabs.
-   - Support arbitrary multi-city travel legs (`Origin -> City A -> City B -> Return`) and track `Host-managed` vs. `Self-managed` arrangements.
-6. **Actual Cost, Lump-Sum Bills & Split Management:**
-   - Log actual costs with optional `base_amount`, `extras_amount` (e.g., extra mattress, tolls), and `tax_amount` (GST).
-   - Link an Expense to 0, 1, or multiple rooms/cabs (for consolidated vendor packages) and track payer/side (default: Groom's side).
-   - Split costs across covered guests via `Equal`, `Weighted` (e.g., room-nights), or `Manual` allocation.
-7. **Guest Self-Service & ID Uploads:**
-   - Guests view their itinerary/vouchers/tickets via Magic Link and upload self-booked tickets or ID proofs (Aadhaar/Passport) securely to a private bucket with post-wedding auto-purge.
+   - Upload flight/train/cab PDFs and hotel vouchers; associate any Guests (across or within Households) to rooms and cabs.
+   - Derive **Required Nights** and **Required Legs** per Guest from their Ceremonies and Stay Window; the Admin **Booking Gap Report** shows what is Booked vs Unmet.
+6. **Actual Cost, Lump-Sum Bills & Side Settlement:**
+   - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
+   - Record the **Payer** (a Side or an individual Advance) and split via `Equal`, `Weighted` or `Manual`.
+   - Shares roll up to a **Bearing Side** (set per Household, overridable per Guest and per Expense) to produce the **Settlement** between Sides. Guests are never billed.
+   - Cost visibility and editing are individually granted **Permissions**, independent of Role.
+7. **Coordinator Operations:**
+   - Offline-capable, immutable **Ops Events** (`picked_up`, `no_show`, `arrived`, `checked_in`); contradictions raise an **Ops Conflict** for an Admin.
+8. **Guest Self-Service & ID Uploads:**
+   - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket with post-wedding auto-purge.
 
 ## Proposed Stack (On-Demand / Low-Cost)
 - **Backend:** FastAPI (Python) on scale-to-zero hosting (Cloud Run / Fly.io)

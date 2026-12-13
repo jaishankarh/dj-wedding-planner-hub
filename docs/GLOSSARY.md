@@ -1,20 +1,175 @@
-# Domain Glossary
+# Wedding Planner Hub
 
-| Term | Definition |
-| :--- | :--- |
-| **Household / Party** | A group of guests invited under one shared `magic_token` with 1 or more contact phone numbers and an optional `seat_limit`. |
-| **Guest** | An individual belonging to a Household (pre-seeded, guest-added via RSVP, or an Admin placeholder for phone-call RSVPs). |
-| **Ceremony / Function** | A scheduled event (multiple allowed per day, across cities) with its own venue, invited list, and attached Ceremony Assets. |
-| **Ceremony Asset** | An externally designed PDF, image, or 30–60s video clip tied to a specific Ceremony. |
-| **Invitation Dispatch** | A tracked send to a Household contact via `WhatsApp_API`, `WhatsApp_Personal`, or `Physical`, recording selected assets and status. |
-| **Magic Link** | A secret, zero-login URL unique to a Household opening their shared RSVP, itinerary, vouchers, tickets, and upload portal. |
-| **Role / Principal** | `Admin` (4–5 family members, full access + costs), `Coordinator` (ops-only: pickups, check-ins, arrivals; costs hidden), `Guest` (Magic Link). |
-| **Travel Group & Leg** | A shared or individual transport booking (`Host-managed` or `Self-managed`) composed of ordered point-to-point legs (`origin -> dest`). |
-| **Lodging Allocation** | A hotel room booking with check-in/out dates and voucher PDF, linked many-to-many to Guests. |
-| **Expense & Package Link** | An actual vendor bill (`base + extras + tax`) that can link to 0, 1, or multiple Lodging Allocations or Travel Groups for lump-sum vendor billing. |
-| **Split Strategy** | Per-expense allocation rule: `Equal`, `Weighted` (room-nights/seats), or `Manual` custom amounts. |
-| **Payer / Side** | Funding source for an Expense (default: `Groom_Side`, also supports `Bride_Side` or individual family advances). |
-| **ID Proof Asset** | Sensitive guest ID stored in a private bucket with short-lived signed URLs and post-wedding auto-purge. |
-| **Offline Action Queue** | Local FIFO queue on Coordinator devices storing timestamped ops events (`picked_up`, `checked_in`) for idempotent sync on reconnect. |
-| **Triage Inbox** | Lightweight Admin/Coordinator queue showing direct inbound WhatsApp replies sent to the Meta Cloud API number, matched to the sender's Household. |
-| **Import Batch** | A tracked CSV/Excel guest upload with dry-run validation results and idempotent upsert mapping. |
+The shared language for planning one Indian wedding across both families: who is invited, how they are invited, who is coming to what, how they travel and stay, and which family carries which cost.
+
+## People & Households
+
+**Household**:
+A family or group invited together, reached through one or more Contacts, with its own Household Link. Exists only once an Admin has accepted it.
+_Avoid_: Party, family, group
+
+**Guest**:
+One person in a Household. May be pre-listed by the planners, added by the Household itself (trusted as attending immediately), or added by an Admin on a guest's behalf.
+_Avoid_: Attendee, invitee
+
+**Contact**:
+A phone number that receives Invitations and Magic Links. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
+_Avoid_: Phone, primary contact
+
+**Household Size Cap**:
+The most Guests a Household may hold, including people it adds itself. A hard limit set by the Super Admin (default 8).
+_Avoid_: Seat limit
+
+**Side**:
+Which family a Guest belongs to: the Bride's or the Groom's.
+
+## Planning & Roles
+
+**Role**:
+A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. No Role carries cost access by itself.
+
+**Super Admin**:
+The person who sets the planning rules: Invitation Quotas, the Household Size Cap, and who holds which Role and Permission.
+
+**Admin**:
+A family member who accepts proposals and manages guests, Invitations and bookings for everyone.
+
+**Inviter**:
+A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin.
+
+**Coordinator**:
+A field helper handling pickups, arrivals and check-ins. Sees no costs.
+
+**Permission**:
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send are granted to individuals one by one, independent of Role.
+
+**Proposed Household**:
+A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number are merged, showing every proposer.
+_Avoid_: Draft guest, pending invite
+
+**Acceptance**:
+An Admin approving a Proposed Household, turning it into a Household.
+
+**Invitation Quota**:
+How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins included. A Household counts once, against whoever it was accepted under.
+
+## Ceremonies & Invitations
+
+**Ceremony**:
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities.
+_Avoid_: Function, event
+
+**Ceremony Asset**:
+An externally designed card, image or short video for one Ceremony.
+
+**Invitation**:
+Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). People a Household adds itself inherit its Household Invitations, never anyone's Individual Invitations.
+
+**Exclusion**:
+A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi.
+
+**Invitation Dispatch**:
+One sending of an accepted Household's Invitation, recording who sent it, how, and what was sent. **Personal** (the sender's own WhatsApp; everyone's default, logged on tap but not confirmable), **Bulk** (the shared WhatsApp number; Bulk Send Permission only) or **Physical**.
+
+**Physical Delivery**:
+The hand delivery of a printed card to one Household: who is delivering it (by default its proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
+
+**Card QR**:
+The QR code printed identically on every card. It leads to a phone-number entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
+
+**One-Time Code**:
+A short code sent by WhatsApp to a Contact, proving the person typing that number holds the phone.
+
+## Links & RSVP
+
+**Magic Link**:
+A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household.
+
+**Household Link**:
+The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone and adds people.
+
+**Guest Link**:
+The Magic Link for one Guest, showing their Itinerary. Sent to the Guest's own number, or to the Household's Contacts if they have none. Can change only that Guest's own attendance, Stay Window and ticket uploads.
+
+**Itinerary**:
+One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others.
+
+**RSVP**:
+A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need and Stay Window. Never contains cost or payment information.
+
+**Travel Need**:
+Per Guest: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered.
+
+**Stay Need**:
+Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered.
+
+**Stay Window**:
+A Guest's arrival and departure dates, or "same day".
+
+## Travel, Stay & Booking
+
+**Required Night**:
+One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend.
+
+**Required Leg**:
+One journey a Guest must make, e.g. Home → Bailhongal, derived from the cities of their Ceremonies in date order.
+
+**Travel Group**:
+One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Legs.
+_Avoid_: Trip, ride
+
+**Lodging Allocation**:
+One room booked for one or more Guests over a run of nights.
+_Avoid_: Room booking
+
+**Unmet Need**:
+A Required Night or Required Leg of a Host-arranged Guest that no booking covers yet. A need is Booked only when all its Required Nights or Legs are covered.
+
+**Booking Gap Report**:
+The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Not needed and unanswered listed separately.
+
+## Costs
+
+**Expense**:
+One actual vendor bill (base, extras and tax), covering any number of Lodging Allocations and Travel Groups, or none (e.g. decor).
+_Avoid_: Cost, bill, package
+
+**Split Strategy**:
+How one Expense is divided among the Guests it covers: Equal, Weighted (by nights or seats) or Manual. Guests are never billed; their shares roll up to Bearing Sides.
+
+**Payer**:
+Who actually paid an Expense: a Side, or an individual making an Advance. Answers "who is out of pocket?"
+
+**Advance**:
+Money a family member pays towards an Expense on their Side's behalf.
+
+**Bearing Side**:
+The Side that ultimately carries a cost, as agreed between the families rather than inferred from Guest Sides. Set per Household, overridable per Guest and per Expense. Answers "whose cost was this?"
+
+**Settlement**:
+What one Side owes the other once every Expense's Payer is compared with its Bearing Sides.
+
+## Operations
+
+**Ops Event**:
+A permanent, timestamped fact a Coordinator records, such as picked up, no-show, arrived or checked in. A Guest's on-the-ground status is derived from these and never overwritten.
+
+**Offline Action Queue**:
+Ops Events recorded without signal, held on the Coordinator's phone until they reconnect.
+
+**Ops Conflict**:
+Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.
+
+## Messages & Documents
+
+**Triage Inbox**:
+The queue of free-text WhatsApp replies to the bulk number. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
+
+**Auto-Reply**:
+The single response to a free-text WhatsApp reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
+
+**ID Proof**:
+A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed after the wedding.
+
+**Import Batch**:
+One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone.
