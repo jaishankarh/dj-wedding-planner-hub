@@ -50,6 +50,10 @@
    - One place to manage the wedding's setup: **Ceremonies** (Kind, date, city, venue; Kind defaults Marriage → Bengaluru incl. pre-wedding rituals, Reception & Party → Puducherry), **Places** and **Gateways**, **Hotels** with **Room Types** (sleeps, usual price, rooms held), **Travel Options** between Places (offered ones feed Cab Pooling, recommended ones show in the RSVP), **Vendors** and **Vehicle Types**.
    - A per-city **Availability** view: what Gateways, Hotels, Travel Options, Vendors and Vehicle Types each city has. Others need the **Manage Setup** Permission.
 
+## Privacy & Security (ADR-024)
+- **Consents shown and accepted before data is entered:** the Privacy Notice on first visit to any Guest-facing link, plus ID Proof, Health Note and guardian consents at the point of use; recorded with wording version and withdrawals. The Super Admin (Jaishankar Hebballi), for both families, is named as responsible, with the family mailbox as contact.
+- **Security enforced by construction:** one access check for links and one for staff Permissions, with cross-Household access tests on every endpoint; hashed, revocable link tokens; rate-limited, short-lived One-Time Codes; private encrypted buckets with separate KMS keys for ID Proofs and Health Notes; least-privilege roles; no sensitive data in URLs or logs; strict CSP; vulnerability and secret scanning gating production; access logs; an independent security review (OWASP ASVS L2) before invitations go out; a breach runbook.
+
 ## Not Building
 
 Requests for these get a polite no; each has a simpler outside answer.

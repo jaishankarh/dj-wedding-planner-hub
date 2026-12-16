@@ -277,6 +277,9 @@ The queue of free-text replies to Bulk email invitations. A reply from a Contact
 **Auto-Reply**:
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
 
+**Consent**:
+A Guest or Household agreeing, on their link and in their language, to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when and which wording; optional ones can be withdrawn, deleting that data.
+
 **ID Proof**:
 A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.
 

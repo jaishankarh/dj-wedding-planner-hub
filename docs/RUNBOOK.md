@@ -49,6 +49,13 @@ You lose at most the changes since the last hourly backup.
 3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
 4. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
 
+## Suspected data breach
+
+1. **Contain:** turn off the affected path (e.g. revoke Magic Links for affected Households, disable the leaked staff login, or take the API down by setting its reserved concurrency to 0).
+2. **Rotate** any key involved (below) and **tell the builder** at once, even on a Ceremony day.
+3. Use the access logs (ID Proof and Health Note views, exports) and CloudWatch to find what was reached and whose.
+4. The Super Admin notifies the affected Households and, as the law requires, the Data Protection Board (ADR-024). Do not post about it anywhere else.
+
 ## A key or password leaked
 
 1. Rotate it at the provider (AWS access key, Supabase password, Google Maps key).
