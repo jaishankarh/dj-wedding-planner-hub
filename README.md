@@ -18,3 +18,4 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
   - [ADR-009: Planning Stage — Proposals, Acceptance & Quotas](docs/adr/009-planning-proposals-and-quotas.md)
   - [ADR-010: Generic Card QR with One-Time Code](docs/adr/010-card-qr-with-one-time-code.md)
   - [ADR-011: Channel-Agnostic Invitation Dispatch, Email First](docs/adr/011-channel-agnostic-dispatch-email-first.md)
+  - [ADR-012: India Data Residency & Swappable Providers](docs/adr/012-india-data-residency-and-swappable-providers.md)
