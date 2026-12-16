@@ -125,7 +125,7 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
 **Travel Need**:
-Per Guest: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered.
+Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); an Admin or the Super Admin can change any of them.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered.
@@ -145,8 +145,11 @@ _Avoid_: Location, address, point
 **Required Night**:
 One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend.
 
+**Gateway**:
+A Place an Admin names as where host-arranged travel can begin for a Ceremony city, such as an airport or main station in a nearby big city. Long journeys are split there.
+
 **Required Leg**:
-One journey a Guest must make, e.g. Home → Bailhongal, derived from the cities of their Ceremonies in date order.
+One journey a Guest must make, derived from the cities of their Ceremonies in date order and split at a Gateway where one applies, e.g. Home → Chennai airport, then Chennai airport → Puducherry, and back the same way.
 
 **Required Transfer**:
 One short ride a Guest must make within one city: arrival point → lodging, lodging ↔ Ceremony venue, or lodging → departure point. Arises from a Needed Transfer Need when the Ceremony is marked **Transfers Provided** by an Admin, or when an Admin approves that request; otherwise the request is listed as requested, not offered.
