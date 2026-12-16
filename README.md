@@ -23,5 +23,7 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
   - [ADR-014: Cab Pooling Drafts Cabs, Admins Book Them](docs/adr/014-cab-pooling-plans-never-books.md)
   - [ADR-015: Places from Google Map Search, with Hand-Dropped Pins as Fallback](docs/adr/015-place-search-google-with-manual-pins.md)
   - [ADR-016: Post-Wedding Wind-Down Is Manual](docs/adr/016-manual-wind-down.md)
+  - [ADR-017: Tech Deputies & Operational Access](docs/adr/017-tech-deputies-and-operational-access.md)
 - **Operations:**
+  - [Wedding-Day Runbook](docs/RUNBOOK.md)
   - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)

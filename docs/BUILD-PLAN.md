@@ -7,13 +7,14 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 ## Do this first (lead time)
 
 - **Register a wedding domain on Route 53** (auto-renew, transfer lock) and set up `invites@`, `rsvp@` and `codes@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
+- **Set up shared access (ADR-017):** a family mailbox as the account email for AWS, Supabase, Google Maps Platform and the domain; personal admin logins with two-factor for the builder and each Tech Deputy (one from each Side); AWS Budgets alerts at $25 and $50.
 - **Work backwards from the date invitations must go out:** Slices 0–5 must be done by then. Slices 6–9 can follow during the RSVP period.
 
 ## Slices
 
 | # | Slice | Scope | Depends on | ADRs |
 | :-- | :-- | :-- | :-- | :-- |
-| 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app; deploy API to Lambda (Mumbai) + Supabase (Mumbai); S3 private/public buckets + CloudFront; SES wired up; provider-neutral sender/storage interfaces; EventBridge Scheduler for recurring jobs; hourly DB backups (`ops/db-backup/`) with a restore drill; staff login by email One-Time Code | — | 001, 012, 013 |
+| 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app; deploy API to Lambda (Mumbai) + Supabase (Mumbai); S3 private/public buckets + CloudFront; SES wired up; provider-neutral sender/storage interfaces; EventBridge Scheduler for recurring jobs; hourly DB backups (`ops/db-backup/`) with a restore drill by every Tech Deputy; secrets in SSM; staff login by email One-Time Code | — | 001, 012, 013, 017 |
 | 1 | **People & Permissions** | Users, Roles, individually granted Permissions (incl. Bulk Send per Channel), Super Admin settings (Invitation Quotas, Household Size Cap) | 0 | 001, 009 |
 | 2 | **Planning** | Contacts (phone, email, postal address), Households, Preferred Channel, Guests, Sides, Proposed Households, merge by phone or email, Admin acceptance queue, Quota counting; bulk import with proposer and status columns | 1 | 006, 009 |
 | 3 | **Ceremonies & Invitations** | Ceremonies, Ceremony Assets (public S3 bucket + CloudFront), Household and Individual Invitations, Exclusions | 2 | 004 |
