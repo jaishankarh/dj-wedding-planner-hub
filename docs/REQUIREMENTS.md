@@ -31,7 +31,7 @@
 6. **Actual Cost, Lump-Sum Bills & Side Settlement:**
    - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
    - Record the **Payer** (a Side or an individual Advance) and split via `Equal`, `Weighted` or `Manual`.
-   - Shares roll up to a **Bearing Side** (set per Household, overridable per Guest and per Expense) to produce the **Settlement** between Sides. Guests are never billed.
+   - Shares roll up to a **Bearing Side**: the **Groom's Side by default for everything**, overridable per Household, Guest, Travel Group or Expense (e.g. some travel legs borne by the Bride's Side) to produce the **Settlement** between Sides. Guests are never billed.
    - Cost visibility and editing are individually granted **Permissions**, independent of Role. The **Super Admin** holds every Permission.
 7. **Coordinator Operations:**
    - Offline-capable, immutable **Ops Events** (`picked_up`, `no_show`, `arrived`, `checked_in`); contradictions raise an **Ops Conflict** for an Admin.

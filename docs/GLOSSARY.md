@@ -193,7 +193,7 @@ Who actually paid an Expense: a Side, or an individual making an Advance. Answer
 Money a family member pays towards an Expense on their Side's behalf.
 
 **Bearing Side**:
-The Side that ultimately carries a cost, as agreed between the families rather than inferred from Guest Sides. Set per Household, overridable per Guest and per Expense. Answers "whose cost was this?"
+The Side that ultimately carries a cost, as agreed between the families rather than inferred from Guest Sides. **The Groom's Side by default, for every cost**, including Expenses that cover no Guests. Overridden per Household, Guest, Travel Group or Expense where agreed, e.g. some travel legs borne by the Bride's Side. Answers "whose cost was this?"
 
 **Settlement**:
 What one Side owes the other once every Expense's Payer is compared with its Bearing Sides.

@@ -39,4 +39,3 @@ Settle each before the slice that needs it.
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
-| Expenses covering no Guests (decor, venue): Bearing Side always set by hand, or a default ratio? | Slice 7 | Set by hand, with a 50/50 default |
