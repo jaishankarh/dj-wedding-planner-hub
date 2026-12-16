@@ -9,16 +9,16 @@
      - **Private files** (ID Proofs, tickets, vouchers, invoices): a private Amazon S3 bucket in Mumbai, not R2.
      - **Email** (Bulk sending, One-Time Codes, inbound replies): Amazon SES in Mumbai (`ap-south-1`), which supports both sending and receiving there.
      - **Logs and error reports:** kept in an India region, or scrubbed of names, phone numbers and email addresses before leaving it.
-  2. **Accepted exceptions**, where no India option exists: **WhatsApp** (Meta Cloud API), **Signal** and **Telegram** (both Personal mode only; the app stores nothing there), and **Google place search** (ADR-015: place names and typed addresses only). Only the minimum needed to deliver a message (a Contact, the message and its Ceremony Assets) passes through them. The system of record stays in India.
+  2. **Accepted exceptions**, where no India option exists: **WhatsApp**, **Signal** and **Telegram** (all Personal mode only: the sender's own app sends the message and the app stores nothing there), and **Google place search** (ADR-015: place names and typed addresses only). Only the minimum needed to deliver a message (a Contact, the message and its Ceremony Assets) passes through them. The system of record stays in India.
   3. **Swappable providers.** Every external service sits behind a small provider-neutral interface, chosen by configuration:
-     - one **sender per Channel** (Email, WhatsApp, ...), with a matching **inbound receiver** where the Channel supports replies;
-     - a **One-Time Code sender** (email first, WhatsApp later);
+     - one **sender per Channel** (Email now; a Telegram bot later), with a matching **inbound receiver** where the Channel supports replies;
+     - a **One-Time Code sender** (email);
      - **object storage** (private and public buckets);
      - **place search** (ADR-015);
      - **error reporting**.
      Domain code never imports a provider's SDK. Stored records carry a generic `provider` and `provider_message_id`, so history survives a provider change.
 - **Considered Options:**
   - *Neon + Cloud Run in Singapore:* cheapest, with a free database. Rejected: the families want the data in India.
-  - *Everything strictly in India, WhatsApp included:* impossible; it would drop WhatsApp Bulk (Slice 10) entirely.
+  - *Everything strictly in India, WhatsApp included:* impossible for messaging apps. (WhatsApp Bulk was later dropped anyway, ADR-011.)
   - *Resend for email:* simpler API, but US-hosted. Rejected for SES Mumbai under rule 1.
 - **Consequences:** Neon and R2 are no longer the default for personal data. An AWS account is needed for SES, so the rest of the stack goes there too (ADR-013). Swapping a provider means writing one adapter, not touching domain code.

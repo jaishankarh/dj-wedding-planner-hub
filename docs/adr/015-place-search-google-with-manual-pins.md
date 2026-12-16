@@ -8,7 +8,7 @@
   - **Reuse:** Ceremony venues and hotels become Places when created, and Places are offered again for later picks, so the same station is one Place, not ten.
   - **Distances** for pooling are straight-line between pins. No routing API.
   - **Swappable:** place search sits behind a provider-neutral interface (ADR-012), so it can switch to an India-hosted provider such as Mappls (MapmyIndia) without changing the domain.
-- **Exception to ADR-012:** search text and selections go to Google, whose processing is not guaranteed to stay in India. It is accepted, like WhatsApp, because only place names and typed addresses pass through. Guest identities do not. The Place records themselves stay in the database in Mumbai.
+- **Exception to ADR-012:** search text and selections go to Google, whose processing is not guaranteed to stay in India. It is accepted, like the messaging apps in ADR-012, because only place names and typed addresses pass through. Guest identities do not. The Place records themselves stay in the database in Mumbai.
 - **Considered Options:**
   - *Admin-pinned list only:* slow, and Guests cannot choose new places themselves.
   - *Mappls (MapmyIndia):* India-hosted and keeps to ADR-012, but less familiar to users; kept as the swap-in alternative.

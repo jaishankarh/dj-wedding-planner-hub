@@ -76,7 +76,7 @@ _Avoid_: Medium, method
 The Channel a Household is best reached on; the default suggestion when sending.
 
 **Invitation Dispatch**:
-One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app (everyone's default; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address or WhatsApp number (Bulk Send Permission only; not available on Signal or Telegram).
+One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address (Email only; Bulk Send Permission only).
 
 **Hand Delivery**:
 A printed card carried to one Household: who is delivering it (by default its proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
@@ -89,7 +89,7 @@ A printed card sent by post or courier to a Household's postal address, with car
 The QR code printed identically on every card. It leads to a phone-number or email entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
 
 **One-Time Code**:
-A short code sent to a Contact's email address or WhatsApp number, proving the person typing it in actually controls that Contact.
+A short code sent to a Contact's email address, proving the person typing it in actually controls that Contact.
 
 ## Links & RSVP
 
@@ -159,7 +159,7 @@ The Admin planner view showing every attending Guest's needs as Booked or Unmet,
 A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Unmet Needs (travel, rooms, transfers), Ops Conflicts and Unmatched replies. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
-A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email first; Telegram and WhatsApp when connected; never Signal).
+A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
 
 ## Costs
 
@@ -199,7 +199,7 @@ A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremon
 ## Messages & Documents
 
 **Triage Inbox**:
-The queue of free-text replies to Bulk invitations (email, and WhatsApp once live). A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
+The queue of free-text replies to Bulk email invitations. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
 
 **Auto-Reply**:
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.

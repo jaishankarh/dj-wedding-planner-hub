@@ -15,17 +15,17 @@
 3. **Invitations (Multi-Channel, Email First):**
    - Designed externally and uploaded per ceremony; specific assets selectable per Household.
    - **Channels:** Email, WhatsApp, Signal, Telegram, Hand Delivery, Post/Courier. Every send is an Invitation Dispatch with its Channel, mode, sender and status.
-   - **Personal mode** (opens the sender's own mail/WhatsApp/Signal/Telegram app) is everyone's default. **Bulk mode** — email first via a transactional provider; WhatsApp once Meta approves — only for people with the Bulk Send Permission. Signal and Telegram are personal-only.
-   - Printed cards are identical: **Hand Delivery** (deliverer + `To deliver → Delivered`) or **Post/Courier** (carrier, tracking number, `Dispatched → Delivered / Returned`). Every card carries one **Card QR**: phone or email + a **One-Time Code** (email first, WhatsApp later) opens that Household's RSVP.
+   - **Personal mode** (opens the sender's own mail/WhatsApp/Signal/Telegram app) is everyone's default. **Bulk mode** is Email only (Amazon SES), for people with the Bulk Send Permission. WhatsApp, Signal and Telegram are Personal-only: the app fills in the message (and on phones attaches the Ceremony Asset) and the sender presses Send; a **send run** moves an Inviter through their Households one tap at a time.
+   - Printed cards are identical: **Hand Delivery** (deliverer + `To deliver → Delivered`) or **Post/Courier** (carrier, tracking number, `Dispatched → Delivered / Returned`). Every card carries one **Card QR**: phone or email + a **One-Time Code** (email) opens that Household's RSVP.
 4. **RSVP, Links & Reply Triage:**
    - One **Household Link** (RSVP for everyone, add people) and one **Guest Link** per Guest (personal Itinerary incl. shared cabs/rooms/tickets; edits only their own attendance, Stay Window and uploads). A link never shows another Household.
    - RSVP captures attendance per Guest per Ceremony, **Travel Need** and **Stay Need** (`Host-arranged` / `Self-arranged` / `Not needed`), **Transfer Needs**, and **Stay Window**. No cost information.
-   - Direct replies (email first, WhatsApp later) land in a **Triage Inbox**; an Auto-Reply on the same Channel sends the Household Link only when the sender matches exactly one Household, otherwise just a Coordinator's number, and the message is marked Unmatched.
+   - Direct replies to Bulk email land in a **Triage Inbox**; an Auto-Reply on the same Channel sends the Household Link only when the sender matches exactly one Household, otherwise just a Coordinator's number, and the message is marked Unmatched.
 5. **Multi-Leg Travel & Lodging (Out-of-App Booking):**
    - Upload flight/train/cab PDFs and hotel vouchers; associate any Guests (across or within Households) to rooms and cabs.
    - Derive **Required Nights** and **Required Legs** per Guest from their Ceremonies and Stay Window; the Admin **Booking Gap Report** shows what is Booked vs Unmet.
    - RSVP asks **Transfer Needs** (local rides to/from each Ceremony and arrival/departure points); Admins turn them into **Required Transfers** (per Ceremony *Transfers Provided*, or one by one). Cab Travel Groups have a **Vehicle Type** (seats, usual price) and never exceed its seats. Every start and end point is a **Place** picked from Google map search, or typed with a hand-dropped pin when search has no good match; **Unpinned** Places wait for an Admin (ADR-015). **Cab Pooling** auto-drafts *Planned* cabs (nearby pickups, similar times, cheapest per seat); Admins edit them and mark them *Booked* (ADR-014).
-   - A **Planning Digest** checklist (default every 6 hours, configurable) goes to **Digest Recipients** on each connected Channel they chose (Email first; Telegram bot and WhatsApp when connected; never Signal). No costs.
+   - A **Planning Digest** checklist (default every 6 hours, configurable) goes to **Digest Recipients** on each connected Channel they chose (Email; Telegram bot once connected; never WhatsApp or Signal). No costs.
 6. **Actual Cost, Lump-Sum Bills & Side Settlement:**
    - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
    - Record the **Payer** (a Side or an individual Advance) and split via `Equal`, `Weighted` or `Manual`.
@@ -46,6 +46,5 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **DNS:** Route 53
 - **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, Cab Pooling re-drafts, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
-- **WhatsApp (Slice 10):** Meta Cloud API; accepted exception to India residency, like Signal and Telegram (Personal mode only)
-- **Media Processing:** `ffmpeg` pipeline to normalize videos under Meta's 16 MB H.264 cap (for WhatsApp Bulk)
+- **WhatsApp, Signal, Telegram:** Personal mode only (click-to-chat / share links filled in by the app); no Meta Cloud API
 - **Client:** React + TypeScript + Tailwind wrapped in **Capacitor** (Web + Android APK)
