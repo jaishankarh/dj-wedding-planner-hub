@@ -73,4 +73,5 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp, Signal, Telegram:** Personal mode only (click-to-chat / share links filled in by the app); no Meta Cloud API
 - **Environments & deployment:** staging (seed data only, never real data) and production, both Mumbai; GitHub Actions with AWS OIDC; production deploys need approval; Alembic forward-only migrations (ADR-020)
+- **Logging & error alerts:** one central log service, CloudWatch Logs in Mumbai, fed by every component (Lambdas directly; web and Coordinator apps via `/client-errors`); one scrubbing logging module with request IDs; CloudWatch alarms emailed to the builder and Tech Deputies; 30-day retention; no Sentry (ADR-021)
 - **Client:** React + TypeScript + Tailwind wrapped in **Capacitor** (Web + Android APK)

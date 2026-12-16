@@ -18,6 +18,10 @@ For the builder and the **Tech Deputies** (ADR-017). Everything runs in AWS **Mu
 2. If it still fails, open **Supabase → project → status**. If the project is **paused**, press **Restore**.
 3. If Supabase can't restore (region out of capacity), **restore the latest backup elsewhere** (below).
 
+## Something is failing: read the logs
+
+All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries ("errors in the last hour by page", "one request ID across components"). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
+
 ## Turn a Hot Period on or off
 
 In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.
