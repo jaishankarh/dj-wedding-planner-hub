@@ -173,7 +173,7 @@ A Place where the families book rooms, with its Room Types. Lodging Allocations 
 A kind of room a Hotel offers: how many Guests it sleeps, its usual price, and how many are held for the wedding.
 
 **Travel Option**:
-A way to make a journey between two Places that the families offer or recommend, e.g. Chennai airport → Puducherry by Tempo Traveller from a cab Vendor (about 3 hours), or a suggested train for Guests arranging their own travel. Cab Pooling drafts only from offered ones; the RSVP shows the recommended ones.
+A way to make a journey between two Places that the families offer or recommend, e.g. Chennai airport → Puducherry by Tempo Traveller from a cab Vendor (about 3 hours), or a suggested train for Guests arranging their own travel. Each is either **Offered** (the families arrange and pay; Cab Pooling drafts only from these) or **Recommended** (advice for Guests arranging their own travel). The RSVP shows Guests both.
 
 **Vehicle Type**:
 A kind of cab the families hire, with its seats and usual price, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
