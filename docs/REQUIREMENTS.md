@@ -14,8 +14,8 @@
    - **Household Invitations** with per-Guest **Exclusions**, plus **Individual Invitations** for single Guests.
 3. **Invitations (Multi-Channel, Email First):**
    - Designed externally and uploaded per ceremony; specific assets selectable per Household.
-   - **Channels:** Email, WhatsApp, Signal, Hand Delivery, Post/Courier. Every send is an Invitation Dispatch with its Channel, mode, sender and status.
-   - **Personal mode** (opens the sender's own mail/WhatsApp/Signal app) is everyone's default. **Bulk mode** — email first via a transactional provider; WhatsApp once Meta approves — only for people with the Bulk Send Permission. Signal is personal-only.
+   - **Channels:** Email, WhatsApp, Signal, Telegram, Hand Delivery, Post/Courier. Every send is an Invitation Dispatch with its Channel, mode, sender and status.
+   - **Personal mode** (opens the sender's own mail/WhatsApp/Signal/Telegram app) is everyone's default. **Bulk mode** — email first via a transactional provider; WhatsApp once Meta approves — only for people with the Bulk Send Permission. Signal and Telegram are personal-only.
    - Printed cards are identical: **Hand Delivery** (deliverer + `To deliver → Delivered`) or **Post/Courier** (carrier, tracking number, `Dispatched → Delivered / Returned`). Every card carries one **Card QR**: phone or email + a **One-Time Code** (email first, WhatsApp later) opens that Household's RSVP.
 4. **RSVP, Links & Reply Triage:**
    - One **Household Link** (RSVP for everyone, add people) and one **Guest Link** per Guest (personal Itinerary incl. shared cabs/rooms/tickets; edits only their own attendance, Stay Window and uploads). A link never shows another Household.

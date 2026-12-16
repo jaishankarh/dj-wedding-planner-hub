@@ -1,6 +1,6 @@
 # dj-wedding-planner-hub
 
-Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal, hand delivery, post/courier), RSVP tracking, multi-city travel, accommodation, and cost-splitting platform for an Indian wedding.
+Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal, Telegram, hand delivery, post/courier), RSVP tracking, multi-city travel, accommodation, and cost-splitting platform for an Indian wedding.
 
 ## Documentation
 - [Base Requirements & Plan](docs/REQUIREMENTS.md)

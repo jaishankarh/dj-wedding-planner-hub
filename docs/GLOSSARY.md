@@ -13,7 +13,7 @@ One person in a Household. May be pre-listed by the planners, added by the House
 _Avoid_: Attendee, invitee
 
 **Contact**:
-One way to reach a Household: a phone number, an email address or a postal address. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
+One way to reach a Household: a phone number (WhatsApp, Signal or Telegram), an email address or a postal address. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
 _Avoid_: Phone, primary contact
 
 **Household Size Cap**:
@@ -69,14 +69,14 @@ Who is asked to a Ceremony: either a **Household Invitation** (every Guest in th
 A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi.
 
 **Channel**:
-A way an Invitation reaches a Household: Email, WhatsApp, Signal, Hand Delivery or Post/Courier.
+A way an Invitation reaches a Household: Email, WhatsApp, Signal, Telegram, Hand Delivery or Post/Courier.
 _Avoid_: Medium, method
 
 **Preferred Channel**:
 The Channel a Household is best reached on; the default suggestion when sending.
 
 **Invitation Dispatch**:
-One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app (everyone's default; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address or WhatsApp number (Bulk Send Permission only; not available on Signal).
+One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app (everyone's default; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address or WhatsApp number (Bulk Send Permission only; not available on Signal or Telegram).
 
 **Hand Delivery**:
 A printed card carried to one Household: who is delivering it (by default its proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
