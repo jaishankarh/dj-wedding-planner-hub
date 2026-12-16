@@ -6,7 +6,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 ## Do this first (lead time)
 
-- **Buy or pick a wedding domain and set up a sending address** (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
+- **Register a wedding domain on Route 53** (auto-renew, transfer lock) and set up `invites@`, `rsvp@` and `codes@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
 - **Work backwards from the date invitations must go out:** Slices 0–5 must be done by then. Slices 6–9 can follow during the RSVP period.
 
 ## Slices

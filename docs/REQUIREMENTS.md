@@ -43,7 +43,7 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Backups:** hourly (configurable) `pg_dump` Lambda → private S3 bucket in Mumbai, 30-day retention, 7-day Object Lock, failure alerts (`ops/db-backup/`); restores into any PostgreSQL
 - **Object Storage:** **Amazon S3**, Mumbai: a private bucket (ID Proofs, tickets, vouchers, invoices) and a public bucket (Ceremony Assets, static web app) behind **CloudFront**
 - **Email:** **Amazon SES**, Mumbai: Bulk email, One-Time Codes and inbound replies, from a wedding domain address
-- **DNS:** Route 53
+- **Domain & DNS:** new wedding domain registered and hosted on Route 53, records managed by script; `invites@` (Bulk), `rsvp@` (Reply-To → Triage Inbox), `codes@` (One-Time Codes)
 - **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, Cab Pooling re-drafts, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp, Signal, Telegram:** Personal mode only (click-to-chat / share links filled in by the app); no Meta Cloud API
