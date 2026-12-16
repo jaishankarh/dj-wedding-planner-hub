@@ -11,7 +11,7 @@
    - Each Guest has a **Side** (Bride/Groom).
    - **Bulk Import (MVP):** CSV/Excel with column mapping, E.164 (`+91` default) phone normalization, email validation, dry-run preview, and idempotent upsert.
 2. **Multi-City / Multi-Ceremony Scheduling:**
-   - Multiple ceremonies per day across venues and cities (city and venue are Admin settings; **Ceremony Kind** defaults: Marriage → Bengaluru, Reception & Party → Puducherry), each with media assets (PDFs and 30–60s video clips) and its own **Vendors** (caterer, event organizer, decorator...).
+   - Multiple ceremonies per day across venues and cities (city and venue are Admin settings; **Ceremony Kind** defaults: Marriage → Bengaluru, Reception & Party → Puducherry), each with media assets (PDFs and 30–60s video clips), optional external links (photo album, live stream) and its own **Vendors** (caterer, event organizer, decorator...).
    - **Headcounts:** for every **Headcount Item** of every Ceremony or journey (meals by diet, seats, return gifts, cab/bus seats), the app **proposes** a number (Confirmed / Expected / Maximum, by diet and Side) from an explained rules-based likelihood per unanswered Guest, with an AI suggestion beside it (Claude on Amazon Bedrock, India-only inference, de-identified aggregates only; ADR-018); an Admin or the Super Admin revises and **finalizes** it before it goes to the Vendor. Each Ceremony has an **RSVP Deadline** (default: 21 days before the first Ceremony) that drives Digest chasers; unanswered is never treated as declined.
    - **Date to be announced** (ADR-019): a Ceremony's date and venue are optional. Invitations can be sent before they are set; the RSVP takes attendance at once, and travel and stay questions open when the date is set. Setting or changing a date or venue marks already-invited Households as needing a **Ceremony Update**.
    - **Household Invitations** with per-Guest **Exclusions**, plus **Individual Invitations** for single Guests.
@@ -45,6 +45,20 @@
 10. **Setup Panel (Super Admin):**
    - One place to manage the wedding's setup: **Ceremonies** (Kind, date, city, venue; Kind defaults Marriage → Bengaluru incl. pre-wedding rituals, Reception & Party → Puducherry), **Places** and **Gateways**, **Hotels** with **Room Types** (sleeps, usual price, rooms held), **Travel Options** between Places (offered ones feed Cab Pooling, recommended ones show in the RSVP), **Vendors** and **Vehicle Types**.
    - A per-city **Availability** view: what Gateways, Hotels, Travel Options, Vendors and Vehicle Types each city has. Others need the **Manage Setup** Permission.
+
+## Not Building
+
+Requests for these get a polite no; each has a simpler outside answer.
+1. **Gift registry or gift tracking**, including a gifts-received log for thank-you notes.
+2. **Guest photo and video sharing.** A Ceremony can carry a link to an external album (e.g. a shared Google Photos album), shown on Itineraries.
+3. **Live streaming.** A Ceremony can carry a link to an external stream (YouTube, Zoom).
+4. **Seating charts and table plans.**
+5. **Guest-to-guest chat, group chats or a social feed.**
+6. **A vendor payments ledger:** payment schedules, balances due, reminders to pay vendors, or invoices raised by the families. Expenses record actual bills, Payers and Advances only.
+7. **Online payments of any kind.** Guests are never billed; the app never takes or sends money.
+8. **Booking through the app.** No ticket, hotel or cab purchases (ADR-014).
+9. **A native iOS app.** iPhone users use the web app; only Coordinators need the Android build.
+10. **More than one wedding per install.** No multi-tenancy.
 
 ## Proposed Stack (India-First, On-Demand / Low-Cost)
 Everything that can be kept in India is kept in India (ADR-012); providers are swappable behind provider-neutral interfaces. Choices and alternatives: ADR-013.

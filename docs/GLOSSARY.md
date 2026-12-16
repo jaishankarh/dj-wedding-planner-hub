@@ -70,7 +70,7 @@ A message telling Households already sent an Invitation to a Ceremony that its d
 What sort of Ceremony it is, with a default city that an Admin or the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
 
 **Ceremony Asset**:
-An externally designed card, image or short video for one Ceremony.
+An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
 
 **Invitation**:
 Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). People a Household adds itself inherit its Household Invitations, never anyone's Individual Invitations.
