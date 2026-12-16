@@ -1,0 +1,18 @@
+# ADR-015: Places from Google Map Search, with Hand-Dropped Pins as Fallback
+
+- **Status:** Decided (2026-12-17)
+- **Context:** Cab Pooling (ADR-014) and every Required Leg, Required Transfer and booking need a start and end **Place** with real coordinates. Free text ("Belgaum stn", "Belagavi railway station") cannot be compared or pooled.
+- **Decision:**
+  - **Search first, enforced:** whenever a Guest or Admin picks the start or end of a Required Leg, Required Transfer, booking or Transfer Need, they choose from Google Maps Platform place search (autocomplete, India pricing). The app stores the Place's name, city, Google place ID and pin.
+  - **Fallback:** if search has no good, correct entry, the person types the address and drops a pin on the map. A Place left without a pin is **Unpinned**; it shows on the Admin's checklist and in the Planning Digest, and Cab Pooling skips it until an Admin pins it.
+  - **Reuse:** Ceremony venues and hotels become Places when created, and Places are offered again for later picks, so the same station is one Place, not ten.
+  - **Distances** for pooling are straight-line between pins. No routing API.
+  - **Swappable:** place search sits behind a provider-neutral interface (ADR-012), so it can switch to an India-hosted provider such as Mappls (MapmyIndia) without changing the domain.
+- **Exception to ADR-012:** search text and selections go to Google, whose processing is not guaranteed to stay in India. It is accepted, like WhatsApp, because only place names and typed addresses pass through. Guest identities do not. The Place records themselves stay in the database in Mumbai.
+- **Considered Options:**
+  - *Admin-pinned list only:* slow, and Guests cannot choose new places themselves.
+  - *Mappls (MapmyIndia):* India-hosted and keeps to ADR-012, but less familiar to users; kept as the swap-in alternative.
+  - *Free text plus a geocoding service:* ambiguous results, and no human check.
+- **Consequences:**
+  - The Google Maps Platform account needs a card. At this scale, use should stay within India pricing's free monthly caps.
+  - Google's terms limit how long coordinates taken from Google may be cached. Before Slice 6, check whether to store the place ID permanently and refresh the pin, or treat Admin-confirmed pins as the family's own data.

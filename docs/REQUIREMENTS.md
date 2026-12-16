@@ -24,7 +24,7 @@
 5. **Multi-Leg Travel & Lodging (Out-of-App Booking):**
    - Upload flight/train/cab PDFs and hotel vouchers; associate any Guests (across or within Households) to rooms and cabs.
    - Derive **Required Nights** and **Required Legs** per Guest from their Ceremonies and Stay Window; the Admin **Booking Gap Report** shows what is Booked vs Unmet.
-   - RSVP asks **Transfer Needs** (local rides to/from each Ceremony and arrival/departure points); Admins turn them into **Required Transfers** (per Ceremony *Transfers Provided*, or one by one). Cab Travel Groups have a **Vehicle Type** (seats, usual price) and never exceed its seats. **Cab Pooling** auto-drafts *Planned* cabs (nearby pickups, similar times, cheapest per seat); Admins edit them and mark them *Booked* (ADR-014).
+   - RSVP asks **Transfer Needs** (local rides to/from each Ceremony and arrival/departure points); Admins turn them into **Required Transfers** (per Ceremony *Transfers Provided*, or one by one). Cab Travel Groups have a **Vehicle Type** (seats, usual price) and never exceed its seats. Every start and end point is a **Place** picked from Google map search, or typed with a hand-dropped pin when search has no good match; **Unpinned** Places wait for an Admin (ADR-015). **Cab Pooling** auto-drafts *Planned* cabs (nearby pickups, similar times, cheapest per seat); Admins edit them and mark them *Booked* (ADR-014).
    - A **Planning Digest** checklist (default every 6 hours, configurable) goes to **Digest Recipients** on each connected Channel they chose (Email first; Telegram bot and WhatsApp when connected; never Signal). No costs.
 6. **Actual Cost, Lump-Sum Bills & Side Settlement:**
    - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
@@ -44,6 +44,7 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Object Storage:** **Amazon S3**, Mumbai: a private bucket (ID Proofs, tickets, vouchers, invoices) and a public bucket (Ceremony Assets, static web app) behind **CloudFront**
 - **Email:** **Amazon SES**, Mumbai: Bulk email, One-Time Codes and inbound replies, from a wedding domain address
 - **DNS:** Route 53
+- **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp (Slice 10):** Meta Cloud API; accepted exception to India residency, like Signal and Telegram (Personal mode only)
 - **Media Processing:** `ffmpeg` pipeline to normalize videos under Meta's 16 MB H.264 cap (for WhatsApp Bulk)
 - **Client:** React + TypeScript + Tailwind wrapped in **Capacitor** (Web + Android APK)

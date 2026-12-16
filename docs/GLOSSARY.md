@@ -115,12 +115,16 @@ Per Guest: Host-arranged, Self-arranged or Not needed. Distinct from not yet ans
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered.
 
 **Transfer Need**:
-Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered; a Guest not in Host-arranged lodging also gives a pickup place.
+Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place and a time (arrival or departure time, or when to be picked up).
 
 **Stay Window**:
 A Guest's arrival and departure dates, or "same day".
 
 ## Travel, Stay & Booking
+
+**Place**:
+A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled.
+_Avoid_: Location, address, point
 
 **Required Night**:
 One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend.
