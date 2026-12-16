@@ -6,7 +6,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 ## Do this first (lead time)
 
-- **Buy or pick a wedding domain and set up a sending address** (SPF, DKIM, DMARC) with a transactional email provider such as Resend or Amazon SES. Without it, bulk email lands in spam.
+- **Buy or pick a wedding domain and set up a sending address** (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
 - **Apply for Meta WhatsApp Business verification in parallel.** It is no longer on the critical path, but it takes days to weeks.
 - **Work backwards from the date invitations must go out:** Slices 0–5 must be done by then. Slices 6–10 can follow during the RSVP period.
 
@@ -14,10 +14,10 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 | # | Slice | Scope | Depends on | ADRs |
 | :-- | :-- | :-- | :-- | :-- |
-| 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app, deploy to Cloud Run + Neon, R2 bucket, email provider wired up, staff login by email One-Time Code | — | 001 |
+| 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app; deploy API to Lambda (Mumbai) + Supabase (Mumbai); S3 private/public buckets + CloudFront; SES wired up; provider-neutral sender/storage interfaces; hourly DB backups (`ops/db-backup/`) with a restore drill; staff login by email One-Time Code | — | 001, 012, 013 |
 | 1 | **People & Permissions** | Users, Roles, individually granted Permissions (incl. Bulk Send per Channel), Super Admin settings (Invitation Quotas, Household Size Cap) | 0 | 001, 009 |
 | 2 | **Planning** | Contacts (phone, email, postal address), Households, Preferred Channel, Guests, Sides, Proposed Households, merge by phone or email, Admin acceptance queue, Quota counting; bulk import with proposer and status columns | 1 | 006, 009 |
-| 3 | **Ceremonies & Invitations** | Ceremonies, Ceremony Assets (R2), Household and Individual Invitations, Exclusions | 2 | 004 |
+| 3 | **Ceremonies & Invitations** | Ceremonies, Ceremony Assets (public S3 bucket + CloudFront), Household and Individual Invitations, Exclusions | 2 | 004 |
 | 4 | **Links, RSVP & Email** ← *first slice the family can use* | Household Link, Guest Link, RSVP (attendance, Travel/Stay Need, Stay Window), self-added Guests within Size Cap; Invitation Dispatch log; Personal mode for Email, WhatsApp, Signal and Telegram (`mailto:`, `wa.me`, Signal and Telegram share); **Bulk Email** with delivery/bounce status | 3 | 004, 011 |
 | 5 | **Cards & Replies** | Hand Delivery and Post/Courier tracking; Card QR with email One-Time Code; email Triage Inbox + Auto-Reply | 4 | 007, 010, 011 |
 | 6 | **Bookings** | Required Nights and Legs, Lodging Allocations, Travel Groups, ticket/voucher uploads, Booking Gap Report, Itineraries | 4 | 004 |
@@ -36,7 +36,7 @@ Settle each before the slice that needs it.
 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
-| Which email provider and sending domain? | Slice 0 | Resend (simple API + inbound) or Amazon SES (cheapest at volume), on a wedding domain |
+| Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
 | Staff login: email One-Time Code only, or also phone? | Slice 0 | Email code now; add WhatsApp code in Slice 10 |
 | Can every Coordinator see ID Proofs, or only those granted it? | Slice 9 | Make it a Permission, like costs |
 | What do Inviters see after Acceptance: their Households' RSVPs and bookings, or nothing beyond sending? | Slice 4 | RSVP status of their own Households only |

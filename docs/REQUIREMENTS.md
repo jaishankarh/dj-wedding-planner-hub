@@ -34,10 +34,14 @@
 8. **Guest Self-Service & ID Uploads:**
    - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket with post-wedding auto-purge.
 
-## Proposed Stack (On-Demand / Low-Cost)
-- **Backend:** FastAPI (Python) on scale-to-zero hosting (Cloud Run / Fly.io)
-- **Database:** PostgreSQL (Neon / Supabase)
-- **Object Storage:** Cloudflare R2 (private bucket for IDs/vouchers, zero egress for videos)
-- **Email:** Transactional provider (e.g. Resend / Amazon SES) for bulk sending, delivery status and inbound replies, from a wedding domain address
+## Proposed Stack (India-First, On-Demand / Low-Cost)
+Everything that can be kept in India is kept in India (ADR-012); providers are swappable behind provider-neutral interfaces. Choices and alternatives: ADR-013.
+- **Backend:** FastAPI (Python) container on **AWS Lambda**, Mumbai (`ap-south-1`), via the Lambda Web Adapter and a Function URL; reserved concurrency capped
+- **Database:** **Supabase PostgreSQL**, Mumbai, Free plan, through the connection pooler; plain Postgres in schema `public` only
+- **Backups:** hourly (configurable) `pg_dump` Lambda → private S3 bucket in Mumbai, 30-day retention, 7-day Object Lock, failure alerts (`ops/db-backup/`); restores into any PostgreSQL
+- **Object Storage:** **Amazon S3**, Mumbai: a private bucket (ID Proofs, tickets, vouchers, invoices) and a public bucket (Ceremony Assets, static web app) behind **CloudFront**
+- **Email:** **Amazon SES**, Mumbai: Bulk email, One-Time Codes and inbound replies, from a wedding domain address
+- **DNS:** Route 53
+- **WhatsApp (Slice 10):** Meta Cloud API; accepted exception to India residency, like Signal and Telegram (Personal mode only)
 - **Media Processing:** `ffmpeg` pipeline to normalize videos under Meta's 16 MB H.264 cap (for WhatsApp Bulk)
 - **Client:** React + TypeScript + Tailwind wrapped in **Capacitor** (Web + Android APK)

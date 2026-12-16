@@ -19,3 +19,6 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
   - [ADR-010: Generic Card QR with One-Time Code](docs/adr/010-card-qr-with-one-time-code.md)
   - [ADR-011: Channel-Agnostic Invitation Dispatch, Email First](docs/adr/011-channel-agnostic-dispatch-email-first.md)
   - [ADR-012: India Data Residency & Swappable Providers](docs/adr/012-india-data-residency-and-swappable-providers.md)
+  - [ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups](docs/adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)
+- **Operations:**
+  - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)

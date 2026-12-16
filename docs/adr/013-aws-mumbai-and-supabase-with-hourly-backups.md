@@ -1,0 +1,29 @@
+# ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups
+
+- **Status:** Decided (2026-12-16)
+- **Context:** ADR-012 requires everything that can stay in India to stay in India, with every provider swappable. Email has to be Amazon SES in Mumbai, so an AWS account is needed anyway. Traffic is near zero most days, with bursts when invitations go out and around Ceremonies. The cheapest India-region PostgreSQL is Supabase Free in Mumbai, but it pauses after a week of low database activity, and in 2025 Supabase temporarily could not create or restore projects in Mumbai.
+- **Decision:**
+  - **Everything except the database runs on AWS, Mumbai (`ap-south-1`):**
+    - **API:** FastAPI as a container on **AWS Lambda** (via the Lambda Web Adapter) behind a Function URL. Reserved concurrency is capped (about 20) so a Bulk-send burst cannot exhaust database connections.
+    - **Files:** **Amazon S3**. A private bucket holds ID Proofs, tickets, vouchers and invoices, reached only through short-lived presigned URLs (ADR-005). A public bucket holds Ceremony Assets and the static web app, served through **CloudFront**.
+    - **Email:** **Amazon SES** for Bulk email and One-Time Codes. Inbound replies go through an SES receipt rule to S3, then a Lambda, into the Triage Inbox (ADR-007).
+    - **DNS:** **Route 53**.
+  - **Database: Supabase PostgreSQL, Mumbai, Free plan**, reached through Supabase's connection pooler. Only plain PostgreSQL in schema `public` is used. Supabase Auth, Storage and Realtime are not, so the database can move to any PostgreSQL.
+  - **Hourly portable backups** (`ops/db-backup/`): a scheduled Lambda runs `pg_dump` (plain SQL, no owners or privileges, Supabase's own schemas left out) and uploads it, gzipped, to a private S3 bucket in Mumbai.
+    - The schedule is configurable (default hourly).
+    - Backups are kept 30 days and locked against deletion for 7 (S3 Object Lock).
+    - An email alert goes out when a backup fails or none has run for 3 hours.
+    - Any backup restores into any PostgreSQL with `psql`.
+    - The hourly run also counts as database activity, which helps against the inactivity pause.
+  - **Escape hatch:** if Supabase pauses and cannot restore, or its Mumbai region is out of capacity, restore the latest backup into a new database (Supabase, RDS or Cloud SQL) and repoint the API's `DATABASE_URL`. Whether to pay for Supabase Pro (no pausing) around the Bulk send is decided before Slice 4 (see BUILD-PLAN).
+- **Considered Options:**
+  - *Neon (free, scale-to-zero):* no India region; Singapore rejected under ADR-012.
+  - *Google Cloud Run + Cloud SQL (≈ $11/month) with SES on AWS:* two clouds holding personal data, two cards.
+  - *AWS RDS `db.t4g.micro`, public with forced TLS (≈ $21/month):* simplest single provider. Rejected for now on cost; it remains the first restore target if Supabase fails.
+  - *Supabase Pro for the whole period ($25/month):* removes the pause risk but costs the most.
+  - *A single India VPS:* cheapest, but one person must patch and run it, including on the wedding days.
+- **Consequences:**
+  - Two accounts hold personal data, AWS and Supabase, both in Mumbai.
+  - Cloudflare R2, Cloudflare Pages, Neon and Resend are no longer in the stack.
+  - Losing the database costs at most about an hour of changes.
+  - A restore drill should be run once before invitations go out.

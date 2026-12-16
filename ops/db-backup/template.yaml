@@ -1,0 +1,153 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Scheduled full SQL backups of the wedding database to S3 in Mumbai (ADR-013). Deploy to ap-south-1.
+
+Parameters:
+  ScheduleExpression:
+    Type: String
+    Default: rate(1 hour)
+    Description: How often to back up, e.g. rate(1 hour), rate(30 minutes), cron(0 */6 * * ? *).
+  RetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Days to keep each backup before S3 deletes it.
+  ProtectionDays:
+    Type: Number
+    Default: 7
+    MinValue: 0
+    Description: Days each backup is locked against deletion or overwrite (S3 Object Lock, governance mode). 0 disables the lock.
+  DatabaseUrlParameterName:
+    Type: String
+    Default: /wedding/db/backup-url
+    Description: SSM SecureString holding the database URL (Supabase session-mode pooler, port 5432, read-only backup role).
+  BackupSchemas:
+    Type: String
+    Default: public
+    Description: Comma-separated schemas to dump.
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address alerted when a backup fails or none succeeds for 3 hours.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  HasLock: !Not [!Equals [!Ref ProtectionDays, 0]]
+
+Resources:
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ObjectLockEnabled: true
+      ObjectLockConfiguration: !If
+        - HasLock
+        - ObjectLockEnabled: Enabled
+          Rule:
+            DefaultRetention:
+              Mode: GOVERNANCE
+              Days: !Ref ProtectionDays
+        - !Ref AWS::NoValue
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-backups
+            Status: Enabled
+            Prefix: db-backups/
+            ExpirationInDays: !Ref RetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+
+  BackupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      MemorySize: 512
+      Timeout: 600
+      ReservedConcurrentExecutions: 1
+      EphemeralStorage:
+        Size: 2048
+      Environment:
+        Variables:
+          BACKUP_BUCKET: !Ref BackupBucket
+          BACKUP_PREFIX: db-backups/
+          BACKUP_SCHEMAS: !Ref BackupSchemas
+          DATABASE_URL_PARAM: !Ref DatabaseUrlParameterName
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref BackupBucket
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParameterName}
+      Events:
+        Schedule:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Ref ScheduleExpression
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: .
+      DockerTag: latest
+      DockerBuildArgs:
+        PG_MAJOR: "17"
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlertEmail
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  BackupFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlertEmail
+    Properties:
+      AlarmDescription: A database backup failed.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref BackupFunction }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  BackupMissingAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlertEmail
+    Properties:
+      AlarmDescription: No database backup has run for 3 hours.
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: !Ref BackupFunction }]
+      Statistic: Sum
+      Period: 10800
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+
+Outputs:
+  BackupBucketName:
+    Value: !Ref BackupBucket
+  BackupFunctionName:
+    Value: !Ref BackupFunction
