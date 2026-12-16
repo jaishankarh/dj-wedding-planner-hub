@@ -55,6 +55,10 @@ You lose at most the changes since the last hourly backup.
 
 **AWS → Billing → Cost Explorer**, grouped by service. A cost spike usually means a runaway schedule or a large media file being served repeatedly. Tell the builder before changing anything.
 
+## Roll back a bad release
+
+GitHub → Actions → **Deploy production** → run it for the previous good commit. Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
+
 ## Change freeze
 
 From 7 days before the first Ceremony, deploy only fixes a Tech Deputy can roll back (redeploy the previous version).

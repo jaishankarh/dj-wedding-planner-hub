@@ -72,4 +72,5 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, Cab Pooling re-drafts, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp, Signal, Telegram:** Personal mode only (click-to-chat / share links filled in by the app); no Meta Cloud API
+- **Environments & deployment:** staging (seed data only, never real data) and production, both Mumbai; GitHub Actions with AWS OIDC; production deploys need approval; Alembic forward-only migrations (ADR-020)
 - **Client:** React + TypeScript + Tailwind wrapped in **Capacitor** (Web + Android APK)
