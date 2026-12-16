@@ -34,8 +34,10 @@ Give a slice to an agent as a spec: *"Implement Slice N per docs/GLOSSARY.md and
 
 ## Open questions
 
-Settle each before the slice that needs it.
+Settle each before the slice that needs it. Everything else from grilling session 2 (issue #1) is decided in ADR-012 to ADR-018.
 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
+| Wedding domain name (registered on Route 53) | Slice 0 | A new name, not a subdomain of any business; the families choose |
+| Google Maps terms on caching coordinates: keep place ID and refresh pins, or treat Admin-confirmed pins as the families' own data? (ADR-015) | Slice 6 | Check Google's current Service Specific Terms before building Places |
