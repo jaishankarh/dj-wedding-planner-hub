@@ -9,6 +9,7 @@
 1. **Guest & Household Management:**
    - Households with 1+ Contacts — phone numbers, email addresses, postal address — and a Preferred Channel (a Contact may belong to several Households), and Guests that are pre-listed, self-added via link (trusted, within the Size Cap), or added by an Admin.
    - Each Guest has a **Side** (Bride/Groom), a **Diet** (Veg / Non-veg / Jain), **Food Needs** (No sugar, Low salt, Satvik, Vegan) and **Access Needs** (Wheelchair, Can't manage stairs, Needs help walking), all per Guest (ADR-023). Diet and Food Needs reach caterers as counts only; Access Needs steer Room Types and Vehicle Types.
+   - **Age Group** (Adult 18+, Teen 13–17, Child 5–12, Infant under 5) derived from a birth date or age. Minors get no Guest Link and are entered only through the Household Link; Children are a child-plate count, Infants no plate, no cab seat and not counted in room sleeps; the Size Cap counts everyone (ADR-023).
    - Optional, consented **Health Notes** (Diabetic, High BP, Other + note), visible only with **View Health Notes** (granted by the Super Admin, views logged), withdrawable, never in Headcounts, AI prompts, logs or exports, and purged with ID Proofs (ADR-023).
    - **Bulk Import (MVP):** CSV/Excel with column mapping, E.164 (`+91` default) phone normalization, email validation, dry-run preview, and idempotent upsert.
 2. **Multi-City / Multi-Ceremony Scheduling:**

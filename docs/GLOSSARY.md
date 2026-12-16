@@ -12,6 +12,9 @@ _Avoid_: Party, family, group
 One person in a Household. May be pre-listed by the planners, added by the Household itself (trusted as attending immediately), or added by an Admin on a guest's behalf.
 _Avoid_: Attendee, invitee
 
+**Age Group**:
+Per Guest, worked out from their birth date or stated age as of the first Ceremony (today while it is Date to be announced): **Adult** (18+), **Teen** (13–17), **Child** (5–12) or **Infant** (under 5); band edges are Super Admin settings. A Guest with neither is treated as an Adult. Teens, Children and Infants are **minors**.
+
 **Diet**:
 Per Guest: Veg, Non-veg or Jain.
 
@@ -155,7 +158,7 @@ A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly
 The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone and adds people.
 
 **Guest Link**:
-The Magic Link for one Guest, showing their Itinerary. Sent to the Guest's own number, or to the Household's Contacts if they have none. Can change only that Guest's own attendance, Stay Window and ticket uploads.
+The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Can change only that Guest's own attendance, Stay Window and ticket uploads.
 
 **Itinerary**:
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others.
