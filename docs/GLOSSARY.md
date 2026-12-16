@@ -35,7 +35,11 @@ The one person who sets the planning rules (Invitation Quotas, the Household Siz
 A family member who accepts proposals and manages guests, Invitations and bookings for everyone.
 
 **Inviter**:
-A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin.
+A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
+
+**Circle**:
+The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony). They never see travel, stay or transfer details, costs or ID Proofs.
+_Avoid_: My guests, my list
 
 **Coordinator**:
 A field helper handling pickups, arrivals and check-ins. Sees no costs.

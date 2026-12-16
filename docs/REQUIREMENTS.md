@@ -4,6 +4,7 @@
 0. **Planning Stage (Proposals & Quotas):**
    - Inviters and Admins propose Households against a per-person **Invitation Quota** (counted in Households) set by the Super Admin.
    - Each Inviter reports to one Admin, who accepts or rejects their proposals. Nothing can be sent to a Proposed Household.
+   - After Acceptance an Inviter sees their **Circle**: their own Household, those accepted under them, and any an Admin or the Super Admin adds. They can fix Contacts and see Dispatch and RSVP status, but never logistics, costs or ID Proofs.
    - Duplicate proposals (same phone or email) merge into one. A hard **Household Size Cap** (default 8, Super Admin setting) limits Guests per Household.
 1. **Guest & Household Management:**
    - Households with 1+ Contacts — phone numbers, email addresses, postal address — and a Preferred Channel (a Contact may belong to several Households), dietary/special-needs flags, and Guests that are pre-listed, self-added via link (trusted, within the Size Cap), or added by an Admin.

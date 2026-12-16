@@ -16,7 +16,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 | :-- | :-- | :-- | :-- | :-- |
 | 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app; deploy API to Lambda (Mumbai) + Supabase (Mumbai); S3 private/public buckets + CloudFront; SES wired up; provider-neutral sender/storage interfaces; EventBridge Scheduler for recurring jobs; hourly DB backups (`ops/db-backup/`) with a restore drill by every Tech Deputy; secrets in SSM; staff login by email One-Time Code (30-day sessions, Admin sign-out) | — | 001, 012, 013, 017 |
 | 1 | **People & Permissions** | Users, Roles, individually granted Permissions (incl. Bulk Send; Super Admin holds all), Super Admin settings (Invitation Quotas, Household Size Cap) | 0 | 001, 009 |
-| 2 | **Planning** | Contacts (phone, email, postal address), Households, Preferred Channel, Guests, Sides, Proposed Households, merge by phone or email, Admin acceptance queue, Quota counting; bulk import with proposer and status columns | 1 | 006, 009 |
+| 2 | **Planning** | Contacts (phone, email, postal address), Households, Preferred Channel, Guests, Sides, Proposed Households, merge by phone or email, Admin acceptance queue, Quota counting, Inviter Circles (own Household, accepted-under, Admin-added); bulk import with proposer and status columns | 1 | 006, 009 |
 | 3 | **Ceremonies & Invitations** | Ceremonies, Ceremony Assets (public S3 bucket + CloudFront), Household and Individual Invitations, Exclusions | 2 | 004 |
 | 4 | **Links, RSVP & Email** ← *first slice the family can use* | Household Link, Guest Link, RSVP (attendance, Travel/Stay/Transfer Needs, Stay Window), self-added Guests within Size Cap; Hot Periods (Admin on/off, Ceremony days by default); Invitation Dispatch log; Personal mode for Email, WhatsApp, Signal and Telegram (`mailto:`, WhatsApp click-to-chat / share sheet with the Ceremony Asset, Signal and Telegram share) with send runs; **Bulk Email** with delivery/bounce status | 3 | 004, 011 |
 | 5 | **Cards & Replies** | Hand Delivery and Post/Courier tracking; Card QR with email One-Time Code; email Triage Inbox + Auto-Reply | 4 | 007, 010, 011 |
@@ -38,6 +38,5 @@ Settle each before the slice that needs it.
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
-| What do Inviters see after Acceptance: their Households' RSVPs and bookings, or nothing beyond sending? | Slice 4 | RSVP status of their own Households only |
 | Catering headcount: per Ceremony from RSVPs? What cutoff date ends "unanswered"? | Slice 4 | Per Ceremony; Super Admin sets the cutoff |
 | Expenses covering no Guests (decor, venue): Bearing Side always set by hand, or a default ratio? | Slice 7 | Set by hand, with a 50/50 default |
