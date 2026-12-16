@@ -32,20 +32,29 @@ A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator 
 The one person who sets the planning rules (Invitation Quotas, the Household Size Cap, who holds which Role and Permission) and who can do everything: they hold every Permission without being granted it.
 
 **Admin**:
-A family member who accepts proposals and manages guests, Invitations and bookings for everyone.
+A family member who accepts proposals and manages guests, Invitations and bookings for everyone. Requests travel and stay help on Guests' behalf, but approves it only if granted Approve Travel & Stay.
 
 **Inviter**:
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
 
 **Circle**:
-The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony). They never see travel, stay or transfer details, costs or ID Proofs.
+The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony). They never see bookings, costs or ID Proofs, and see travel, stay and transfer needs only if they hold Enter RSVPs.
 _Avoid_: My guests, my list
 
 **Coordinator**:
 A field helper handling pickups, arrivals and check-ins. Sees no costs.
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send are granted to individuals by the Super Admin; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) is granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) is granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
+
+**Super Admin Override**:
+The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it.
+
+**Enter RSVPs**:
+The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
+
+**Approve Travel & Stay**:
+The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
 
 **Proposed Household**:
 A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
@@ -140,10 +149,13 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
 **Travel Need**:
-Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); an Admin or the Super Admin can change any of them.
+Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Admins and holders of Enter RSVPs can change them on the Guest's behalf.
 
 **Stay Need**:
-Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered.
+Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
+
+**Assistance Request**:
+A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved or Declined; only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves.
 
 **Transfer Need**:
 Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place and a time (arrival or departure time, or when to be picked up).
@@ -158,16 +170,16 @@ A named location with a map pin and a city, such as a station, airport, hotel, C
 _Avoid_: Location, address, point
 
 **Required Night**:
-One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend.
+One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend, once their Stay Need's Assistance Request is Approved.
 
 **Gateway**:
 A Place an Admin names as where host-arranged travel can begin for a Ceremony city, such as an airport or main station in a nearby big city. Long journeys are split there.
 
 **Required Leg**:
-One journey a Guest must make, derived from the cities of their Ceremonies in date order and split at a Gateway where one applies, e.g. Home → Chennai airport, then Chennai airport → Puducherry, and back the same way.
+One journey a Guest must make, derived from the cities of their Ceremonies in date order and split at a Gateway where one applies, once its Assistance Request is Approved, e.g. Home → Chennai airport, then Chennai airport → Puducherry, and back the same way.
 
 **Required Transfer**:
-One short ride a Guest must make within one city: arrival point → lodging, lodging ↔ Ceremony venue, or lodging → departure point. Arises from a Needed Transfer Need when the Ceremony is marked **Transfers Provided** by an Admin, or when an Admin approves that request; otherwise the request is listed as requested, not offered.
+One short ride a Guest must make within one city: arrival point → lodging, lodging ↔ Ceremony venue, or lodging → departure point. Arises from a Needed Transfer Need when its Assistance Request is Approved, or when a holder of Approve Travel & Stay marks the Ceremony **Transfers Provided**, which approves them all; otherwise it is listed as requested, not offered.
 
 **Travel Group**:
 One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats. It is **Planned** (drafted by Cab Pooling or an Admin, nothing booked yet) or **Booked** (an Admin confirmed it with a vendor).
@@ -196,10 +208,10 @@ The app drafting Planned Travel Groups by putting Guests with nearby pickups at 
 A Required Night, Required Leg or Required Transfer that no Booked booking covers yet (a Planned cab shows as Planned, not Booked). A need is Booked only when all its Required Nights, Legs or Transfers are covered.
 
 **Booking Gap Report**:
-The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Not needed, unanswered and requested-not-offered Transfers listed separately.
+The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Assistance Requests awaiting approval, Declined ones, Not needed, and unanswered listed separately.
 
 **Planning Digest**:
-A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Unmet Needs (travel, rooms, transfers), Unpinned Places, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
+A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Unmet Needs (travel, rooms, transfers), Unpinned Places, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
 A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
