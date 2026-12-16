@@ -53,7 +53,7 @@ A family member who accepts proposals and manages guests, Invitations and bookin
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
 
 **Circle**:
-The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony). They never see bookings, costs or ID Proofs, and see travel, stay and transfer needs only if they hold Enter RSVPs.
+The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony), and any Declined Assistance Requests of Households they are the Proposer of. They never see bookings, costs or ID Proofs, and see other travel, stay and transfer needs only if they hold Enter RSVPs.
 _Avoid_: My guests, my list
 
 **Coordinator**:
@@ -73,6 +73,9 @@ The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elde
 
 **Approve Travel & Stay**:
 The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
+
+**Proposer**:
+The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined.
 
 **Proposed Household**:
 A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
@@ -123,7 +126,7 @@ The Channel a Household is best reached on; the default suggestion when sending.
 One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address (Email only; Bulk Send Permission only).
 
 **Hand Delivery**:
-A printed card carried to one Household: who is delivering it (by default its proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
+A printed card carried to one Household: who is delivering it (by default its Proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
 _Avoid_: Physical Delivery
 
 **Post/Courier Dispatch**:
@@ -233,7 +236,7 @@ A Required Night, Required Leg or Required Transfer that no Booked booking cover
 The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Assistance Requests awaiting approval, Declined ones, Not needed, and unanswered listed separately.
 
 **Planning Digest**:
-A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Unmet Needs (travel, rooms, transfers), Unpinned Places, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
+A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Declined ones not yet resolved by their Proposer, Unmet Needs (travel, rooms, transfers), Unpinned Places, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
 A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
