@@ -1,6 +1,6 @@
 # ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups
 
-- **Status:** Decided (2026-12-16)
+- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods)
 - **Context:** ADR-012 requires everything that can stay in India to stay in India, with every provider swappable. Email has to be Amazon SES in Mumbai, so an AWS account is needed anyway. Traffic is near zero most days, with bursts when invitations go out and around Ceremonies. The cheapest India-region PostgreSQL is Supabase Free in Mumbai, but it pauses after a week of low database activity, and in 2025 Supabase temporarily could not create or restore projects in Mumbai.
 - **Decision:**
   - **Everything except the database runs on AWS, Mumbai (`ap-south-1`):**
@@ -8,6 +8,8 @@
     - **Files:** **Amazon S3**. A private bucket holds ID Proofs, tickets, vouchers and invoices, reached only through short-lived presigned URLs (ADR-005). A public bucket holds Ceremony Assets and the static web app, served through **CloudFront**.
     - **Email:** **Amazon SES** for Bulk email and One-Time Codes. Inbound replies go through an SES receipt rule to S3, then a Lambda, into the Triage Inbox (ADR-007).
     - **DNS:** **Route 53**.
+    - **Scheduled tasks:** **EventBridge Scheduler** (free tier: 14 million invocations a month) invokes Lambdas for every recurring job: database backups (hourly), the Planning Digest (6-hourly), Cab Pooling re-drafts, and the post-wedding ID Proof purge. Intervals are settings, not code.
+    - **Cold starts are accepted; Hot Periods remove them.** When an Admin creates a Hot Period, the app creates a 5-minute recurring schedule with that period's start and end dates, which keeps one API instance warm. Editing or deleting the Hot Period updates or deletes the schedule. Outside Hot Periods, the RSVP page shell loads instantly from CloudFront and shows a loading state while the API wakes (typically 1–3 s). No provisioned concurrency.
   - **Database: Supabase PostgreSQL, Mumbai, Free plan**, reached through Supabase's connection pooler. Only plain PostgreSQL in schema `public` is used. Supabase Auth, Storage and Realtime are not, so the database can move to any PostgreSQL.
   - **Hourly portable backups** (`ops/db-backup/`): a scheduled Lambda runs `pg_dump` (plain SQL, no owners or privileges, Supabase's own schemas left out) and uploads it, gzipped, to a private S3 bucket in Mumbai.
     - The schedule is configurable (default hourly).

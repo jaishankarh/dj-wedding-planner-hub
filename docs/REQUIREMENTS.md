@@ -44,6 +44,7 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Object Storage:** **Amazon S3**, Mumbai: a private bucket (ID Proofs, tickets, vouchers, invoices) and a public bucket (Ceremony Assets, static web app) behind **CloudFront**
 - **Email:** **Amazon SES**, Mumbai: Bulk email, One-Time Codes and inbound replies, from a wedding domain address
 - **DNS:** Route 53
+- **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, Cab Pooling re-drafts, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp (Slice 10):** Meta Cloud API; accepted exception to India residency, like Signal and Telegram (Personal mode only)
 - **Media Processing:** `ffmpeg` pipeline to normalize videos under Meta's 16 MB H.264 cap (for WhatsApp Bulk)

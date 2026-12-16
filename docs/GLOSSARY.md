@@ -193,6 +193,9 @@ Ops Events recorded without signal, held on the Coordinator's phone until they r
 **Ops Conflict**:
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.
 
+**Hot Period**:
+A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are offered as Hot Periods by default.
+
 ## Messages & Documents
 
 **Triage Inbox**:
