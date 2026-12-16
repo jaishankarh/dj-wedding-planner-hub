@@ -22,7 +22,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 | 5 | **Cards & Replies** | Hand Delivery and Post/Courier tracking; Card QR with email One-Time Code; email Triage Inbox + Auto-Reply | 4 | 007, 010, 011 |
 | 6 | **Bookings** | Places (Google search, hand-dropped pins, Unpinned queue), Required Nights, Legs and Transfers (Transfers Provided per Ceremony, approvals), Vehicle Types with seat limits, Lodging Allocations, Travel Groups, ticket/voucher uploads, Booking Gap Report, Itineraries | 4 | 004, 015 |
 | 6a | **Cab Pooling** | Auto-drafted Planned cab Travel Groups (distance/time limits, cheapest per seat), Admin split/merge/edit, Planned → Booked, safe re-drafting | 6 | 014 |
-| 6c | **Vendors & Headcounts** | Vendors per Ceremony, Headcount Items, proposed Headcounts (Confirmed/Expected/Maximum by diet and Side), Admin revise and finalize with change log, RSVP Deadlines and Digest chasers | 4 | 004 |
+| 6c | **Vendors & Headcounts** | Vendors per Ceremony, Headcount Items, proposed Headcounts (Confirmed/Expected/Maximum by diet and Side; explained rules baseline + Bedrock India AI suggestion from de-identified aggregates), Admin revise and finalize with change log, RSVP Deadlines and Digest chasers | 4 | 004, 018 |
 | 6b | **Planning Digest** | Scheduled checklist (default 6-hourly) to Digest Recipients by Email; Telegram bot delivery once connected | 6 | 004 |
 | 7 | **Costs** | Expenses, Split Strategy, Payer and Advances, Bearing Side, Settlement, cost Permissions | 6 | 004, 008 |
 | 8 | **Coordinator app** | Capacitor Android build, Ops Events, Offline Action Queue, Ops Conflicts | 6 | 003 |

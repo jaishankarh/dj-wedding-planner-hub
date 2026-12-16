@@ -12,7 +12,7 @@
    - **Bulk Import (MVP):** CSV/Excel with column mapping, E.164 (`+91` default) phone normalization, email validation, dry-run preview, and idempotent upsert.
 2. **Multi-City / Multi-Ceremony Scheduling:**
    - Multiple ceremonies per day across venues and cities, each with media assets (PDFs and 30–60s video clips) and its own **Vendors** (caterer, event organizer, decorator...).
-   - **Headcounts:** for every **Headcount Item** of every Ceremony or journey (meals by diet, seats, return gifts, cab/bus seats), the app **proposes** a number (Confirmed / Expected / Maximum, by diet and Side); an Admin or the Super Admin revises and **finalizes** it before it goes to the Vendor. Each Ceremony has an **RSVP Deadline** that drives Digest chasers; unanswered is never treated as declined.
+   - **Headcounts:** for every **Headcount Item** of every Ceremony or journey (meals by diet, seats, return gifts, cab/bus seats), the app **proposes** a number (Confirmed / Expected / Maximum, by diet and Side) from an explained rules-based likelihood per unanswered Guest, with an AI suggestion beside it (Claude on Amazon Bedrock, India-only inference, de-identified aggregates only; ADR-018); an Admin or the Super Admin revises and **finalizes** it before it goes to the Vendor. Each Ceremony has an **RSVP Deadline** that drives Digest chasers; unanswered is never treated as declined.
    - **Household Invitations** with per-Guest **Exclusions**, plus **Individual Invitations** for single Guests.
 3. **Invitations (Multi-Channel, Email First):**
    - Designed externally and uploaded per ceremony; specific assets selectable per Household.
@@ -49,6 +49,7 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Object Storage:** **Amazon S3**, Mumbai: a private bucket (ID Proofs, tickets, vouchers, invoices) and a public bucket (Ceremony Assets, static web app) behind **CloudFront**
 - **Email:** **Amazon SES**, Mumbai: Bulk email, One-Time Codes and inbound replies, from a wedding domain address
 - **Domain & DNS:** new wedding domain registered and hosted on Route 53, records managed by script; `invites@` (Bulk), `rsvp@` (Reply-To → Triage Inbox), `codes@` (One-Time Codes)
+- **AI suggestions:** Amazon Bedrock, India geographic inference (Mumbai/Hyderabad), behind a swappable estimator; only de-identified aggregates from an allow-list, never personal data or ID Proofs (ADR-018)
 - **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, Cab Pooling re-drafts, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp, Signal, Telegram:** Personal mode only (click-to-chat / share links filled in by the app); no Meta Cloud API

@@ -15,6 +15,7 @@
      - a **One-Time Code sender** (email);
      - **object storage** (private and public buckets);
      - **place search** (ADR-015);
+     - **Headcount estimator** (ADR-018: Bedrock India first; de-identified aggregates only);
      - **error reporting**.
      Domain code never imports a provider's SDK. Stored records carry a generic `provider` and `provider_message_id`, so history survives a provider change.
 - **Considered Options:**
