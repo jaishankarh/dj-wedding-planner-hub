@@ -161,7 +161,7 @@ The Magic Link for a whole Household, shared by its Contacts: where the Househol
 The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Can change only that Guest's own attendance, Stay Window and ticket uploads.
 
 **Itinerary**:
-One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others.
+One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others. The source of truth for every Guest Notice, and downloadable as a calendar file.
 
 **RSVP**:
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
@@ -270,6 +270,13 @@ Ops Events that contradict each other for the same Guest and booking. Flagged fo
 A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are offered as Hot Periods by default.
 
 ## Messages & Documents
+
+**Guest Notice**:
+A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, or a Ceremony Update. Never raised for a Planned cab. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours.
+_Avoid_: Notification, alert, update message
+
+**Notice Run**:
+A send run, in Personal mode, through the Guest Notices owed to Households with no email Contact. Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle.
 
 **Triage Inbox**:
 The queue of free-text replies to Bulk email invitations. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
