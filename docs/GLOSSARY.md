@@ -95,6 +95,18 @@ The QR code printed identically on every card. It leads to a phone-number or ema
 **One-Time Code**:
 A short code sent to a Contact's email address, proving the person typing it in actually controls that Contact.
 
+**Vendor**:
+A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
+
+**Headcount Item**:
+One thing counted per person that a Vendor provides, for a Ceremony (meals by veg, non-veg and Jain, seats, return gifts) or for a journey (cab or bus seats on a Required Leg or Transfer).
+
+**Headcount**:
+The number for one Headcount Item. The app **proposes** it, showing Confirmed (attending), Expected (Confirmed plus a likely share of the unanswered) and Maximum (all invited minus those who declined), split by diet and Side. An Admin or the Super Admin revises it and **finalizes** it; only a Finalized Headcount is given to the Vendor, and later changes to it are logged.
+
+**RSVP Deadline**:
+The date by which an Admin wants each Ceremony's answers. Unanswered Households are chased through the Planning Digest, grouped by Inviter. After the deadline they are unanswered, past deadline, never treated as declined, and their link still works.
+
 ## Links & RSVP
 
 **Magic Link**:
