@@ -26,10 +26,10 @@ Which family a Guest belongs to: the Bride's or the Groom's.
 ## Planning & Roles
 
 **Role**:
-A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. No Role carries cost access by itself.
+A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. Apart from the Super Admin, no Role carries cost access or ID Proof access by itself.
 
 **Super Admin**:
-The person who sets the planning rules: Invitation Quotas, the Household Size Cap, and who holds which Role and Permission.
+The one person who sets the planning rules (Invitation Quotas, the Household Size Cap, who holds which Role and Permission) and who can do everything: they hold every Permission without being granted it.
 
 **Admin**:
 A family member who accepts proposals and manages guests, Invitations and bookings for everyone.
@@ -41,7 +41,7 @@ A family member who proposes the Households they want invited and, once accepted
 A field helper handling pickups, arrivals and check-ins. Sees no costs.
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send (per Channel) are granted to individuals one by one, independent of Role.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send are granted to individuals by the Super Admin; **View ID Proofs** is granted by an Admin, for chosen hotels or for all. All are given one person at a time, independent of Role. The Super Admin holds them all.
 
 **Proposed Household**:
 A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.

@@ -30,11 +30,12 @@
    - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
    - Record the **Payer** (a Side or an individual Advance) and split via `Equal`, `Weighted` or `Manual`.
    - Shares roll up to a **Bearing Side** (set per Household, overridable per Guest and per Expense) to produce the **Settlement** between Sides. Guests are never billed.
-   - Cost visibility and editing are individually granted **Permissions**, independent of Role.
+   - Cost visibility and editing are individually granted **Permissions**, independent of Role. The **Super Admin** holds every Permission.
 7. **Coordinator Operations:**
    - Offline-capable, immutable **Ops Events** (`picked_up`, `no_show`, `arrived`, `checked_in`); contradictions raise an **Ops Conflict** for an Admin.
 8. **Guest Self-Service & ID Uploads:**
    - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket; the Super Admin purges ID Proofs after the wedding.
+   - Viewing needs the **View ID Proofs** Permission, granted by an Admin per person and scoped to chosen hotels; watermarked viewing, deliberate logged downloads, per-hotel ID packs for front desks, and a full access log.
 9. **Post-Wedding Wind-Down (manual):**
    - The Super Admin moves the app through **Live → Archived → Closed** (ADR-016); nothing happens automatically. Suggested dates (ID purge +15 days, archive +30, close once Settlement is closed, max +90) only raise Planning Digest reminders. Closed = final export, then all data deleted; the domain is kept one more year for a thank-you page.
 
