@@ -49,7 +49,7 @@ Give a slice to an agent as a spec: *"Implement Slice N per docs/GLOSSARY.md and
 
 ## Open questions
 
-Settle each before the slice that needs it. Everything else from grilling session 2 (issue #1) is decided in ADR-012 to ADR-018. Further product and engineering questions (timeline, guest updates, languages, rooms, Expenses in practice, Coordinator app technology, deployment) are queued for grilling session 3 in [issue #2](https://github.com/jaishankarh/dj-wedding-planner-hub/issues/2).
+Settle each before the slice that needs it. Session 2 (issue #1) is recorded in ADR-012 to ADR-018 and session 3 (issue #2) in ADR-019 to ADR-024. Nothing below blocks Slices 0–5 except the domain name, Supabase Pro, the translation checkers and the Privacy Notice names, which each have a default. The rest are queued for grilling session 4 in [issue #3](https://github.com/jaishankarh/dj-wedding-planner-hub/issues/3), before Slice 6.
 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |

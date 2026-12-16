@@ -25,6 +25,12 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
   - [ADR-016: Post-Wedding Wind-Down Is Manual](docs/adr/016-manual-wind-down.md)
   - [ADR-017: Tech Deputies & Operational Access](docs/adr/017-tech-deputies-and-operational-access.md)
   - [ADR-018: Headcount Proposals — Explained Rules, Plus AI Inside India](docs/adr/018-headcount-proposals-rules-plus-india-ai.md)
+  - [ADR-019: Invitations Can Go Out Before Ceremony Dates Are Fixed](docs/adr/019-invitations-before-ceremony-dates.md)
+  - [ADR-020: Staging Is for Testing Only; Production Holds All Real Data](docs/adr/020-staging-for-testing-production-holds-all-real-data.md)
+  - [ADR-021: Central Logging and Error Alerts in CloudWatch, Mumbai](docs/adr/021-central-logging-in-cloudwatch-mumbai.md)
+  - [ADR-022: Assistance Requests Need Approval; Only the Super Admin Overrides](docs/adr/022-assistance-requests-approval-and-super-admin-override.md)
+  - [ADR-023: Per-Guest Diet, Food Needs and Access Needs; Consented Health Notes](docs/adr/023-per-guest-diet-access-needs-and-health-notes.md)
+  - [ADR-024: Privacy Notice, Recorded Consent and a Security Baseline](docs/adr/024-privacy-notice-recorded-consent-and-security-baseline.md)
 - **Operations:**
   - [Wedding-Day Runbook](docs/RUNBOOK.md)
   - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)
