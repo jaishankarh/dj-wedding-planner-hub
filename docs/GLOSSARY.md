@@ -203,7 +203,7 @@ One short ride a Guest must make within one city: arrival point → lodging, lod
 One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats. It is **Planned** (drafted by Cab Pooling or an Admin, nothing booked yet) or **Booked** (an Admin confirmed it with a vendor).
 
 **Hotel**:
-A Place where the families book rooms, with its Room Types. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
+A Place where the families book rooms, with its Room Types, and whether it requires *ID at check-in*. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
 
 **Room Type**:
 A kind of room a Hotel offers: how many Guests it sleeps, its usual price, how many are held for the wedding, and whether it is on the ground floor or reached by a lift.
@@ -281,7 +281,10 @@ The single response, on the same Channel, to a free-text reply. Contains the Hou
 A Guest or Household agreeing, on their link and in their language, to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when and which wording; optional ones can be withdrawn, deleting that data.
 
 **ID Proof**:
-A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.
+A Guest's government ID (a masked Aadhaar by default), asked for **only when a booking needs it**: an Approved stay at a Hotel marked *ID required at check-in*, or a Host-arranged ticket an Admin marks *ID needed* (e.g. a Tatkal train ticket). Never asked for in the RSVP otherwise. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.
+
+**Passenger Details**:
+What an Admin needs to book a Host-arranged train or flight for a Guest: name as on their ID, gender, birth date or age, and berth or seat preference. Asked only for Guests with an Approved leg by train or air; no ID number or copy unless that ticket is marked *ID needed*.
 
 **Wind-down Stage**:
 Where the app stands after the wedding, moved on only by the Super Admin, never automatically: **Live** (everything works), **Archived** (links show a thank-you page, nothing is sent, cost holders keep read-only access until the Settlement is closed) or **Closed** (final export taken, all data deleted).

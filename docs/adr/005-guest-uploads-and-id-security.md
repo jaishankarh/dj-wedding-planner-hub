@@ -1,7 +1,11 @@
 # ADR-005: Guest Uploads & ID Proof Security
 
-- **Status:** Decided (amended 2026-12-16: bucket is Amazon S3 in Mumbai, per ADR-012/013; amended 2026-12-17: purge is a Super Admin action, ADR-016; viewing is a scoped Permission)
+- **Status:** Decided (amended 2026-12-16: bucket is Amazon S3 in Mumbai, per ADR-012/013; amended 2026-12-17: purge is a Super Admin action, ADR-016; viewing is a scoped Permission; ID Proofs asked only when a booking needs them)
 - **Context:** Guests will upload self-booked tickets and sensitive government ID proofs (Aadhaar/Passport) via their Magic Link for hotel bulk check-in.
+- **When an ID Proof is asked for (amended 2026-12-17):** only when a booking actually needs it, never as part of the RSVP:
+  - a Guest with an **Approved** stay (ADR-022) at a Hotel marked *ID required at check-in*;
+  - a Host-arranged ticket an Admin marks *ID needed* (e.g. Tatkal, or an airline that asks).
+  Ordinary train and flight bookings need only **Passenger Details** (name as on ID, gender, birth date or age, berth or seat preference); the Guest carries their own original ID on the journey. The upload asks for a **masked Aadhaar** (first 8 digits hidden) or another ID by default, and the Aadhaar number itself is never typed into or stored by the app. When the booking is cancelled or the Guest moves to a Hotel that needs no ID, the request is withdrawn and any upload deleted.
 - **Decision:** Store uploads in a **private** Amazon S3 bucket in Mumbai (`ap-south-1`) using short-lived (5-minute) presigned `PUT` URLs. Viewing requires the **View ID Proofs** Permission, which no Role carries except Super Admin. An Admin grants it to individuals, scoped to chosen hotel Places (seeing only Guests with a Lodging Allocation there) or to all hotels.
   - **Viewing** happens in the app through 5-minute signed `GET` URLs, watermarked with the purpose and date (e.g. "For Hotel A check-in, <date>").
   - **Downloading** is a separate, deliberate action.
