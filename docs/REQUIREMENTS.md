@@ -13,6 +13,7 @@
 2. **Multi-City / Multi-Ceremony Scheduling:**
    - Multiple ceremonies per day across venues and cities (city and venue are Admin settings; **Ceremony Kind** defaults: Marriage → Bengaluru, Reception & Party → Puducherry), each with media assets (PDFs and 30–60s video clips) and its own **Vendors** (caterer, event organizer, decorator...).
    - **Headcounts:** for every **Headcount Item** of every Ceremony or journey (meals by diet, seats, return gifts, cab/bus seats), the app **proposes** a number (Confirmed / Expected / Maximum, by diet and Side) from an explained rules-based likelihood per unanswered Guest, with an AI suggestion beside it (Claude on Amazon Bedrock, India-only inference, de-identified aggregates only; ADR-018); an Admin or the Super Admin revises and **finalizes** it before it goes to the Vendor. Each Ceremony has an **RSVP Deadline** (default: 21 days before the first Ceremony) that drives Digest chasers; unanswered is never treated as declined.
+   - **Date to be announced** (ADR-019): a Ceremony's date and venue are optional. Invitations can be sent before they are set; the RSVP takes attendance at once, and travel and stay questions open when the date is set. Setting or changing a date or venue marks already-invited Households as needing a **Ceremony Update**.
    - **Household Invitations** with per-Guest **Exclusions**, plus **Individual Invitations** for single Guests.
 3. **Invitations (Multi-Channel, Email First):**
    - Designed externally and uploaded per ceremony; specific assets selectable per Household.

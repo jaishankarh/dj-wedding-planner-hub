@@ -60,8 +60,11 @@ How many Households (not people) one proposer may put forward, set by the Super 
 ## Ceremonies & Invitations
 
 **Ceremony**:
-One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city and venue are Admin settings, pre-filled from its Ceremony Kind.
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city and venue are Admin settings, pre-filled from its Ceremony Kind. Until an Admin sets its date it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date.
 _Avoid_: Function, event
+
+**Ceremony Update**:
+A message telling Households already sent an Invitation to a Ceremony that its date or venue has been set or changed. Every such Household is marked as needing one until it is sent.
 
 **Ceremony Kind**:
 What sort of Ceremony it is, with a default city that an Admin or the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
