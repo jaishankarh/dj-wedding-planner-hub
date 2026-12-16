@@ -1,6 +1,6 @@
 # ADR-002: Dual-Channel WhatsApp & Media Delivery
 
-- **Status:** Decided (amended 2026-12-14: personal sending is the default; Bulk is a granted Permission; physical delivery tracked per Household)
+- **Status:** Superseded by [ADR-011](011-channel-agnostic-dispatch-email-first.md) (2026-12-16): WhatsApp is now one Channel among several, and email goes first.
 - **Context:** Most invitations should come from someone the family knows. Only a few agreed people should send from the shared number. Ceremony assets include PDFs and 30–60s videos. Printed cards are identical and hand-delivered.
 - **Decision:**
   - **Personal (default):** Every Inviter/Admin sends their own accepted Households' Invitations via the Android Share Sheet / `wa.me` deep links. The tap is logged as an Invitation Dispatch; delivery cannot be confirmed.

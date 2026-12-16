@@ -13,7 +13,7 @@ One person in a Household. May be pre-listed by the planners, added by the House
 _Avoid_: Attendee, invitee
 
 **Contact**:
-A phone number that receives Invitations and Magic Links. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
+One way to reach a Household: a phone number, an email address or a postal address. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
 _Avoid_: Phone, primary contact
 
 **Household Size Cap**:
@@ -41,10 +41,10 @@ A family member who proposes the Households they want invited and, once accepted
 A field helper handling pickups, arrivals and check-ins. Sees no costs.
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send are granted to individuals one by one, independent of Role.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send (per Channel) are granted to individuals one by one, independent of Role.
 
 **Proposed Household**:
-A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number are merged, showing every proposer.
+A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
 _Avoid_: Draft guest, pending invite
 
 **Acceptance**:
@@ -68,17 +68,28 @@ Who is asked to a Ceremony: either a **Household Invitation** (every Guest in th
 **Exclusion**:
 A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi.
 
-**Invitation Dispatch**:
-One sending of an accepted Household's Invitation, recording who sent it, how, and what was sent. **Personal** (the sender's own WhatsApp; everyone's default, logged on tap but not confirmable), **Bulk** (the shared WhatsApp number; Bulk Send Permission only) or **Physical**.
+**Channel**:
+A way an Invitation reaches a Household: Email, WhatsApp, Signal, Hand Delivery or Post/Courier.
+_Avoid_: Medium, method
 
-**Physical Delivery**:
-The hand delivery of a printed card to one Household: who is delivering it (by default its proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
+**Preferred Channel**:
+The Channel a Household is best reached on; the default suggestion when sending.
+
+**Invitation Dispatch**:
+One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app (everyone's default; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address or WhatsApp number (Bulk Send Permission only; not available on Signal).
+
+**Hand Delivery**:
+A printed card carried to one Household: who is delivering it (by default its proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
+_Avoid_: Physical Delivery
+
+**Post/Courier Dispatch**:
+A printed card sent by post or courier to a Household's postal address, with carrier, tracking number and status (Dispatched, Delivered or Returned).
 
 **Card QR**:
-The QR code printed identically on every card. It leads to a phone-number entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
+The QR code printed identically on every card. It leads to a phone-number or email entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
 
 **One-Time Code**:
-A short code sent by WhatsApp to a Contact, proving the person typing that number holds the phone.
+A short code sent to a Contact's email address or WhatsApp number, proving the person typing it in actually controls that Contact.
 
 ## Links & RSVP
 
@@ -163,10 +174,10 @@ Ops Events that contradict each other for the same Guest and booking. Flagged fo
 ## Messages & Documents
 
 **Triage Inbox**:
-The queue of free-text WhatsApp replies to the bulk number. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
+The queue of free-text replies to Bulk invitations (email, and WhatsApp once live). A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
 
 **Auto-Reply**:
-The single response to a free-text WhatsApp reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
+The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
 
 **ID Proof**:
 A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed after the wedding.
