@@ -60,8 +60,11 @@ How many Households (not people) one proposer may put forward, set by the Super 
 ## Ceremonies & Invitations
 
 **Ceremony**:
-One scheduled event with its own date, venue and city. Several may fall on one day, across cities.
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city and venue are Admin settings, pre-filled from its Ceremony Kind.
 _Avoid_: Function, event
+
+**Ceremony Kind**:
+What sort of Ceremony it is, with a default city that an Admin or the Super Admin can change: **Marriage** (the wedding rituals) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry.
 
 **Ceremony Asset**:
 An externally designed card, image or short video for one Ceremony.
