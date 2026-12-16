@@ -108,7 +108,7 @@ One thing counted per person that a Vendor provides, for a Ceremony (meals by ve
 The number for one Headcount Item. The app **proposes** it, showing Confirmed (attending), Expected (Confirmed plus a likely share of the unanswered) and Maximum (all invited minus those who declined), split by diet and Side. An Admin or the Super Admin revises it and **finalizes** it; only a Finalized Headcount is given to the Vendor, and later changes to it are logged.
 
 **RSVP Deadline**:
-The date by which an Admin wants each Ceremony's answers. Unanswered Households are chased through the Planning Digest, grouped by Inviter. After the deadline they are unanswered, past deadline, never treated as declined, and their link still works.
+The date by which an Admin wants each Ceremony's answers, by default three weeks before the first Ceremony. Unanswered Households are chased through the Planning Digest, grouped by Inviter. After the deadline they are unanswered, past deadline, never treated as declined, and their link still works.
 
 **Availability**:
 What is on offer in each city: its Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types.

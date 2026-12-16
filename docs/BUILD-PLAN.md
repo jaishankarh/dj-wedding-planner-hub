@@ -8,7 +8,20 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 - **Register a wedding domain on Route 53** (auto-renew, transfer lock) and set up `invites@`, `rsvp@` and `codes@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
 - **Set up shared access (ADR-017):** a family mailbox as the account email for AWS, Supabase, Google Maps Platform and the domain; personal admin logins with two-factor for the builder and each Tech Deputy (one from each Side); AWS Budgets alerts at $25 and $50.
-- **Work backwards from the date invitations must go out:** Slices 0–5 must be done by then. Slices 6–9 can follow during the RSVP period.
+- **Work backwards from the first Ceremony (C).** The Ceremony dates are not fixed yet, so the timeline is kept as offsets from C (see below). Ceremony dates and every offset are Admin settings.
+
+## Timeline (relative to the first Ceremony, C)
+
+The Indian Railways booking window opens 60 days before travel, so out-of-town Households need their Invitations before then.
+
+| When | Milestone | Slices that must be done |
+| :-- | :-- | :-- |
+| C − 65 days | Invitations go out (Bulk Email and Personal sends begin; printed cards start to be handed out) | 0–4, plus the Card QR from Slice 5 |
+| C − 58 days | Within a week of the first sends | Rest of Slice 5 (Hand Delivery and Post/Courier tracking, Triage Inbox, Auto-Reply) |
+| C − 45 days | Admins start booking Host-arranged legs and rooms as RSVPs arrive | 6 (Bookings) |
+| C − 21 days | RSVP Deadline (default for every Ceremony) | 6a (Cab Pooling), 6b (Planning Digest), 6c (Vendors & Headcounts) |
+| C − 10 days | Costs, ID Proofs and field operations are ready | 7, 8, 9 |
+| C − 7 days | Finalized Headcounts go to Vendors; change freeze starts (ADR-017) | — |
 
 ## Slices
 
@@ -40,4 +53,5 @@ Settle each before the slice that needs it. Everything else from grilling sessio
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
 | Wedding domain name (registered on Route 53) | Slice 0 | A new name, not a subdomain of any business; the families choose |
+| Ceremony dates (and so the calendar dates of the Timeline) | Slice 3 | Deferred: not known yet. The Timeline above is in offsets from C until they are set |
 | Google Maps terms on caching coordinates: keep place ID and refresh pins, or treat Admin-confirmed pins as the families' own data? (ADR-015) | Slice 6 | Check Google's current Service Specific Terms before building Places |
