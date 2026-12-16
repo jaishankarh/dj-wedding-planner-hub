@@ -177,7 +177,7 @@ Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Dis
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
 
 **Assistance Request**:
-A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved or Declined; only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves.
+A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved or Declined; only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
 
 **Transfer Need**:
 Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place and a time (arrival or departure time, or when to be picked up).
@@ -276,7 +276,7 @@ A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremon
 ## Messages & Documents
 
 **Guest Notice**:
-A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, or a Ceremony Update. Never raised for a Planned cab. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours; Ceremony Updates go out when their Schedule Change is confirmed.
+A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, an Assistance Request Declined, an Assistance Request Approved that needs something from the Guest (Passenger Details or an ID Proof), or a Ceremony Update. Never raised for a Planned cab or a request still Requested. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours; Ceremony Updates go out when their Schedule Change is confirmed.
 _Avoid_: Notification, alert, update message
 
 **Notice Run**:

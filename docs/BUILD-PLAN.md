@@ -54,7 +54,6 @@ Settle each before the slice that needs it. Session 2 (issue #1) is recorded in 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
-| **Assistance Request decisions as Guest Notices** (session 4, Q1c) | Slice 6 | Yes, both Approved and Declined |
 | **Room drafting** (Q9): auto-draft Lodging Allocations into Room Types, keeping families together? | Slice 6 | Yes, like Cab Pooling: Planned rooms drafted by Household, respecting sleeps; Admins edit and book |
 | **Held rooms** (Q10): room blocks per Hotel and date, release deadlines, running out | Slice 6 | Rooms held per Room Type and night with a release date; the Digest warns before release and when held rooms run out |
 | **Day-of operations** (Q11): Coordinator assignment, driver details to Guests, Coordinator day view | Slice 8 | Coordinators assigned to Places and Travel Groups; driver name and number added to the Booked cab and shown on the Itinerary |
