@@ -41,6 +41,10 @@
 9. **Post-Wedding Wind-Down (manual):**
    - The Super Admin moves the app through **Live → Archived → Closed** (ADR-016); nothing happens automatically. Suggested dates (ID purge +15 days, archive +30, close once Settlement is closed, max +90) only raise Planning Digest reminders. Closed = final export, then all data deleted; the domain is kept one more year for a thank-you page.
 
+10. **Setup Panel (Super Admin):**
+   - One place to manage the wedding's setup: **Ceremonies** (Kind, date, city, venue; Kind defaults Marriage → Bengaluru incl. pre-wedding rituals, Reception & Party → Puducherry), **Places** and **Gateways**, **Hotels** with **Room Types** (sleeps, usual price, rooms held), **Travel Options** between Places (offered ones feed Cab Pooling, recommended ones show in the RSVP), **Vendors** and **Vehicle Types**.
+   - A per-city **Availability** view: what Gateways, Hotels, Travel Options, Vendors and Vehicle Types each city has. Others need the **Manage Setup** Permission.
+
 ## Proposed Stack (India-First, On-Demand / Low-Cost)
 Everything that can be kept in India is kept in India (ADR-012); providers are swappable behind provider-neutral interfaces. Choices and alternatives: ADR-013.
 - **Backend:** FastAPI (Python) container on **AWS Lambda**, Mumbai (`ap-south-1`), via the Lambda Web Adapter and a Function URL; reserved concurrency capped

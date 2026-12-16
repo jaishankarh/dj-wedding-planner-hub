@@ -45,7 +45,7 @@ _Avoid_: My guests, my list
 A field helper handling pickups, arrivals and check-ins. Sees no costs.
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send are granted to individuals by the Super Admin; **View ID Proofs** is granted by an Admin, for chosen hotels or for all. All are given one person at a time, independent of Role. The Super Admin holds them all.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement) and Bulk Send are granted to individuals by the Super Admin; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) is granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
 
 **Proposed Household**:
 A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
@@ -64,7 +64,7 @@ One scheduled event with its own date, venue and city. Several may fall on one d
 _Avoid_: Function, event
 
 **Ceremony Kind**:
-What sort of Ceremony it is, with a default city that an Admin or the Super Admin can change: **Marriage** (the wedding rituals) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry.
+What sort of Ceremony it is, with a default city that an Admin or the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
 
 **Ceremony Asset**:
 An externally designed card, image or short video for one Ceremony.
@@ -109,6 +109,12 @@ The number for one Headcount Item. The app **proposes** it, showing Confirmed (a
 
 **RSVP Deadline**:
 The date by which an Admin wants each Ceremony's answers. Unanswered Households are chased through the Planning Digest, grouped by Inviter. After the deadline they are unanswered, past deadline, never treated as declined, and their link still works.
+
+**Availability**:
+What is on offer in each city: its Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types.
+
+**Setup Panel**:
+Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission.
 
 ## Links & RSVP
 
@@ -159,6 +165,15 @@ One short ride a Guest must make within one city: arrival point → lodging, lod
 
 **Travel Group**:
 One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats. It is **Planned** (drafted by Cab Pooling or an Admin, nothing booked yet) or **Booked** (an Admin confirmed it with a vendor).
+
+**Hotel**:
+A Place where the families book rooms, with its Room Types. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
+
+**Room Type**:
+A kind of room a Hotel offers: how many Guests it sleeps, its usual price, and how many are held for the wedding.
+
+**Travel Option**:
+A way to make a journey between two Places that the families offer or recommend, e.g. Chennai airport → Puducherry by Tempo Traveller from a cab Vendor (about 3 hours), or a suggested train for Guests arranging their own travel. Cab Pooling drafts only from offered ones; the RSVP shows the recommended ones.
 
 **Vehicle Type**:
 A kind of cab the families hire, with its seats and usual price, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
