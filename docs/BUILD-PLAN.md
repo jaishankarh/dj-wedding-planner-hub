@@ -24,7 +24,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 | 6b | **Planning Digest** | Scheduled checklist (default 6-hourly) to Digest Recipients by Email; Telegram bot delivery once connected | 6 | 004 |
 | 7 | **Costs** | Expenses, Split Strategy, Payer and Advances, Bearing Side, Settlement, cost Permissions | 6 | 004, 008 |
 | 8 | **Coordinator app** | Capacitor Android build, Ops Events, Offline Action Queue, Ops Conflicts | 6 | 003 |
-| 9 | **ID Proofs** | Private uploads, viewing rights, post-wedding purge | 4 | 005 |
+| 9 | **ID Proofs & Wind-down** | Private uploads, viewing rights, Super Admin ID purge, Wind-down Stages (Live → Archived → Closed), final export, suggested-date reminders in the Digest | 4 | 005, 016 |
 
 ## How to run each slice
 

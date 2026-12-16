@@ -205,7 +205,10 @@ The queue of free-text replies to Bulk email invitations. A reply from a Contact
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
 
 **ID Proof**:
-A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed after the wedding.
+A Guest's government ID, uploaded for hotel check-in. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.
+
+**Wind-down Stage**:
+Where the app stands after the wedding, moved on only by the Super Admin, never automatically: **Live** (everything works), **Archived** (links show a thank-you page, nothing is sent, cost holders keep read-only access until the Settlement is closed) or **Closed** (final export taken, all data deleted).
 
 **Import Batch**:
 One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone. Every row names the proposer whose Invitation Quota it counts against; rows that would exceed that Quota are rejected in the preview. A status column sets each row to Proposed (the default when blank) or Accepted; Accepted rows apply only if the uploader may accept for that proposer.

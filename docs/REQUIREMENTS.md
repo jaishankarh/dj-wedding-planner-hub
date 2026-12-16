@@ -34,7 +34,9 @@
 7. **Coordinator Operations:**
    - Offline-capable, immutable **Ops Events** (`picked_up`, `no_show`, `arrived`, `checked_in`); contradictions raise an **Ops Conflict** for an Admin.
 8. **Guest Self-Service & ID Uploads:**
-   - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket with post-wedding auto-purge.
+   - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket; the Super Admin purges ID Proofs after the wedding.
+9. **Post-Wedding Wind-Down (manual):**
+   - The Super Admin moves the app through **Live → Archived → Closed** (ADR-016); nothing happens automatically. Suggested dates (ID purge +15 days, archive +30, close once Settlement is closed, max +90) only raise Planning Digest reminders. Closed = final export, then all data deleted; the domain is kept one more year for a thank-you page.
 
 ## Proposed Stack (India-First, On-Demand / Low-Cost)
 Everything that can be kept in India is kept in India (ADR-012); providers are swappable behind provider-neutral interfaces. Choices and alternatives: ADR-013.

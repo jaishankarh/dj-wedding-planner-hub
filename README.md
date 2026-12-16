@@ -22,5 +22,6 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
   - [ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups](docs/adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)
   - [ADR-014: Cab Pooling Drafts Cabs, Admins Book Them](docs/adr/014-cab-pooling-plans-never-books.md)
   - [ADR-015: Places from Google Map Search, with Hand-Dropped Pins as Fallback](docs/adr/015-place-search-google-with-manual-pins.md)
+  - [ADR-016: Post-Wedding Wind-Down Is Manual](docs/adr/016-manual-wind-down.md)
 - **Operations:**
   - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)
