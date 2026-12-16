@@ -34,7 +34,7 @@ Give a slice to an agent as a spec: *"Implement Slice N per docs/GLOSSARY.md and
 
 ## Open questions
 
-Settle each before the slice that needs it. Everything else from grilling session 2 (issue #1) is decided in ADR-012 to ADR-018.
+Settle each before the slice that needs it. Everything else from grilling session 2 (issue #1) is decided in ADR-012 to ADR-018. Further product and engineering questions (timeline, guest updates, languages, rooms, Expenses in practice, Coordinator app technology, deployment) are queued for grilling session 3 in [issue #2](https://github.com/jaishankarh/dj-wedding-planner-hub/issues/2).
 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
