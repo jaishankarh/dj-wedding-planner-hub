@@ -5,6 +5,7 @@ Operations, guest logistics, dual-channel WhatsApp invitations, RSVP tracking, m
 ## Documentation
 - [Base Requirements & Plan](docs/REQUIREMENTS.md)
 - [Domain Glossary](docs/GLOSSARY.md)
+- [Build Plan & Open Questions](docs/BUILD-PLAN.md)
 - **Architecture Decision Records (ADRs):**
   - [ADR-001: Backend & Permission-Based Access](docs/adr/001-backend-and-rbac.md)
   - [ADR-002: Dual-Channel WhatsApp & Media Delivery](docs/adr/002-whatsapp-dual-channel.md)
