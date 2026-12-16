@@ -87,14 +87,18 @@ How many Households (not people) one proposer may put forward, set by the Super 
 ## Ceremonies & Invitations
 
 **Ceremony**:
-One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city and venue are Admin settings, pre-filled from its Ceremony Kind. Until an Admin sets its date it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date.
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date.
 _Avoid_: Function, event
 
 **Ceremony Update**:
-A message telling Households already sent an Invitation to a Ceremony that its date or venue has been set or changed. Every such Household is marked as needing one until it is sent.
+A Household-level Guest Notice telling Households already sent an Invitation to a Ceremony that its schedule has been set or changed, with the Household Link and any updated Ceremony Asset. Not a new Invitation. Emailed automatically when the Super Admin confirms the Schedule Change; every Household it did not reach (no email, bounced, postal only) stays marked as needing one until it is sent from a Notice Run or marked done.
+
+**Schedule Change**:
+Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out.
+_Avoid_: Reschedule, date change
 
 **Ceremony Kind**:
-What sort of Ceremony it is, with a default city that an Admin or the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
+What sort of Ceremony it is, with a default city that only the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
 
 **Ceremony Asset**:
 An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
@@ -147,7 +151,7 @@ The date by which an Admin wants each Ceremony's answers, by default three weeks
 What is on offer in each city: its Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types.
 
 **Setup Panel**:
-Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission.
+Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change.
 
 ## Links & RSVP
 
@@ -272,11 +276,11 @@ A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremon
 ## Messages & Documents
 
 **Guest Notice**:
-A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, or a Ceremony Update. Never raised for a Planned cab. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours.
+A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, or a Ceremony Update. Never raised for a Planned cab. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours; Ceremony Updates go out when their Schedule Change is confirmed.
 _Avoid_: Notification, alert, update message
 
 **Notice Run**:
-A send run, in Personal mode, through the Guest Notices owed to Households with no email Contact. Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle.
+A send run, in Personal mode, through the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
 
 **Triage Inbox**:
 The queue of free-text replies to Bulk email invitations. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
