@@ -21,6 +21,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 | 4 | **Links, RSVP & Email** ← *first slice the family can use* | Household Link, Guest Link, RSVP (attendance, Travel/Stay/Transfer Needs, Stay Window), self-added Guests within Size Cap; Invitation Dispatch log; Personal mode for Email, WhatsApp, Signal and Telegram (`mailto:`, `wa.me`, Signal and Telegram share); **Bulk Email** with delivery/bounce status | 3 | 004, 011 |
 | 5 | **Cards & Replies** | Hand Delivery and Post/Courier tracking; Card QR with email One-Time Code; email Triage Inbox + Auto-Reply | 4 | 007, 010, 011 |
 | 6 | **Bookings** | Required Nights, Legs and Transfers (Transfers Provided per Ceremony, approvals), Vehicle Types with seat limits, Lodging Allocations, Travel Groups, ticket/voucher uploads, Booking Gap Report, Itineraries | 4 | 004 |
+| 6a | **Cab Pooling** | Auto-drafted Planned cab Travel Groups (distance/time limits, cheapest per seat), Admin split/merge/edit, Planned → Booked, safe re-drafting | 6 | 014 |
 | 6b | **Planning Digest** | Scheduled checklist (default 6-hourly) to Digest Recipients by Email; Telegram bot and WhatsApp delivery once those Channels are connected | 6 | 004 |
 | 7 | **Costs** | Expenses, Split Strategy, Payer and Advances, Bearing Side, Settlement, cost Permissions | 6 | 004, 008 |
 | 8 | **Coordinator app** | Capacitor Android build, Ops Events, Offline Action Queue, Ops Conflicts | 6 | 003 |

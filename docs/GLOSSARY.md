@@ -132,7 +132,7 @@ One journey a Guest must make, e.g. Home → Bailhongal, derived from the cities
 One short ride a Guest must make within one city: arrival point → lodging, lodging ↔ Ceremony venue, or lodging → departure point. Arises from a Needed Transfer Need when the Ceremony is marked **Transfers Provided** by an Admin, or when an Admin approves that request; otherwise the request is listed as requested, not offered.
 
 **Travel Group**:
-One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats.
+One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats. It is **Planned** (drafted by Cab Pooling or an Admin, nothing booked yet) or **Booked** (an Admin confirmed it with a vendor).
 
 **Vehicle Type**:
 A kind of cab the families hire, with its seats and usual price, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
@@ -142,8 +142,11 @@ _Avoid_: Trip, ride
 One room booked for one or more Guests over a run of nights.
 _Avoid_: Room booking
 
+**Cab Pooling**:
+The app drafting Planned Travel Groups by putting Guests with nearby pickups at similar times, heading the same way, into the fewest, cheapest-per-seat cabs. It re-drafts only Planned groups no Admin has edited, and never books anything.
+
 **Unmet Need**:
-A Required Night, Required Leg or Required Transfer that no booking covers yet. A need is Booked only when all its Required Nights, Legs or Transfers are covered.
+A Required Night, Required Leg or Required Transfer that no Booked booking covers yet (a Planned cab shows as Planned, not Booked). A need is Booked only when all its Required Nights, Legs or Transfers are covered.
 
 **Booking Gap Report**:
 The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Not needed, unanswered and requested-not-offered Transfers listed separately.

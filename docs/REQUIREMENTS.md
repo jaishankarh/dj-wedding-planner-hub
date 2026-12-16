@@ -24,7 +24,7 @@
 5. **Multi-Leg Travel & Lodging (Out-of-App Booking):**
    - Upload flight/train/cab PDFs and hotel vouchers; associate any Guests (across or within Households) to rooms and cabs.
    - Derive **Required Nights** and **Required Legs** per Guest from their Ceremonies and Stay Window; the Admin **Booking Gap Report** shows what is Booked vs Unmet.
-   - RSVP asks **Transfer Needs** (local rides to/from each Ceremony and arrival/departure points); Admins turn them into **Required Transfers** (per Ceremony *Transfers Provided*, or one by one). Cab Travel Groups have a **Vehicle Type** (seats, usual price) and never exceed its seats.
+   - RSVP asks **Transfer Needs** (local rides to/from each Ceremony and arrival/departure points); Admins turn them into **Required Transfers** (per Ceremony *Transfers Provided*, or one by one). Cab Travel Groups have a **Vehicle Type** (seats, usual price) and never exceed its seats. **Cab Pooling** auto-drafts *Planned* cabs (nearby pickups, similar times, cheapest per seat); Admins edit them and mark them *Booked* (ADR-014).
    - A **Planning Digest** checklist (default every 6 hours, configurable) goes to **Digest Recipients** on each connected Channel they chose (Email first; Telegram bot and WhatsApp when connected; never Signal). No costs.
 6. **Actual Cost, Lump-Sum Bills & Side Settlement:**
    - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
