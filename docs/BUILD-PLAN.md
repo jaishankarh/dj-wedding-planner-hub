@@ -18,9 +18,10 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 | 1 | **People & Permissions** | Users, Roles, individually granted Permissions (incl. Bulk Send per Channel), Super Admin settings (Invitation Quotas, Household Size Cap) | 0 | 001, 009 |
 | 2 | **Planning** | Contacts (phone, email, postal address), Households, Preferred Channel, Guests, Sides, Proposed Households, merge by phone or email, Admin acceptance queue, Quota counting; bulk import with proposer and status columns | 1 | 006, 009 |
 | 3 | **Ceremonies & Invitations** | Ceremonies, Ceremony Assets (public S3 bucket + CloudFront), Household and Individual Invitations, Exclusions | 2 | 004 |
-| 4 | **Links, RSVP & Email** ← *first slice the family can use* | Household Link, Guest Link, RSVP (attendance, Travel/Stay Need, Stay Window), self-added Guests within Size Cap; Invitation Dispatch log; Personal mode for Email, WhatsApp, Signal and Telegram (`mailto:`, `wa.me`, Signal and Telegram share); **Bulk Email** with delivery/bounce status | 3 | 004, 011 |
+| 4 | **Links, RSVP & Email** ← *first slice the family can use* | Household Link, Guest Link, RSVP (attendance, Travel/Stay/Transfer Needs, Stay Window), self-added Guests within Size Cap; Invitation Dispatch log; Personal mode for Email, WhatsApp, Signal and Telegram (`mailto:`, `wa.me`, Signal and Telegram share); **Bulk Email** with delivery/bounce status | 3 | 004, 011 |
 | 5 | **Cards & Replies** | Hand Delivery and Post/Courier tracking; Card QR with email One-Time Code; email Triage Inbox + Auto-Reply | 4 | 007, 010, 011 |
-| 6 | **Bookings** | Required Nights and Legs, Lodging Allocations, Travel Groups, ticket/voucher uploads, Booking Gap Report, Itineraries | 4 | 004 |
+| 6 | **Bookings** | Required Nights, Legs and Transfers (Transfers Provided per Ceremony, approvals), Vehicle Types with seat limits, Lodging Allocations, Travel Groups, ticket/voucher uploads, Booking Gap Report, Itineraries | 4 | 004 |
+| 6b | **Planning Digest** | Scheduled checklist (default 6-hourly) to Digest Recipients by Email; Telegram bot and WhatsApp delivery once those Channels are connected | 6 | 004 |
 | 7 | **Costs** | Expenses, Split Strategy, Payer and Advances, Bearing Side, Settlement, cost Permissions | 6 | 004, 008 |
 | 8 | **Coordinator app** | Capacitor Android build, Ops Events, Offline Action Queue, Ops Conflicts | 6 | 003 |
 | 9 | **ID Proofs** | Private uploads, viewing rights, post-wedding purge | 4 | 005 |

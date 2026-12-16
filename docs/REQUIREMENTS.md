@@ -19,11 +19,13 @@
    - Printed cards are identical: **Hand Delivery** (deliverer + `To deliver → Delivered`) or **Post/Courier** (carrier, tracking number, `Dispatched → Delivered / Returned`). Every card carries one **Card QR**: phone or email + a **One-Time Code** (email first, WhatsApp later) opens that Household's RSVP.
 4. **RSVP, Links & Reply Triage:**
    - One **Household Link** (RSVP for everyone, add people) and one **Guest Link** per Guest (personal Itinerary incl. shared cabs/rooms/tickets; edits only their own attendance, Stay Window and uploads). A link never shows another Household.
-   - RSVP captures attendance per Guest per Ceremony, **Travel Need** and **Stay Need** (`Host-arranged` / `Self-arranged` / `Not needed`), and **Stay Window**. No cost information.
+   - RSVP captures attendance per Guest per Ceremony, **Travel Need** and **Stay Need** (`Host-arranged` / `Self-arranged` / `Not needed`), **Transfer Needs**, and **Stay Window**. No cost information.
    - Direct replies (email first, WhatsApp later) land in a **Triage Inbox**; an Auto-Reply on the same Channel sends the Household Link only when the sender matches exactly one Household, otherwise just a Coordinator's number, and the message is marked Unmatched.
 5. **Multi-Leg Travel & Lodging (Out-of-App Booking):**
    - Upload flight/train/cab PDFs and hotel vouchers; associate any Guests (across or within Households) to rooms and cabs.
    - Derive **Required Nights** and **Required Legs** per Guest from their Ceremonies and Stay Window; the Admin **Booking Gap Report** shows what is Booked vs Unmet.
+   - RSVP asks **Transfer Needs** (local rides to/from each Ceremony and arrival/departure points); Admins turn them into **Required Transfers** (per Ceremony *Transfers Provided*, or one by one). Cab Travel Groups have a **Vehicle Type** (seats, usual price) and never exceed its seats.
+   - A **Planning Digest** checklist (default every 6 hours, configurable) goes to **Digest Recipients** on each connected Channel they chose (Email first; Telegram bot and WhatsApp when connected; never Signal). No costs.
 6. **Actual Cost, Lump-Sum Bills & Side Settlement:**
    - Log actual costs (`base`, `extras`, `tax`), linked to 0, 1 or many rooms/cabs.
    - Record the **Payer** (a Side or an individual Advance) and split via `Equal`, `Weighted` or `Manual`.

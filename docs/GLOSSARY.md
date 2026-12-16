@@ -106,13 +106,16 @@ The Magic Link for one Guest, showing their Itinerary. Sent to the Guest's own n
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others.
 
 **RSVP**:
-A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need and Stay Window. Never contains cost or payment information.
+A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
 **Travel Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered.
+
+**Transfer Need**:
+Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered; a Guest not in Host-arranged lodging also gives a pickup place.
 
 **Stay Window**:
 A Guest's arrival and departure dates, or "same day".
@@ -125,8 +128,14 @@ One night a Guest must be lodged in a particular city, derived from their Stay W
 **Required Leg**:
 One journey a Guest must make, e.g. Home → Bailhongal, derived from the cities of their Ceremonies in date order.
 
+**Required Transfer**:
+One short ride a Guest must make within one city: arrival point → lodging, lodging ↔ Ceremony venue, or lodging → departure point. Arises from a Needed Transfer Need when the Ceremony is marked **Transfers Provided** by an Admin, or when an Admin approves that request; otherwise the request is listed as requested, not offered.
+
 **Travel Group**:
-One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Legs.
+One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats.
+
+**Vehicle Type**:
+A kind of cab the families hire, with its seats and usual price, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
 _Avoid_: Trip, ride
 
 **Lodging Allocation**:
@@ -134,10 +143,16 @@ One room booked for one or more Guests over a run of nights.
 _Avoid_: Room booking
 
 **Unmet Need**:
-A Required Night or Required Leg of a Host-arranged Guest that no booking covers yet. A need is Booked only when all its Required Nights or Legs are covered.
+A Required Night, Required Leg or Required Transfer that no booking covers yet. A need is Booked only when all its Required Nights, Legs or Transfers are covered.
 
 **Booking Gap Report**:
-The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Not needed and unanswered listed separately.
+The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Not needed, unanswered and requested-not-offered Transfers listed separately.
+
+**Planning Digest**:
+A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Unmet Needs (travel, rooms, transfers), Ops Conflicts and Unmatched replies. Done items drop off. Never contains costs.
+
+**Digest Recipient**:
+A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email first; Telegram and WhatsApp when connected; never Signal).
 
 ## Costs
 
