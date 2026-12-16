@@ -14,7 +14,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 | # | Slice | Scope | Depends on | ADRs |
 | :-- | :-- | :-- | :-- | :-- |
-| 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app; deploy API to Lambda (Mumbai) + Supabase (Mumbai); S3 private/public buckets + CloudFront; SES wired up; provider-neutral sender/storage interfaces; EventBridge Scheduler for recurring jobs; hourly DB backups (`ops/db-backup/`) with a restore drill by every Tech Deputy; secrets in SSM; staff login by email One-Time Code | — | 001, 012, 013, 017 |
+| 0 | **Skeleton** | FastAPI + Postgres migrations, React + Vite app; deploy API to Lambda (Mumbai) + Supabase (Mumbai); S3 private/public buckets + CloudFront; SES wired up; provider-neutral sender/storage interfaces; EventBridge Scheduler for recurring jobs; hourly DB backups (`ops/db-backup/`) with a restore drill by every Tech Deputy; secrets in SSM; staff login by email One-Time Code (30-day sessions, Admin sign-out) | — | 001, 012, 013, 017 |
 | 1 | **People & Permissions** | Users, Roles, individually granted Permissions (incl. Bulk Send per Channel), Super Admin settings (Invitation Quotas, Household Size Cap) | 0 | 001, 009 |
 | 2 | **Planning** | Contacts (phone, email, postal address), Households, Preferred Channel, Guests, Sides, Proposed Households, merge by phone or email, Admin acceptance queue, Quota counting; bulk import with proposer and status columns | 1 | 006, 009 |
 | 3 | **Ceremonies & Invitations** | Ceremonies, Ceremony Assets (public S3 bucket + CloudFront), Household and Individual Invitations, Exclusions | 2 | 004 |
@@ -38,7 +38,6 @@ Settle each before the slice that needs it.
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
-| Staff login: email One-Time Code only, or also phone? | Slice 0 | Email code only |
 | Can every Coordinator see ID Proofs, or only those granted it? | Slice 9 | Make it a Permission, like costs |
 | What do Inviters see after Acceptance: their Households' RSVPs and bookings, or nothing beyond sending? | Slice 4 | RSVP status of their own Households only |
 | Catering headcount: per Ceremony from RSVPs? What cutoff date ends "unanswered"? | Slice 4 | Per Ceremony; Super Admin sets the cutoff |

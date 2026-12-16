@@ -156,7 +156,7 @@ A Required Night, Required Leg or Required Transfer that no Booked booking cover
 The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Not needed, unanswered and requested-not-offered Transfers listed separately.
 
 **Planning Digest**:
-A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Unmet Needs (travel, rooms, transfers), Ops Conflicts and Unmatched replies. Done items drop off. Never contains costs.
+A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Unmet Needs (travel, rooms, transfers), Unpinned Places, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
 A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
