@@ -82,6 +82,9 @@ A named Guest left out of a Household Invitation to one Ceremony, e.g. the men o
 A way an Invitation reaches a Household: Email, WhatsApp, Signal, Telegram, Hand Delivery or Post/Courier.
 _Avoid_: Medium, method
 
+**Preferred Language**:
+The language a Household reads best: English, Kannada, Tamil or Hindi. Its Household Link, Guest Links and the messages sent to it use that language; anyone on the link can switch it. Staff screens are English only.
+
 **Preferred Channel**:
 The Channel a Household is best reached on; the default suggestion when sending.
 
