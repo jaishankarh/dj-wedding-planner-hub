@@ -12,6 +12,18 @@ _Avoid_: Party, family, group
 One person in a Household. May be pre-listed by the planners, added by the Household itself (trusted as attending immediately), or added by an Admin on a guest's behalf.
 _Avoid_: Attendee, invitee
 
+**Diet**:
+Per Guest: Veg, Non-veg or Jain.
+
+**Food Need**:
+Per Guest, any of: No sugar, Low salt, Satvik (no onion or garlic), Vegan. Reaches caterers only as counts.
+
+**Access Need**:
+Per Guest, any of: Wheelchair, Can't manage stairs, Needs help walking. Steers rooms and cabs and shows on Coordinators' pickup lists.
+
+**Health Note**:
+An optional, consented note that a Guest is Diabetic, has High BP or another condition. Seen only by holders of View Health Notes, withdrawable at any time, and purged with ID Proofs after the wedding. Never part of a Headcount.
+
 **Contact**:
 One way to reach a Household: a phone number (WhatsApp, Signal or Telegram), an email address or a postal address. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
 _Avoid_: Phone, primary contact
@@ -46,6 +58,9 @@ A field helper handling pickups, arrivals and check-ins. Sees no costs.
 
 **Permission**:
 One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) is granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
+
+**View Health Notes**:
+The Permission to see Health Notes, granted only by the Super Admin; every view is logged.
 
 **Super Admin Override**:
 The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it.
@@ -117,7 +132,7 @@ A short code sent to a Contact's email address, proving the person typing it in 
 A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
 
 **Headcount Item**:
-One thing counted per person that a Vendor provides, for a Ceremony (meals by veg, non-veg and Jain, seats, return gifts) or for a journey (cab or bus seats on a Required Leg or Transfer).
+One thing counted per person that a Vendor provides, for a Ceremony (meals by Diet and Food Need, seats, return gifts) or for a journey (cab or bus seats on a Required Leg or Transfer).
 
 **Headcount**:
 The number for one Headcount Item. The app **proposes** it, showing Confirmed (attending), Expected (Confirmed plus a likely share of the unanswered) and Maximum (all invited minus those who declined), split by diet and Side. An Admin or the Super Admin revises it and **finalizes** it; only a Finalized Headcount is given to the Vendor, and later changes to it are logged.
@@ -188,13 +203,13 @@ One transport booking (a cab, a train or flight ticket) covering one or more Gue
 A Place where the families book rooms, with its Room Types. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
 
 **Room Type**:
-A kind of room a Hotel offers: how many Guests it sleeps, its usual price, and how many are held for the wedding.
+A kind of room a Hotel offers: how many Guests it sleeps, its usual price, how many are held for the wedding, and whether it is on the ground floor or reached by a lift.
 
 **Travel Option**:
 A way to make a journey between two Places that the families offer or recommend, e.g. Chennai airport → Puducherry by Tempo Traveller from a cab Vendor (about 3 hours), or a suggested train for Guests arranging their own travel. Each is either **Offered** (the families arrange and pay; Cab Pooling drafts only from these) or **Recommended** (advice for Guests arranging their own travel). The RSVP shows Guests both.
 
 **Vehicle Type**:
-A kind of cab the families hire, with its seats and usual price, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
+A kind of cab the families hire, with its seats, usual price and whether it is step-free or wheelchair-ready, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
 _Avoid_: Trip, ride
 
 **Lodging Allocation**:

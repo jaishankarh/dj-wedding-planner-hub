@@ -7,8 +7,9 @@
    - After Acceptance an Inviter sees their **Circle**: their own Household, those accepted under them, and any an Admin or the Super Admin adds. They can fix Contacts and see Dispatch and RSVP status, but never logistics, costs or ID Proofs.
    - Duplicate proposals (same phone or email) merge into one. A hard **Household Size Cap** (default 8, Super Admin setting) limits Guests per Household.
 1. **Guest & Household Management:**
-   - Households with 1+ Contacts — phone numbers, email addresses, postal address — and a Preferred Channel (a Contact may belong to several Households), dietary/special-needs flags, and Guests that are pre-listed, self-added via link (trusted, within the Size Cap), or added by an Admin.
-   - Each Guest has a **Side** (Bride/Groom).
+   - Households with 1+ Contacts — phone numbers, email addresses, postal address — and a Preferred Channel (a Contact may belong to several Households), and Guests that are pre-listed, self-added via link (trusted, within the Size Cap), or added by an Admin.
+   - Each Guest has a **Side** (Bride/Groom), a **Diet** (Veg / Non-veg / Jain), **Food Needs** (No sugar, Low salt, Satvik, Vegan) and **Access Needs** (Wheelchair, Can't manage stairs, Needs help walking), all per Guest (ADR-023). Diet and Food Needs reach caterers as counts only; Access Needs steer Room Types and Vehicle Types.
+   - Optional, consented **Health Notes** (Diabetic, High BP, Other + note), visible only with **View Health Notes** (granted by the Super Admin, views logged), withdrawable, never in Headcounts, AI prompts, logs or exports, and purged with ID Proofs (ADR-023).
    - **Bulk Import (MVP):** CSV/Excel with column mapping, E.164 (`+91` default) phone normalization, email validation, dry-run preview, and idempotent upsert.
 2. **Multi-City / Multi-Ceremony Scheduling:**
    - Multiple ceremonies per day across venues and cities (city and venue are Admin settings; **Ceremony Kind** defaults: Marriage → Bengaluru, Reception & Party → Puducherry), each with media assets (PDFs and 30–60s video clips), optional external links (photo album, live stream) and its own **Vendors** (caterer, event organizer, decorator...).
@@ -39,7 +40,7 @@
 7. **Coordinator Operations:**
    - Offline-capable, immutable **Ops Events** (`picked_up`, `no_show`, `arrived`, `checked_in`); contradictions raise an **Ops Conflict** for an Admin.
 8. **Guest Self-Service & ID Uploads:**
-   - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket; the Super Admin purges ID Proofs after the wedding.
+   - Guests upload self-booked tickets or ID proofs (Aadhaar/Passport) to a private bucket; the Super Admin purges ID Proofs, and Health Notes with them, after the wedding.
    - Viewing needs the **View ID Proofs** Permission, granted by an Admin per person and scoped to chosen hotels; watermarked viewing, deliberate logged downloads, per-hotel ID packs for front desks, and a full access log.
 9. **Post-Wedding Wind-Down (manual):**
    - The Super Admin moves the app through **Live → Archived → Closed** (ADR-016); nothing happens automatically. Suggested dates (ID purge +15 days, archive +30, close once Settlement is closed, max +90) only raise Planning Digest reminders. Closed = final export, then all data deleted; the domain is kept one more year for a thank-you page.

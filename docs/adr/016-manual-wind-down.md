@@ -7,7 +7,7 @@
     1. **Live:** everything works.
     2. **Archived:** Household Links, Guest Links and the Card QR show a thank-you page. No Invitations, Digests or warm pings are sent. People holding cost Permissions keep read-only access until the Super Admin marks the Settlement closed. Tickets and vouchers are deleted.
     3. **Closed:** the Super Admin downloads a final export (guest list with Sides, Households and attendance per Ceremony; the Settlement statement). Then the database, S3 buckets (backups included, once their Object Lock lapses) and SES identities are deleted.
-  - **ID Proofs are purged by the Super Admin**, as an action that deletes every version in the private bucket. It replaces ADR-005's automatic lifecycle rule.
+  - **ID Proofs are purged by the Super Admin**, as an action that deletes every version in the private bucket, and Health Notes (ADR-023) with them. It replaces ADR-005's automatic lifecycle rule.
   - **Suggested dates are settings, not triggers.** The suggestions are: purge ID Proofs 15 days after the last Ceremony; archive 30 days after; close once the Settlement is closed, at most 90 days after. When a suggested date passes without action, the Planning Digest lists it as a task, e.g. "ID Proofs still stored, 3 days past the suggested purge date".
   - **Domain:** kept for one more year after Closed, serving only a static thank-you page, then left to lapse, so old Card QRs never lead to a stranger's site.
 - **Considered Options:** fixed automatic deadlines (rejected: the families want the call, and Settlement disputes do not follow a calendar).
