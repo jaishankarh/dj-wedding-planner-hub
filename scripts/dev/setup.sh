@@ -8,7 +8,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 SUDO=""; [ "$(id -u)" = "0" ] || SUDO="sudo"
-PLAYWRIGHT_VERSION="${PLAYWRIGHT_VERSION:-1.66.0}"  # web/package.json pins it once web/ exists
+PLAYWRIGHT_VERSION="${PLAYWRIGHT_VERSION:-1.66.0}"  # only before web/ exists; web/package.json pins it
 
 if [ ! -x /usr/lib/postgresql/16/bin/pg_ctl ]; then
   echo "setup: installing PostgreSQL 16"
@@ -38,7 +38,7 @@ fi
 echo "setup: Playwright with Chromium"
 if ! "${PLAYWRIGHT[@]}" install --with-deps chromium >/tmp/wedding-playwright-install.log 2>&1; then
   echo "setup: WARNING Playwright's Chromium could not be installed (see /tmp/wedding-playwright-install.log);" \
-       "end-to-end tests and screenshots will fail until it is." >&2
+       "end-to-end tests and screenshots use an installed Chrome/Chromium (or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) instead, and fail if there is none." >&2
 fi
 
 echo "setup: done"

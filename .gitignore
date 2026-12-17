@@ -5,3 +5,6 @@ __pycache__/
 .pytest_cache/
 node_modules/
 .dev/
+web/dist/
+web/test-results/
+web/playwright-report/
