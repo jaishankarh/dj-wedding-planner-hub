@@ -1,25 +1,39 @@
-"""Ops entrypoint, run as the ops function (it holds the migrator credential).
+"""Ops entrypoint, run as the ops function (it holds the migrator credential;
+the API function doesn't).
 
-    wedding-ops migrate          upgrade to head; skip and report on an unknown revision
-    wedding-ops seed             idempotent; refuses in production
+    wedding-ops migrate          upgrade to head; on a revision this code doesn't
+                                 know (a rollback) skip and report, never downgrade
+    wedding-ops seed             idempotent; refuses in production and when the
+                                 environment marker names another environment
     wedding-ops reset-and-seed   drop and recreate schema public, migrate, seed;
-                                 refuses unless APP_ENV and the marker both say dev/staging
+                                 refuses unless APP_ENV and the environment marker
+                                 both say dev or staging (and agree)
 
-Each command prints one JSON line and exits 0 on success, 2 on a refusal.
+Each command prints one JSON line (no connection URLs, no personal data) and
+exits 0 on success, 2 on a refusal.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 
+import sqlalchemy as sa
 from alembic import command
 
 from .db import alembic_config, create_engine, current_revision, known_revisions
 from .settings import load_settings
 
+REFUSED = 2
+RESETTABLE = ("dev", "staging")
 
-def migrate(engine, app_env) -> dict:
+
+class Refused(Exception):
+    pass
+
+
+def migrate(engine: sa.Engine, app_env: str) -> dict:
     with engine.connect() as conn:
         before = current_revision(conn)
     if before is not None and before not in known_revisions():
@@ -31,14 +45,76 @@ def migrate(engine, app_env) -> dict:
     return {"command": "migrate", "result": "upgraded", "from": before, "to": after}
 
 
+def _marker(conn: sa.Connection, lock: bool = False) -> str | None:
+    if conn.execute(sa.text("SELECT to_regclass('public.environment_marker')")).scalar() is None:
+        return None
+    sql = "SELECT environment FROM environment_marker" + (" FOR UPDATE" if lock else "")
+    return conn.execute(sa.text(sql)).scalar()
+
+
+def _seed(conn: sa.Connection, app_env: str) -> str:
+    """Writes the seed data. In Spec 0.1 that is only the marker's seeded_at
+    placeholder; the seed wedding arrives with #8."""
+    if app_env == "production":
+        raise Refused("seed never runs in production")
+    marker = _marker(conn, lock=True)
+    if marker is None:
+        raise Refused("no environment marker; run migrate first")
+    if marker != app_env:
+        raise Refused(f"APP_ENV is {app_env} but the environment marker says {marker}")
+    updated = conn.execute(
+        sa.text("UPDATE environment_marker SET seeded_at = now() WHERE seeded_at IS NULL")
+    ).rowcount
+    return "seeded" if updated else "already-seeded"
+
+
+def seed(engine: sa.Engine, app_env: str) -> dict:
+    with engine.begin() as conn:
+        result = _seed(conn, app_env)
+    return {"command": "seed", "result": result, "environment": app_env}
+
+
+def reset_and_seed(engine: sa.Engine, app_env: str) -> dict:
+    if app_env not in RESETTABLE:
+        raise Refused(f"reset-and-seed runs only when APP_ENV is dev or staging, not {app_env}")
+    with engine.begin() as conn:
+        marker = _marker(conn, lock=True)
+        if marker not in RESETTABLE or marker != app_env:
+            raise Refused(f"the environment marker says {marker or 'nothing'}; APP_ENV is {app_env}")
+        conn.execute(sa.text("DROP SCHEMA public CASCADE"))
+        conn.execute(sa.text("CREATE SCHEMA public"))
+        conn.execute(sa.text("GRANT USAGE ON SCHEMA public TO PUBLIC"))
+    migrated = migrate(engine, app_env)
+    with engine.begin() as conn:
+        _seed(conn, app_env)
+    return {
+        "command": "reset-and-seed",
+        "result": "seeded",
+        "environment": app_env,
+        "schema_revision": migrated["to"],
+    }
+
+
+COMMANDS = {"migrate": migrate, "seed": seed, "reset-and-seed": reset_and_seed}
+
+
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(prog="wedding-ops", description=__doc__.split("\n\n")[0])
+    parser.add_argument("command", choices=sorted(COMMANDS))
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
     settings = load_settings()
-    engine = create_engine(settings.migrator_database_url)
     try:
-        report = migrate(engine, settings.app_env)
-    finally:
-        engine.dispose()
+        if not settings.migrator_database_url:
+            raise SystemExit("MIGRATOR_DATABASE_URL is not set")
+        engine = create_engine(settings.migrator_database_url)
+        try:
+            report = COMMANDS[args.command](engine, settings.app_env)
+        finally:
+            engine.dispose()
+    except Refused as refusal:
+        print(json.dumps({"command": args.command, "result": "refused", "reason": str(refusal)}))
+        return REFUSED
     print(json.dumps(report))
     return 0
 

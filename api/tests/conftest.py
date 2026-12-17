@@ -9,8 +9,10 @@ that asks for `empty_db` gets its own freshly created database, dropped after.
 import os
 import uuid
 
+import boto3
 import pytest
 import sqlalchemy as sa
+from moto import mock_aws
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54316/postgres")
 
@@ -55,3 +57,13 @@ def query(url: str, sql: str):
         rows = result.all() if result.returns_rows else []
     engine.dispose()
     return rows
+
+
+@pytest.fixture
+def ssm(monkeypatch):
+    """A moto SSM in Mumbai; staging/production settings read from it."""
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-south-1")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    with mock_aws():
+        yield boto3.client("ssm", region_name="ap-south-1")

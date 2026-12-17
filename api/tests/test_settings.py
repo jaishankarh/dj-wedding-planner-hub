@@ -1,19 +1,8 @@
 """Settings: environment variables plus SSM `/wedding/<env>/…` at cold start."""
 
-import boto3
 import pytest
-from moto import mock_aws
 
 from wedding_api.settings import SettingsError, load_settings
-
-
-@pytest.fixture
-def ssm(monkeypatch):
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-south-1")
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    with mock_aws():
-        yield boto3.client("ssm", region_name="ap-south-1")
 
 
 @pytest.mark.parametrize("value", ["", "prod", "Production", "test"])
