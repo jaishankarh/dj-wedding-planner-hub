@@ -1,0 +1,99 @@
+# Deploys
+
+**What it does:** decides, for every deploy to staging or production, whether it may go and what it does. The rules live in one tested, pure function, the **Deploy Plan**; the deploy workflows only gather facts, ask for a plan and execute its steps. It covers the production gate, the Forced Deploy, the Change Freeze, rollbacks to an earlier Release and notifying the Tech Deputies.
+
+Spec 0.1 (issue #5), ticket #62 (the Deploy Plan). The workflows, the deploy log and the `forced-deploy` issue handling come with the later Spec 0.1 tickets and will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
+
+## The rules
+
+The three kinds of deploy are `main-to-staging` (every push to `main`), `branch-to-staging` (any branch, on request) and `production` (the **Deploy production** workflow).
+
+| Rule | Production | `main-to-staging` | `branch-to-staging` |
+| :-- | :-- | :-- | :-- |
+| The commit must be on `main` | Stops otherwise | (always is) | No |
+| Every required check must pass (missing counts as failed) | Stops otherwise, unless `force`: then it goes as a **Forced Deploy**, marked FORCED with the failed checks listed | Stops otherwise (CI must have passed); `force` is ignored | Goes anyway and reports the check results |
+| Change Freeze: from `CHANGE_FREEZE_FROM` (inclusive), no pending contract migration | Stops, **even when forced**. A migration without `phase = "expand"` counts as contract. Expand migrations and rollbacks go. | Not frozen | Not frozen |
+| Database step | `migrate`, or `skip-migrations-rollback` when the database is at a revision the target code doesn't know (a rollback to an earlier Release) | `reset-and-seed` (the ops function also checks the Environment Marker says staging) | `reset-and-seed` |
+| Image | Reuses the production image for the commit if it still exists (tags are immutable; this is how a rollback gets its old image), else builds its own. Never uses anything a staging run built. | Always builds | Always builds |
+| Notifications | Every plan, go or stop: a deploy-log comment mentioning the Tech Deputies. Only a Forced Deploy that goes opens a `forced-deploy` issue. | None | None |
+
+A forced plan that is stopped by `main` or the Change Freeze is not marked FORCED and opens no issue. `force` with every check passing is not FORCED either: nothing was bypassed.
+
+The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deploy_plan.py`: `api-tests`, `web-tests`, `e2e-tests`, `migration-checks`, `tofu-validate`. These are the CI job names the workflows report results under; #6 adds scans and cross-Household access tests.
+
+## How it works
+
+- `api/src/wedding_api/deploy_plan.py`: `plan(request, facts) -> dict`, pure (no database, network or clock; "today" is a fact), plus the CLI `wedding-deploy-plan` (`[project.scripts]` in `api/pyproject.toml`).
+- Steps always come in this order; a stopped plan has none:
+  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` / `skip-migrations-rollback`, `switch-api`, `publish-web`, `smoke`.
+
+### CLI
+
+```sh
+uv run --project api wedding-deploy-plan facts.json      # or pipe the JSON on stdin
+uv run --project api wedding-deploy-plan --required-checks
+```
+
+It prints the plan as JSON and exits 0 whenever a plan is printed, go **or** stop, because a stopped production plan still has notifications to send; the workflow reads `decision`. Malformed input exits 2 with `{"error": "..."}`.
+
+Input:
+
+```json
+{
+  "request": {
+    "kind": "production",
+    "commit": "<sha>",
+    "force": false,
+    "requested_by": "Jaishankar in chat via Claude",
+    "reason": "Fix the RSVP button",
+    "actor": "<github login that started the run>"
+  },
+  "facts": {
+    "commit_on_main": true,
+    "checks": {"api-tests": "pass", "web-tests": "fail", "e2e-tests": "missing"},
+    "change_freeze_from": "2027-01-08",
+    "today": "2027-01-10",
+    "pending_migrations": [{"revision": "0003", "phase": "expand"}],
+    "database_revision_known": true,
+    "production_image_exists": false
+  }
+}
+```
+
+- `checks` values are `pass`, `fail` or `missing`; a required check left out is missing; extra checks are reported but never stop a deploy.
+- `change_freeze_from` is the `CHANGE_FREEZE_FROM` repository variable; empty or `null` means no freeze. `today` is required for production when it is set.
+- For production, `commit_on_main`, `database_revision_known` and `production_image_exists` are required booleans. Staging kinds may leave out every fact except `checks` (the staging role can't see production's ECR anyway).
+- `requested_by`, `reason` and `actor` are a record for the deploy log, not a control: the controls are write access, the OIDC trust and the checks.
+
+Output (a forced production deploy):
+
+```json
+{
+  "decision": "go",
+  "reasons": [],
+  "forced": true,
+  "failed_checks": ["web-tests", "e2e-tests"],
+  "checks": {"api-tests": "pass", "web-tests": "fail", "e2e-tests": "missing", "migration-checks": "pass", "tofu-validate": "pass"},
+  "environment": "production",
+  "rollback": false,
+  "image": "build",
+  "steps": ["build-image", "build-web", "apply-infra", "migrate", "switch-api", "publish-web", "smoke"],
+  "notifications": ["deploy-log-comment", "mention-tech-deputies", "open-forced-deploy-issue"],
+  "request": {"kind": "production", "commit": "<sha>", "...": "echoed as given"}
+}
+```
+
+A stop has `"decision": "stop"`, one line per broken rule in `reasons` (e.g. `"Change Freeze since 2027-01-08: contract migration 0004 can't ship"`), and `"steps": []`.
+
+## Permissions and access checks
+
+None in the app. Who can deploy is decided outside the plan: write access to the repo (the builder and the Tech Deputies) to run the workflows, and the AWS OIDC trust that lets only **Deploy production** on `main` assume the production role. Agents deploy to production only on the builder's own command in chat (AGENTS.md → Dev environment).
+
+## Tests
+
+`api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The workflow YAML itself is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it.
+
+## Known issues
+
+- The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
+- `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change.

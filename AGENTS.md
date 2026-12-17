@@ -77,6 +77,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
   - `scripts/dev/api.sh`: run the API alone on port 8000 (`/api/health`).
   - `scripts/dev/pg.sh start|stop|status|url`: the session's Postgres (port 54316, data in `/tmp`).
   - `uv run --project api wedding-ops migrate|seed|reset-and-seed`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
+  - `uv run --project api wedding-deploy-plan [facts.json]`: the Deploy Plan every deploy workflow calls; the deploy rules live there, not in workflow YAML (details in [`docs/developer/features/deploys.md`](docs/developer/features/deploys.md)).
 
 ## Next steps and handoffs
 

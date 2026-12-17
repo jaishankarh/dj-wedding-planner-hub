@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 wedding-ops = "wedding_api.ops:main"
+wedding-deploy-plan = "wedding_api.deploy_plan:main"
 
 [dependency-groups]
 dev = [
