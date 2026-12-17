@@ -1,11 +1,11 @@
 # ADR-024: Privacy Notice, Recorded Consent and a Security Baseline
 
-- **Status:** Decided (2026-12-17)
+- **Status:** Decided (2026-12-17; amended 2026-12-17, session 4: the notice mentions Bill Reading, ADR-025)
 - **Context:** Guests are asked for Contacts, attendance, travel and stay needs, Diet and Access Needs, optional Health Notes and, for some, ID Proofs. Many are elderly or minors. The DPDP Act's notice and consent duties become enforceable in May 2027, close to the wedding. The families require that the data stays in India (ADR-012) and is never stolen, so security must be enforced by how the app is built, not left to care.
 - **Decision:**
   1. **Who is responsible:** the Super Admin, Jaishankar Hebballi, on behalf of both families, with the family mailbox (ADR-017) as the contact. The builder's consultancy is never named. The families' names in the notice are a Super Admin setting.
   2. **Every consent is shown and must be accepted before the data it covers is entered**, in the Household's Preferred Language:
-     - **Privacy Notice:** accepted on the first visit to a Household Link, Guest Link or Card QR page, before anything can be answered. It says what is collected, why, who sees it, that it is kept in India, how long (deleted within 90 days of the last Ceremony, ADR-016) and how to see, correct or delete it; with a "Read more" page.
+     - **Privacy Notice:** accepted on the first visit to a Household Link, Guest Link or Card QR page, before anything can be answered. It says what is collected, why, who sees it, that it is kept in India, that bills from hotels and cab agencies may be read by an AI service hosted in India to record costs (ADR-025), how long (deleted within 90 days of the last Ceremony, ADR-016) and how to see, correct or delete it; with a "Read more" page.
      - **ID Proof consent** at upload (used only for check-in at the named Hotel, seen only by named people, deleted after the wedding).
      - **Health Note consent** when one is added (ADR-023).
      - **Guardian consent** when an adult enters a minor's details (ADR-023).

@@ -1,6 +1,6 @@
 # ADR-018: Headcount Proposals — Explained Rules, Plus AI Inside India, No Personal Data
 
-- **Status:** Decided (2026-12-17)
+- **Status:** Decided (2026-12-17; amended 2026-12-17, session 4: bill images are the one exception to "no personal data to a model", India profile only, ADR-025)
 - **Context:** The app proposes a Headcount for every Headcount Item, which an Admin or the Super Admin revises and finalizes. A flat turnout rate for unanswered Guests is often wrong by dozens of plates, because local Households who answered for other Ceremonies nearly always come, and silent out-of-town ones often don't. The families accept AI help with these numbers, and accept numbers leaving India if no useful India-only model exists, but never Aadhaar or other personal information. Claude models are available through Amazon Bedrock's India profile, which processes requests only in Mumbai and Hyderabad.
 - **Decision:**
   1. **A rules-based baseline is always computed and shown.** Each unanswered Guest gets a likelihood from:

@@ -1,6 +1,6 @@
 # ADR-008: Lump-Sum Vendor Billing & Flexible Expense Linking
 
-- **Status:** Decided
+- **Status:** Decided (amended 2026-12-17, session 4: Expense Categories, several Payers, Submitted Bills read by AI in India, ADR-025)
 - **Context:** Real-world hotel and transport billing rarely maps 1-to-1 to a single room or trip. Hotels bill base room rates + extra mattress charges + GST on one folio, and cab agencies bill lump-sum fleet packages (e.g., ₹25,000 for 3 Innovas over 2 days).
 - **Decision:**
   1. **Many-to-Many Resource Linking:** Allow a single `Expense` to link to 0, 1, or multiple `lodging_allocations` (`expense_lodging_links`) or `travel_groups` (`expense_travel_links`), as well as standalone general/ceremony costs.

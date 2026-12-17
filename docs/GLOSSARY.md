@@ -258,17 +258,26 @@ A person who receives the Planning Digest, on each Channel they chose that can d
 ## Costs
 
 **Expense**:
-One actual vendor bill (base, extras and tax), covering any number of Lodging Allocations and Travel Groups, or none (e.g. decor).
+One actual vendor bill (base, extras and tax), with its Expense Category and invoice, covering any number of Lodging Allocations and Travel Groups, or none (e.g. decor). Only holders of record Expenses create or confirm one.
 _Avoid_: Cost, bill, package
+
+**Expense Category**:
+What an Expense is for: Catering, Accommodation, Transport, Decor, Venue, Printing or Other.
+
+**Submitted Bill**:
+A bill photo or PDF handed in by anyone with a staff login, with its Vendor and a note, without giving them cost access. Read by Bill Reading into a draft Expense that a holder of record Expenses confirms or rejects.
+
+**Bill Reading**:
+An AI model hosted in India reading a Submitted Bill into a draft Expense: Vendor, invoice number and date, GSTIN, amounts, line items, a suggested Expense Category and the bookings it likely covers. Never final until a person confirms it.
 
 **Split Strategy**:
 How one Expense is divided among the Guests it covers: Equal, Weighted (by nights or seats) or Manual. Guests are never billed; their shares roll up to Bearing Sides.
 
 **Payer**:
-Who actually paid an Expense: a Side, or an individual making an Advance. Answers "who is out of pocket?"
+Who actually paid an Expense, with how much: a Side, or an individual making an Advance. One Expense may have several Payers, adding up to its total. Answers "who is out of pocket?"
 
 **Advance**:
-Money a family member pays towards an Expense on their Side's behalf.
+Money a family member pays towards an Expense on their Side's behalf. Repaid outside the app and then marked **Repaid** with the date and how.
 
 **Bearing Side**:
 The Side that ultimately carries a cost, as agreed between the families rather than inferred from Guest Sides. **The Groom's Side by default, for every cost**, including Expenses that cover no Guests. Overridden per Household, Guest, Travel Group or Expense where agreed, e.g. some travel legs borne by the Bride's Side. Answers "whose cost was this?"
