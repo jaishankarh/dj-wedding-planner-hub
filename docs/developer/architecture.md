@@ -83,6 +83,7 @@ flowchart LR
 | Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |
 | Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
+| OpenTofu (`infra/`) | Defines both stacks; encrypted state in S3 Mumbai | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md) |
 | Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront behind the staff login | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
 | Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 

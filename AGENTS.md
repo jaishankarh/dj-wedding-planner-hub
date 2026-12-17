@@ -9,7 +9,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 | What | Where |
 | :-- | :-- |
 | Shared language (use these terms, never their _Avoid_ words) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
-| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-026 |
+| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-027 |
 | Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
 | Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
 | Manuals (per Role) and developer manual | [`docs/README.md`](docs/README.md) |
@@ -43,7 +43,7 @@ These come from the ADRs. Breaking one needs an explicit decision recorded first
 ## How work is done
 
 - **Epic → Spec → Ticket** on GitHub Issues (see Agent skills below). Implement a spec's tickets with `implement-spec`, each ticket test-first (`tdd`), and test a slice end to end before the next.
-- **Stack:** FastAPI (Python) on Lambda via the Web Adapter; Alembic migrations; React + TypeScript + Tailwind with Vite, wrapped in Capacitor for the Android Coordinator build; Supabase Postgres (schema `public`, plain Postgres only); S3 + CloudFront; SES; EventBridge Scheduler.
+- **Stack:** FastAPI (Python) on Lambda via the Web Adapter; Alembic migrations; React + TypeScript + Tailwind with Vite, wrapped in Capacitor for the Android Coordinator build; Supabase Postgres (schema `public`, plain Postgres only); S3 + CloudFront; SES; EventBridge Scheduler. All infrastructure is OpenTofu code in `infra/`, applied only by GitHub Actions; never change AWS by hand in the console except to bootstrap or in an emergency, and then put it into code (ADR-027).
 - **Migrations are forward-only, expand then contract.** Each must still work with the previous API version; never roll back a database by hand (ADR-020).
 - **Deploys:** GitHub Actions via AWS OIDC. `main` deploys to staging; production deploys only through the **Deploy production** workflow (see Dev environment for who may run it). Change freeze from C − 7: only fixes that can be rolled back (ADR-017).
 - **A slice is not done** until its consent screens exist, its cross-Household access tests pass, CI scans are green and its docs are updated (the Docs rule below).

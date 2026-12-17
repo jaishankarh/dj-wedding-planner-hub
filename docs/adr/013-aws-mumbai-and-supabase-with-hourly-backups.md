@@ -1,6 +1,6 @@
 # ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups
 
-- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods; amended 2026-12-17, session 4: production on Supabase Pro from C − 66 until 2 weeks after the last Ceremony)
+- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods; amended 2026-12-17, session 4: production on Supabase Pro from C − 66 until 2 weeks after the last Ceremony; amended 2026-12-18: deployed with OpenTofu, ADR-027)
 - **Context:** ADR-012 requires everything that can stay in India to stay in India, with every provider swappable. Email has to be Amazon SES in Mumbai, so an AWS account is needed anyway. Traffic is near zero most days, with bursts when invitations go out and around Ceremonies. The cheapest India-region PostgreSQL is Supabase Free in Mumbai, but it pauses after a week of low database activity, and in 2025 Supabase temporarily could not create or restore projects in Mumbai.
 - **Decision:**
   - **Everything except the database runs on AWS, Mumbai (`ap-south-1`):**

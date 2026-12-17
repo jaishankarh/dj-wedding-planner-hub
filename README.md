@@ -104,6 +104,7 @@ flowchart LR
   - [ADR-024: Privacy Notice, Recorded Consent and a Security Baseline](docs/adr/024-privacy-notice-recorded-consent-and-security-baseline.md)
   - [ADR-025: Bills Are Read by AI Inside India Only](docs/adr/025-bill-reading-by-ai-inside-india-only.md)
   - [ADR-026: The Docs Site Runs on CloudFront Behind the Staff Login](docs/adr/026-docs-site-on-cloudfront-behind-staff-login.md)
+  - [ADR-027: Infrastructure as Code with OpenTofu](docs/adr/027-infrastructure-as-code-with-opentofu.md)
 - **Operations:**
   - [Wedding-Day Runbook](docs/RUNBOOK.md)
   - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)

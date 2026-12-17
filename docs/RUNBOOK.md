@@ -74,6 +74,10 @@ GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → 
 
 GitHub → Actions → **Deploy production** → **Run workflow** with **force** ticked, or tell Claude "force prod". It deploys even if tests or security scans fail, marks the run FORCED, notifies the Tech Deputies and opens a `forced-deploy` issue. Use it only when guests are blocked and the failure is unrelated to the fix; fix the checks the same day.
 
+## Infrastructure changes
+
+AWS is defined as OpenTofu code in `infra/` (ADR-027). Change it through a pull request: read the `tofu plan` comment, merge, and let the deploy workflow apply it. If you had to fix something by hand in the AWS console in an emergency, tell the builder so it goes into code, or the next apply will undo it.
+
 ## Change freeze
 
 From 7 days before the first Ceremony, deploy only fixes a Tech Deputy can roll back (redeploy the previous version).
