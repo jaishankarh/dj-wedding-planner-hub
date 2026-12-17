@@ -1,0 +1,64 @@
+# dj-wedding-planner-hub
+
+Planning and running one Indian wedding across both families: proposing and inviting Households, RSVPs, multi-city travel and stays, day-of field operations, and which Side carries which cost. One wedding per install; the builder (Jaishankar Hebballi, the groom) is the Super Admin.
+
+**Status:** design is settled (docs plus `ops/db-backup/`); no app code yet. Building starts at Epic 0 (Slice 0, Skeleton). This file gains commands as Slice 0 lands.
+
+## Read before you change anything
+
+| What | Where |
+| :-- | :-- |
+| Shared language (use these terms, never their _Avoid_ words) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
+| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-025 |
+| Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
+| Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
+| Wedding-day operations | [`docs/RUNBOOK.md`](docs/RUNBOOK.md), [`ops/db-backup/README.md`](ops/db-backup/README.md) |
+| Settled decisions in detail | Summary comments on issues #1, #2, #3 |
+
+## Rules every change keeps
+
+These come from the ADRs. Breaking one needs an explicit decision recorded first, never a quiet workaround.
+
+**Data stays in India and stays safe**
+- Everything runs in AWS Mumbai (`ap-south-1`) plus Supabase Mumbai, behind provider-neutral interfaces (ADR-012, 013). The only exceptions: Personal-mode messaging apps, Google place search, and Google Cloud Translation for fixed text only.
+- **Staging never holds real data.** Seed data only, allow-listed email, TEST banner. All real data is in production (ADR-020).
+- **One access check** for Magic Links and one for staff Permissions and Circles. Every endpoint has an automated test proving another Household's data can't be read or written through it. Link tokens are stored only as hashes (ADR-024).
+- **Access is by Permission, never by Role name.** The Super Admin holds every Permission. Super Admin Override is not a Permission and can't be granted (ADR-001, 022).
+- **Logs are scrubbed at the source** by the one logging module: no names, phones, emails, addresses, ID numbers or free text. A test proves a known seed Guest never appears in a log line (ADR-021).
+- **AI:** Headcount suggestions see only de-identified aggregates from an allow-list (ADR-018). Bill Reading may see bill images, on Bedrock's India profile only, with no fallback outside India (ADR-025). Nothing else goes to a model.
+- **Every Consent is shown and accepted before its data is entered**, and recorded with its wording version (ADR-024).
+- **ID Proofs only when a booking needs one.** Masked Aadhaar; Aadhaar numbers never stored (ADR-005). **Health Notes** are seen only with View Health Notes, every view is logged, and they never reach Headcounts, AI, logs, exports or Vendors (ADR-023).
+- Secrets live in SSM Parameter Store, never in the repo, logs or chat.
+
+**Domain behaviour**
+- **Guests are never billed** and never see costs. The Groom's Side bears every cost by default (ADR-004).
+- **WhatsApp, Signal and Telegram are Personal mode only**: the app fills in the message and a person presses Send. Bulk is Email only, from SES. There is no Telegram bot (ADR-011).
+- **Nothing books by itself.** Cab Pooling and Room Drafting draft *Planned* items; only an Admin marks them Booked (ADR-014).
+- **Only Approved Assistance Requests create Required Legs, Nights and Transfers**, and only holders of Approve Travel & Stay approve them (ADR-022).
+- **Only the Super Admin confirms a Schedule Change** (a Ceremony's date, venue or city) (ADR-019).
+- **Ops Events are immutable.** Contradictions raise Ops Conflicts and are never resolved automatically (ADR-003).
+- Respect the **Not Building** list in REQUIREMENTS: no payments, no in-app booking, no native iOS app, no guest chat, no multi-tenancy.
+
+## How work is done
+
+- **Epic → Spec → Ticket** on GitHub Issues (see Agent skills below). Implement a spec's tickets with `implement-spec`, each ticket test-first (`tdd`), and test a slice end to end before the next.
+- **Stack:** FastAPI (Python) on Lambda via the Web Adapter; Alembic migrations; React + TypeScript + Tailwind with Vite, wrapped in Capacitor for the Android Coordinator build; Supabase Postgres (schema `public`, plain Postgres only); S3 + CloudFront; SES; EventBridge Scheduler.
+- **Migrations are forward-only, expand then contract.** Each must still work with the previous API version; never roll back a database by hand (ADR-020).
+- **Deploys:** GitHub Actions via AWS OIDC. `main` deploys to staging; production deploys only through the approved workflow. Change freeze from C − 7: only fixes a Tech Deputy can roll back (ADR-017).
+- **A slice is not done** until its consent screens exist, its cross-Household access tests pass and CI scans are green.
+- **Keep the docs true in the same change.** A new term goes into `docs/GLOSSARY.md`. A hard-to-reverse, surprising choice made between real alternatives gets a new ADR (`docs/adr/NNN-slug.md`). REQUIREMENTS and BUILD-PLAN follow what was built.
+- Guest-facing text goes through the translation layer (English, Kannada, Tamil, Hindi). Staff screens are English only.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in this repo, via `gh`: epics → specs → tickets as sub-issues, with native blocked-by links; specs are filled in place. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `docs/GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.

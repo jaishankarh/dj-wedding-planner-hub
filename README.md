@@ -31,6 +31,7 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
   - [ADR-022: Assistance Requests Need Approval; Only the Super Admin Overrides](docs/adr/022-assistance-requests-approval-and-super-admin-override.md)
   - [ADR-023: Per-Guest Diet, Food Needs and Access Needs; Consented Health Notes](docs/adr/023-per-guest-diet-access-needs-and-health-notes.md)
   - [ADR-024: Privacy Notice, Recorded Consent and a Security Baseline](docs/adr/024-privacy-notice-recorded-consent-and-security-baseline.md)
+  - [ADR-025: Bills Are Read by AI Inside India Only](docs/adr/025-bill-reading-by-ai-inside-india-only.md)
 - **Operations:**
   - [Wedding-Day Runbook](docs/RUNBOOK.md)
   - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)
