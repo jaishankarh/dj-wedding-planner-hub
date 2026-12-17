@@ -331,3 +331,17 @@ Where the app stands after the wedding, moved on only by the Super Admin, never 
 
 **Import Batch**:
 One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone. Every row names the proposer whose Invitation Quota it counts against; rows that would exceed that Quota are rejected in the preview. A status column sets each row to Proposed (the default when blank) or Accepted; Accepted rows apply only if the uploader may accept for that proposer.
+
+## Build & Deploy
+
+**Environment**:
+Where a copy of the app runs: **dev** (a cloud session's own Postgres, seed data only), **staging** (seed data only) or **production** (all real data). Set by `APP_ENV`.
+_Avoid_: Stage, tier, instance
+
+**Environment Marker**:
+A one-row table in each database naming the Environment it belongs to, written when the database is first migrated and never changed. The ops entrypoint checks it before seeding or resetting, so a staging command can't wipe a production database.
+_Avoid_: Env flag, database label
+
+**Release**:
+The commit SHA a running API, ops function and web bundle were built from; reported by the health endpoint.
+_Avoid_: Version, build number

@@ -16,7 +16,8 @@ flowchart LR
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
     DOCS["Docs site<br/>docs.domain, behind staff login"]
-    API["API Lambda<br/>FastAPI container, one access check"]
+    API["API Lambda<br/>FastAPI container, one access check<br/>settings from SSM at cold start"]
+    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump"]
@@ -48,6 +49,7 @@ flowchart LR
   S --> DOCS
   CF --> API
   API --> DB
+  OPS -->|migrations| DB
   API --> S3X
   JOBS --> DB
   API --> SES
@@ -60,7 +62,7 @@ flowchart LR
   S -. Personal mode .-> MSG
 
   subgraph Build["Build & deploy: seed data only"]
-    CC["Claude Code cloud sessions<br/>Postgres 16, fake providers, phone screenshots"]
+    CC["Claude Code cloud sessions<br/>setup script + session-start hook: Postgres 16, API, fake providers, phone screenshots"]
     GH["GitHub<br/>repo, issues, GitHub app"]
     GA["GitHub Actions<br/>tests + security scans, OIDC to AWS"]
     STG["Staging stack<br/>seed data, staging.domain"]
@@ -78,7 +80,8 @@ flowchart LR
 | Piece | What it does | Decision |
 | :-- | :-- | :-- |
 | CloudFront + S3 public bucket | Serves the React web app and Ceremony Assets | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
-| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
+| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check; settings from environment variables plus SSM `/wedding/<env>/` at cold start; public `/api/health` | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
+| Ops Lambda | Same image as the API; runs `migrate`, `seed` and `reset-and-seed` (refusing unless the Environment Marker agrees) with the migrator credential, which the API doesn't hold. Code in `api/`, see [dev-environment](features/dev-environment.md) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 | Job Lambdas + EventBridge Scheduler | Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
 | Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
 | S3 private bucket + KMS | ID Proofs, tickets, vouchers, invoices | [ADR-005](../adr/005-guest-uploads-and-id-security.md) |
@@ -90,6 +93,6 @@ flowchart LR
 | OpenTofu (`infra/`) | Defines both stacks; encrypted state in S3 Mumbai | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md) |
 | Bootstrap (`infra/bootstrap`) and deploy roles | Applied once by hand from CloudShell: the state bucket and its KMS key, the GitHub OIDC provider, and three roles. The plan role is read-only, for pull requests. The staging role is trusted only by the staging workflows and limited to `wedding-staging-*`. The production role is trusted only by **Deploy production** on `main`. See [getting-started.md](getting-started.md#bootstrap-the-aws-account) | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md), [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 | Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront behind the staff login | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
-| Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
+| Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only; a session sets itself up with `scripts/dev/setup.sh` and the session-start hook ([dev-environment](features/dev-environment.md)) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 
 _Keep this page true: when a change adds, removes or moves a piece, update the diagram and table in the same change (and the whiteboard if you can)._

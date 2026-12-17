@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Bootstrap root `infra/bootstrap` (#64, spec #5): state bucket, KMS key, GitHub OIDC and the plan, staging and production deploy roles, with `infra/check.sh` (also run by `scripts/dev/test-all.sh`). Updated getting-started, dev-environment page, architecture (diagram), RUNBOOK and troubleshooting.
+- API skeleton and cloud dev environment: health endpoint, forward-only migrations with the Environment Marker, ops entrypoint, setup script, session-start hook and `scripts/dev/test-all.sh` (Spec 0.1, #58); developer page `features/dev-environment.md`, getting-started, architecture, AGENTS.md.
 - Docs structure: user manuals, developer manual, architecture diagram.
 - Infrastructure as code: OpenTofu with encrypted state (ADR-027).
-- Bootstrap root `infra/bootstrap` (#64, spec #5): state bucket, KMS key, GitHub OIDC and the plan, staging and production deploy roles, with `infra/check.sh`. Updated getting-started, architecture (diagram), RUNBOOK and troubleshooting.
