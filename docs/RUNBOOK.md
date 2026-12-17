@@ -70,6 +70,10 @@ You lose at most the changes since the last hourly backup.
 
 GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main`. Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
 
+## Forced deploy (checks failing, fix is urgent)
+
+GitHub → Actions → **Deploy production** → **Run workflow** with **force** ticked, or tell Claude "force prod". It deploys even if tests or security scans fail, marks the run FORCED, notifies the Tech Deputies and opens a `forced-deploy` issue. Use it only when guests are blocked and the failure is unrelated to the fix; fix the checks the same day.
+
 ## Change freeze
 
 From 7 days before the first Ceremony, deploy only fixes a Tech Deputy can roll back (redeploy the previous version).

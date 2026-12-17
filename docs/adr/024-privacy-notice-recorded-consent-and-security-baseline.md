@@ -1,6 +1,6 @@
 # ADR-024: Privacy Notice, Recorded Consent and a Security Baseline
 
-- **Status:** Decided (2026-12-17; amended 2026-12-17, session 4: the notice mentions Bill Reading, ADR-025)
+- **Status:** Decided (2026-12-17; amended 2026-12-17, session 4: the notice mentions Bill Reading, ADR-025; forced deploys may bypass CI gates, ADR-020)
 - **Context:** Guests are asked for Contacts, attendance, travel and stay needs, Diet and Access Needs, optional Health Notes and, for some, ID Proofs. Many are elderly or minors. The DPDP Act's notice and consent duties become enforceable in May 2027, close to the wedding. The families require that the data stays in India (ADR-012) and is never stolen, so security must be enforced by how the app is built, not left to care.
 - **Decision:**
   1. **Who is responsible:** the Super Admin, Jaishankar Hebballi, on behalf of both families, with the family mailbox (ADR-017) as the contact. The builder's consultancy is never named. The families' names in the notice are a Super Admin setting.
@@ -17,7 +17,7 @@
      - **Encryption:** TLS everywhere (HSTS); S3 buckets private by default with public access blocked except the Ceremony Asset bucket; ID Proofs and Health Notes encrypted with their own KMS keys; Supabase encrypted at rest; backups encrypted and locked (ADR-013).
      - **Least privilege:** each Lambda has its own IAM role with only what it needs; the API reaches the database as an app role that cannot drop tables; backups use a read-only role.
      - **Nothing sensitive in URLs, logs or analytics** beyond the link token; logs scrubbed at the source (ADR-021); strict Content Security Policy and no third-party scripts on Guest pages except place search (ADR-015).
-     - **CI gates:** dependency and container vulnerability scans, secret scanning, and the cross-Household access tests block a production deploy (ADR-020).
+     - **CI gates:** dependency and container vulnerability scans, secret scanning, and the cross-Household access tests block a production deploy (ADR-020), except a **forced deploy**, the break-glass path the builder chose in session 4 (ADR-020, amended): the checks still run, the run is marked FORCED, Tech Deputies are notified and a `forced-deploy` issue stays open until they pass.
      - **Access log** of every staff view of Health Notes and ID Proofs, and every export, readable by the Super Admin.
      - **Before invitations go out:** an independent security review of Slices 0–5 by a reviewer who did not build them, against OWASP ASVS level 2, and every high finding fixed.
      - **Breach response** in the runbook: contain, rotate, tell the Super Admin, and notify affected Households and the Data Protection Board as the law requires.
