@@ -1,0 +1,56 @@
+"""Shared fixtures. Tests run against a real PostgreSQL 16 given by URL.
+
+    TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:54316/postgres uv run pytest
+
+`scripts/dev/test-all.sh` starts the local cluster and sets it for you. Each test
+that asks for `empty_db` gets its own freshly created database, dropped after.
+"""
+
+import os
+import uuid
+
+import pytest
+import sqlalchemy as sa
+
+ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54316/postgres")
+
+
+def _sa_url(url: str) -> str:
+    return url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+
+def _admin(sql: str) -> None:
+    engine = sa.create_engine(_sa_url(ADMIN_URL), isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.execute(sa.text(sql))
+    engine.dispose()
+
+
+@pytest.fixture
+def empty_db():
+    """URL of a new, empty database."""
+    name = f"t_{uuid.uuid4().hex[:10]}"
+    _admin(f'CREATE DATABASE "{name}"')
+    yield f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}"
+    _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture
+def app_env(monkeypatch):
+    """Set the environment the app reads its settings from; returns a setter."""
+    for key in ("APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX"):
+        monkeypatch.delenv(key, raising=False)
+
+    def set_env(**values):
+        for key, value in values.items():
+            monkeypatch.setenv(key.upper(), value)
+
+    return set_env
+
+
+def query(url: str, sql: str):
+    engine = sa.create_engine(_sa_url(url))
+    with engine.connect() as conn:
+        rows = conn.execute(sa.text(sql)).all()
+    engine.dispose()
+    return rows
