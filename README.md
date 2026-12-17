@@ -17,6 +17,7 @@ flowchart LR
   subgraph AWS["AWS Mumbai (ap-south-1)"]
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
+    DOCS["Docs site<br/>docs.domain, behind staff login"]
     API["API Lambda<br/>FastAPI container, one access check"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
@@ -44,6 +45,7 @@ flowchart LR
   G --> CF
   S --> CF
   CF --> S3P
+  S --> DOCS
   CF --> API
   API --> DB
   API --> S3X
@@ -66,6 +68,7 @@ flowchart LR
   CC --> GH --> GA
   GA --> STG
   GA -->|Deploy production| AWS
+  GA -->|build docs| DOCS
 ```
 
 ## Documentation
@@ -100,6 +103,7 @@ flowchart LR
   - [ADR-023: Per-Guest Diet, Food Needs and Access Needs; Consented Health Notes](docs/adr/023-per-guest-diet-access-needs-and-health-notes.md)
   - [ADR-024: Privacy Notice, Recorded Consent and a Security Baseline](docs/adr/024-privacy-notice-recorded-consent-and-security-baseline.md)
   - [ADR-025: Bills Are Read by AI Inside India Only](docs/adr/025-bill-reading-by-ai-inside-india-only.md)
+  - [ADR-026: The Docs Site Runs on CloudFront Behind the Staff Login](docs/adr/026-docs-site-on-cloudfront-behind-staff-login.md)
 - **Operations:**
   - [Wedding-Day Runbook](docs/RUNBOOK.md)
   - [Database backups (hourly `pg_dump` to S3)](ops/db-backup/README.md)

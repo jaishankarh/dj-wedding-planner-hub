@@ -9,7 +9,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 | What | Where |
 | :-- | :-- |
 | Shared language (use these terms, never their _Avoid_ words) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
-| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-025 |
+| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-026 |
 | Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
 | Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
 | Manuals (per Role) and developer manual | [`docs/README.md`](docs/README.md) |
@@ -54,6 +54,7 @@ These come from the ADRs. Breaking one needs an explicit decision recorded first
   - a **bug fix** adds what broke and how it was fixed to that feature page's known issues, and to `docs/developer/troubleshooting.md` if someone could hit it again;
   - **setup, commands or architecture changes** update `docs/developer/getting-started.md` or `docs/developer/architecture.md`, including the diagram (it appears in both that page and `README.md`: keep them identical);
   - `docs/CHANGELOG.md` gets one line under Unreleased.
+  The docs site (`docs.<domain>`, ADR-026) is built from this Markdown on every push to `main`: never commit HTML, and keep pages valid for MkDocs (relative links, Mermaid in fenced blocks).
   A change that makes any doc wrong fixes that doc too, whoever wrote it.
 - Guest-facing text goes through the translation layer (English, Kannada, Tamil, Hindi). Staff screens are English only.
 

@@ -64,7 +64,7 @@ A Coordinator's assignment to one Place for a time window, e.g. Chennai Central 
 _Avoid_: Shift, station, duty
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) is granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) and **View Developer Docs** (the developer manual, runbook and decision records on the docs site) are granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
 
 **View Health Notes**:
 The Permission to see Health Notes, granted only by the Super Admin; every view is logged.

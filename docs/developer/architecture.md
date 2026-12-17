@@ -15,6 +15,7 @@ flowchart LR
   subgraph AWS["AWS Mumbai (ap-south-1)"]
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
+    DOCS["Docs site<br/>docs.domain, behind staff login"]
     API["API Lambda<br/>FastAPI container, one access check"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
@@ -42,6 +43,7 @@ flowchart LR
   G --> CF
   S --> CF
   CF --> S3P
+  S --> DOCS
   CF --> API
   API --> DB
   API --> S3X
@@ -64,6 +66,7 @@ flowchart LR
   CC --> GH --> GA
   GA --> STG
   GA -->|Deploy production| AWS
+  GA -->|build docs| DOCS
 ```
 
 ## The pieces
@@ -80,6 +83,7 @@ flowchart LR
 | Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |
 | Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
+| Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront behind the staff login | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
 | Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 
 _Keep this page true: when a change adds, removes or moves a piece, update the diagram and table in the same change (and the whiteboard if you can)._
