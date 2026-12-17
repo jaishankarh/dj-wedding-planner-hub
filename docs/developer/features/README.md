@@ -11,3 +11,4 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 ## Pages
 
 - [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
+- [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).

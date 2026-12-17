@@ -28,6 +28,7 @@ All from the repo root. Each is safe to run again.
   - `migrations/`: Alembic environment and `versions/`.
   - `migration_rules.py`: the forward-only and phase checks.
   - `ops.py`: the ops entrypoint (`wedding-ops`).
+  - `deploy_plan.py`: the Deploy Plan and `wedding-deploy-plan` CLI (see [deploys.md](deploys.md)).
 - `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
 - `.claude/settings.json`: the SessionStart hook.
 

@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Deploy Plan: the deploy rules (production only from `main`, required checks and Forced Deploy, Change Freeze, `reset-and-seed` only on staging, rollback, image reuse, Tech Deputy notifications) as a tested pure function and the `wedding-deploy-plan` CLI (Spec 0.1, #62); developer page `features/deploys.md`, GLOSSARY (Release, Forced Deploy, Change Freeze, Tech Deputy).
 - API skeleton and cloud dev environment: health endpoint, forward-only migrations with the Environment Marker, ops entrypoint, setup script, session-start hook and `scripts/dev/test-all.sh` (Spec 0.1, #58); developer page `features/dev-environment.md`, getting-started, architecture, AGENTS.md.
 - Docs structure: user manuals, developer manual, architecture diagram.
 - Infrastructure as code: OpenTofu with encrypted state (ADR-027).

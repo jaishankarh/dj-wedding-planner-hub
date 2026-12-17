@@ -30,6 +30,7 @@ From the repo root:
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint |
+| `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md).
 
