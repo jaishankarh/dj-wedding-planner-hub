@@ -12,6 +12,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 | Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-025 |
 | Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
 | Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
+| Manuals (per Role) and developer manual | [`docs/README.md`](docs/README.md) |
 | Wedding-day operations | [`docs/RUNBOOK.md`](docs/RUNBOOK.md), [`ops/db-backup/README.md`](ops/db-backup/README.md) |
 | Settled decisions in detail | Summary comments on issues #1, #2, #3 |
 
@@ -45,8 +46,15 @@ These come from the ADRs. Breaking one needs an explicit decision recorded first
 - **Stack:** FastAPI (Python) on Lambda via the Web Adapter; Alembic migrations; React + TypeScript + Tailwind with Vite, wrapped in Capacitor for the Android Coordinator build; Supabase Postgres (schema `public`, plain Postgres only); S3 + CloudFront; SES; EventBridge Scheduler.
 - **Migrations are forward-only, expand then contract.** Each must still work with the previous API version; never roll back a database by hand (ADR-020).
 - **Deploys:** GitHub Actions via AWS OIDC. `main` deploys to staging; production deploys only through the **Deploy production** workflow (see Dev environment for who may run it). Change freeze from C − 7: only fixes that can be rolled back (ADR-017).
-- **A slice is not done** until its consent screens exist, its cross-Household access tests pass and CI scans are green.
+- **A slice is not done** until its consent screens exist, its cross-Household access tests pass, CI scans are green and its docs are updated (the Docs rule below).
 - **Keep the docs true in the same change.** A new term goes into `docs/GLOSSARY.md`. A hard-to-reverse, surprising choice made between real alternatives gets a new ADR (`docs/adr/NNN-slug.md`). REQUIREMENTS and BUILD-PLAN follow what was built.
+- **Docs ship with the code (the Docs rule).** Another developer must be able to take over from the docs alone, so a ticket isn't done until, in the same change:
+  - the **user manual** for each Role it affects (`docs/manuals/<role>.md`) explains the new or changed task: what it's for, who can do it (which Permission), the steps, and what to do if it goes wrong;
+  - the **developer feature page** (`docs/developer/features/<feature>.md`) says how it works: data, endpoints, jobs, providers, access checks, tests, known issues;
+  - a **bug fix** adds what broke and how it was fixed to that feature page's known issues, and to `docs/developer/troubleshooting.md` if someone could hit it again;
+  - **setup, commands or architecture changes** update `docs/developer/getting-started.md` or `docs/developer/architecture.md`, including the diagram (it appears in both that page and `README.md`: keep them identical);
+  - `docs/CHANGELOG.md` gets one line under Unreleased.
+  A change that makes any doc wrong fixes that doc too, whoever wrote it.
 - Guest-facing text goes through the translation layer (English, Kannada, Tamil, Hindi). Staff screens are English only.
 
 ## Dev environment (phone first)

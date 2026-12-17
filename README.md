@@ -2,7 +2,74 @@
 
 Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal, Telegram, hand delivery, post/courier), RSVP tracking, multi-city travel, accommodation, and cost-splitting platform for an Indian wedding.
 
+## Architecture
+
+All real Guest data stays in Mumbai: the app on AWS (`ap-south-1`) and the database on Supabase. Details and the decision behind each piece: [docs/developer/architecture.md](docs/developer/architecture.md). Editable version: [architecture whiteboard](https://claude.ai/artifact/A6YfBdw5WrY9NTY4uWSaCd).
+
+```mermaid
+flowchart LR
+  subgraph People
+    G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
+    S["Admins, Inviters, Coordinators<br/>web app; Coordinators also the Android app"]
+    V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
+  end
+
+  subgraph AWS["AWS Mumbai (ap-south-1)"]
+    CF["CloudFront<br/>web app + Ceremony Assets"]
+    S3P[("S3 public bucket<br/>static app, cards, videos")]
+    API["API Lambda<br/>FastAPI container, one access check"]
+    JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
+    INB["Inbound email Lambda<br/>replies → Triage Inbox"]
+    BK["Backup Lambda<br/>hourly pg_dump"]
+    R53["Route 53<br/>wedding .com + DNS"]
+    ECR["ECR<br/>app container images"]
+    SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
+    BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
+    CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
+    SSM["SSM Parameter Store<br/>secrets"]
+  end
+
+  subgraph Data["Real personal data (Mumbai)"]
+    DB[("Supabase Postgres<br/>production records")]
+    S3X[("S3 private bucket + KMS<br/>ID Proofs, tickets, vouchers, invoices")]
+    S3B[("S3 backup bucket<br/>30 days, Object Lock")]
+  end
+
+  subgraph Outside["Outside India: no Guest records kept"]
+    GM["Google Maps Platform<br/>place search, pin refresh"]
+    GT["Google Cloud Translation<br/>fixed text only"]
+    MSG["WhatsApp, Signal, Telegram<br/>sender's own app"]
+  end
+
+  G --> CF
+  S --> CF
+  CF --> S3P
+  CF --> API
+  API --> DB
+  API --> S3X
+  JOBS --> DB
+  API --> SES
+  JOBS --> SES
+  SES --> INB --> DB
+  API --> BR
+  API --> GM
+  BK --> DB
+  BK --> S3B
+  S -. Personal mode .-> MSG
+
+  subgraph Build["Build & deploy: seed data only"]
+    CC["Claude Code cloud sessions<br/>Postgres 16, fake providers, phone screenshots"]
+    GH["GitHub<br/>repo, issues, GitHub app"]
+    GA["GitHub Actions<br/>tests + security scans, OIDC to AWS"]
+    STG["Staging stack<br/>seed data, staging.domain"]
+  end
+  CC --> GH --> GA
+  GA --> STG
+  GA -->|Deploy production| AWS
+```
+
 ## Documentation
+- **[Start here: docs/README.md](docs/README.md)**: user manuals per Role, developer manual, runbook, changelog
 - [Agent instructions](AGENTS.md) (also read via `CLAUDE.md`)
 - [Base Requirements & Plan](docs/REQUIREMENTS.md)
 - [Domain Glossary](docs/GLOSSARY.md)

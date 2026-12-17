@@ -21,6 +21,7 @@ Work is planned in three levels, all GitHub issues (see `docs/BUILD-PLAN.md` →
 - **Spec**: one feature area of an epic, labelled `spec`, a **sub-issue of its epic**. Specs start as placeholders. When `/to-spec` runs on one, **fill in that existing issue** (edit its body, keep its title, number, epic and milestone); never open a duplicate.
 - **Ticket**: one vertical slice of a spec, labelled `ready-for-agent`, a **sub-issue of its spec**, with native blocked-by links to the tickets it waits on. It goes in its spec's milestone.
 - **Micro-tasks** are comments on their ticket, never a fourth level of issues.
+- **Every ticket's acceptance criteria name the docs it must update** (user manual sections per Role, its developer feature page, troubleshooting for bugs, the changelog line), per the Docs rule in `AGENTS.md`.
 
 Sub-issues: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`. Blocked-by: see Wayfinding operations below. Both take the issue's database id (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`), not its number.
 

@@ -1,0 +1,85 @@
+# Architecture
+
+How the app is put together and where everything runs. For why, see the ADRs linked below; for wedding-day operations, see [RUNBOOK.md](../RUNBOOK.md).
+
+**Live diagram (whiteboard, editable):** [Wedding Planner Hub architecture](https://claude.ai/artifact/A6YfBdw5WrY9NTY4uWSaCd). The diagram below is the same picture as text, so it stays in the repo and changes with the code.
+
+```mermaid
+flowchart LR
+  subgraph People
+    G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
+    S["Admins, Inviters, Coordinators<br/>web app; Coordinators also the Android app"]
+    V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
+  end
+
+  subgraph AWS["AWS Mumbai (ap-south-1)"]
+    CF["CloudFront<br/>web app + Ceremony Assets"]
+    S3P[("S3 public bucket<br/>static app, cards, videos")]
+    API["API Lambda<br/>FastAPI container, one access check"]
+    JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
+    INB["Inbound email Lambda<br/>replies → Triage Inbox"]
+    BK["Backup Lambda<br/>hourly pg_dump"]
+    R53["Route 53<br/>wedding .com + DNS"]
+    ECR["ECR<br/>app container images"]
+    SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
+    BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
+    CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
+    SSM["SSM Parameter Store<br/>secrets"]
+  end
+
+  subgraph Data["Real personal data (Mumbai)"]
+    DB[("Supabase Postgres<br/>production records")]
+    S3X[("S3 private bucket + KMS<br/>ID Proofs, tickets, vouchers, invoices")]
+    S3B[("S3 backup bucket<br/>30 days, Object Lock")]
+  end
+
+  subgraph Outside["Outside India: no Guest records kept"]
+    GM["Google Maps Platform<br/>place search, pin refresh"]
+    GT["Google Cloud Translation<br/>fixed text only"]
+    MSG["WhatsApp, Signal, Telegram<br/>sender's own app"]
+  end
+
+  G --> CF
+  S --> CF
+  CF --> S3P
+  CF --> API
+  API --> DB
+  API --> S3X
+  JOBS --> DB
+  API --> SES
+  JOBS --> SES
+  SES --> INB --> DB
+  API --> BR
+  API --> GM
+  BK --> DB
+  BK --> S3B
+  S -. Personal mode .-> MSG
+
+  subgraph Build["Build & deploy: seed data only"]
+    CC["Claude Code cloud sessions<br/>Postgres 16, fake providers, phone screenshots"]
+    GH["GitHub<br/>repo, issues, GitHub app"]
+    GA["GitHub Actions<br/>tests + security scans, OIDC to AWS"]
+    STG["Staging stack<br/>seed data, staging.domain"]
+  end
+  CC --> GH --> GA
+  GA --> STG
+  GA -->|Deploy production| AWS
+```
+
+## The pieces
+
+| Piece | What it does | Decision |
+| :-- | :-- | :-- |
+| CloudFront + S3 public bucket | Serves the React web app and Ceremony Assets | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
+| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
+| Job Lambdas + EventBridge Scheduler | Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
+| Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
+| S3 private bucket + KMS | ID Proofs, tickets, vouchers, invoices | [ADR-005](../adr/005-guest-uploads-and-id-security.md) |
+| Backup Lambda + backup bucket | Hourly portable `pg_dump`, Object Lock | [`ops/db-backup`](../../ops/db-backup/README.md) |
+| Amazon SES | Bulk email, One-Time Codes, Guest Notices, inbound replies | [ADR-011](../adr/011-channel-agnostic-dispatch-email-first.md) |
+| Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
+| CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |
+| Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
+| Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
+
+_Keep this page true: when a change adds, removes or moves a piece, update the diagram and table in the same change (and the whiteboard if you can)._

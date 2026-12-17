@@ -1,0 +1,11 @@
+# Feature notes
+
+One page per feature (usually per spec), named after it, e.g. `household-and-guest-links.md`. Each page covers:
+
+- **What it does**, in glossary terms, and which spec and ADRs it implements;
+- **How it works:** data it owns, endpoints, jobs, providers;
+- **Permissions and access checks** it relies on;
+- **Tests** that prove it, including cross-Household access tests;
+- **Known issues and past bugs**, with what fixed them.
+
+_No features are built yet._

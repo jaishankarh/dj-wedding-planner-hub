@@ -53,7 +53,7 @@ Work is tracked on GitHub in three levels:
 - **Spec:** one feature area of an epic (sub-issues labelled `spec`). Each starts as a placeholder and is written just in time, when its epic is next, with `/to-spec`.
 - **Ticket:** a vertical slice of a spec, made with `/to-tickets` as sub-issues of the spec, with blocked-by links between them. Micro-tasks are comments on their ticket, never a fourth level.
 
-Per spec, in a fresh session each: `/to-spec` → `/to-tickets` → implement-spec on the spec. Test it end to end before the next. When a spec forces a new term or decision, update the glossary or add an ADR in the same change.
+Per spec, in a fresh session each: `/to-spec` → `/to-tickets` → implement-spec on the spec. Test it end to end before the next. Its user manual sections and developer feature page are part of done (AGENTS.md, the Docs rule). When a spec forces a new term or decision, update the glossary or add an ADR in the same change.
 
 ## Open questions
 
