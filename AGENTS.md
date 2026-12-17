@@ -70,6 +70,23 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
 - **Where things run:** Postgres and any Docker containers run inside the session VM while developing; in CI on GitHub Actions runners (seed data only); in staging and production the database is Supabase Mumbai and the app runs as Lambda container images, so no containers are left running anywhere.
 - Commands for these appear here once Slice 0 lands.
 
+## Next steps and handoffs
+
+The builder works from a phone in many short sessions, so every session ends ready for the next.
+
+- **End every reply that finishes a piece of work with "Next step"**: one line on what to do next and why, and, when it needs a new session or a slash command, a ready-to-paste prompt in a code block (for example `/to-spec` on the next spec issue, `/to-tickets`, implement-spec, a deploy). Offer one, not a menu, unless there's a real choice to make.
+- **Suggest moving to a new chat** when any of these is true:
+  - the conversation has been compacted or summarised, or early details are getting hazy;
+  - a spec, epic or grilling session has just finished;
+  - the next task is a different spec, epic or kind of work (planning → building → reviewing);
+  - many long tool outputs (logs, diffs, big files) have piled up;
+  - the builder asks.
+- **Handoff, when moving on or when asked:**
+  1. Write the handoff where a new cloud session can read it: a comment on the GitHub issue being worked on (the ticket, else its spec, else its epic), headed **Handoff**. A file in `/tmp` is lost with the session VM.
+  2. Keep it short: where things stand, what's done (with commit and issue links), what's next, open questions, and which skills the next session should use. Link specs, ADRs, issues and commits rather than repeating them. Never include secrets or real Guest data.
+  3. In the chat, give the ready-to-paste prompt for the new session, pointing at that comment.
+- **Don't push past a sensible break.** If a task would clearly overflow this session, stop at a clean point (committed, pushed, docs updated), hand off, and say so.
+
 ## Agent skills
 
 ### Issue tracker
