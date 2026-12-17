@@ -213,7 +213,7 @@ One transport booking (a cab, a train or flight ticket) covering one or more Gue
 A Place where the families book rooms, with its Room Types, and whether it requires *ID at check-in*. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
 
 **Room Type**:
-A kind of room a Hotel offers: how many Guests it **sleeps** at its rate, its **Max Occupancy** with extra beds (equal to sleeps if the Hotel allows none), its usual price, how many are held for the wedding, and its **features** (e.g. ground floor or lift access, accessible bathroom, western toilet, AC). Features are what the families ask the Hotel for; a particular room is never chosen in advance.
+A kind of room a Hotel offers: how many Guests it **sleeps** at its rate, its **Max Occupancy** with extra beds (equal to sleeps if the Hotel allows none), its usual price, its Room Blocks, and its **features** (e.g. ground floor or lift access, accessible bathroom, western toilet, AC). Features are what the families ask the Hotel for; a particular room is never chosen in advance.
 
 **Travel Option**:
 A way to make a journey between two Places that the families offer or recommend, e.g. Chennai airport → Puducherry by Tempo Traveller from a cab Vendor (about 3 hours), or a suggested train for Guests arranging their own travel. Each is either **Offered** (the families arrange and pay; Cab Pooling drafts only from these) or **Recommended** (advice for Guests arranging their own travel). The RSVP shows Guests both.
@@ -222,12 +222,16 @@ A way to make a journey between two Places that the families offer or recommend,
 A kind of cab the families hire, with its seats, usual price and whether it is step-free or wheelchair-ready, e.g. Sedan (4), SUV (6), Tempo Traveller (12). Set by an Admin.
 _Avoid_: Trip, ride
 
+**Room Block**:
+Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** after which unconfirmed ones go back to the Hotel. A room booked beyond the block is **outside the block**.
+_Avoid_: Allotment, hold, inventory
+
 **Lodging Allocation**:
 One room of a Room Type for one or more Guests over a run of nights: a virtual allotment, not a particular room. **Planned** (drafted by Room Drafting or an Admin) or **Booked** (an Admin confirmed it with the Hotel). It never holds more Guests than its Room Type's Max Occupancy (Infants not counted). Its room number is known only at check-in and is recorded then. Holds Guests of one Household unless an Admin puts several together.
 _Avoid_: Room booking
 
 **Room Drafting**:
-The app drafting Planned Lodging Allocations from Approved stays: each Household on its own, into Room Types whose features meet its Guests' Access Needs, in the fewest rooms and then the cheapest, filling each only up to its sleeps. It may offer an extra bed for a Child or Teen as a cheaper option for an Admin to apply, never for an adult. Never mixes Households, never books, and re-drafts only Planned allocations no Admin has edited.
+The app drafting Planned Lodging Allocations from Approved stays: each Household on its own, into Room Types whose features meet its Guests' Access Needs, in the fewest rooms and then the cheapest, filling each only up to its sleeps and never beyond the night's Room Block; Guests who don't fit are left **Unplaced** for an Admin. It may offer an extra bed for a Child or Teen as a cheaper option for an Admin to apply, never for an adult. Never mixes Households, never books, and re-drafts only Planned allocations no Admin has edited.
 
 **Cab Pooling**:
 The app drafting Planned Travel Groups by putting Guests with nearby pickups at similar times, heading the same way, into the fewest, cheapest-per-seat cabs. It re-drafts only Planned groups no Admin has edited, and never books anything.
@@ -239,7 +243,7 @@ A Required Night, Required Leg or Required Transfer that no Booked booking cover
 The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Assistance Requests awaiting approval, Declined ones, Not needed, and unanswered listed separately.
 
 **Planning Digest**:
-A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Declined ones not yet resolved by their Proposer, Unmet Needs (travel, rooms, transfers), Unpinned Places, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
+A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Declined ones not yet resolved by their Proposer, Unmet Needs (travel, rooms, transfers), Unpinned Places, Room Blocks nearing release with rooms not Booked, Room Blocks full, Planned rooms in a released block, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
 A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
