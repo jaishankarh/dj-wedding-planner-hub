@@ -40,7 +40,7 @@ The Indian Railways booking window opens 60 days before travel, so out-of-town H
 | 6c | **Vendors & Headcounts** | Vendors per Ceremony, Headcount Items, proposed Headcounts (Confirmed/Expected/Maximum by Diet, Food Need and Side; explained rules baseline + Bedrock India AI suggestion from de-identified aggregates), Admin revise and finalize with change log, RSVP Deadlines and Digest chasers | 4 | 004, 018 |
 | 6b | **Planning Digest** | Scheduled checklist (default 6-hourly) to Digest Recipients by Email; Telegram bot delivery once connected | 6 | 004 |
 | 7 | **Costs** | Expenses, Split Strategy, Payer and Advances, Bearing Side, Settlement, cost Permissions | 6 | 004, 008 |
-| 8 | **Coordinator app** | Capacitor Android build, Ops Events, Offline Action Queue, Ops Conflicts | 6 | 003 |
+| 8 | **Coordinator app** | Capacitor Android build, Posts and Travel Group escorts (Admin assignment, Digest gap check), Coordinator day view (Access Needs, Health Notes only with View Health Notes), Ops Events with room number at check-in, Offline Action Queue, Ops Conflicts | 6 | 003 |
 | 9 | **ID Proofs & Wind-down** | ID Proof requests raised only by bookings that need them (Hotel *ID required at check-in*, ticket *ID needed*), masked Aadhaar by default, withdrawn when the booking goes; private uploads, View ID Proofs Permission scoped to hotels, watermarked viewing, logged downloads, per-hotel ID packs, access log, Super Admin ID purge (with Health Notes), Wind-down Stages (Live → Archived → Closed), final export, suggested-date reminders in the Digest | 4 | 005, 016 |
 
 ## How to run each slice

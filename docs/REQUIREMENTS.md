@@ -42,6 +42,8 @@
    - Cost visibility and editing are individually granted **Permissions**, independent of Role. The **Super Admin** holds every Permission.
 7. **Coordinator Operations:**
    - Offline-capable, immutable **Ops Events** (`picked_up`, `no_show`, `arrived`, `checked_in` with the Hotel's room number); contradictions raise an **Ops Conflict** for an Admin.
+   - Admins assign Coordinators to **Posts** (a Place for a time window: station, airport, hotel desk, venue) and optionally as escorts of Travel Groups; never to whole Ceremonies. The Digest flags Posts with no Coordinator on the eve of each Ceremony.
+   - **Day view** per Coordinator, by time: each Guest due through their Posts with name, Household, Age Group, a phone number, Access Needs, their cab and driver or room number, and status from Ops Events; one-tap, offline Ops Events. Health Notes appear only for holders of View Health Notes (each view logged); without it, no marker at all. Never costs or ID Proofs.
 8. **Guest Self-Service & ID Uploads:**
    - **ID Proofs only when a booking needs them (ADR-005):** an Approved stay at a Hotel marked *ID required at check-in*, or a Host-arranged ticket marked *ID needed*. Masked Aadhaar by default; Aadhaar numbers never stored. Ordinary train and flight bookings ask only **Passenger Details** (name as on ID, gender, birth date or age, berth/seat preference).
    - Guests upload self-booked tickets or requested ID proofs to a private bucket; the Super Admin purges ID Proofs, and Health Notes with them, after the wedding.

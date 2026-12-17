@@ -57,7 +57,11 @@ The Households an Inviter can see and send to: their own Household, every Househ
 _Avoid_: My guests, my list
 
 **Coordinator**:
-A field helper handling pickups, arrivals and check-ins. Sees no costs.
+A field helper handling pickups, arrivals and check-ins at their Posts, or escorting a Travel Group. Sees the Guests due through their Posts with their Access Needs and bookings, Health Notes only with View Health Notes, and never costs or ID Proofs.
+
+**Post**:
+A Coordinator's assignment to one Place for a time window, e.g. Chennai Central on 14 Feb, 06:00–14:00, covering every Guest due through that Place then. Assigned by Admins; a Coordinator may hold several. A Coordinator may also be assigned to escort a Travel Group.
+_Avoid_: Shift, station, duty
 
 **Permission**:
 One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) is granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
@@ -243,7 +247,7 @@ A Required Night, Required Leg or Required Transfer that no Booked booking cover
 The Admin planner view showing every attending Guest's needs as Booked or Unmet, with Assistance Requests awaiting approval, Declined ones, Not needed, and unanswered listed separately.
 
 **Planning Digest**:
-A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Declined ones not yet resolved by their Proposer, Unmet Needs (travel, rooms, transfers), Unpinned Places, Room Blocks nearing release with rooms not Booked, Room Blocks full, Planned rooms in a released block, Ops Conflicts, Unmatched replies, Coordinators not logged in on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
+A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Declined ones not yet resolved by their Proposer, Unmet Needs (travel, rooms, transfers), Unpinned Places, Room Blocks nearing release with rooms not Booked, Room Blocks full, Planned rooms in a released block, Ops Conflicts, Unmatched replies, Coordinators not logged in and Posts with no Coordinator on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
 A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
