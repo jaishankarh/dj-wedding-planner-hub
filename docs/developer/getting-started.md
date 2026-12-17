@@ -26,11 +26,11 @@ From the repo root:
 | Command | What it does |
 | :-- | :-- |
 | `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed) |
-| `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health` |
+| `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint |
 
-How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md).
+How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
 
 _The web app, the combined dev server and phone screenshots are added here as the rest of Slice 0 lands._

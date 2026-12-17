@@ -76,7 +76,7 @@ flowchart LR
 | Piece | What it does | Decision |
 | :-- | :-- | :-- |
 | CloudFront + S3 public bucket | Serves the React web app and Ceremony Assets | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
-| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check; settings from environment variables plus SSM `/wedding/<env>/` at cold start; public `/api/health` | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
+| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check; settings from environment variables plus SSM `/wedding/<env>/` at cold start; public `/api/health`; reaches S3 and SES only through provider interfaces chosen by the provider registry, which refuses fakes outside dev ([providers](features/providers.md)) | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
 | Ops Lambda | Same image as the API; runs `migrate`, `seed` and `reset-and-seed` (refusing unless the Environment Marker agrees) with the migrator credential, which the API doesn't hold. Code in `api/`, see [dev-environment](features/dev-environment.md) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 | Job Lambdas + EventBridge Scheduler | Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
 | Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
@@ -88,6 +88,6 @@ flowchart LR
 | Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
 | OpenTofu (`infra/`) | Defines both stacks; encrypted state in S3 Mumbai | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md) |
 | Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront behind the staff login | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
-| Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only; a session sets itself up with `scripts/dev/setup.sh` and the session-start hook ([dev-environment](features/dev-environment.md)) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
+| Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only; a session sets itself up with `scripts/dev/setup.sh` and the session-start hook ([dev-environment](features/dev-environment.md)); fake storage and email keep everything on local disk, with a dev outbox page ([providers](features/providers.md)) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 
 _Keep this page true: when a change adds, removes or moves a piece, update the diagram and table in the same change (and the whiteboard if you can)._

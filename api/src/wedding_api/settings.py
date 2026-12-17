@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
+PROVIDER_KINDS = ("storage", "email")  # see providers/registry.py
+DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 
 
 class SettingsError(RuntimeError):
@@ -28,6 +30,11 @@ class Settings:
     release: str
     database_url: str | None
     migrator_database_url: str | None
+    providers: dict[str, str] = field(default_factory=dict)  # kind -> "fake" | "aws"
+    private_bucket: str | None = None
+    public_bucket: str | None = None
+    email_from_domain: str | None = None  # mail goes from <stream>@<domain>
+    fake_provider_dir: str = DEFAULT_FAKE_PROVIDER_DIR
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -53,6 +60,14 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         release=env.get("RELEASE") or "local",
         database_url=database_url,
         migrator_database_url=migrator_url,
+        providers={
+            kind: env.get(f"{kind.upper()}_PROVIDER") or ("fake" if app_env == "dev" else "aws")
+            for kind in PROVIDER_KINDS
+        },
+        private_bucket=env.get("PRIVATE_BUCKET") or None,
+        public_bucket=env.get("PUBLIC_BUCKET") or None,
+        email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
+        fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
     )
 
 

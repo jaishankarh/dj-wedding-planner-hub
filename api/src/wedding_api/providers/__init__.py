@@ -1,0 +1,71 @@
+"""Provider-neutral interfaces (ADR-012). Domain code depends on these, never on an SDK.
+
+- `ObjectStorage`: files in the `private` or `public` bucket.
+- `EmailSender`: one email from a named stream, sent from `<stream>@<domain>`.
+
+Implementations: `fake.py` (dev and tests, local disk) and `aws.py` (S3, SES). The
+registry (`registry.py`) picks one per kind from settings and is the only place
+that builds them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+BUCKETS = ("private", "public")
+STREAMS = ("invites", "rsvp", "codes", "updates")
+
+
+class ProviderError(RuntimeError):
+    """A provider call failed or was given something it can't accept."""
+
+
+class ObjectNotFound(ProviderError):
+    pass
+
+
+class ObjectStorage(Protocol):
+    def put(self, bucket: str, key: str, data: bytes, content_type: str = "application/octet-stream") -> None: ...
+
+    def get(self, bucket: str, key: str) -> bytes:
+        """Raises `ObjectNotFound` if there is no such file."""
+        ...
+
+    def delete(self, bucket: str, key: str) -> None:
+        """Deleting a missing file is not an error."""
+        ...
+
+    def link(self, bucket: str, key: str, expires_in: int = 900) -> str:
+        """A URL that serves the file for `expires_in` seconds, then stops."""
+        ...
+
+
+@dataclass(frozen=True)
+class SentEmail:
+    """What a sent message is recorded with, so history survives a provider change."""
+
+    provider: str
+    provider_message_id: str
+
+
+class EmailSender(Protocol):
+    def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
+        """`stream` is one of `STREAMS`; anything else raises `ProviderError`."""
+        ...
+
+
+def check_bucket(bucket: str) -> None:
+    if bucket not in BUCKETS:
+        raise ProviderError(f"unknown bucket {bucket!r}; expected one of {', '.join(BUCKETS)}")
+
+
+def check_key(key: str) -> None:
+    parts = key.split("/")
+    if not key or key.startswith("/") or any(p in ("", ".", "..") for p in parts):
+        raise ProviderError("object keys are relative paths without empty, '.' or '..' segments")
+
+
+def check_stream(stream: str) -> None:
+    if stream not in STREAMS:
+        raise ProviderError(f"unknown email stream {stream!r}; expected one of {', '.join(STREAMS)}")
