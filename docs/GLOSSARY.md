@@ -213,7 +213,7 @@ One transport booking (a cab, a train or flight ticket) covering one or more Gue
 A Place where the families book rooms, with its Room Types, and whether it requires *ID at check-in*. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
 
 **Room Type**:
-A kind of room a Hotel offers: how many Guests it sleeps, its usual price, how many are held for the wedding, and its **features** (e.g. ground floor or lift access, accessible bathroom, western toilet, AC). Features are what the families ask the Hotel for; a particular room is never chosen in advance.
+A kind of room a Hotel offers: how many Guests it **sleeps** at its rate, its **Max Occupancy** with extra beds (equal to sleeps if the Hotel allows none), its usual price, how many are held for the wedding, and its **features** (e.g. ground floor or lift access, accessible bathroom, western toilet, AC). Features are what the families ask the Hotel for; a particular room is never chosen in advance.
 
 **Travel Option**:
 A way to make a journey between two Places that the families offer or recommend, e.g. Chennai airport → Puducherry by Tempo Traveller from a cab Vendor (about 3 hours), or a suggested train for Guests arranging their own travel. Each is either **Offered** (the families arrange and pay; Cab Pooling drafts only from these) or **Recommended** (advice for Guests arranging their own travel). The RSVP shows Guests both.
@@ -223,11 +223,11 @@ A kind of cab the families hire, with its seats, usual price and whether it is s
 _Avoid_: Trip, ride
 
 **Lodging Allocation**:
-One room of a Room Type for one or more Guests over a run of nights: a virtual allotment, not a particular room. **Planned** (drafted by Room Drafting or an Admin) or **Booked** (an Admin confirmed it with the Hotel). Its room number is known only at check-in and is recorded then. Holds Guests of one Household unless an Admin puts several together.
+One room of a Room Type for one or more Guests over a run of nights: a virtual allotment, not a particular room. **Planned** (drafted by Room Drafting or an Admin) or **Booked** (an Admin confirmed it with the Hotel). It never holds more Guests than its Room Type's Max Occupancy (Infants not counted). Its room number is known only at check-in and is recorded then. Holds Guests of one Household unless an Admin puts several together.
 _Avoid_: Room booking
 
 **Room Drafting**:
-The app drafting Planned Lodging Allocations from Approved stays: each Household on its own, into Room Types whose features meet its Guests' Access Needs, in the fewest rooms and then the cheapest. Never mixes Households, never books, and re-drafts only Planned allocations no Admin has edited.
+The app drafting Planned Lodging Allocations from Approved stays: each Household on its own, into Room Types whose features meet its Guests' Access Needs, in the fewest rooms and then the cheapest, filling each only up to its sleeps. It may offer an extra bed for a Child or Teen as a cheaper option for an Admin to apply, never for an adult. Never mixes Households, never books, and re-drafts only Planned allocations no Admin has edited.
 
 **Cab Pooling**:
 The app drafting Planned Travel Groups by putting Guests with nearby pickups at similar times, heading the same way, into the fewest, cheapest-per-seat cabs. It re-drafts only Planned groups no Admin has edited, and never books anything.
