@@ -56,7 +56,8 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
 - **Cloud sessions are the dev machine.** A Claude Code cloud session's VM runs PostgreSQL 16, the API, the web app and the tests against the seed wedding, with fake S3, SES, Bedrock and Google providers. A cached setup script installs dependencies; a session-start step starts Postgres, migrates and seeds. No AWS credentials in sessions, ever.
 - **Show UI work as phone-sized screenshots** (Playwright) of the screens you changed, so they can be checked on a phone.
 - **Trying it for real:** the **Deploy branch to staging** workflow resets staging's seed database and deploys any branch; open `staging.<domain>` on the phone. Never put real data there.
-- **Going live:** the **Deploy production** workflow on `main`, run from GitHub (web or mobile) by the builder or a Tech Deputy; it also rolls back to an earlier commit.
+- **Agents may run Deploy branch to staging** (e.g. `gh workflow run` via the REST API) when asked, then check `staging.<domain>` and report back with screenshots.
+- **Agents never run Deploy production**, even when asked in chat: the builder or a Tech Deputy presses it in GitHub (web or mobile). It also rolls back to an earlier commit on `main`.
 - **Where things run:** Postgres and any Docker containers run inside the session VM while developing; in CI on GitHub Actions runners (seed data only); in staging and production the database is Supabase Mumbai and the app runs as Lambda container images, so no containers are left running anywhere.
 - Commands for these appear here once Slice 0 lands.
 
