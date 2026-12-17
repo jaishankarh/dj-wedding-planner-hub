@@ -253,7 +253,7 @@ The Admin planner view showing every attending Guest's needs as Booked or Unmet,
 A checklist of what still needs doing, sent on a schedule (default every 6 hours) to the Digest Recipients: accepted Households not yet sent an Invitation, Invitations with no RSVP, Assistance Requests awaiting approval, Declined ones not yet resolved by their Proposer, Unmet Needs (travel, rooms, transfers), Unpinned Places, Room Blocks nearing release with rooms not Booked, Room Blocks full, Planned rooms in a released block, Ops Conflicts, Unmatched replies, Coordinators not logged in and Posts with no Coordinator on the eve of a Ceremony, and overdue Wind-down steps. Done items drop off. Never contains costs.
 
 **Digest Recipient**:
-A person who receives the Planning Digest, on each Channel they chose that can deliver it (Email; Telegram once its bot is connected; never WhatsApp or Signal, which have no way for the app to send).
+A person who receives the Planning Digest, by Email only. No Telegram bot: a Digest names Households and Guests, and Telegram's servers are outside India. A names-free Telegram nudge (counts and a link) may be added later.
 
 ## Costs
 
