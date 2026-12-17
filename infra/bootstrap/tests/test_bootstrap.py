@@ -1,0 +1,305 @@
+"""Security promises of the bootstrap root (ticket #64, ADR-027).
+
+Expected values come from Spec 0.1 (#5): the workflow file names, the
+`refs/heads/main` rule for production, the `wedding-staging-*` prefix and the
+per-environment state keys. Run with:  python -m unittest discover infra/bootstrap/tests
+"""
+
+import pathlib
+import re
+import unittest
+
+from iam_model import ACCOUNT_ID, Root
+
+ROOT = Root(pathlib.Path(__file__).resolve().parent.parent)
+
+REPO = "jaishankarh/dj-wedding-planner-hub"
+MAIN = "refs/heads/main"
+STATE_BUCKET = f"wedding-tofu-state-{ACCOUNT_ID}"
+STAGING_STATE = f"arn:aws:s3:::{STATE_BUCKET}/staging/terraform.tfstate"
+STAGING_LOCK = f"arn:aws:s3:::{STATE_BUCKET}/staging/terraform.tfstate.tflock"
+PRODUCTION_STATE = f"arn:aws:s3:::{STATE_BUCKET}/production/terraform.tfstate"
+PRODUCTION_LOCK = f"arn:aws:s3:::{STATE_BUCKET}/production/terraform.tfstate.tflock"
+STATE_KEY = "<aws_kms_key.state.arn>"
+
+PLAN = "wedding-github-plan"
+STAGING = "wedding-github-deploy-staging"
+PRODUCTION = "wedding-github-deploy-production"
+STAGING_BOUNDARY = f"arn:aws:iam::{ACCOUNT_ID}:policy/wedding-boundary-staging"
+PRODUCTION_BOUNDARY = f"arn:aws:iam::{ACCOUNT_ID}:policy/wedding-boundary-production"
+
+
+def sub(workflow: str, ref: str, repo: str = REPO) -> str:
+    """The subject claim GitHub sends once the repo's template is repo, ref, job_workflow_ref."""
+    return f"repo:{repo}:ref:{ref}:job_workflow_ref:{repo}/.github/workflows/{workflow}@{ref}"
+
+
+def arn(service: str, resource: str, region: str = "ap-south-1") -> str:
+    return f"arn:aws:{service}:{region}:{ACCOUNT_ID}:{resource}"
+
+
+def tagged(env: str) -> dict:
+    return {"aws:ResourceTag/wedding-env": env}
+
+
+class ProductionTrust(unittest.TestCase):
+    role = ROOT.role(PRODUCTION)
+
+    def test_trusts_deploy_production_from_main(self):
+        self.assertTrue(self.role.trusts(sub("deploy-production.yml", MAIN)))
+
+    def test_refuses_deploy_production_from_any_other_branch(self):
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", "refs/heads/feature")))
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", "refs/pull/7/merge")))
+
+    def test_refuses_every_other_workflow_even_on_main(self):
+        for workflow in ("deploy-staging.yml", "deploy-branch-staging.yml", "ci.yml", "evil.yml"):
+            self.assertFalse(self.role.trusts(sub(workflow, MAIN)), workflow)
+
+    def test_refuses_the_default_subject_without_workflow(self):
+        self.assertFalse(self.role.trusts(f"repo:{REPO}:ref:{MAIN}"))
+
+    def test_refuses_other_repositories_and_audiences(self):
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN, "someone/fork")))
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN), aud="other"))
+
+
+class StagingTrust(unittest.TestCase):
+    role = ROOT.role(STAGING)
+
+    def test_trusts_deploy_to_staging_on_main(self):
+        self.assertTrue(self.role.trusts(sub("deploy-staging.yml", MAIN)))
+
+    def test_trusts_deploy_branch_to_staging_on_any_branch(self):
+        self.assertTrue(self.role.trusts(sub("deploy-branch-staging.yml", MAIN)))
+        self.assertTrue(self.role.trusts(sub("deploy-branch-staging.yml", "refs/heads/ticket/64-x")))
+
+    def test_refuses_other_workflows_and_pull_requests(self):
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN)))
+        self.assertFalse(self.role.trusts(sub("ci.yml", MAIN)))
+        self.assertFalse(self.role.trusts(sub("deploy-staging.yml", "refs/heads/feature")))
+        self.assertFalse(self.role.trusts(sub("deploy-branch-staging.yml", "refs/pull/3/merge")))
+        self.assertFalse(self.role.trusts(sub("deploy-branch-staging.yml", "refs/tags/v1")))
+
+
+class PlanTrust(unittest.TestCase):
+    role = ROOT.role(PLAN)
+
+    def test_trusts_ci_on_pull_requests(self):
+        self.assertTrue(self.role.trusts(sub("ci.yml", "refs/pull/12/merge")))
+
+    def test_refuses_deploy_workflows_and_other_repos(self):
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN)))
+        self.assertFalse(self.role.trusts(sub("deploy-staging.yml", "refs/pull/12/merge")))
+        self.assertFalse(self.role.trusts(sub("ci.yml", "refs/pull/12/merge", "someone/fork")))
+
+
+class SubjectClaim(unittest.TestCase):
+    def test_repo_subject_claim_names_the_workflow_file_and_ref(self):
+        templates = ROOT.resources["github_actions_repository_oidc_subject_claim_customization_template"]
+        (template,) = templates.values()
+        self.assertEqual(ROOT.resolve(template["repository"]), "dj-wedding-planner-hub")
+        self.assertIs(template["use_default"], False)
+        # The order the sub() helper above assumes.
+        self.assertEqual(ROOT.resolve(template["include_claim_keys"]), ["repo", "ref", "job_workflow_ref"])
+
+    def test_only_the_three_deploy_roles_are_created(self):
+        self.assertCountEqual(ROOT.role_names(), [PLAN, STAGING, PRODUCTION])
+
+
+class StagingPermissions(unittest.TestCase):
+    role = ROOT.role(STAGING)
+
+    def test_manages_staging_resources(self):
+        r = self.role
+        self.assertTrue(r.can("lambda:UpdateFunctionCode", arn("lambda", "function:wedding-staging-api")))
+        self.assertTrue(r.can("s3:PutObject", "arn:aws:s3:::wedding-staging-public/index.html"))
+        self.assertTrue(r.can("ecr:PutImage", arn("ecr", "repository/wedding-staging-api")))
+        self.assertTrue(r.can("ssm:PutParameter", arn("ssm", "parameter/wedding/staging/db-app-url")))
+        self.assertTrue(r.can("cloudfront:CreateInvalidation", f"arn:aws:cloudfront::{ACCOUNT_ID}:distribution/E1",
+                              tagged("staging")))
+        self.assertTrue(r.can("kms:Encrypt", arn("kms", "key/abc"), tagged("staging")))
+
+    def test_uses_only_the_staging_state_file(self):
+        r = self.role
+        for obj in (STAGING_STATE, STAGING_LOCK):
+            self.assertTrue(r.can("s3:GetObject", obj))
+            self.assertTrue(r.can("s3:PutObject", obj))
+        self.assertTrue(r.can("s3:DeleteObject", STAGING_LOCK))
+        self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
+        self.assertTrue(r.can("kms:Decrypt", STATE_KEY))
+        for obj in (PRODUCTION_STATE, PRODUCTION_LOCK, f"arn:aws:s3:::{STATE_BUCKET}/bootstrap/terraform.tfstate"):
+            for action in ("s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject"):
+                self.assertFalse(r.can(action, obj), f"{action} {obj}")
+
+    def test_cannot_touch_production_resources(self):
+        r = self.role
+        self.assertFalse(r.can("lambda:UpdateFunctionCode", arn("lambda", "function:wedding-production-api")))
+        self.assertFalse(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-production-ops")))
+        self.assertFalse(r.can("s3:GetObject", "arn:aws:s3:::wedding-production-private/id-proofs/1.jpg"))
+        self.assertFalse(r.can("s3:PutObject", "arn:aws:s3:::wedding-production-public/index.html"))
+        self.assertFalse(r.can("ecr:PutImage", arn("ecr", "repository/wedding-production-api")))
+        self.assertFalse(r.can("ssm:GetParameter", arn("ssm", "parameter/wedding/production/db-app-url")))
+        self.assertFalse(r.can("ssm:PutParameter", arn("ssm", "parameter/wedding/production/db-app-url")))
+        self.assertFalse(r.can("logs:GetLogEvents", arn("logs", "log-group:/aws/lambda/wedding-production-api:*")))
+        dist = f"arn:aws:cloudfront::{ACCOUNT_ID}:distribution/E2"
+        self.assertFalse(r.can("cloudfront:UpdateDistribution", dist, tagged("production")))
+        self.assertFalse(r.can("cloudfront:CreateInvalidation", dist, tagged("production")))
+        self.assertFalse(r.can("kms:Decrypt", arn("kms", "key/prod"), tagged("production")))
+        self.assertFalse(r.can("iam:PassRole", f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"))
+
+    def test_cannot_change_bootstrap_or_escape_through_new_roles(self):
+        r = self.role
+        new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-staging-api"
+        self.assertTrue(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": STAGING_BOUNDARY}))
+        self.assertFalse(r.can("iam:CreateRole", new_role))
+        self.assertFalse(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
+        self.assertFalse(r.can("iam:DeleteRolePermissionsBoundary", new_role))
+        for role in (PLAN, STAGING, PRODUCTION):
+            self.assertFalse(r.can("iam:UpdateAssumeRolePolicy", f"arn:aws:iam::{ACCOUNT_ID}:role/{role}"))
+        self.assertFalse(r.can("iam:CreatePolicyVersion", STAGING_BOUNDARY))
+        self.assertFalse(r.can("kms:ScheduleKeyDeletion", STATE_KEY))
+        self.assertFalse(r.can("s3:PutBucketPolicy", f"arn:aws:s3:::{STATE_BUCKET}"))
+        self.assertFalse(r.can("s3:DeleteBucket", f"arn:aws:s3:::{STATE_BUCKET}"))
+
+    def test_roles_it_creates_are_held_to_staging(self):
+        boundary = ROOT.policy("wedding-boundary-staging")
+        self.assertTrue(boundary.can("s3:GetObject", "arn:aws:s3:::wedding-staging-private/x"))
+        self.assertTrue(boundary.can("ses:SendEmail", arn("ses", "identity/example.com")))
+        self.assertFalse(boundary.can("s3:GetObject", "arn:aws:s3:::wedding-production-private/x"))
+        self.assertFalse(boundary.can("lambda:InvokeFunction", arn("lambda", "function:wedding-production-ops")))
+        self.assertFalse(boundary.can("ssm:GetParameter", arn("ssm", "parameter/wedding/production/db-app-url")))
+        self.assertFalse(boundary.can("s3:GetObject", PRODUCTION_STATE))
+        self.assertFalse(boundary.can("lambda:InvokeFunction",
+                                      arn("lambda", "function:wedding-staging-api", "us-east-1"),
+                                      {"aws:RequestedRegion": "us-east-1"}))
+
+    def test_staging_dns_records_only(self):
+        zone = "arn:aws:route53:::hostedzone/Z1"
+        records = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+        self.assertTrue(self.role.can("route53:ChangeResourceRecordSets", zone, {records: ["staging.example.com"]}))
+        self.assertFalse(self.role.can("route53:ChangeResourceRecordSets", zone, {records: ["example.com"]}))
+        self.assertFalse(self.role.can("route53:ChangeResourceRecordSets", zone,
+                                       {records: ["staging.example.com", "www.example.com"]}))
+
+
+class ProductionPermissions(unittest.TestCase):
+    role = ROOT.role(PRODUCTION)
+
+    def test_deploys_production(self):
+        r = self.role
+        self.assertTrue(r.can("lambda:UpdateFunctionCode", arn("lambda", "function:wedding-production-api")))
+        self.assertTrue(r.can("cloudfront:UpdateDistribution", f"arn:aws:cloudfront::{ACCOUNT_ID}:distribution/E2"))
+        self.assertTrue(r.can("acm:RequestCertificate", "*", {"aws:RequestedRegion": "us-east-1"}))
+        for obj in (PRODUCTION_STATE, PRODUCTION_LOCK):
+            self.assertTrue(r.can("s3:PutObject", obj))
+        self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
+        new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"
+        self.assertTrue(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
+
+    def test_stays_in_mumbai(self):
+        self.assertFalse(self.role.can("lambda:CreateFunction", arn("lambda", "function:x", "us-east-1"),
+                                       {"aws:RequestedRegion": "us-east-1"}))
+        self.assertFalse(self.role.can("s3:CreateBucket", "arn:aws:s3:::wedding-production-x",
+                                       {"aws:RequestedRegion": "eu-west-1"}))
+
+    def test_cannot_change_its_own_trust_or_the_bootstrap(self):
+        r = self.role
+        for role in (PLAN, STAGING, PRODUCTION):
+            role_arn = f"arn:aws:iam::{ACCOUNT_ID}:role/{role}"
+            for action in ("iam:UpdateAssumeRolePolicy", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:DeleteRole"):
+                self.assertFalse(r.can(action, role_arn), f"{action} {role}")
+        self.assertFalse(r.can("iam:CreatePolicyVersion", STAGING_BOUNDARY))
+        self.assertFalse(r.can("iam:CreatePolicyVersion", PRODUCTION_BOUNDARY))
+        self.assertFalse(r.can("iam:DeleteOpenIDConnectProvider",
+                               f"arn:aws:iam::{ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com"))
+        self.assertFalse(r.can("s3:DeleteBucket", f"arn:aws:s3:::{STATE_BUCKET}"))
+        self.assertFalse(r.can("s3:PutBucketVersioning", f"arn:aws:s3:::{STATE_BUCKET}"))
+        self.assertFalse(r.can("kms:ScheduleKeyDeletion", STATE_KEY))
+        self.assertFalse(r.can("kms:PutKeyPolicy", STATE_KEY))
+        self.assertFalse(r.can("s3:PutObject", STAGING_STATE))
+        self.assertFalse(r.can("s3:PutObject", f"arn:aws:s3:::{STATE_BUCKET}/bootstrap/terraform.tfstate"))
+
+    def test_cannot_escape_through_new_or_existing_roles_or_users(self):
+        r = self.role
+        new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"
+        self.assertFalse(r.can("iam:CreateRole", new_role))
+        self.assertFalse(r.can("iam:DeleteRolePermissionsBoundary", new_role))
+        someone_elses = f"arn:aws:iam::{ACCOUNT_ID}:role/Admin"
+        self.assertFalse(r.can("iam:UpdateAssumeRolePolicy", someone_elses))
+        self.assertFalse(r.can("iam:AttachRolePolicy", someone_elses))
+        self.assertFalse(r.can("iam:CreateAccessKey", f"arn:aws:iam::{ACCOUNT_ID}:user/anyone"))
+        self.assertFalse(r.can("iam:CreateUser", f"arn:aws:iam::{ACCOUNT_ID}:user/anyone"))
+
+    def test_roles_it_creates_keep_the_same_limits(self):
+        boundary = ROOT.policy("wedding-boundary-production")
+        self.assertTrue(boundary.can("s3:GetObject", "arn:aws:s3:::wedding-production-private/x"))
+        self.assertFalse(boundary.can("iam:UpdateAssumeRolePolicy", f"arn:aws:iam::{ACCOUNT_ID}:role/{PRODUCTION}"))
+        self.assertFalse(boundary.can("iam:CreateRole", f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-x"))
+        self.assertFalse(boundary.can("kms:ScheduleKeyDeletion", STATE_KEY))
+
+
+class PlanPermissions(unittest.TestCase):
+    role = ROOT.role(PLAN)
+
+    def test_reads_both_state_files_without_locking(self):
+        r = self.role
+        for obj in (STAGING_STATE, PRODUCTION_STATE):
+            self.assertTrue(r.can("s3:GetObject", obj))
+            self.assertFalse(r.can("s3:PutObject", obj))
+        self.assertFalse(r.can("s3:PutObject", PRODUCTION_LOCK))
+        self.assertTrue(r.can("kms:Decrypt", STATE_KEY))
+        self.assertFalse(r.can("kms:Encrypt", STATE_KEY))
+        self.assertTrue(r.can("lambda:GetFunctionConfiguration", arn("lambda", "function:wedding-production-api")))
+
+    def test_changes_nothing_and_reads_no_data(self):
+        r = self.role
+        self.assertFalse(r.can("lambda:UpdateFunctionCode", arn("lambda", "function:wedding-staging-api")))
+        self.assertFalse(r.can("s3:GetObject", "arn:aws:s3:::wedding-production-private/id-proofs/1.jpg"))
+        self.assertFalse(r.can("ssm:GetParameter", arn("ssm", "parameter/wedding/production/db-app-url")))
+        self.assertFalse(r.can("logs:GetLogEvents", arn("logs", "log-group:/aws/lambda/wedding-production-api:*")))
+        self.assertFalse(r.can("kms:Decrypt", arn("kms", "key/prod"), tagged("production")))
+
+
+class RegionStateAndSecrets(unittest.TestCase):
+    def test_everything_is_in_mumbai(self):
+        providers = [p["aws"] for p in ROOT.raw["provider"] if "aws" in p]
+        self.assertEqual(len(providers), 1, "one AWS provider, no aliases in other regions")
+        self.assertEqual(ROOT.resolve(providers[0]["region"]), "ap-south-1")
+        text = "\n".join(path.read_text() for path in ROOT.files)
+        other = set(re.findall(r"\b(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d\b", text)) - {"ap-south-1", "us-east-1"}
+        self.assertEqual(other, set())
+
+    def test_state_bucket_is_versioned_private_encrypted_and_kept(self):
+        r = ROOT.resources
+        self.assertEqual(ROOT.resolve(r["aws_s3_bucket"]["state"]["bucket"]), STATE_BUCKET)
+        self.assertEqual(r["aws_s3_bucket"]["state"]["lifecycle"][0]["prevent_destroy"], True)
+        self.assertEqual(r["aws_kms_key"]["state"]["lifecycle"][0]["prevent_destroy"], True)
+        self.assertEqual(r["aws_kms_key"]["state"]["enable_key_rotation"], True)
+        status = r["aws_s3_bucket_versioning"]["state"]["versioning_configuration"][0]["status"]
+        self.assertEqual(status, "Enabled")
+        block = r["aws_s3_bucket_public_access_block"]["state"]
+        for flag in ("block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets"):
+            self.assertIs(block[flag], True, flag)
+        sse = r["aws_s3_bucket_server_side_encryption_configuration"]["state"]["rule"][0]
+        self.assertEqual(sse["apply_server_side_encryption_by_default"][0]["sse_algorithm"], "aws:kms")
+
+    def test_no_secrets_in_code(self):
+        text = "\n".join(p.read_text() for p in ROOT.directory.rglob("*") if p.is_file() and "tests" not in p.parts)
+        for pattern in (r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{20,}", r"github_pat_", r"-----BEGIN",
+                        r"(?i)\b(token|password|secret_key)\s*=\s*\""):
+            self.assertIsNone(re.search(pattern, text), pattern)
+        for provider in ROOT.raw["provider"]:
+            self.assertNotIn("token", provider.get("github", {}))
+
+    def test_no_secret_values_reach_state(self):
+        # Secrets are entered by hand into SSM; the bootstrap must not manage any.
+        for rtype in ("aws_ssm_parameter", "aws_secretsmanager_secret_version", "aws_iam_access_key",
+                      "aws_iam_user", "github_actions_secret"):
+            self.assertNotIn(rtype, ROOT.resources)
+        for name in ROOT.variables:
+            self.assertNotRegex(name, r"(?i)token|secret|password|key")
+
+
+if __name__ == "__main__":
+    unittest.main()
