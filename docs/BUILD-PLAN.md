@@ -47,7 +47,13 @@ The Indian Railways booking window opens 60 days before travel, so out-of-town H
 
 ## How to run each slice
 
-Give a slice to an agent as a spec: *"Implement Slice N per docs/GLOSSARY.md and the listed ADRs."* Test it end to end before starting the next. When a slice forces a new term or decision, update the glossary or add an ADR in the same change.
+Work is tracked on GitHub in three levels:
+
+- **Epic:** one slice above (issues labelled `epic`, in a milestone per Timeline deadline, with blocked-by links following *Depends on*).
+- **Spec:** one feature area of an epic (sub-issues labelled `spec`). Each starts as a placeholder and is written just in time, when its epic is next, with `/to-spec`.
+- **Ticket:** a vertical slice of a spec, made with `/to-tickets` as sub-issues of the spec, with blocked-by links between them. Micro-tasks are comments on their ticket, never a fourth level.
+
+Per spec, in a fresh session each: `/to-spec` → `/to-tickets` → implement-spec on the spec. Test it end to end before the next. When a spec forces a new term or decision, update the glossary or add an ADR in the same change.
 
 ## Open questions
 
