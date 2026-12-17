@@ -280,10 +280,10 @@ Who actually paid an Expense, with how much: a Side, or an individual making an 
 Money a family member pays towards an Expense on their Side's behalf. Repaid outside the app and then marked **Repaid** with the date and how.
 
 **Bearing Side**:
-The Side that ultimately carries a cost, as agreed between the families rather than inferred from Guest Sides. **The Groom's Side by default, for every cost**, including Expenses that cover no Guests. Overridden per Household, Guest, Travel Group or Expense where agreed, e.g. some travel legs borne by the Bride's Side. Answers "whose cost was this?"
+The Side that ultimately carries a cost, as agreed between the families rather than inferred from Guest Sides. **The Groom's Side by default, for every cost**, including Expenses that cover no Guests. Overridden per Household, Guest, Travel Group or Expense where agreed, e.g. some travel legs borne by the Bride's Side. Answers "whose cost was this?" Every change away from the default records who agreed, one person from each Side, with a note.
 
 **Settlement**:
-What one Side owes the other once every Expense's Payer is compared with its Bearing Sides.
+What one Side owes the other once every Expense's Payers are compared with its Bearing Sides: one net figure, with a statement of only the items that cross between Sides. Advances within a Side are not part of it. Settled outside the app and marked **Closed** by the Super Admin; any later change to an Expense reopens it.
 
 ## Operations
 
