@@ -84,7 +84,7 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Email:** **Amazon SES**, Mumbai: Bulk email, One-Time Codes and inbound replies, from a wedding domain address
 - **Domain & DNS:** new wedding domain registered and hosted on Route 53, records managed by script; `invites@` (Bulk), `rsvp@` (Reply-To → Triage Inbox), `codes@` (One-Time Codes), `updates@` (Guest Notices)
 - **AI:** Amazon Bedrock, India geographic inference (Mumbai/Hyderabad), behind swappable interfaces. Headcount suggestions get only de-identified aggregates from an allow-list, never personal data or ID Proofs (ADR-018). Bill Reading gets bill images, on the India profile only with no fallback outside India (ADR-025)
-- **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, the daily Guest Notice email, Cab Pooling re-drafts, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
+- **Scheduled tasks:** EventBridge Scheduler → Lambda for backups, the Planning Digest, the daily Guest Notice email, Cab Pooling re-drafts, the 25-day Google pin refresh, the ID Proof purge, and warm pings during Admin-set **Hot Periods** (cold starts accepted otherwise)
 - **Place search & maps:** Google Maps Platform (India pricing) behind a swappable interface; Mappls is the India-hosted alternative (ADR-015)
 - **WhatsApp, Signal, Telegram:** Personal mode only (click-to-chat / share links filled in by the app); no Meta Cloud API
 - **Environments & deployment:** staging (seed data only, never real data) and production, both Mumbai; GitHub Actions with AWS OIDC; production deploys need approval; Alembic forward-only migrations (ADR-020)
