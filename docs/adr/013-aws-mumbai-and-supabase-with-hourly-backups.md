@@ -1,6 +1,6 @@
 # ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups
 
-- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods)
+- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods; amended 2026-12-17, session 4: production on Supabase Pro from C − 66 until 2 weeks after the last Ceremony)
 - **Context:** ADR-012 requires everything that can stay in India to stay in India, with every provider swappable. Email has to be Amazon SES in Mumbai, so an AWS account is needed anyway. Traffic is near zero most days, with bursts when invitations go out and around Ceremonies. The cheapest India-region PostgreSQL is Supabase Free in Mumbai, but it pauses after a week of low database activity, and in 2025 Supabase temporarily could not create or restore projects in Mumbai.
 - **Decision:**
   - **Everything except the database runs on AWS, Mumbai (`ap-south-1`):**
@@ -17,6 +17,7 @@
     - An email alert goes out when a backup fails or none has run for 3 hours.
     - Any backup restores into any PostgreSQL with `psql`.
     - The hourly run also counts as database activity, which helps against the inactivity pause.
+  - **Pro for the busy window (amended, session 4):** the production organisation moves to Pro (≈ $25/month, no inactivity pause) the day before the first Bulk send (C − 66, with a Planning Digest reminder at C − 70) and back to Free 2 weeks after the last Ceremony, about $75 in all. Staging stays Free. The hourly backups remain the safety net outside that window.
   - **Escape hatch:** if Supabase pauses and cannot restore, or its Mumbai region is out of capacity, restore the latest backup into a new database (Supabase, RDS or Cloud SQL) and repoint the API's `DATABASE_URL`. Whether to pay for Supabase Pro (no pausing) around the Bulk send is decided before Slice 4 (see BUILD-PLAN).
 - **Considered Options:**
   - *Neon (free, scale-to-zero):* no India region; Singapore rejected under ADR-012.

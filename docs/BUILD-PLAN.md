@@ -16,6 +16,8 @@ The Indian Railways booking window opens 60 days before travel, so out-of-town H
 
 | When | Milestone | Slices that must be done |
 | :-- | :-- | :-- |
+| C − 70 days | Planning Digest reminds the Super Admin to move production to Supabase Pro | — |
+| C − 66 days | Production Supabase organisation on **Pro** (no pausing, ≈ $25/month) until 2 weeks after the last Ceremony, ≈ $75 in all; staging stays Free | — |
 | C − 65 days | Invitations go out (Bulk Email and Personal sends begin; printed cards start to be handed out) | 0–4, plus the Card QR from Slice 5 |
 | C − 58 days | Within a week of the first sends | Rest of Slice 5 (Hand Delivery and Post/Courier tracking, Triage Inbox, Auto-Reply) |
 | C − 45 days | Admins start booking Host-arranged legs and rooms as RSVPs arrive | 6 (Bookings) |
@@ -53,7 +55,6 @@ Settle each before the slice that needs it. Session 2 (issue #1) is recorded in 
 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
-| Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
 | Who checks the Kannada, Tamil and Hindi translations (one family member per language) | Slice 4 (before the invitation date) | Ask each Side; AI drafts first |
 | How the families are named in the Privacy Notice | Slice 4 | A Super Admin setting, e.g. "the families of [Bride] and [Groom]" |
 | Wedding domain name (registered on Route 53) | Slice 0 | A new name, not a subdomain of any business; the families choose |
