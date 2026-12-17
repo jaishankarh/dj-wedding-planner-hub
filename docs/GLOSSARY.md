@@ -342,6 +342,18 @@ _Avoid_: Stage, tier, instance
 A one-row table in each database naming the Environment it belongs to, written when the database is first migrated and never changed. The ops entrypoint checks it before seeding or resetting, so a staging command can't wipe a production database.
 _Avoid_: Env flag, database label
 
+**Provider**:
+An external service behind a small provider-neutral interface (object storage, email sender; later Bedrock, Google place search, Google Translation), chosen per kind by configuration: a **fake** in dev, the real one (e.g. S3, SES) in staging and production. Domain code never imports its SDK.
+_Avoid_: Vendor (that's a hotel, driver or caterer), integration, plugin
+
+**Email Stream**:
+One of the four named purposes an email is sent for: `invites`, `rsvp`, `codes`, `updates`. Each sends from its own address (`invites@…`), so replies and reputation stay apart.
+_Avoid_: Mailing list, channel (Email itself is the Channel)
+
+**Dev Outbox**:
+Where the fake email sender keeps every message it would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. Exists only in dev.
+_Avoid_: Mail log, sent folder
+
 **Release**:
 The commit SHA a running API, ops function and web bundle were built from; reported by the health endpoint. Each deploy ships one Release, and its image and web bundle are tagged with that SHA. Rolling back means deploying an earlier Release from `main`: it reuses that Release's production image if it still exists and skips migrations, never downgrading the database.
 _Avoid_: Version, build number, rollback deploy

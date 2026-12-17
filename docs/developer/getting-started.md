@@ -25,16 +25,16 @@ From the repo root:
 
 | Command | What it does |
 | :-- | :-- |
-| `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, and the web app's type-check, lint, unit and Playwright tests |
+| `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, and the web app's type-check, lint, unit and Playwright tests |
 | `scripts/dev/run.sh` | The API and web app together against the seed data: open `http://127.0.0.1:5173`; the API is under `/api` |
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | 390 px phone screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`) |
-| `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health` |
+| `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
-How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md).
+How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
 
 ## On a computer (Codespaces)
 

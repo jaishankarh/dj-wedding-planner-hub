@@ -40,7 +40,10 @@ def empty_db():
 @pytest.fixture
 def app_env(monkeypatch):
     """Set the environment the app reads its settings from; returns a setter."""
-    for key in ("APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX"):
+    for key in (
+        "APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX",
+        "STORAGE_PROVIDER", "EMAIL_PROVIDER", "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
+    ):
         monkeypatch.delenv(key, raising=False)
 
     def set_env(**values):
@@ -67,3 +70,28 @@ def ssm(monkeypatch):
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
     with mock_aws():
         yield boto3.client("ssm", region_name="ap-south-1")
+
+
+@pytest.fixture(params=["fake", "aws"])
+def provider_harness(request, tmp_path, monkeypatch, app_env):
+    """Each provider implementation in turn, for the contract suites."""
+    from providers_harness import aws_harness, fake_harness
+
+    if request.param == "fake":
+        yield fake_harness(tmp_path)
+    else:
+        harness, mock = aws_harness(monkeypatch)
+        try:
+            yield harness
+        finally:
+            mock.stop()
+
+
+@pytest.fixture
+def storage(provider_harness):
+    return provider_harness.storage
+
+
+@pytest.fixture
+def email_sender(provider_harness):
+    return provider_harness.email

@@ -41,7 +41,7 @@ All from the repo root. Each is safe to run again.
 - `APP_ENV` must be `dev`, `staging` or `production`; anything else stops startup.
 - In staging and production, the parameters under `/wedding/<APP_ENV>/` (or `SSM_PREFIX`) are read once at cold start. A parameter's last segment names the setting: `/wedding/staging/database-url` → `DATABASE_URL`. Environment variables win over SSM.
 - Dev never calls SSM. Sessions hold no AWS credentials.
-- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set).
+- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
 - Settings never print connection URLs.
 
 ### Health endpoint
