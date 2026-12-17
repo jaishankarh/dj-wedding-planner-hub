@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
 .aws-sam/
+# OpenTofu: provider caches, local state and saved plans never go in git.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

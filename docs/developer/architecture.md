@@ -26,6 +26,8 @@ flowchart LR
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
+    TFS[("OpenTofu state<br/>S3 + KMS, one file per stack")]
+    ROLES["Deploy roles via GitHub OIDC<br/>plan, staging, production"]
   end
 
   subgraph Data["Real personal data (Mumbai)"]
@@ -64,6 +66,8 @@ flowchart LR
     STG["Staging stack<br/>seed data, staging.domain"]
   end
   CC --> GH --> GA
+  GA -->|OIDC: named workflow + ref| ROLES
+  ROLES --> TFS
   GA --> STG
   GA -->|Deploy production| AWS
   GA -->|build docs| DOCS
@@ -84,6 +88,7 @@ flowchart LR
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |
 | Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
 | OpenTofu (`infra/`) | Defines both stacks; encrypted state in S3 Mumbai | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md) |
+| Bootstrap (`infra/bootstrap`) and deploy roles | Applied once by hand from CloudShell: the state bucket and its KMS key, the GitHub OIDC provider, and three roles. The plan role is read-only, for pull requests. The staging role is trusted only by the staging workflows and limited to `wedding-staging-*`. The production role is trusted only by **Deploy production** on `main`. See [getting-started.md](getting-started.md#bootstrap-the-aws-account) | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md), [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 | Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront behind the staff login | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
 | Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 

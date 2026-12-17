@@ -8,3 +8,70 @@ The app is built from a phone, so everything runs in the cloud (ADR-020). See AG
 4. **Go live:** **Deploy production** (see RUNBOOK.md).
 
 _Commands and the cloud environment setup script are added here when Slice 0 lands._
+
+## Check the infrastructure code
+
+The OpenTofu code lives in `infra/` (ADR-027). The checks need no AWS credentials:
+
+```bash
+pip install -r infra/bootstrap/tests/requirements.txt
+bash infra/check.sh
+```
+
+`check.sh` runs `tofu fmt -check`, `tofu init -backend=false` and `tofu validate` for each root (skipped with a warning where `tofu` isn't installed; CI always runs them), then the bootstrap's IAM tests. The tests read the HCL and check the trust and permission rules below, for example that only **Deploy production** on `main` can assume the production role.
+
+## Bootstrap the AWS account
+
+Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It works from a phone browser, no laptop needed. It creates everything the deploy workflows need before they can run. Running it again is safe: it shows what would change and asks first.
+
+**You need:**
+
+- Your own AWS admin user (never the root login) for the wedding account.
+- A GitHub fine-grained token for this repository only, with **Contents: Read-only** and **Actions: Read and write**, expiring in 1 day. Create it at GitHub → Settings → Developer settings → Fine-grained tokens. It lets the script clone the repo and set the repo's OIDC subject claim. Delete it when you're done.
+
+**Steps:**
+
+1. Open the AWS console, sign in with your own user, and switch the region (top right) to **Asia Pacific (Mumbai) ap-south-1**.
+2. Open **CloudShell** (search "CloudShell" in the console search bar). On a phone, use the browser's "Desktop site" mode if the button is hidden.
+3. Paste:
+
+    ```bash
+    git clone https://github.com/jaishankarh/dj-wedding-planner-hub.git
+    cd dj-wedding-planner-hub/infra/bootstrap
+    bash cloudshell.sh
+    ```
+
+    Git asks for a username (your GitHub username) and a password: paste the token.
+4. The script installs OpenTofu, then shows the AWS account number. Type `yes` if it is the wedding account.
+5. Paste the token again when asked. The input is hidden and the token is not saved.
+6. Read the plan. The first time, it only **creates** resources: 22 of them, and none to destroy. Type `yes` to apply.
+7. The script copies its state to the bucket and prints the outputs (bucket, key, role ARNs). None of them are secret. Paste them into the bootstrap ticket and set them as repository variables (GitHub → Settings → Secrets and variables → Actions → Variables): `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`, `TOFU_STATE_BUCKET`.
+8. Check the subject claim while the token still works:
+
+    ```bash
+    curl -s -H "Authorization: Bearer $GITHUB_TOKEN" \
+      https://api.github.com/repos/jaishankarh/dj-wedding-planner-hub/actions/oidc/customization/sub
+    ```
+
+    It must show `"use_default": false` and `["repo", "ref", "job_workflow_ref"]`.
+9. Delete the token on GitHub.
+
+**What it creates** (all in `ap-south-1`, tagged `wedding-env = shared`):
+
+| Thing | Name | Notes |
+| :-- | :-- | :-- |
+| State bucket | `wedding-tofu-state-<account id>` | Versioned, public access blocked, TLS only, encrypted with the state key. State files: `staging/terraform.tfstate`, `production/terraform.tfstate`; the bootstrap's own copy is at `bootstrap/terraform.tfstate`. Never delete it while the app is Live |
+| State key | KMS `alias/wedding-tofu-state` | OpenTofu encrypts state with it on the runner before upload. Losing it makes the state unreadable |
+| GitHub OIDC provider | `token.actions.githubusercontent.com` | Workflows get short-lived AWS credentials; no AWS keys exist anywhere |
+| Plan role | `wedding-github-plan` | `ci.yml` on pull requests only. Read-only: reads both state files (plans run with `-lock=false`) and cannot read data (objects, parameters, secrets, log lines) |
+| Staging deploy role | `wedding-github-deploy-staging` | `deploy-staging.yml` on `main` and `deploy-branch-staging.yml` on any branch. Only `wedding-staging-*` resources, resources tagged `wedding-env = staging`, `staging.` DNS records, and the staging state file. Denied anything named or tagged production and the other state files |
+| Production deploy role | `wedding-github-deploy-production` | `deploy-production.yml` on `refs/heads/main` only. Administrator of the account, but Mumbai only (plus `us-east-1` for CloudFront certificates), cannot change the bootstrap, other roles, or other state files, and cannot create users or access keys |
+| Boundaries | `wedding-boundary-staging`, `wedding-boundary-production` | Every role a deploy creates must carry its environment's boundary, so it can never do more than the deploy |
+| Repo OIDC subject claim | `repo`, `ref`, `job_workflow_ref` | Lets each role's trust name the exact workflow file and branch |
+
+**Rules for the workflows and stacks that use these roles:**
+
+- The job that signs in to AWS must be written in the trusted workflow file itself, not in a reusable workflow. `job_workflow_ref` names the file that defines the job. Renaming a workflow file means changing `infra/bootstrap/locals.tf` and its tests, then re-running the bootstrap first.
+- Staging resources are named `wedding-staging-…` and tagged `wedding-env = staging`. Production resources are named `wedding-production-…` and tagged `wedding-env = production`. SSM parameters go under `/wedding/staging/` and `/wedding/production/`.
+- Secret values are never managed by OpenTofu: it doesn't create `SecureString` parameters, so values never reach state.
+- **Known gap:** CloudFront origin access controls, cache policies and response-headers policies have neither names nor tags that IAM can match, so the staging role can edit any of them. The production stack's `tofu plan` shows drift if one changes.
