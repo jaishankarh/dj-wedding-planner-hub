@@ -12,7 +12,7 @@ All from the repo root. Each is safe to run again.
 | :-- | :-- |
 | `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the web app's Node dependencies (once `web/` exists) and Playwright with Chromium. The cloud environment runs and caches it. |
 | `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`) and seeds. A second run reports `up-to-date` and `already-seeded`. |
-| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests and (once `web/` exists) `npm run test:all` in `web/`. Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
+| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests, `infra/check.sh` (OpenTofu fmt/validate when `tofu` is installed, and the bootstrap IAM tests) and (once `web/` exists) `npm run test:all` in `web/`. Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
 | `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
 | `uv run wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). |

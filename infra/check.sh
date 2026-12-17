@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Offline checks for the OpenTofu code (ADR-027). No AWS credentials needed.
+#   bash infra/check.sh
+# Runs: tofu fmt -check, tofu init -backend=false + validate for each root, and
+# the bootstrap's IAM tests (python-hcl2). CI runs the same script.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+
+if command -v tofu >/dev/null; then
+  tofu fmt -check -recursive "${here}"
+  for root in "${here}"/bootstrap "${here}"/staging "${here}"/production; do
+    [ -d "${root}" ] || continue
+    echo "validate ${root#"${here}"/}"
+    tofu -chdir="${root}" init -backend=false -input=false >/dev/null
+    tofu -chdir="${root}" validate
+  done
+else
+  echo "tofu not installed: skipping fmt and validate (CI runs them)" >&2
+  [ -z "${CI:-}" ] || exit 1
+fi
+
+python3 -m unittest discover -s "${here}/bootstrap/tests" -t "${here}/bootstrap/tests"

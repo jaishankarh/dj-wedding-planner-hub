@@ -29,6 +29,8 @@ flowchart LR
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
+    TFS[("OpenTofu state<br/>S3 + KMS, one file per stack")]
+    ROLES["Deploy roles via GitHub OIDC<br/>plan, staging, production"]
   end
 
   subgraph Data["Real personal data (Mumbai)"]
@@ -68,6 +70,8 @@ flowchart LR
     STG["Staging stack<br/>seed data, staging.domain"]
   end
   CC --> GH --> GA
+  GA -->|OIDC: named workflow + ref| ROLES
+  ROLES --> TFS
   GA --> STG
   GA -->|Deploy production| AWS
   GA -->|build docs| DOCS
