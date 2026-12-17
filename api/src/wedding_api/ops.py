@@ -15,13 +15,16 @@ import sys
 
 from alembic import command
 
-from .db import alembic_config, create_engine, current_revision, script_directory
+from .db import alembic_config, create_engine, current_revision, known_revisions
 from .settings import load_settings
 
 
 def migrate(engine, app_env) -> dict:
     with engine.connect() as conn:
         before = current_revision(conn)
+    if before is not None and before not in known_revisions():
+        # The database is ahead of this code (a rollback). Never downgrade.
+        return {"command": "migrate", "result": "skipped-unknown-revision", "database_revision": before}
     command.upgrade(alembic_config(engine, app_env), "head")
     with engine.connect() as conn:
         after = current_revision(conn)

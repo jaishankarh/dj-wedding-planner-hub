@@ -41,3 +41,7 @@ def current_revision(conn: sa.Connection) -> str | None:
     if exists is None:
         return None
     return conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
+
+
+def known_revisions() -> set[str]:
+    return {script.revision for script in script_directory().walk_revisions()}

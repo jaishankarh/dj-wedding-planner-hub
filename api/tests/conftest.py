@@ -50,7 +50,8 @@ def app_env(monkeypatch):
 
 def query(url: str, sql: str):
     engine = sa.create_engine(_sa_url(url))
-    with engine.connect() as conn:
-        rows = conn.execute(sa.text(sql)).all()
+    with engine.begin() as conn:
+        result = conn.execute(sa.text(sql))
+        rows = result.all() if result.returns_rows else []
     engine.dispose()
     return rows
