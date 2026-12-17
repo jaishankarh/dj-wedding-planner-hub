@@ -198,7 +198,7 @@ A Guest's arrival and departure dates, or "same day".
 ## Travel, Stay & Booking
 
 **Place**:
-A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled.
+A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled. A pin from Google search is refreshed from Google every 25 days; a hand-dropped pin is the families' own.
 _Avoid_: Location, address, point
 
 **Required Night**:
