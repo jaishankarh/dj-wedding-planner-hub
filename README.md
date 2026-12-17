@@ -3,6 +3,7 @@
 Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal, Telegram, hand delivery, post/courier), RSVP tracking, multi-city travel, accommodation, and cost-splitting platform for an Indian wedding.
 
 ## Documentation
+- [Agent instructions](AGENTS.md) (also read via `CLAUDE.md`)
 - [Base Requirements & Plan](docs/REQUIREMENTS.md)
 - [Domain Glossary](docs/GLOSSARY.md)
 - [Build Plan & Open Questions](docs/BUILD-PLAN.md)
