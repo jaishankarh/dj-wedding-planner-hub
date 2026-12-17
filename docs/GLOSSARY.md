@@ -211,7 +211,7 @@ One journey a Guest must make, derived from the cities of their Ceremonies in da
 One short ride a Guest must make within one city: arrival point → lodging, lodging ↔ Ceremony venue, or lodging → departure point. Arises from a Needed Transfer Need when its Assistance Request is Approved, or when a holder of Approve Travel & Stay marks the Ceremony **Transfers Provided**, which approves them all; otherwise it is listed as requested, not offered.
 
 **Travel Group**:
-One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats. It is **Planned** (drafted by Cab Pooling or an Admin, nothing booked yet) or **Booked** (an Admin confirmed it with a vendor).
+One transport booking (a cab, a train or flight ticket) covering one or more Guests over one or more Required Legs or Required Transfers. A cab's Travel Group has a Vehicle Type and can never hold more Guests than its seats. It is **Planned** (drafted by Cab Pooling or an Admin, nothing booked yet) or **Booked** (an Admin confirmed it with a vendor). A Booked cab carries its **driver details** (name, mobile, vehicle number), entered by Admins or the Coordinators posted at its pickup or escorting it, and shown on its Guests' Itineraries.
 
 **Hotel**:
 A Place where the families book rooms, with its Room Types, and whether it requires *ID at check-in*. Lodging Allocations are made at a Hotel; a relative's home is a Place but not a Hotel.
@@ -233,6 +233,9 @@ _Avoid_: Allotment, hold, inventory
 **Lodging Allocation**:
 One room of a Room Type for one or more Guests over a run of nights: a virtual allotment, not a particular room. **Planned** (drafted by Room Drafting or an Admin) or **Booked** (an Admin confirmed it with the Hotel). It never holds more Guests than its Room Type's Max Occupancy (Infants not counted). Its room number is known only at check-in and is recorded then. Holds Guests of one Household unless an Admin puts several together.
 _Avoid_: Room booking
+
+**Driver Sheet**:
+The Personal-mode message a Coordinator or Admin sends to a cab's driver: each Guest's name, pickup Place and time, one phone number per Household, and Access Needs only as "step-free vehicle" or "needs help walking". Drivers get nothing else and never a link or login.
 
 **Room Drafting**:
 The app drafting Planned Lodging Allocations from Approved stays: each Household on its own, into Room Types whose features meet its Guests' Access Needs, in the fewest rooms and then the cheapest, filling each only up to its sleeps and never beyond the night's Room Block; Guests who don't fit are left **Unplaced** for an Admin. It may offer an extra bed for a Child or Teen as a cheaper option for an Admin to apply, never for an adult. Never mixes Households, never books, and re-drafts only Planned allocations no Admin has edited.
@@ -290,7 +293,7 @@ A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremon
 ## Messages & Documents
 
 **Guest Notice**:
-A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, an Assistance Request Declined, an Assistance Request Approved that needs something from the Guest (Passenger Details or an ID Proof), or a Ceremony Update. Never raised for a Planned cab or a request still Requested. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours; Ceremony Updates go out when their Schedule Change is confirmed.
+A message owed to a Guest because something on their Itinerary changed: a booking Booked, changed or cancelled, a pickup time or Place changed, a cab's driver details added or changed, an Assistance Request Declined, an Assistance Request Approved that needs something from the Guest (Passenger Details or an ID Proof), or a Ceremony Update. Never raised for a Planned cab or a request still Requested. It points to the Guest's link rather than standing alone. Email Notices go out at most once a day per email address, or at once when the travel is within 48 hours; Ceremony Updates go out when their Schedule Change is confirmed.
 _Avoid_: Notification, alert, update message
 
 **Notice Run**:

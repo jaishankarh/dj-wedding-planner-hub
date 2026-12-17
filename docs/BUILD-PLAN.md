@@ -40,7 +40,7 @@ The Indian Railways booking window opens 60 days before travel, so out-of-town H
 | 6c | **Vendors & Headcounts** | Vendors per Ceremony, Headcount Items, proposed Headcounts (Confirmed/Expected/Maximum by Diet, Food Need and Side; explained rules baseline + Bedrock India AI suggestion from de-identified aggregates), Admin revise and finalize with change log, RSVP Deadlines and Digest chasers | 4 | 004, 018 |
 | 6b | **Planning Digest** | Scheduled checklist (default 6-hourly) to Digest Recipients by Email; Telegram bot delivery once connected | 6 | 004 |
 | 7 | **Costs** | Expenses, Split Strategy, Payer and Advances, Bearing Side, Settlement, cost Permissions | 6 | 004, 008 |
-| 8 | **Coordinator app** | Capacitor Android build, Posts and Travel Group escorts (Admin assignment, Digest gap check), Coordinator day view (Access Needs, Health Notes only with View Health Notes), Ops Events with room number at check-in, Offline Action Queue, Ops Conflicts | 6 | 003 |
+| 8 | **Coordinator app** | Capacitor Android build, Posts and Travel Group escorts (Admin assignment, Digest gap check), Coordinator day view (Access Needs, Health Notes only with View Health Notes), Ops Events with room number at check-in, driver details on Booked cabs and Driver Sheets, Offline Action Queue, Ops Conflicts | 6 | 003 |
 | 9 | **ID Proofs & Wind-down** | ID Proof requests raised only by bookings that need them (Hotel *ID required at check-in*, ticket *ID needed*), masked Aadhaar by default, withdrawn when the booking goes; private uploads, View ID Proofs Permission scoped to hotels, watermarked viewing, logged downloads, per-hotel ID packs, access log, Super Admin ID purge (with Health Notes), Wind-down Stages (Live → Archived → Closed), final export, suggested-date reminders in the Digest | 4 | 005, 016 |
 
 ## How to run each slice
@@ -54,7 +54,6 @@ Settle each before the slice that needs it. Session 2 (issue #1) is recorded in 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
-| **Day-of operations** (Q11): Coordinator assignment, driver details to Guests, Coordinator day view | Slice 8 | Coordinators assigned to Places and Travel Groups; driver name and number added to the Booked cab and shown on the Itinerary |
 | **Recording Expenses in practice** (Q12): who enters bills, GST invoices, repaying Advances, the Settlement when nearly everything is the Groom's Side | Slice 7 | Holders of record Expenses enter bills with the invoice in the private bucket; Advances repaid outside the app and marked repaid |
 | **Coordinator app technology** (Q13): keep Capacitor (ADR-003) or switch to React Native | Slice 8 | Keep Capacitor: one codebase with the web app, and Coordinators need only a few screens |
 | **Telegram bot** (Q16): for staff Digests and later One-Time Codes | After Slice 6b | Later; Email covers the Digest |
