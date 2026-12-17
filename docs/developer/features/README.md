@@ -8,4 +8,6 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - **Tests** that prove it, including cross-Household access tests;
 - **Known issues and past bugs**, with what fixed them.
 
-_No features are built yet._
+## Pages
+
+- [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
