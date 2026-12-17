@@ -44,7 +44,7 @@ These come from the ADRs. Breaking one needs an explicit decision recorded first
 - **Epic → Spec → Ticket** on GitHub Issues (see Agent skills below). Implement a spec's tickets with `implement-spec`, each ticket test-first (`tdd`), and test a slice end to end before the next.
 - **Stack:** FastAPI (Python) on Lambda via the Web Adapter; Alembic migrations; React + TypeScript + Tailwind with Vite, wrapped in Capacitor for the Android Coordinator build; Supabase Postgres (schema `public`, plain Postgres only); S3 + CloudFront; SES; EventBridge Scheduler.
 - **Migrations are forward-only, expand then contract.** Each must still work with the previous API version; never roll back a database by hand (ADR-020).
-- **Deploys:** GitHub Actions via AWS OIDC. `main` deploys to staging; production deploys only through the approved workflow. Change freeze from C − 7: only fixes a Tech Deputy can roll back (ADR-017).
+- **Deploys:** GitHub Actions via AWS OIDC. `main` deploys to staging; production deploys only through the **Deploy production** workflow (see Dev environment for who may run it). Change freeze from C − 7: only fixes that can be rolled back (ADR-017).
 - **A slice is not done** until its consent screens exist, its cross-Household access tests pass and CI scans are green.
 - **Keep the docs true in the same change.** A new term goes into `docs/GLOSSARY.md`. A hard-to-reverse, surprising choice made between real alternatives gets a new ADR (`docs/adr/NNN-slug.md`). REQUIREMENTS and BUILD-PLAN follow what was built.
 - Guest-facing text goes through the translation layer (English, Kannada, Tamil, Hindi). Staff screens are English only.
