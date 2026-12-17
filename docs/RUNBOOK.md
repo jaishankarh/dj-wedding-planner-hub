@@ -68,7 +68,7 @@ You lose at most the changes since the last hourly backup.
 
 ## Roll back a bad release
 
-GitHub → Actions → **Deploy production** → run it for the previous good commit. Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
+GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main`. Only the builder and Tech Deputies can run it. Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
 
 ## Change freeze
 
