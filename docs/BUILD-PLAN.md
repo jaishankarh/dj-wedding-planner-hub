@@ -54,7 +54,6 @@ Settle each before the slice that needs it. Session 2 (issue #1) is recorded in 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
 | Supabase Pro (no pausing) from the Bulk send until 2 weeks after the last Ceremony, or stay on Free and rely on hourly backups + restore? | Slice 4 | Pro for that window (≈ $50–75 total) |
-| **Coordinator app technology** (Q13): keep Capacitor (ADR-003) or switch to React Native | Slice 8 | Keep Capacitor: one codebase with the web app, and Coordinators need only a few screens |
 | **Telegram bot** (Q16): for staff Digests and later One-Time Codes | After Slice 6b | Later; Email covers the Digest |
 | Who checks the Kannada, Tamil and Hindi translations (one family member per language) | Slice 4 (before the invitation date) | Ask each Side; AI drafts first |
 | How the families are named in the Privacy Notice | Slice 4 | A Super Admin setting, e.g. "the families of [Bride] and [Groom]" |
