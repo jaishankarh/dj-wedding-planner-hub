@@ -42,7 +42,8 @@ def migrate(engine: sa.Engine, app_env: str) -> dict:
     command.upgrade(alembic_config(engine, app_env), "head")
     with engine.connect() as conn:
         after = current_revision(conn)
-    return {"command": "migrate", "result": "upgraded", "from": before, "to": after}
+    result = "up-to-date" if after == before else "upgraded"
+    return {"command": "migrate", "result": result, "from": before, "to": after}
 
 
 def _marker(conn: sa.Connection, lock: bool = False) -> str | None:

@@ -34,3 +34,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(body, status_code=200 if database == "ok" else 503)
 
     return api
+
+
+def __getattr__(name: str):
+    # `wedding_api.app:app` for uvicorn and the Lambda Web Adapter, built on
+    # first access (cold start) so importing this module in tests needs no env.
+    if name == "app":
+        globals()["app"] = create_app()
+        return globals()["app"]
+    raise AttributeError(name)

@@ -26,7 +26,7 @@ def dev_db(empty_db, app_env):
 def test_migrate_at_head_changes_nothing(dev_db, capsys):
     code, report = run(capsys, "migrate")
     assert code == 0
-    assert report == {"command": "migrate", "result": "upgraded", "from": "0001", "to": "0001"}
+    assert report == {"command": "migrate", "result": "up-to-date", "from": "0001", "to": "0001"}
 
 
 def test_migrate_skips_and_reports_a_revision_the_code_does_not_know(dev_db, capsys):
