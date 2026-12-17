@@ -11,3 +11,4 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 ## Pages
 
 - [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
+- [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.

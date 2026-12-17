@@ -2,7 +2,7 @@
 
 Planning and running one Indian wedding across both families: proposing and inviting Households, RSVPs, multi-city travel and stays, day-of field operations, and which Side carries which cost. One wedding per install; the builder (Jaishankar Hebballi, the groom) is the Super Admin.
 
-**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint) and the cloud dev commands (`scripts/dev/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
+**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint), the web app shell (`web/`), the cloud dev commands (`scripts/dev/`, `.devcontainer/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
 
 ## Read before you change anything
 
@@ -71,11 +71,12 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
 - **Commands** (repo root; each is safe to run again; details in [`docs/developer/features/dev-environment.md`](docs/developer/features/dev-environment.md)):
   - `scripts/dev/setup.sh`: install PostgreSQL 16, uv, Python and Node dependencies, Playwright with Chromium (the cloud environment's cached setup script).
   - `scripts/dev/session-start.sh`: start Postgres, create the dev database, migrate (Environment Marker `dev`) and seed. Runs automatically as the SessionStart hook in `.claude/settings.json`.
-  - `scripts/dev/test-all.sh`: run every test CI runs. Run it before every commit you hand over.
-  - `scripts/dev/api.sh`: run the API on port 8000 (`/api/health`).
+  - `scripts/dev/test-all.sh`: run every test CI runs (API, backup job, web type-check, lint, unit and Playwright). Run it before every commit you hand over.
+  - `scripts/dev/run.sh`: run the API and web app together against the seed data (web on `http://127.0.0.1:5173`, API under `/api` on the same origin).
+  - `scripts/dev/screenshots.sh [out-dir] [route ...]`: write 390 px screenshots of named routes (`web/e2e/routes.ts`; add new screens there) into `out-dir` (default `.dev/screenshots`). Send the PNGs of screens you changed.
+  - `scripts/dev/api.sh`: run the API alone on port 8000 (`/api/health`).
   - `scripts/dev/pg.sh start|stop|status|url`: the session's Postgres (port 54316, data in `/tmp`).
   - `uv run --project api wedding-ops migrate|seed|reset-and-seed`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
-  - The web app, the combined dev server and phone screenshots arrive with the rest of Slice 0.
 
 ## Next steps and handoffs
 

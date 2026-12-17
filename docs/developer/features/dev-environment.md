@@ -10,10 +10,12 @@ All from the repo root. Each is safe to run again.
 
 | Command | What it does |
 | :-- | :-- |
-| `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the web app's Node dependencies (once `web/` exists) and Playwright with Chromium. The cloud environment runs and caches it. |
+| `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the web app's Node dependencies (`web/`) and Playwright with Chromium. The cloud environment runs and caches it; so does the `.devcontainer`. |
 | `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`) and seeds. A second run reports `up-to-date` and `already-seeded`. |
-| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests and (once `web/` exists) `npm run test:all` in `web/`. Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
+| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests and `npm run test:all` in `web/` (type-check, lint, unit tests, Playwright at 390 px). Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
 | `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
+| `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
+| `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). See [web-shell.md](web-shell.md). |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
 | `uv run wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). |
 
@@ -30,6 +32,8 @@ All from the repo root. Each is safe to run again.
   - `ops.py`: the ops entrypoint (`wedding-ops`).
 - `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
 - `.claude/settings.json`: the SessionStart hook.
+- `.devcontainer/devcontainer.json`: the same environment in GitHub Codespaces. It runs `scripts/dev/setup.sh` on create and `scripts/dev/session-start.sh` on every start, and forwards port 5173 (web app) for `scripts/dev/run.sh`.
+- `web/`: the web app; see [web-shell.md](web-shell.md).
 
 ### Settings
 
@@ -83,9 +87,9 @@ Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABAS
 - `api/tests/test_migrations.py`: every revision in the repo follows the rules; a revision with `downgrade()` or without a phase is reported; upgrade from empty reaches head and writes the marker.
 - `api/tests/test_ops.py`: `migrate` at head and on an unknown revision; `seed` idempotent and refusing production and a mismatched marker; `reset-and-seed` rebuilding dev and staging and refusing production `APP_ENV`, a production marker and a missing marker.
 - `ops/db-backup/test_handler.py`: the backup job, unchanged.
+- `web/`: type-check, lint, unit and Playwright tests; see [web-shell.md](web-shell.md#tests).
 
 ## Known issues
 
-- Playwright's Chromium download (`cdn.playwright.dev`) may be blocked by a session's network settings. `setup.sh` then warns and carries on; end-to-end tests and screenshots fail until the host is allowed.
+- Playwright's Chromium download (`cdn.playwright.dev`) may be blocked by a session's network settings. `setup.sh` then warns and carries on; end-to-end tests and screenshots fall back to an installed Chrome or Chromium (see [web-shell.md](web-shell.md#chromium)) and fail only if there is none.
 - ADR-020 names the production SSM path `/wedding/prod/…`, while the spec and this code use `/wedding/<APP_ENV>/…`, i.e. `/wedding/production/…`. Set `SSM_PREFIX` on the production functions if the parameters are created under `/wedding/prod/`.
-- No `.devcontainer` yet (spec 0.1, Cloud dev); it should call `scripts/dev/setup.sh` and `scripts/dev/session-start.sh`.

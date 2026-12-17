@@ -3,7 +3,7 @@
 # The Claude Code cloud environment runs and caches this; .devcontainer uses it too.
 #
 #   PostgreSQL 16, uv, the API's Python dependencies, the web app's Node
-#   dependencies (once web/ exists) and Playwright with Chromium.
+#   dependencies (web/) and Playwright with Chromium.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
