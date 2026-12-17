@@ -6,7 +6,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 ## Do this first (lead time)
 
-- **Register a wedding domain on Route 53** (auto-renew, transfer lock) and set up `invites@`, `rsvp@`, `codes@` and `updates@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
+- **Register a wedding domain on Route 53** (a `.com` with privacy protection, auto-renew, transfer lock; name chosen by the families) and set up `invites@`, `rsvp@`, `codes@` and `updates@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
 - **Set up shared access (ADR-017):** a family mailbox as the account email for AWS, Supabase, Google Maps Platform and the domain; personal admin logins with two-factor for the builder and each Tech Deputy (one from each Side); AWS Budgets alerts at $25 and $50.
 - **Work backwards from the first Ceremony (C).** The Ceremony dates are not fixed yet, so the timeline is kept as offsets from C (see below). Ceremony dates are set only by the Super Admin (Schedule Change); every offset is an Admin setting.
 
@@ -57,5 +57,5 @@ Settle each before the slice that needs it. Session 2 (issue #1) is recorded in 
 | :-- | :-- | :-- |
 | Who checks the Kannada, Tamil and Hindi translations (one family member per language) | Slice 4 (before the invitation date) | Ask each Side; AI drafts first |
 | How the families are named in the Privacy Notice | Slice 4 | A Super Admin setting, e.g. "the families of [Bride] and [Groom]" |
-| Wedding domain name (registered on Route 53) | Slice 0 | A new name, not a subdomain of any business; the families choose |
+| Wedding domain name (registered on Route 53) | Before Slice 0 is deployed | Deferred (session 4): a **.com**, not .in, because Route 53 offers no privacy protection for .in; privacy protection, auto-renew and transfer lock on; family mailbox as contact; short and easy to say on the phone; no business name. The families choose the name |
 | Ceremony dates (and so the calendar dates of the Timeline) | Slice 4 | Deferred: not known yet. Invitations may go out while Ceremonies are Date to be announced (ADR-019); the Timeline stays in offsets from C until dates are set |
