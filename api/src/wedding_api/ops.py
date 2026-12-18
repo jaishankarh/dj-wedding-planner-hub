@@ -28,6 +28,7 @@ from alembic import command
 
 from .db import alembic_config, create_engine, current_revision, known_revisions
 from .seed import Refused, SeedContext, prepare, run_steps
+from .seed_data import staff_id
 from .settings import Settings, load_settings
 
 REFUSED = 2
