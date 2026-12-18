@@ -18,6 +18,22 @@ Usual causes:
 
 **If GitHub changes subject-claim customisation** (a changelog notice, or the format above changes), **re-check the production role's trust before the next production run.** Go to AWS console → IAM → Roles → `wedding-github-deploy-production` → Trust relationships. The `sub` condition must still name `deploy-production.yml` and `refs/heads/main` exactly, with `StringEquals` and no wildcards. Fix it in `infra/bootstrap/locals.tf` (and the tests) and re-apply the bootstrap. Never widen it to a wildcard to make a deploy pass.
 
+## A deploy fails at the smoke check
+
+**Symptom:** the last step of a deploy prints `FAIL <check>: <why>` lines and `smoke check FAILED`; the step exits 1. Every failing check is listed, so read all the lines before acting.
+
+| Line | Meaning and what to do |
+| :-- | :-- |
+| `FAIL config.json: release is 'X', expected 'Y'` | The web app serving the page is an older (or newer) build than the deploy. Check that the `publish-web` step wrote `/config.json` with this commit and that CloudFront was invalidated; a cached `/config.json` is the usual cause. |
+| `FAIL api/health: release is 'X', expected 'Y'` | The API still runs the old image: `switch-api` did not point at the new image, or the Lambda alias was not updated. If only this line fails, the web side is fine. |
+| `… environment is 'production', expected 'staging'` | Wrong `--base-url` for the environment, or a stack deployed to the wrong place. Stop and check which workflow ran. |
+| `FAIL api/health: database is unreachable (HTTP 503)` | The API is up but can't reach Supabase: check the database URL parameter in SSM and Supabase's status. Don't re-run the deploy blindly; migrations may already have run. |
+| `FAIL noindex: …` | Staging only. The CloudFront response-headers policy must add `X-Robots-Tag: noindex`. Staging must never be indexed. |
+| `FAIL page shell: / did not return the app` | The bucket or CloudFront is serving an error page instead of the built `index.html`. |
+| `could not reach …` | DNS, CloudFront or the Lambda URL is not answering yet or at all. Wait a minute and run the smoke check again by hand (`uv run --project api wedding-smoke-check …`). |
+
+Re-running the smoke check by hand is always safe: it only reads.
+
 ## Bootstrap: "no space left on device" in CloudShell
 
 **Symptom:** `bash cloudshell.sh` stops at `tofu init` with `Error while installing hashicorp/aws …: no space left on device`.
