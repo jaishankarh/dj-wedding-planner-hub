@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- CI: GitHub Actions workflow running the API tests (PostgreSQL 16 service container) with the backup tests, migration checks, web type-check/lint/unit tests, Playwright end-to-end tests and `tofu fmt`/`validate`, as the five required checks, with a test that keeps job names equal to `REQUIRED_CHECKS` (Spec 0.1, #60); developer page `features/deploys.md`, getting-started.
 - Fix: bootstrap staging guard lists each service's ARN, since IAM rejects a wildcard service (`arn:aws:*:…`); test added (#65); troubleshooting.
 - Fix: bootstrap `cloudshell.sh` keeps OpenTofu and its plugins in `/tmp` and checks free space, since CloudShell's home folder is too small (#65); getting-started, troubleshooting.
 - Web app shell: React + TypeScript + Tailwind (Vite) page showing Environment, Release and API health from `/config.json`; `scripts/dev/run.sh` (API + web together), `scripts/dev/screenshots.sh` (390 px), Playwright and web checks in `scripts/dev/test-all.sh`, `.devcontainer` (Spec 0.1, #59); developer page `features/web-shell.md`, dev-environment, getting-started, architecture, AGENTS.md.

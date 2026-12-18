@@ -1,0 +1,120 @@
+# CI: every test and migration check, on every pull request and push (Spec 0.1, #60).
+# The job names are the required checks the Deploy Plan reads (REQUIRED_CHECKS in
+# api/src/wedding_api/deploy_plan.py); api/tests/test_ci_workflow.py keeps them equal.
+# Seed data only: CI never touches AWS or real data and has read-only access.
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
+jobs:
+  api-tests:
+    name: api-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: API tests
+        run: uv run --frozen pytest api/tests
+      - name: Backup job tests (ops/db-backup)
+        working-directory: ops/db-backup
+        env:
+          TEST_PG_URL: postgresql://postgres@127.0.0.1:5432/postgres
+        run: uv run --frozen pytest -q -p no:cacheprovider .
+
+  migration-checks:
+    name: migration-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      # Upgrade from empty to head, every revision has a phase, no revision defines a downgrade.
+      - name: Migration checks
+        run: uv run --frozen pytest api/tests/test_migrations.py
+
+  web-tests:
+    name: web-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  e2e-tests:
+    name: e2e-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The dev stack the tests run against: PostgreSQL 16, API and web app, seed data (390 px Playwright).
+      - name: Install dependencies and Playwright
+        run: scripts/dev/setup.sh
+      - name: Playwright end-to-end tests against the dev stack
+        working-directory: web
+        run: npm run e2e
+
+  tofu-validate:
+    name: tofu-validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+      - uses: astral-sh/setup-uv@v6
+      # CI=1: infra/check.sh fails instead of skipping when tofu is missing.
+      - name: tofu fmt and validate, bootstrap IAM tests
+        env:
+          CI: "1"
+        run: uv run --no-project --with-requirements infra/bootstrap/tests/requirements.txt bash infra/check.sh

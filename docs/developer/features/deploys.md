@@ -85,15 +85,33 @@ Output (a forced production deploy):
 
 A stop has `"decision": "stop"`, one line per broken rule in `reasons` (e.g. `"Change Freeze since 2027-01-08: contract migration 0004 can't ship"`), and `"steps": []`.
 
+## CI
+
+**What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into five jobs. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy.
+
+| Job (required check) | Runs |
+| :-- | :-- |
+| `api-tests` | The API tests against a PostgreSQL 16 service container, and the backup job tests (`ops/db-backup`) |
+| `migration-checks` | `api/tests/test_migrations.py` on PostgreSQL 16: upgrade from empty to head, every revision has a phase, no revision defines a downgrade |
+| `web-tests` | `tsc` type-check, ESLint and the Vitest unit tests in `web/` |
+| `e2e-tests` | `scripts/dev/setup.sh`, then the Playwright end-to-end tests (390 px) against the dev stack (API, web app and seed data) |
+| `tofu-validate` | OpenTofu installed, then `infra/check.sh` with `CI=1`: `tofu fmt -check`, `init -backend=false` and `validate` for each root, and the bootstrap IAM tests. With `CI=1` a missing `tofu` fails instead of skipping. |
+
+Later specs add checks (#6: scans and cross-Household access tests) by adding a job **and** its name to `REQUIRED_CHECKS` in the same change. `api/tests/test_ci_workflow.py` fails if the job names and `REQUIRED_CHECKS` differ, if CI stops running on pull requests or pushes, if it gains write permissions, or if the API and migration jobs stop using a PostgreSQL 16 service container.
+
+Reproduce CI locally with `scripts/dev/test-all.sh`. Actions are pinned to major versions; pinning them to commit hashes belongs to the security baseline (#6).
+
 ## Permissions and access checks
 
 None in the app. Who can deploy is decided outside the plan: write access to the repo (the builder and the Tech Deputies) to run the workflows, and the AWS OIDC trust that lets only **Deploy production** on `main` assume the production role. Agents deploy to production only on the builder's own command in chat (AGENTS.md → Dev environment).
 
 ## Tests
 
+`api/tests/test_ci_workflow.py` (CI): the workflow's job names equal `REQUIRED_CHECKS`, it triggers on every pull request and push, it can only read the repository, the API and migration jobs use PostgreSQL 16 service containers and the backup tests run.
+
 `api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The workflow YAML itself is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it.
 
 ## Known issues
 
 - The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
-- `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change.
+- `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change (a test enforces it).
