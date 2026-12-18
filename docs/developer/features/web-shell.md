@@ -10,6 +10,7 @@ Spec 0.1 (issue #5), ticket #59. Decisions: [ADR-013](../../adr/013-aws-mumbai-a
 
 `web/`: Vite + React 19 + TypeScript + Tailwind CSS 4 (`@tailwindcss/vite`).
 
+- `src/EnvBanner.tsx`: the TEST banner (staging) or DEV marker (dev) above every screen, from `/config.json` ([staging-safety.md](staging-safety.md)).
 - `src/Shell.tsx`: the system status page, shown at `/status`. `src/App.tsx` picks the screen from the path (`/` signed-in home, `/sign-in`, `/status`) and `src/main.tsx` mounts it. The sign-in screens are described in [staff-sign-in.md](staff-sign-in.md).
 - `vite.config.ts`: dev server (port `WEB_PORT`, default 5173), the `/api` proxy and the dev `/config.json` (below); Vitest settings.
 - `e2e/`: Playwright tests (`*.e2e.ts`), `routes.ts` (named routes for screenshots) and `screenshots.ts`.
@@ -49,7 +50,7 @@ The API is always on the web app's own origin under `/api`, as CloudFront will s
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px screenshots (`<route>.png`, full page, 2× pixel density) of named routes from `web/e2e/routes.ts` into `out-dir` (default `.dev/screenshots`, git-ignored). With no routes, captures all of them. Reuses a running `run.sh` on `WEB_PORT`, or starts one. |
 | `npm --prefix web run test:all` | Type-check (`tsc -b`), lint (ESLint), unit tests (Vitest) and the Playwright end-to-end tests. `scripts/dev/test-all.sh` runs it. |
 
-To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`. A route written `{ path, signedIn: true }` is captured after signing in through the real flow (the code is read from the dev outbox; there is no test backdoor). The dev stack started by `run.sh` raises the code request limits so repeated sign-ins don't hit them.
+To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`. A route may add `environment: "staging"` to serve that `/config.json` (to show the banner a deploy would). A route written `{ path, signedIn: true }` is captured after signing in through the real flow (the code is read from the dev outbox; there is no test backdoor). The dev stack started by `run.sh` raises the code request limits so repeated sign-ins don't hit them.
 
 ### Chromium
 
@@ -57,7 +58,7 @@ Playwright uses its own Chromium when `scripts/dev/setup.sh` could install it. I
 
 ## Permissions and access checks
 
-The status page needs no sign-in and holds no personal data. The signed-in home needs a Session ([staff-sign-in.md](staff-sign-in.md)). The TEST banner and the staging email allow-list arrive with #92.
+The status page needs no sign-in and holds no personal data. The signed-in home needs a Session ([staff-sign-in.md](staff-sign-in.md)). Every screen sits under the TEST/DEV banner and staging's email allow-list guards the sender: [staging-safety.md](staging-safety.md).
 
 ## Tests
 

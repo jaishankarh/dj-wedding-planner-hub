@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import sqlalchemy as sa
 
+from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_roster
 from .settings import Settings
 
@@ -36,7 +37,7 @@ def prepare(settings: Settings, app_env: str) -> SeedContext:
         mailbox = settings.family_mailbox
         if not mailbox or mailbox.count("@") != 1 or "+" in mailbox.split("@")[0] or mailbox.startswith("@"):
             raise Refused("staging seeds only with the family mailbox configured (FAMILY_MAILBOX, a plain address)")
-        if mailbox.lower() not in {a.lower() for a in settings.email_allow_list}:
+        if mailbox_of(mailbox) not in allowed_mailboxes(settings.email_allow_list):
             raise Refused("the family mailbox is not on the email allow-list (EMAIL_ALLOW_LIST)")
     return SeedContext(app_env=app_env, mailbox=mailbox, size=settings.seed_size)
 

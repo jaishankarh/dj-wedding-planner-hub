@@ -21,6 +21,7 @@ Spec 0.4 (issue #8), ticket #92. Decisions: [ADR-020](../../adr/020-staging-for-
 - **Cast** (`seed_data.build_cast(size, mailbox)`): pure and deterministic (fixed random seed). Households with a family name, a Side (groom or bride), a city, and Guests with a Preferred Language (en, kn, ta, hi mix), phone and address, all invented. `standard` = 50 Households, `large` = 400. Households and Guests have no tables until Epic 2, which adds its seed step and writes this data.
 - **Known identities**, for tests: `KNOWN_SEED_STAFF` (the dev Super Admin) and `KNOWN_SEED_GUEST` (Priya Testwani, first Guest of the first Household, with fixed email, phone and address). The log-scrubbing test (Spec 0.2) searches log lines for these; cross-Household tests start from the Guest's Household.
 - **Staging refusals:** `prepare()` refuses unless `FAMILY_MAILBOX` is a plain address (no `+`) and is on `EMAIL_ALLOW_LIST` (case-insensitive). The refusal message never contains the address.
+- **One allow-list.** The same `EMAIL_ALLOW_LIST` also configures staging's email guard ([staging-safety.md](staging-safety.md)); the check uses the same `mailbox_of` comparison, so a list entry written with capitals or a `+tag` still matches.
 - **Settings:** `SEED_SIZE` (`standard` or `large`), `FAMILY_MAILBOX`, `EMAIL_ALLOW_LIST`. In staging all come from SSM under the ops function's prefix (human step: enter `family-mailbox` and `email-allow-list` there).
 
 ## Permissions and access checks

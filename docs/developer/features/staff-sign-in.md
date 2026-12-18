@@ -2,7 +2,7 @@
 
 **What it does:** staff (the Super Admin, Admins, Inviters and Coordinators) sign in with an email One-Time Code: type the email, type the 6-digit code that arrives from `codes@`, and the device stays signed in for 30 days. There is no password and no link in the email. The app knows who is calling on every request.
 
-Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#90, done), the Super Admin from configuration and startup checks (#91), the seed roster and cast (#92, see [seed-data.md](seed-data.md)) and the staging allow-list and TEST banner (#94). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
+Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#90, done), the Super Admin from configuration and startup checks (#91), the seed roster and cast (#92, see [seed-data.md](seed-data.md)) and the staging allow-list and TEST banner (#94, see [staging-safety.md](staging-safety.md)). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
 
 ## How it works
 
@@ -55,6 +55,8 @@ The client address is CloudFront's `CloudFront-Viewer-Address` header, falling b
 
 - `wedding-ops ensure-super-admin` (`ops.ensure_super_admin`; also `{"command": "ensure-super-admin"}` to the ops function, and a Deploy Plan step after the database step, not on a rollback) creates the one `super_admin` User from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME`. A second run says `already-exists`. It **refuses** (exit 2, `result: "refused"`) when a Super Admin with a different email exists, when the configured email belongs to another account, or when the settings are missing or not an address. Reports are result words and a fixed reason: no email, name or id. An advisory lock keeps two concurrent runs from racing; the database's one-Super-Admin index is the last line. It never changes an existing account's name.
 - `settings.check_sign_in_secrets`, called by `create_app`, makes staging and production refuse to start unless `CODE_HASH_KEY` and `DOCS_PASS_KEY` are at least 32 characters, `APP_ORIGIN` is an `https://` origin, and `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME` are set. The error lists every problem by setting name and never a value. Dev passes: `load_settings` gives it fixed fake values (the seed Super Admin, `dev-only-…` keys) and never calls SSM. The parameters are listed in [getting-started](../getting-started.md).
+
+In staging the email sender is wrapped by the allow-list guard ([staging-safety.md](staging-safety.md)): a code for an address off the list is never sent, and the caller sees the same `200` as for an unknown address.
 
 ## Permissions and access checks
 

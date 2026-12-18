@@ -74,17 +74,19 @@ def ssm(monkeypatch):
         yield boto3.client("ssm", region_name="ap-south-1")
 
 
-@pytest.fixture(params=["fake", "aws"])
+@pytest.fixture(params=["fake", "aws", "fake+staging-guard", "aws+staging-guard"])
 def provider_harness(request, tmp_path, monkeypatch, app_env):
-    """Each provider implementation in turn, for the contract suites."""
-    from providers_harness import aws_harness, fake_harness
+    """Each provider implementation in turn, for the contract suites, and each again behind
+    staging's email allow-list guard (#94)."""
+    from providers_harness import aws_harness, fake_harness, guarded
 
-    if request.param == "fake":
-        yield fake_harness(tmp_path)
+    wrap = guarded if request.param.endswith("+staging-guard") else (lambda harness: harness)
+    if request.param.startswith("fake"):
+        yield wrap(fake_harness(tmp_path))
     else:
         harness, mock = aws_harness(monkeypatch)
         try:
-            yield harness
+            yield wrap(harness)
         finally:
             mock.stop()
 

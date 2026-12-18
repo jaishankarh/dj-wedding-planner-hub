@@ -66,6 +66,15 @@ KINDS = (
 )
 
 
+def _guarded_email(settings: Settings, email: object) -> object:
+    """Staging only: refuse recipients off the allow-list and mark subjects [TEST] (ADR-020)."""
+    if settings.app_env != "staging":
+        return email
+    from .staging_guard import AllowListEmailSender
+
+    return AllowListEmailSender(email, settings.email_allow_list)  # type: ignore[arg-type]
+
+
 @dataclass(frozen=True)
 class Providers:
     storage: ObjectStorage
@@ -88,6 +97,8 @@ def check_choices(settings: Settings) -> dict[str, str]:
             for name in kind.needs.get(choice, ()):
                 if not getattr(settings, name):
                     problems.append(f"{kind.name}={choice} needs {name.upper()}")
+    if settings.app_env == "staging" and not settings.email_allow_list:
+        problems.append("staging needs EMAIL_ALLOW_LIST (the mailboxes it may email)")
     if problems:
         raise ProviderConfigError("refusing to start: " + "; ".join(problems))
     return choices
@@ -96,4 +107,5 @@ def check_choices(settings: Settings) -> dict[str, str]:
 def build_providers(settings: Settings) -> Providers:
     choices = check_choices(settings)
     built = {kind.name: kind.build[choices[kind.name]](settings) for kind in KINDS}
+    built["email"] = _guarded_email(settings, built["email"])
     return Providers(**built)

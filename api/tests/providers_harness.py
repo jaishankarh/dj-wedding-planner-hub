@@ -28,6 +28,7 @@ class Harness:
     email: object
     fetch: Callable[[str], tuple[int, bytes]]
     sent: Callable[[], list[dict]]
+    subject_prefix: str = ""  # "[TEST] " when the email sender is staging's guarded one
 
 
 def fake_harness(tmp_path):
@@ -87,3 +88,19 @@ def aws_harness(monkeypatch):
         return out
 
     return Harness(storage, email, fetch, sent), mock
+
+
+# Staging's email guard, run through the same contract: the addresses the contract suites use.
+CONTRACT_MAILBOXES = ["guest@example.test", "a@example.test", "b@example.test"]
+
+
+def guarded(harness: Harness) -> Harness:
+    from wedding_api.providers.staging_guard import SUBJECT_PREFIX, AllowListEmailSender
+
+    return Harness(
+        harness.storage,
+        AllowListEmailSender(harness.email, CONTRACT_MAILBOXES),
+        harness.fetch,
+        harness.sent,
+        SUBJECT_PREFIX,
+    )

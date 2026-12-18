@@ -81,11 +81,12 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 **Steps**
 
-1. Open the staging site. Every page says TEST.
+1. Open the staging site. Every page has an amber TEST bar at the top (in a developer session a small grey DEV strip instead; the real site has neither).
 2. Sign in as one of the invented staff: two Admins, three Inviters, two Coordinators. Their emails are `+tag` versions of the family mailbox (for example `family+inviter-1@...`), so every code lands in that one inbox.
 3. One invented Inviter is deactivated: signing in as them is refused, which is how you see deactivation.
 
 **If something goes wrong**
 
-- *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed.
+- *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed. Staging mails only addresses on its allow-list (the family mailbox, with any `+tag`) and quietly sends nothing to anyone else, exactly as for an unknown address; if the family mailbox itself gets nothing, ask a Tech Deputy to check `email-allow-list` in staging's settings.
+- *Every page says TEST, and email subjects start [TEST]*: that is how you know it is staging. Production has neither, and no allow-list.
 - *Your changes vanish*: each branch deploy resets staging to the same invented people, so nothing added there is kept.

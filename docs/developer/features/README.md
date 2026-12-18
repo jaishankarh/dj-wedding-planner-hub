@@ -18,4 +18,5 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.
 - [staff-sign-in.md](staff-sign-in.md): staff email One-Time Code sign-in, Sessions, the `users` table, the dev Super Admin and the sign-in screens.
 - [docs-pass.md](docs-pass.md): the Docs Pass (15-minute signed cookie for the docs site), its endpoint, the edge function, contract vectors and key rotation.
+- [staging-safety.md](staging-safety.md): staging can't email a real person: the email allow-list guard, `[TEST]` subjects, the TEST/DEV banner, noindex.
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.

@@ -74,3 +74,5 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **If something goes wrong**
 
 - *No code arrives*: check the family mailbox and spam, and ask the Super Admin.
+- *The page says TEST*: that is staging, and it is meant to. Real people and the real wedding are on the site without that bar.
+- *The code's subject starts with [TEST]*: staging marks every email that way, and it only ever mails the family mailbox, so nobody real is emailed.
