@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{#- The TEST banner of staging's docs (ADR-020): set DOCS_TEST_BANNER=1 for the build. -#}
+{% block announce %}{% if config.extra.test_banner %}<strong>TEST</strong> &middot; staging docs: seed data only, no real data{% endif %}{% endblock %}

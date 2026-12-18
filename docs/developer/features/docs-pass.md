@@ -2,7 +2,7 @@
 
 **What it does:** lets a signed-in staff person open the docs site without a second login. The app gives their browser a **Docs Pass**: a 15-minute, signed cookie naming only an opaque user id, the docs area (`manuals` or `all`) and an expiry. A CloudFront Function at the docs host checks the pass; it never sees the 30-day Session cookie, which stays on the app host.
 
-Spec 0.4 (issue #8), ticket #93. Decision: [ADR-028](../../adr/028-server-side-staff-sessions-and-short-docs-pass.md) (amends [ADR-026](../../adr/026-docs-site-on-cloudfront-behind-staff-login.md)). The hosting (CloudFront, key-value store, DNS) arrives with #94; this page covers the endpoint, the function's code and their tests. Related: [staff sign-in](staff-sign-in.md), [docs site builds](docs-site.md).
+Spec 0.4 (issue #8), ticket #93. Decision: [ADR-028](../../adr/028-server-side-staff-sessions-and-short-docs-pass.md) (amends [ADR-026](../../adr/026-docs-site-on-cloudfront-behind-staff-login.md)). The hosting (CloudFront, key-value store, DNS, publishing) is #95 and is described in [docs site builds](docs-site.md#hosting); this page covers the endpoint, the function's code and their tests. Related: [staff sign-in](staff-sign-in.md), [docs site builds](docs-site.md).
 
 ## How it works
 
@@ -28,7 +28,7 @@ reader opens docs.<domain>/manuals/admin/
 
 ### The edge function (`docs-site/edge/edge.js`)
 
-`decide(request, config, now)` is a pure function; `handler` only reads the verification keys from the function's key-value store (`docs-pass-current`, `docs-pass-previous`) and the clock. Config: `environment`, `docsOrigin`, `appOrigin`, `keys`. The deploy (#94) fills the three values in `EDGE_CONFIG`.
+`decide(request, config, now)` is a pure function; `handler` only reads the verification keys from the function's key-value store (`docs-pass-current`, `docs-pass-previous`) and the clock. Config: `environment`, `docsOrigin`, `appOrigin`, `keys`. `infra/modules/docs` fills the three values in `EDGE_CONFIG` when it creates the function.
 
 | Request | Answer |
 | :-- | :-- |
@@ -40,14 +40,14 @@ reader opens docs.<domain>/manuals/admin/
 
 A path counts as "under `/manuals/`" only if it has no dot segments, doubled slashes, backslashes or percent escapes, so `/manuals/../runbook/` can't reach the full site. The redirect targets come from config, never from the request's `Host` or query, so there is no open redirect. A pass is rejected from the second it expires. The signature is compared in constant time. The file must stay under CloudFront's 10 KB limit (a test checks).
 
-Hosting assumption: the staff build is published under `/manuals/` and the full build at the root, as `scripts/dev/docs.sh preview` serves them.
+The staff build is published under `/manuals/` and the full build at the root (`scripts/dev/docs.sh assemble`), exactly as `preview` serves them.
 
 ## Rotating the key
 
 Passes are signed with `docs-pass-key`. The edge accepts two keys at once (current and previous), so a rotation signs nobody out of the app. Order matters: if the app signs with a key the edge doesn't hold, every docs link loops (edge → app → edge).
 
 1. Move the current value to `docs-pass-previous-key` and put a new 32+ character key in `docs-pass-key` (SSM, SecureString).
-2. Deploy: the edge's key-value store is filled with both keys and the API restarts with the new one. Passes signed with the old key keep working until they expire.
+2. Deploy: push to `main` (staging) or run **Deploy production**; `scripts/docs/publish.sh` fills the edge's key-value store with both keys, and the API restarts with the new one. Passes signed with the old key keep working until they expire.
 3. After 15 minutes delete `docs-pass-previous-key` and deploy again.
 
 The same steps are in the [RUNBOOK](../../RUNBOOK.md#rotate-the-docs-pass-key).
@@ -65,6 +65,6 @@ None beyond "signed in": the docs area is the only decision, in `docs_area`. The
 
 ## Known issues
 
-- The key-value store and the function's deploy wiring are not in `infra/` yet (#94); until then the function is tested but not hosted.
+- The hosting is code only so far (#95); the CloudFront Functions runtime has not run it yet.
 - The CloudFront Functions runtime itself (`require("crypto")`, `base64url`, `kvs`) is covered only by Node's equivalents in tests; check it on first deploy.
 - A skew between the app's and the edge's clocks shortens or lengthens a pass slightly.

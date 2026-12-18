@@ -33,6 +33,24 @@ variable "ops_reserved_concurrency" {
   default = null
 }
 
+variable "domain" {
+  description = "The wedding domain (e.g. example.com); null until it is registered. Production's docs host is docs.<domain>, staging's docs.staging.<domain>."
+  type        = string
+  default     = null
+}
+
+variable "docs_certificate_arn" {
+  description = "ACM certificate (us-east-1) covering the docs host; null until the domain exists."
+  type        = string
+  default     = null
+}
+
+variable "zone_id" {
+  description = "Route 53 hosted zone of the wedding domain; null leaves DNS records to be added by hand."
+  type        = string
+  default     = null
+}
+
 variable "image_uri" {
   description = "Image for the functions' first creation only; deploys set every Release after that."
   type        = string
@@ -41,6 +59,10 @@ variable "image_uri" {
 
 locals {
   prefix = "wedding-${var.environment}-"
+
+  # Production lives at the domain itself, staging under staging.<domain>.
+  site_host = var.domain == null ? null : (var.environment == "production" ? var.domain : "staging.${var.domain}")
+  docs_host = local.site_host == null ? null : "docs.${local.site_host}"
 }
 
 data "aws_caller_identity" "current" {}
@@ -77,6 +99,8 @@ module "parameters" {
   environment    = var.environment
   private_bucket = module.storage.private_bucket
   public_bucket  = module.storage.public_bucket
+  docs_origin    = module.docs.docs_origin
+  cookie_domain  = var.domain
 }
 
 module "app" {
@@ -106,6 +130,18 @@ module "cdn" {
   noindex                            = var.noindex
 }
 
+module "docs" {
+  source           = "../docs"
+  prefix           = local.prefix
+  environment      = var.environment
+  noindex          = var.noindex
+  app_origin       = local.site_host == null ? "https://${module.cdn.domain_name}" : "https://${local.site_host}"
+  docs_domain      = local.docs_host
+  certificate_arn  = var.docs_certificate_arn
+  zone_id          = var.zone_id
+  parameter_prefix = "/wedding/${var.environment}"
+}
+
 output "environment" {
   value = var.environment
 }
@@ -113,6 +149,19 @@ output "environment" {
 output "url" {
   description = "Where the stack answers until a domain is set."
   value       = "https://${module.cdn.domain_name}"
+}
+
+output "docs_url" {
+  description = "Where the docs site answers."
+  value       = module.docs.url
+}
+
+output "docs_bucket" {
+  value = module.docs.bucket
+}
+
+output "docs_distribution_id" {
+  value = module.docs.distribution_id
 }
 
 output "ecr_repository" {

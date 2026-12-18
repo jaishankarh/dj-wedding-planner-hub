@@ -25,6 +25,18 @@ variable "email_from_domain" {
   default     = null
 }
 
+variable "docs_origin" {
+  description = "The docs site's origin (https://docs.<domain>); null until the domain exists."
+  type        = string
+  default     = null
+}
+
+variable "cookie_domain" {
+  description = "The wedding domain, so the Docs Pass cookie reaches the docs host; null until it exists."
+  type        = string
+  default     = null
+}
+
 locals {
   prefix = "/wedding/${var.environment}"
 }
@@ -48,6 +60,20 @@ resource "aws_ssm_parameter" "email_from_domain" {
   value = var.email_from_domain
 }
 
+resource "aws_ssm_parameter" "docs_origin" {
+  count = var.docs_origin == null ? 0 : 1
+  name  = "${local.prefix}/docs-origin"
+  type  = "String"
+  value = var.docs_origin
+}
+
+resource "aws_ssm_parameter" "docs_cookie_domain" {
+  count = var.cookie_domain == null ? 0 : 1
+  name  = "${local.prefix}/docs-cookie-domain"
+  type  = "String"
+  value = var.cookie_domain
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -61,7 +87,8 @@ output "ops_path" {
 output "entered_by_hand" {
   description = "SecureStrings the builder enters in SSM (#68); never in code or state."
   value = {
-    app_url      = "${local.prefix}/database-url"
-    migrator_url = "${local.prefix}/ops/migrator-database-url"
+    app_url       = "${local.prefix}/database-url"
+    migrator_url  = "${local.prefix}/ops/migrator-database-url"
+    docs_pass_key = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
   }
 }

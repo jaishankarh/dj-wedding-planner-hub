@@ -5,7 +5,7 @@ locals {
   # Services with no region (or whose API lives in us-east-1). Everything else
   # must be called in ap-south-1.
   global_actions = [
-    "iam:*", "sts:*", "cloudfront:*", "route53:*", "acm:*", "wafv2:*",
+    "iam:*", "sts:*", "cloudfront:*", "cloudfront-keyvaluestore:*", "route53:*", "acm:*", "wafv2:*",
     "support:*", "health:*", "budgets:*", "ce:*", "organizations:Describe*", "organizations:List*",
   ]
 

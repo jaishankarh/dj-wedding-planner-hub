@@ -67,8 +67,8 @@ You lose at most the changes since the last hourly backup.
 Do this when the key may have leaked, or on a schedule. Nobody is signed out of the app; docs readers may be sent back through the app once (a second).
 
 1. Set `/wedding/<env>/docs-pass-previous-key` to the **current** key's value, then set `/wedding/<env>/docs-pass-key` to a new random key of 32+ characters (SSM Parameter Store, SecureString).
-2. Redeploy that environment: the API reads the new key and the edge function's key-value store is filled with both.
-3. After 15 minutes (every old pass has expired) delete `docs-pass-previous-key` and redeploy. Details and the reasons for the order: [Docs Pass](developer/features/docs-pass.md#rotating-the-key).
+2. Redeploy that environment (staging: push to `main`; production: run **Deploy production**; either one also copies both keys into the docs site's key-value store): the API reads the new key and the edge function's key-value store is filled with both.
+3. After 15 minutes (every old pass has expired) delete `docs-pass-previous-key` and redeploy (this removes it from the key-value store too). Details and the reasons for the order: [Docs Pass](developer/features/docs-pass.md#rotating-the-key).
 
 ## Budget alert email arrived
 

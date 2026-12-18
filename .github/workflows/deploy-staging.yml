@@ -1,0 +1,31 @@
+# Deploy to staging: runs on every push to main (ADR-020). The OIDC role trusts this file
+# on main only (infra/bootstrap/locals.tf), so the file name is part of the security model.
+# Today it only publishes the docs (Spec 0.4 #95); the API and web deploy steps, the Deploy
+# Plan and the smoke check join it with Spec 0.1's deploy tickets.
+name: Deploy to staging
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    name: publish-docs-staging
+    # Skipped until the bootstrap has set the repository variable (docs/developer/getting-started.md).
+    if: vars.AWS_ROLE_DEPLOY_STAGING != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/publish-docs
+        with:
+          environment: staging
+          role: ${{ vars.AWS_ROLE_DEPLOY_STAGING }}
