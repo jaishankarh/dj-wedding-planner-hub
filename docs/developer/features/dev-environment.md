@@ -1,0 +1,96 @@
+# Dev environment, API skeleton, migrations and ops entrypoint
+
+**What it does:** gives every Claude Code cloud session a working API against its own PostgreSQL 16 with no manual steps, holding seed data only. It also lays the base every later feature builds on: the FastAPI app with its health endpoint, Alembic migrations with their rules, the Environment Marker, and the ops entrypoint (`migrate`, `seed`, `reset-and-seed`).
+
+Spec 0.1 (issue #5), ticket #58. Decisions: [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (cloud dev, staging seed-only, forward-only migrations), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
+
+## Commands
+
+All from the repo root. Each is safe to run again.
+
+| Command | What it does |
+| :-- | :-- |
+| `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the web app's Node dependencies (`web/`) and Playwright with Chromium. The cloud environment runs and caches it; so does the `.devcontainer`. |
+| `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`) and seeds. A second run reports `up-to-date` and `already-seeded`. |
+| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests, `infra/check.sh` (OpenTofu fmt/validate when `tofu` is installed, and the bootstrap IAM tests) and `npm run test:all` in `web/` (type-check, lint, unit tests, Playwright at 390 px). Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
+| `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
+| `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
+| `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). See [web-shell.md](web-shell.md). |
+| `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
+| `uv run wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). |
+
+## How it works
+
+### Layout
+
+- `api/`: the Python project (uv, Python 3.13). Code in `api/src/wedding_api/`, tests in `api/tests/`.
+  - `settings.py`: settings from environment variables plus SSM.
+  - `app.py`: the FastAPI app; `wedding_api.app:app` is built on first access (cold start).
+  - `db.py`: engines (psycopg 3, prepared statements off for the Supabase transaction pooler), Alembic configuration.
+  - `migrations/`: Alembic environment and `versions/`.
+  - `migration_rules.py`: the forward-only and phase checks.
+  - `ops.py`: the ops entrypoint (`wedding-ops`).
+  - `deploy_plan.py`: the Deploy Plan and `wedding-deploy-plan` CLI (see [deploys.md](deploys.md)).
+- `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
+- `.claude/settings.json`: the SessionStart hook.
+- `.devcontainer/devcontainer.json`: the same environment in GitHub Codespaces. It runs `scripts/dev/setup.sh` on create and `scripts/dev/session-start.sh` on every start, and forwards port 5173 (web app) for `scripts/dev/run.sh`.
+- `web/`: the web app; see [web-shell.md](web-shell.md).
+
+### Settings
+
+- `APP_ENV` must be `dev`, `staging` or `production`; anything else stops startup.
+- In staging and production, the parameters under `/wedding/<APP_ENV>/` (or `SSM_PREFIX`) are read once at cold start. A parameter's last segment names the setting: `/wedding/staging/database-url` → `DATABASE_URL`. Environment variables win over SSM.
+- Dev never calls SSM. Sessions hold no AWS credentials.
+- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
+- Settings never print connection URLs.
+
+### Health endpoint
+
+`GET /api/health`, unauthenticated, no personal data:
+
+```json
+{"environment": "dev", "release": "abc1234", "schema_revision": "0001", "database": "ok"}
+```
+
+`schema_revision` is the database's Alembic revision (`null` before the first migration). When the database doesn't answer within 3 seconds it returns `503` with `"database": "unreachable"` and `"schema_revision": null`.
+
+### Migrations
+
+- Alembic, forward-only (ADR-020). A revision never defines `downgrade()`.
+- Each revision sets `phase = "expand"` (safe for the previous Release) or `phase = "contract"` (removes something the previous Release used). The template in `migrations/script.py.mako` starts as expand.
+- `upgrade(app_env)` receives the Environment as an argument.
+- Revisions are numbered `0001`, `0002`, …; files are `NNNN_slug.py`.
+- `0001` creates the **Environment Marker**: table `environment_marker` with one row (`environment`, `initialised_at`, `seeded_at`), written from `APP_ENV` on the first migration.
+- Run migrations only through `wedding-ops migrate`; plain `alembic` CLI use isn't wired up.
+
+### Ops entrypoint
+
+Runs as the ops function in deployed stacks, holding the migrator credential (the API function doesn't). Prints one JSON line, never a URL. Exit `0` on success, `2` on a refusal.
+
+| Command | Does | Refuses when |
+| :-- | :-- | :-- |
+| `migrate` | Upgrades to head. Reports `upgraded` or `up-to-date`. | Never refuses. On a revision this code doesn't know (a rollback to an older Release) it reports `skipped-unknown-revision` and changes nothing; it never downgrades. |
+| `seed` | Writes seed data. Idempotent: `seeded`, then `already-seeded`. In this spec it only sets the marker's `seeded_at`; #8 adds the seed wedding. | `APP_ENV` is production; there is no marker; the marker names another Environment. |
+| `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`. |
+
+`reset-and-seed` locks the marker row and drops the schema in the same transaction, so the check and the drop can't be separated.
+
+## Permissions and access checks
+
+None yet: the health endpoint is public by design and returns no personal data. Staff login and the single access checks arrive with #8 and #6.
+
+## Tests
+
+Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABASE_URL`, an admin URL; each test gets a new database) and moto for SSM, never a mock database.
+
+- `api/tests/test_health.py`: the health fields through an ASGI client against a migrated database; unreachable database; empty database.
+- `api/tests/test_settings.py`: `APP_ENV` values; staging and production read their SSM path; dev never reads SSM; URLs never shown.
+- `api/tests/test_migrations.py`: every revision in the repo follows the rules; a revision with `downgrade()` or without a phase is reported; upgrade from empty reaches head and writes the marker.
+- `api/tests/test_ops.py`: `migrate` at head and on an unknown revision; `seed` idempotent and refusing production and a mismatched marker; `reset-and-seed` rebuilding dev and staging and refusing production `APP_ENV`, a production marker and a missing marker.
+- `ops/db-backup/test_handler.py`: the backup job, unchanged.
+- `web/`: type-check, lint, unit and Playwright tests; see [web-shell.md](web-shell.md#tests).
+
+## Known issues
+
+- Playwright's Chromium download (`cdn.playwright.dev`) may be blocked by a session's network settings. `setup.sh` then warns and carries on; end-to-end tests and screenshots fall back to an installed Chrome or Chromium (see [web-shell.md](web-shell.md#chromium)) and fail only if there is none.
+- ADR-020 names the production SSM path `/wedding/prod/…`, while the spec and this code use `/wedding/<APP_ENV>/…`, i.e. `/wedding/production/…`. Set `SSM_PREFIX` on the production functions if the parameters are created under `/wedding/prod/`.

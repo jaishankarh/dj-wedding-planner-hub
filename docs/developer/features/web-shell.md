@@ -1,0 +1,69 @@
+# Web app shell
+
+**What it does:** the first page of the React web app. It shows the app name, the Environment, the Release and whether the API is healthy, so anyone opening a deployed stack (or a dev session) can see at a glance which build is running and whether it can reach its database. It is a staff/system page, so its text is English only and does not go through the guest translation layer.
+
+Spec 0.1 (issue #5), ticket #59. Decisions: [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) (CloudFront + S3 for the web app), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (cloud dev, phone screenshots). Dev commands and the API it talks to: [dev-environment.md](dev-environment.md).
+
+## How it works
+
+### Layout
+
+`web/`: Vite + React 19 + TypeScript + Tailwind CSS 4 (`@tailwindcss/vite`).
+
+- `src/Shell.tsx`: the shell page. `src/main.tsx` mounts it.
+- `vite.config.ts`: dev server (port `WEB_PORT`, default 5173), the `/api` proxy and the dev `/config.json` (below); Vitest settings.
+- `e2e/`: Playwright tests (`*.e2e.ts`), `routes.ts` (named routes for screenshots) and `screenshots.ts`.
+- `playwright.config.ts`: 390 px phone viewport for everything; starts the dev stack itself.
+
+### Runtime config: `/config.json`
+
+The shell reads `/config.json` once at start, so one build serves every Environment. The deploy writes it next to the bundle (never cached), with:
+
+```json
+{"environment": "staging", "release": "abc1234", "apiBase": "/api"}
+```
+
+- `environment`: the Environment (`dev`, `staging`, `production`).
+- `release`: the Release (the commit SHA).
+- `apiBase`: where the API is, always `/api` (same origin).
+
+The built bundle (`npm run build` → `web/dist/`) contains no `config.json`. In dev and `vite preview`, `vite.config.ts` serves it from the same settings the API reads: `APP_ENV` (default `dev`) and `RELEASE` (default `local`; `scripts/dev/run.sh` sets `dev-<short commit>`).
+
+If `/config.json` can't be loaded, the page shows an alert saying so instead of the status card.
+
+### API health and same origin
+
+The shell calls `<apiBase>/health` (`GET /api/health`, see [dev-environment.md](dev-environment.md#health-endpoint)) and shows:
+
+- **OK** with the schema revision when it answers 200;
+- **Down: database unreachable** when it answers 503 with `"database": "unreachable"`;
+- **Down: error response** for any other failure status, **Down: no response** when it can't be reached.
+
+The API is always on the web app's own origin under `/api`, as CloudFront will serve it (`/api/*` to the API function unchanged, everything else from S3). In dev the Vite server proxies `/api` to the API on `API_PORT` (default 8000), so there is no cross-origin setup anywhere.
+
+### Dev commands
+
+| Command | What it does |
+| :-- | :-- |
+| `scripts/dev/run.sh` | Runs the API and web app together against the seed data: runs the session-start step (Postgres, migrate, seed), the API on `API_PORT` (8000) and the web app on `http://127.0.0.1:${WEB_PORT:-5173}`. Ctrl-C stops both. Fake providers join when #61 adds them. |
+| `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px screenshots (`<route>.png`, full page, 2× pixel density) of named routes from `web/e2e/routes.ts` into `out-dir` (default `.dev/screenshots`, git-ignored). With no routes, captures all of them. Reuses a running `run.sh` on `WEB_PORT`, or starts one. |
+| `npm --prefix web run test:all` | Type-check (`tsc -b`), lint (ESLint), unit tests (Vitest) and the Playwright end-to-end tests. `scripts/dev/test-all.sh` runs it. |
+
+To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`.
+
+### Chromium
+
+Playwright uses its own Chromium when `scripts/dev/setup.sh` could install it. If not (the download host `cdn.playwright.dev` is blocked in some sessions), `playwright.config.ts` falls back to `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, then `/usr/bin/google-chrome`, `/usr/bin/chromium` or `/usr/bin/chromium-browser`. With none of them, end-to-end tests and screenshots fail.
+
+## Permissions and access checks
+
+None: the page shows only the Environment, Release and health, and holds no personal data. The TEST banner and the staging email allow-list arrive with #8.
+
+## Tests
+
+- `web/src/Shell.test.tsx` (Vitest + Testing Library, `fetch` stubbed at the network boundary): the shell shows the app name, Environment and Release from `/config.json` and the API as OK; Down with "database unreachable" on a 503; Down with "no response" when the API can't be reached; the health call uses the `apiBase` from `/config.json`; an alert when `/config.json` can't be loaded.
+- `web/e2e/shell.e2e.ts` (Playwright at 390 px against the dev stack): `/config.json` holds `dev`, the test Release and `/api`; the page shows them and the API as OK; `/api/health` answers on the web app's own origin. Playwright starts `scripts/dev/run.sh` itself on ports 5179 (web) and 8079 (API) with `RELEASE=e2e-release` (`E2E_WEB_PORT`, `E2E_API_PORT`, `E2E_RELEASE` to change), so a running dev stack isn't disturbed.
+
+## Known issues
+
+- Playwright's own Chromium can't be downloaded in some cloud sessions; see Chromium above.

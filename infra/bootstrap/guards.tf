@@ -1,0 +1,200 @@
+# Deny rules shared by a deploy role and the permissions boundary of every role
+# it creates, so a role made by a deploy can never do more than the deploy could.
+
+locals {
+  # Services with no region (or whose API lives in us-east-1). Everything else
+  # must be called in ap-south-1.
+  global_actions = [
+    "iam:*", "sts:*", "cloudfront:*", "route53:*", "acm:*", "wafv2:*",
+    "support:*", "health:*", "budgets:*", "ce:*", "organizations:Describe*", "organizations:List*",
+  ]
+
+  bootstrap_iam_resources = [
+    "arn:aws:iam::${local.account_id}:role/wedding-github-*",
+    "arn:aws:iam::${local.account_id}:policy/wedding-boundary-*",
+    "arn:aws:iam::${local.account_id}:oidc-provider/*",
+  ]
+
+  # Object reads and writes the state needs; nothing else on the bucket.
+  state_object_actions = [
+    "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject",
+    "s3:ListBucket", "s3:GetBucketLocation", "s3:GetBucketVersioning",
+  ]
+  state_key_use_actions = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
+}
+
+# Region lock, bootstrap protection and boundary inheritance, for every role.
+data "aws_iam_policy_document" "guard_common" {
+  statement {
+    sid         = "MumbaiOnly"
+    effect      = "Deny"
+    not_actions = local.global_actions
+    resources   = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = [local.region]
+    }
+  }
+
+  # CloudFront certificates must be issued in us-east-1; nothing else may be.
+  statement {
+    sid       = "CertificatesMumbaiOrCloudFront"
+    effect    = "Deny"
+    actions   = ["acm:*", "wafv2:*"]
+    resources = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = [local.region, "us-east-1"]
+    }
+  }
+
+  statement {
+    sid       = "KeepBootstrapIamExceptReads"
+    effect    = "Deny"
+    actions   = ["iam:Create*", "iam:Delete*", "iam:Update*", "iam:Put*", "iam:Attach*", "iam:Detach*", "iam:Tag*", "iam:Untag*", "iam:Add*", "iam:Remove*", "iam:SetDefaultPolicyVersion", "iam:PassRole"]
+    resources = local.bootstrap_iam_resources
+  }
+
+  statement {
+    sid         = "KeepStateBucket"
+    effect      = "Deny"
+    not_actions = local.state_object_actions
+    resources   = [local.state_bucket_arn, "${local.state_bucket_arn}/*"]
+  }
+
+  statement {
+    sid         = "KeepStateKey"
+    effect      = "Deny"
+    not_actions = local.state_key_use_actions
+    resources   = [aws_kms_key.state.arn]
+  }
+
+  statement {
+    sid       = "NoLongLivedCredentials"
+    effect    = "Deny"
+    actions   = ["iam:CreateUser", "iam:CreateAccessKey", "iam:CreateLoginProfile", "iam:UpdateLoginProfile", "iam:CreateServiceSpecificCredential"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "NeverDropABoundary"
+    effect    = "Deny"
+    actions   = ["iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary"]
+    resources = ["*"]
+  }
+}
+
+# Staging: never production, never anything but the staging state file.
+data "aws_iam_policy_document" "guard_staging" {
+  source_policy_documents = [data.aws_iam_policy_document.guard_common.json]
+
+  statement {
+    sid     = "NoProductionByName"
+    effect  = "Deny"
+    actions = ["*"]
+    # IAM refuses a wildcard service in an ARN ("Resource vendor must be fully qualified"),
+    # so each service the stacks name resources in is listed. A stack that starts using
+    # another such service adds a line here (#65).
+    resources = [
+      "arn:aws:acm:*:*:*${local.production_prefix}*",
+      "arn:aws:cloudfront:*:*:*${local.production_prefix}*",
+      "arn:aws:cloudwatch:*:*:*${local.production_prefix}*",
+      "arn:aws:ecr:*:*:*${local.production_prefix}*",
+      "arn:aws:events:*:*:*${local.production_prefix}*",
+      "arn:aws:kms:*:*:*${local.production_prefix}*",
+      "arn:aws:lambda:*:*:*${local.production_prefix}*",
+      "arn:aws:logs:*:*:*${local.production_prefix}*",
+      "arn:aws:scheduler:*:*:*${local.production_prefix}*",
+      "arn:aws:secretsmanager:*:*:*${local.production_prefix}*",
+      "arn:aws:ses:*:*:*${local.production_prefix}*",
+      "arn:aws:sns:*:*:*${local.production_prefix}*",
+      "arn:aws:sqs:*:*:*${local.production_prefix}*",
+      "arn:aws:ssm:*:*:*${local.production_prefix}*",
+      "arn:aws:s3:::${local.production_prefix}*",
+      "arn:aws:ssm:*:*:parameter/wedding/production/*",
+      "arn:aws:iam::${local.account_id}:role/${local.production_prefix}*",
+      "arn:aws:iam::${local.account_id}:policy/${local.production_prefix}*",
+    ]
+  }
+
+  statement {
+    sid       = "NoProductionByTag"
+    effect    = "Deny"
+    actions   = ["*"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/${local.env_tag}"
+      values   = ["production"]
+    }
+  }
+
+  statement {
+    sid       = "NoProductionTags"
+    effect    = "Deny"
+    actions   = ["*"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/${local.env_tag}"
+      values   = ["production"]
+    }
+  }
+
+  statement {
+    sid     = "NoOtherStateFiles"
+    effect  = "Deny"
+    actions = ["s3:GetObject*", "s3:PutObject*", "s3:DeleteObject*", "s3:RestoreObject"]
+    resources = [
+      "${local.state_bucket_arn}/production/*",
+      "${local.state_bucket_arn}/bootstrap/*",
+    ]
+  }
+
+  # Reading data: staging buckets, parameters and logs only (staging is seed-only).
+  statement {
+    sid           = "ReadOnlyStagingObjects"
+    effect        = "Deny"
+    actions       = ["s3:GetObject*"]
+    not_resources = ["arn:aws:s3:::${local.staging_prefix}*/*", "${local.state_bucket_arn}/staging/*"]
+  }
+
+  statement {
+    sid           = "ReadOnlyStagingParameters"
+    effect        = "Deny"
+    actions       = ["ssm:GetParameter*"]
+    not_resources = ["arn:aws:ssm:${local.region}:${local.account_id}:parameter/wedding/staging/*"]
+  }
+
+  statement {
+    sid     = "ReadOnlyStagingLogs"
+    effect  = "Deny"
+    actions = ["logs:GetLogEvents", "logs:FilterLogEvents", "logs:StartQuery", "logs:StartLiveTail", "logs:GetLogRecord"]
+    not_resources = [
+      "arn:aws:logs:${local.region}:${local.account_id}:log-group:/aws/lambda/${local.staging_prefix}*",
+      "arn:aws:logs:${local.region}:${local.account_id}:log-group:${local.staging_prefix}*",
+    ]
+  }
+
+  statement {
+    sid       = "NoSecretsManager"
+    effect    = "Deny"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = ["*"]
+  }
+
+  # Roles made by a staging deploy carry the staging boundary, and so on down.
+  statement {
+    sid       = "NewRolesKeepStagingBoundary"
+    effect    = "Deny"
+    actions   = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
+    resources = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.staging_boundary_arn]
+    }
+  }
+}

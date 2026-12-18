@@ -37,7 +37,7 @@ Full details: [`ops/db-backup/README.md`](../ops/db-backup/README.md).
    aws s3 cp "s3://<backup-bucket>/$KEY" backup.sql.gz
    gunzip -c backup.sql.gz | psql "<new database URL>" -v ON_ERROR_STOP=1
    ```
-3. Put the new URL in SSM (`/wedding/db/url` for the API, `/wedding/db/backup-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
+3. Put the new URL in SSM (`/wedding/<env>/database-url` for the API, `/wedding/<env>/ops/migrator-database-url` for migrations and the staging reset, `/wedding/db/backup-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
 4. Open the app and check the Household count.
 
 You lose at most the changes since the last hourly backup.
@@ -77,6 +77,41 @@ GitHub → Actions → **Deploy production** → **Run workflow** with **force**
 ## Infrastructure changes
 
 AWS is defined as OpenTofu code in `infra/` (ADR-027). Change it through a pull request: read the `tofu plan` comment, merge, and let the deploy workflow apply it. If you had to fix something by hand in the AWS console in an emergency, tell the builder so it goes into code, or the next apply will undo it.
+
+## Rebuild the AWS account from code
+
+Use this if the AWS account is lost or compromised, or the app must move to a new account. Everything in AWS is code (ADR-027). The database is in Supabase and is not affected; if it is, see [Restore the latest backup into a new database](#restore-the-latest-backup-into-a-new-database). You need a phone browser, your own admin user in the (new) account, and the builder or another Tech Deputy on the phone.
+
+1. **Bootstrap** the account from AWS CloudShell, in Mumbai: follow [getting-started → Bootstrap the AWS account](developer/getting-started.md#bootstrap-the-aws-account). It takes about 10 minutes.
+2. **Point GitHub at the new account:** set the repository variables `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION` and `TOFU_STATE_BUCKET` to the values the bootstrap printed.
+3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/`, from the family password manager. Never paste them into chat or the repo.
+4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then run **Deploy to staging** the same way.
+5. **Check** the site on a phone, then tell the builder.
+
+**The account is fine but the bootstrap state is gone** (the script fails with "already exists"): don't delete anything. Bring each existing resource back into the state from CloudShell in `infra/bootstrap`, with `<id>` being the account number. Then run `bash cloudshell.sh` again. Its plan should show no changes except the GitHub subject claim.
+
+```bash
+tofu init
+B=wedding-tofu-state-<id>
+tofu import aws_s3_bucket.state $B
+for r in ownership_controls public_access_block versioning server_side_encryption_configuration lifecycle_configuration policy; do
+  tofu import aws_s3_bucket_$r.state $B
+done
+tofu import aws_kms_key.state "$(aws kms describe-key --key-id alias/wedding-tofu-state --query KeyMetadata.KeyId --output text)"
+tofu import aws_kms_alias.state alias/wedding-tofu-state
+tofu import aws_iam_openid_connect_provider.github arn:aws:iam::<id>:oidc-provider/token.actions.githubusercontent.com
+tofu import aws_iam_role.plan wedding-github-plan
+tofu import aws_iam_role.deploy_staging wedding-github-deploy-staging
+tofu import aws_iam_role.deploy_production wedding-github-deploy-production
+tofu import aws_iam_policy.staging_boundary arn:aws:iam::<id>:policy/wedding-boundary-staging
+tofu import aws_iam_policy.production_boundary arn:aws:iam::<id>:policy/wedding-boundary-production
+```
+
+(The role policies and attachments are simply re-created.)
+
+**Changing the bootstrap later** (a renamed workflow, a new permission): merge the change, then re-run `bash cloudshell.sh` from CloudShell. It fetches the saved state and shows the plan before applying.
+
+**Closing (ADR-016):** destroy the production and staging stacks first. Then remove the `prevent_destroy` lines in `infra/bootstrap/state.tf` and `oidc.tf` and run `tofu destroy` in CloudShell. The state bucket must be emptied (all versions) before it can go.
 
 ## Change freeze
 

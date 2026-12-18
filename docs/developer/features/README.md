@@ -8,4 +8,10 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - **Tests** that prove it, including cross-Household access tests;
 - **Known issues and past bugs**, with what fixed them.
 
-_No features are built yet._
+## Pages
+
+- [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
+- [providers.md](providers.md): object storage and email interfaces, their fakes and AWS adapters, the provider registry and its startup refusals; how to add a kind.
+- [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, functions, CloudFront, email, scheduler, parameters), state and plans on pull requests.
+- [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).
+- [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.

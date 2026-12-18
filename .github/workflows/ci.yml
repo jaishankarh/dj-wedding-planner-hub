@@ -1,0 +1,190 @@
+# CI: every test and migration check, on every pull request and push (Spec 0.1, #60).
+# The job names are the required checks the Deploy Plan reads (REQUIRED_CHECKS in
+# api/src/wedding_api/deploy_plan.py); api/tests/test_ci_workflow.py keeps them equal.
+# Seed data only: CI never touches AWS or real data and has read-only access.
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
+jobs:
+  api-tests:
+    name: api-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # The backup tests run pg_dump and psql against the PostgreSQL 16 service: use the version 16 client.
+      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - run: uv sync --frozen
+      - name: API tests
+        run: uv run --frozen pytest api/tests
+      - name: Backup job tests (ops/db-backup)
+        working-directory: ops/db-backup
+        env:
+          TEST_PG_URL: postgresql://postgres@127.0.0.1:5432/postgres
+        run: uv run --frozen pytest -q -p no:cacheprovider .
+
+  migration-checks:
+    name: migration-checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      # Upgrade from empty to head, every revision has a phase, no revision defines a downgrade.
+      - name: Migration checks
+        run: uv run --frozen pytest api/tests/test_migrations.py
+
+  web-tests:
+    name: web-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  e2e-tests:
+    name: e2e-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The dev stack the tests run against: PostgreSQL 16, API and web app, seed data (390 px Playwright).
+      - name: Install dependencies and Playwright
+        run: scripts/dev/setup.sh
+      - name: Playwright end-to-end tests against the dev stack
+        working-directory: web
+        run: npm run e2e
+
+  tofu-validate:
+    name: tofu-validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+      - uses: astral-sh/setup-uv@v6
+      # CI=1: infra/check.sh fails instead of skipping when tofu is missing.
+      - name: tofu fmt and validate, bootstrap IAM tests
+        env:
+          CI: "1"
+        run: uv run --no-project --with-requirements infra/bootstrap/tests/requirements.txt bash infra/check.sh
+
+  # Posts `tofu plan` for both roots as one comment that later pushes update (#66).
+  # Lives in this file because the plan role trusts ci.yml on pull requests
+  # (infra/bootstrap/locals.tf). Not a required check: the plan needs AWS and the
+  # repository variables from the bootstrap, and a fork gets neither.
+  tofu-plan:
+    name: tofu-plan
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.AWS_ROLE_PLAN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_PLAN }}
+          aws-region: ap-south-1
+      - name: "tofu plan, both roots (read-only, no state lock, never apply)"
+        env:
+          STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+        run: |
+          {
+            echo "<!-- tofu-plan -->"
+            echo "## tofu plan for this pull request"
+            echo "_Read-only. Staging and production are applied only by the deploy workflows._"
+          } > plan.md
+          for root in staging production; do
+            if tofu -chdir="infra/$root" init -input=false -no-color -backend-config="bucket=$STATE_BUCKET" > "init-$root.txt" 2>&1 \
+              && tofu -chdir="infra/$root" plan -input=false -no-color -lock=false > "plan-$root.txt" 2>&1; then
+              status="ok"
+            else
+              status="failed"
+              cat "init-$root.txt" >> "plan-$root.txt"
+            fi
+            {
+              echo
+              echo "<details><summary><b>$root</b>: $status</summary>"
+              echo
+              echo '```'
+              tail -c 28000 "plan-$root.txt"
+              echo '```'
+              echo "</details>"
+            } >> plan.md
+          done
+      - name: Create or update the plan comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('plan.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find((c) => c.body && c.body.includes('<!-- tofu-plan -->'));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

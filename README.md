@@ -18,16 +18,19 @@ flowchart LR
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
     DOCS["Docs site<br/>docs.domain, behind staff login"]
-    API["API Lambda<br/>FastAPI container, one access check"]
+    API["API Lambda<br/>FastAPI container, one access check<br/>settings from SSM at cold start"]
+    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump"]
     R53["Route 53<br/>wedding .com + DNS"]
-    ECR["ECR<br/>app container images"]
+    ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
+    TFS[("OpenTofu state<br/>S3 + KMS, one file per stack")]
+    ROLES["Deploy roles via GitHub OIDC<br/>plan, staging, production"]
   end
 
   subgraph Data["Real personal data (Mumbai)"]
@@ -48,6 +51,7 @@ flowchart LR
   S --> DOCS
   CF --> API
   API --> DB
+  OPS -->|migrations| DB
   API --> S3X
   JOBS --> DB
   API --> SES
@@ -60,12 +64,14 @@ flowchart LR
   S -. Personal mode .-> MSG
 
   subgraph Build["Build & deploy: seed data only"]
-    CC["Claude Code cloud sessions<br/>Postgres 16, fake providers, phone screenshots"]
+    CC["Claude Code cloud sessions<br/>setup script + session-start hook: Postgres 16, API, fake providers, phone screenshots"]
     GH["GitHub<br/>repo, issues, GitHub app"]
     GA["GitHub Actions<br/>tests + security scans, OIDC to AWS"]
     STG["Staging stack<br/>seed data, staging.domain"]
   end
   CC --> GH --> GA
+  GA -->|OIDC: named workflow + ref| ROLES
+  ROLES --> TFS
   GA --> STG
   GA -->|Deploy production| AWS
   GA -->|build docs| DOCS

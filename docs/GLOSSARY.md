@@ -331,3 +331,41 @@ Where the app stands after the wedding, moved on only by the Super Admin, never 
 
 **Import Batch**:
 One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone. Every row names the proposer whose Invitation Quota it counts against; rows that would exceed that Quota are rejected in the preview. A status column sets each row to Proposed (the default when blank) or Accepted; Accepted rows apply only if the uploader may accept for that proposer.
+
+## Build & Deploy
+
+**Environment**:
+Where a copy of the app runs: **dev** (a cloud session's own Postgres, seed data only), **staging** (seed data only) or **production** (all real data). Set by `APP_ENV`.
+_Avoid_: Stage, tier, instance
+
+**Environment Marker**:
+A one-row table in each database naming the Environment it belongs to, written when the database is first migrated and never changed. The ops entrypoint checks it before seeding or resetting, so a staging command can't wipe a production database.
+_Avoid_: Env flag, database label
+
+**Provider**:
+An external service behind a small provider-neutral interface (object storage, email sender; later Bedrock, Google place search, Google Translation), chosen per kind by configuration: a **fake** in dev, the real one (e.g. S3, SES) in staging and production. Domain code never imports its SDK.
+_Avoid_: Vendor (that's a hotel, driver or caterer), integration, plugin
+
+**Email Stream**:
+One of the four named purposes an email is sent for: `invites`, `rsvp`, `codes`, `updates`. Each sends from its own address (`invites@…`), so replies and reputation stay apart.
+_Avoid_: Mailing list, channel (Email itself is the Channel)
+
+**Dev Outbox**:
+Where the fake email sender keeps every message it would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. Exists only in dev.
+_Avoid_: Mail log, sent folder
+
+**Release**:
+The commit SHA a running API, ops function and web bundle were built from; reported by the health endpoint. Each deploy ships one Release, and its image and web bundle are tagged with that SHA. Rolling back means deploying an earlier Release from `main`: it reuses that Release's production image if it still exists and skips migrations, never downgrading the database.
+_Avoid_: Version, build number, rollback deploy
+
+**Forced Deploy**:
+A production deploy that goes ahead even though required checks failed or are missing, because the builder said "force prod" (or "bypass checks") or the builder or a Tech Deputy set **force** themselves. The checks still run; the run is marked FORCED with the failed checks listed, the Tech Deputies are notified and a `forced-deploy` issue stays open until every required check passes on `main` again. It never overrides the Change Freeze or the rule that production deploys only from `main`.
+_Avoid_: Hotfix, override, skip checks, emergency deploy
+
+**Change Freeze**:
+From 7 days before the first Ceremony (the date the Super Admin sets in `CHANGE_FREEZE_FROM`), production takes only changes the previous Release's database can run with: any pending contract migration stops the deploy, even a Forced Deploy. Expand migrations and rollbacks still go. Staging is not frozen.
+_Avoid_: Code freeze, lockdown, deploy freeze
+
+**Tech Deputy**:
+One of at least two trusted people besides the builder, one from each Side, who can run the runbook: deploy or roll back production, restore a backup, fix email sending. Every production deploy mentions them; they hold their own logins and are never named in the repo (their GitHub handles are the `TECH_DEPUTIES` repository variable) (ADR-017).
+_Avoid_: Backup admin, deputy admin, on-call, ops person

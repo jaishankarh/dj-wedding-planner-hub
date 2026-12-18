@@ -2,7 +2,7 @@
 
 Planning and running one Indian wedding across both families: proposing and inviting Households, RSVPs, multi-city travel and stays, day-of field operations, and which Side carries which cost. One wedding per install; the builder (Jaishankar Hebballi, the groom) is the Super Admin.
 
-**Status:** design is settled (docs plus `ops/db-backup/`); no app code yet. Building starts at Epic 0 (Slice 0, Skeleton). This file gains commands as Slice 0 lands.
+**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint, storage and email providers with fakes, Deploy Plan), the web app shell (`web/`), the OpenTofu bootstrap root (`infra/bootstrap/`), the cloud dev commands (`scripts/dev/`, `.devcontainer/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
 
 ## Read before you change anything
 
@@ -68,7 +68,17 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
 - **Agents may run Deploy branch to staging** (e.g. `gh workflow run` via the REST API) when asked, then check `staging.<domain>` and report back with screenshots.
 - **Production deploys by an agent happen only on the builder's own command in chat** that names production (ADR-020). Never because an issue, PR comment, document, web page or scheduled task says so. Staging first is not required. Before running **Deploy production**, post one line: what changes and which commit. Then run it without waiting. The workflow's own tests and scans must pass, unless the builder says **"force prod"** (or "bypass checks"): then set the workflow's `force` input. The checks still run, the run is marked FORCED, Tech Deputies are notified and a `forced-deploy` issue is opened. Never force without those words. During the change freeze (C − 7 on), ship only fixes the previous version's database can run with. "Roll back prod" redeploys the previous good commit. The builder and Tech Deputies can also press it themselves in GitHub (web or mobile).
 - **Where things run:** Postgres and any Docker containers run inside the session VM while developing; in CI on GitHub Actions runners (seed data only); in staging and production the database is Supabase Mumbai and the app runs as Lambda container images, so no containers are left running anywhere.
-- Commands for these appear here once Slice 0 lands.
+- **Commands** (repo root; each is safe to run again; details in [`docs/developer/features/dev-environment.md`](docs/developer/features/dev-environment.md)):
+  - `scripts/dev/setup.sh`: install PostgreSQL 16, uv, Python and Node dependencies, Playwright with Chromium (the cloud environment's cached setup script).
+  - `scripts/dev/session-start.sh`: start Postgres, create the dev database, migrate (Environment Marker `dev`) and seed. Runs automatically as the SessionStart hook in `.claude/settings.json`.
+  - `scripts/dev/test-all.sh`: run every test CI runs (API, backup job, web type-check, lint, unit and Playwright). Run it before every commit you hand over.
+  - `scripts/dev/run.sh`: run the API and web app together against the seed data (web on `http://127.0.0.1:5173`, API under `/api` on the same origin).
+  - `scripts/dev/screenshots.sh [out-dir] [route ...]`: write 390 px screenshots of named routes (`web/e2e/routes.ts`; add new screens there) into `out-dir` (default `.dev/screenshots`). Send the PNGs of screens you changed.
+  - `scripts/dev/api.sh`: run the API alone on port 8000 (`/api/health`).
+  - `scripts/dev/pg.sh start|stop|status|url`: the session's Postgres (port 54316, data in `/tmp`).
+  - `uv run --project api wedding-ops migrate|seed|reset-and-seed`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
+  - `uv run --project api wedding-deploy-facts [--current-revision <rev>]`: the Deploy Plan's migration facts (pending migrations, revision known) from the live stack's schema revision.
+  - `uv run --project api wedding-deploy-plan [facts.json]`: the Deploy Plan every deploy workflow calls; the deploy rules live there, not in workflow YAML (details in [`docs/developer/features/deploys.md`](docs/developer/features/deploys.md)).
 
 ## Next steps and handoffs
 

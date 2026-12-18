@@ -1,0 +1,269 @@
+# The API function and the ops function (Spec 0.1). Both run the same container image
+# (the Lambda Web Adapter serves the API; the ops entrypoint runs migrate, seed and
+# reset-and-seed). They differ in credentials:
+#   - the API reads /wedding/<env>/ and can never read /wedding/<env>/ops/;
+#   - the ops function reads only /wedding/<env>/ops/ (the migrator credential).
+# The deploy steps own the function image and RELEASE; an apply never reverts a Release.
+
+variable "prefix" {
+  type = string
+}
+
+variable "environment" {
+  type = string
+}
+
+variable "image_uri" {
+  description = "ECR image for the first creation only. The deploy steps point the functions at each Release; OpenTofu ignores this afterwards."
+  type        = string
+  default     = "unset"
+}
+
+variable "api_reserved_concurrency" {
+  description = "Reserved concurrency for the API function (null leaves it unreserved)."
+  type        = number
+  default     = null
+}
+
+variable "ops_reserved_concurrency" {
+  description = "Reserved concurrency for the ops function (null leaves it unreserved)."
+  type        = number
+  default     = null
+}
+
+variable "ops_image_command" {
+  description = "Image command of the ops function: the Lambda handler in api/src/wedding_api/ops_lambda.py."
+  type        = list(string)
+  default     = ["wedding_api.ops_lambda.handler"]
+}
+
+variable "permissions_boundary_arn" {
+  type = string
+}
+
+variable "private_bucket_arn" {
+  type = string
+}
+
+variable "public_bucket_arn" {
+  type = string
+}
+
+variable "private_key_arn" {
+  type = string
+}
+
+variable "ses_configuration_set_arn" {
+  type = string
+}
+
+variable "api_parameter_path" {
+  type = string
+}
+
+variable "ops_parameter_path" {
+  type = string
+}
+
+variable "log_retention_days" {
+  type    = number
+  default = 30
+}
+
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
+
+locals {
+  account_id = data.aws_caller_identity.current.account_id
+  region     = data.aws_region.current.region
+  ssm_arn    = "arn:aws:ssm:${local.region}:${local.account_id}:parameter"
+}
+
+data "aws_iam_policy_document" "trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${var.prefix}api"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_cloudwatch_log_group" "ops" {
+  name              = "/aws/lambda/${var.prefix}ops"
+  retention_in_days = var.log_retention_days
+}
+
+# --- API role ---------------------------------------------------------------------
+
+resource "aws_iam_role" "api" {
+  name                 = "${var.prefix}api"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+data "aws_iam_policy_document" "api" {
+  statement {
+    sid       = "Logs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
+  }
+
+  statement {
+    sid       = "ReadOwnParameters"
+    actions   = ["ssm:GetParametersByPath", "ssm:GetParameter", "ssm:GetParameters"]
+    resources = ["${local.ssm_arn}${var.api_parameter_path}", "${local.ssm_arn}${var.api_parameter_path}/*"]
+  }
+
+  # The migrator credential lives under the ops path; the API can never read it.
+  statement {
+    sid       = "NeverTheMigratorCredential"
+    effect    = "Deny"
+    actions   = ["ssm:*"]
+    resources = ["${local.ssm_arn}${var.ops_parameter_path}", "${local.ssm_arn}${var.ops_parameter_path}/*"]
+  }
+
+  statement {
+    sid       = "Buckets"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"]
+    resources = [var.private_bucket_arn, "${var.private_bucket_arn}/*", var.public_bucket_arn, "${var.public_bucket_arn}/*"]
+  }
+
+  statement {
+    sid       = "PrivateBucketKey"
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
+    resources = [var.private_key_arn]
+  }
+
+  statement {
+    sid       = "SendMail"
+    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "api" {
+  name   = "api"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api.json
+}
+
+# --- Ops role ---------------------------------------------------------------------
+
+resource "aws_iam_role" "ops" {
+  name                 = "${var.prefix}ops"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+data "aws_iam_policy_document" "ops" {
+  statement {
+    sid       = "Logs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.ops.arn}:*"]
+  }
+
+  statement {
+    sid       = "ReadMigratorCredential"
+    actions   = ["ssm:GetParametersByPath", "ssm:GetParameter", "ssm:GetParameters"]
+    resources = ["${local.ssm_arn}${var.ops_parameter_path}", "${local.ssm_arn}${var.ops_parameter_path}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ops" {
+  name   = "ops"
+  role   = aws_iam_role.ops.id
+  policy = data.aws_iam_policy_document.ops.json
+}
+
+# --- Functions --------------------------------------------------------------------
+
+resource "aws_lambda_function" "api" {
+  function_name                  = "${var.prefix}api"
+  role                           = aws_iam_role.api.arn
+  package_type                   = "Image"
+  image_uri                      = var.image_uri
+  architectures                  = ["x86_64"]
+  memory_size                    = 1024
+  timeout                        = 29
+  reserved_concurrent_executions = var.api_reserved_concurrency
+
+  environment {
+    variables = {
+      APP_ENV    = var.environment
+      RELEASE    = "unreleased"
+      SSM_PREFIX = "${var.api_parameter_path}/"
+    }
+  }
+
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.api.name
+  }
+
+  # The deploy steps set the image and RELEASE for every Release.
+  lifecycle {
+    ignore_changes = [image_uri, environment[0].variables["RELEASE"]]
+  }
+
+  depends_on = [aws_iam_role_policy.api]
+}
+
+resource "aws_lambda_function" "ops" {
+  function_name                  = "${var.prefix}ops"
+  role                           = aws_iam_role.ops.arn
+  package_type                   = "Image"
+  image_uri                      = var.image_uri
+  architectures                  = ["x86_64"]
+  memory_size                    = 512
+  timeout                        = 300
+  reserved_concurrent_executions = var.ops_reserved_concurrency
+
+  image_config {
+    command = var.ops_image_command
+  }
+
+  environment {
+    variables = {
+      APP_ENV    = var.environment
+      RELEASE    = "unreleased"
+      SSM_PREFIX = "${var.ops_parameter_path}/"
+    }
+  }
+
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.ops.name
+  }
+
+  lifecycle {
+    ignore_changes = [image_uri, environment[0].variables["RELEASE"]]
+  }
+
+  depends_on = [aws_iam_role_policy.ops]
+}
+
+# CloudFront reaches the API through its Function URL with origin access control, so
+# the URL needs AWS_IAM auth and nothing else can call it unsigned.
+resource "aws_lambda_function_url" "api" {
+  function_name      = aws_lambda_function.api.function_name
+  authorization_type = "AWS_IAM"
+}
+
+output "api_function_name" {
+  value = aws_lambda_function.api.function_name
+}
+
+output "ops_function_name" {
+  value = aws_lambda_function.ops.function_name
+}
+
+output "api_function_url" {
+  value = aws_lambda_function_url.api.function_url
+}

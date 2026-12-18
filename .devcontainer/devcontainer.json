@@ -1,0 +1,17 @@
+{
+  // Same environment as a Claude Code cloud session, for the odd day at a computer
+  // (GitHub Codespaces). Setup and start steps are the repo's own dev scripts.
+  "name": "dj-wedding-planner-hub",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.13" },
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "postCreateCommand": "scripts/dev/setup.sh",
+  "postStartCommand": "scripts/dev/session-start.sh",
+  "forwardPorts": [5173, 8000],
+  "portsAttributes": {
+    "5173": { "label": "Web app (scripts/dev/run.sh)", "onAutoForward": "openPreview" },
+    "8000": { "label": "API", "onAutoForward": "ignore" }
+  }
+}

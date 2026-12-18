@@ -2,4 +2,82 @@
 
 Problems met while building and running the app, with what fixed them. Add an entry for every bug fix that a future developer might hit again.
 
-_None yet._
+## A deploy fails with "Not authorized to perform sts:AssumeRoleWithWebIdentity"
+
+The AWS deploy roles (`infra/bootstrap`, ADR-027) trust a workflow only if its OIDC subject claim matches exactly, for example, for production:
+
+```text
+repo:jaishankarh/dj-wedding-planner-hub:ref:refs/heads/main:job_workflow_ref:jaishankarh/dj-wedding-planner-hub/.github/workflows/deploy-production.yml@refs/heads/main
+```
+
+Usual causes:
+
+- **The workflow ran from the wrong branch.** Production runs only from `main`; Deploy to staging only from `main`.
+- **A workflow file was renamed,** or the AWS sign-in moved into a reusable workflow. `job_workflow_ref` then names a different file. Update `infra/bootstrap/locals.tf` and its tests, and re-run the bootstrap ([getting-started](getting-started.md#bootstrap-the-aws-account)).
+- **The repo's subject claim template changed.** Someone reset it, or GitHub changed how subject-claim customisation works. Check it with the `curl` in getting-started, step 8: it must show `"use_default": false` and `["repo", "ref", "job_workflow_ref"]`. Re-running the bootstrap sets it back.
+
+**If GitHub changes subject-claim customisation** (a changelog notice, or the format above changes), **re-check the production role's trust before the next production run.** Go to AWS console → IAM → Roles → `wedding-github-deploy-production` → Trust relationships. The `sub` condition must still name `deploy-production.yml` and `refs/heads/main` exactly, with `StringEquals` and no wildcards. Fix it in `infra/bootstrap/locals.tf` (and the tests) and re-apply the bootstrap. Never widen it to a wildcard to make a deploy pass.
+
+## A deploy fails at the smoke check
+
+**Symptom:** the last step of a deploy prints `FAIL <check>: <why>` lines and `smoke check FAILED`; the step exits 1. Every failing check is listed, so read all the lines before acting.
+
+| Line | Meaning and what to do |
+| :-- | :-- |
+| `FAIL config.json: release is 'X', expected 'Y'` | The web app serving the page is an older (or newer) build than the deploy. Check that the `publish-web` step wrote `/config.json` with this commit and that CloudFront was invalidated; a cached `/config.json` is the usual cause. |
+| `FAIL api/health: release is 'X', expected 'Y'` | The API still runs the old image: `switch-api` did not point at the new image, or the Lambda alias was not updated. If only this line fails, the web side is fine. |
+| `… environment is 'production', expected 'staging'` | Wrong `--base-url` for the environment, or a stack deployed to the wrong place. Stop and check which workflow ran. |
+| `FAIL api/health: database is unreachable (HTTP 503)` | The API is up but can't reach Supabase: check the database URL parameter in SSM and Supabase's status. Don't re-run the deploy blindly; migrations may already have run. |
+| `FAIL noindex: …` | Staging only. The CloudFront response-headers policy must add `X-Robots-Tag: noindex`. Staging must never be indexed. |
+| `FAIL page shell: / did not return the app` | The bucket or CloudFront is serving an error page instead of the built `index.html`. |
+| `could not reach …` | DNS, CloudFront or the Lambda URL is not answering yet or at all. Wait a minute and run the smoke check again by hand (`uv run --project api wedding-smoke-check …`). |
+
+Re-running the smoke check by hand is always safe: it only reads.
+
+## CI: `tofu-validate` fails with `UnicodeDecodeError` in `test_no_secrets_in_code`
+
+**Symptom:** `infra/check.sh` passes `tofu validate`, then the bootstrap IAM tests error with `UnicodeDecodeError: 'utf-8' codec can't decode byte …` (#60).
+
+**Why:** `tofu init` unpacks binary provider plugins into `infra/bootstrap/.terraform/`, and the "no secrets in code" test read every file under the root as text. It never showed locally until `tofu init` had run there; CI always runs it first.
+
+**Fixed:** the test skips `.terraform/` (git-ignored) and reads tolerantly. If you add another generated folder under an OpenTofu root, skip it there too.
+
+## CI: the backup round-trip test fails with `unrecognized configuration parameter "transaction_timeout"`
+
+**Symptom:** `api-tests` passes the API tests, then `ops/db-backup` `test_backup_round_trip` fails with `psql … exit status 3` (#60).
+
+**Why:** the runner's `pg_dump` was newer than the PostgreSQL 16 server it restored into, and newer dumps contain `SET transaction_timeout`. The runner image (`ubuntu-latest`) had also moved to a release with no `postgresql-16` package, which broke `scripts/dev/setup.sh` in `e2e-tests`.
+
+**Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The production backup job ships its own PostgreSQL 16 client in its image (`ops/db-backup/Dockerfile`).
+
+## Bootstrap: "no space left on device" in CloudShell
+
+**Symptom:** `bash cloudshell.sh` stops at `tofu init` with `Error while installing hashicorp/aws …: no space left on device`.
+
+**Why:** CloudShell's home folder holds only about 1 GB, and the AWS provider plugin alone is several hundred MB. The first version of the script installed OpenTofu and its plugins there (#65).
+
+**Fixed:** `cloudshell.sh` now keeps the tofu binary and plugins in `/tmp/wedding-tofu` (`TF_DATA_DIR`), deletes a half-installed `.terraform` folder left in the home folder, and checks for about 1.5 GB free before `tofu init`. `/tmp` is wiped when CloudShell ends, which is fine: the plugins are downloaded again, and the state file stays in the repo folder and in the state bucket. If you still hit it, free the home folder with `rm -rf ~/.local/bin/tofu ~/dj-wedding-planner-hub/infra/bootstrap/.terraform` and run the script again.
+
+## Bootstrap: "Resource vendor must be fully qualified and cannot contain regexes"
+
+**Symptom:** the first real `tofu apply` of the bootstrap created everything except the staging role's `staging-only` policy and the `wedding-boundary-staging` policy, both failing with `MalformedPolicyDocument: Resource vendor must be fully qualified and cannot contain regexes` (#65).
+
+**Why:** the staging guard denied anything named `wedding-production-*` with one ARN, `arn:aws:*:*:*:*wedding-production-*`. IAM doesn't allow a wildcard in an ARN's service part. The offline tests in `infra/bootstrap/tests` model IAM matching and accepted it.
+
+**Fixed:** `guards.tf` lists one ARN per service the stacks name resources in (acm, cloudfront, cloudwatch, ecr, events, kms, lambda, logs, scheduler, secretsmanager, ses, sns, sqs, ssm), plus IAM roles and policies. A new test fails on any ARN in the bootstrap whose service isn't spelled out. **A stack that starts using another such service adds a line to the `NoProductionByName` statement in `guards.tf`.** Re-running `cloudshell.sh` after a partly failed apply is safe: the state file in the repo folder remembers what was created, and the plan only adds what's missing.
+
+## A stack apply fails on `ReservedConcurrentExecutions`
+
+**What you see:** `tofu apply` for a stack fails creating a Lambda function with an error that reserved concurrency would leave too little unreserved.
+
+**Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. The stacks reserve 5 / 1 (staging) and 20 / 2 (production) for the API and ops functions.
+
+**Fix:** request a Lambda concurrent-executions quota increase in Service Quotas (Mumbai), or set `api_reserved_concurrency` and `ops_reserved_concurrency` to `null` in that root until it arrives. Put the change in code, not the console ([infrastructure](features/infrastructure.md)).
+
+## `scripts/dev/setup.sh` exits 141 right after "OpenTofu v…"
+
+**What you see:** the `e2e-tests` job (or a fresh session's setup) prints `setup: installing OpenTofu …` and the version, then stops with exit code 141 and no `setup: done`.
+
+**Why:** the script runs with `set -o pipefail`, and `tofu version | head -1` can kill `tofu` with SIGPIPE when `head` closes the pipe first. It is a race, so it passed on some machines and failed on the CI runner.
+
+**Fixed:** `setup.sh` captures `tofu version` in a variable instead of piping it. In any script with `pipefail`, don't pipe a command into `head -1` or `grep -q`; capture its output first.
