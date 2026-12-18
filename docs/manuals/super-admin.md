@@ -40,3 +40,16 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You keep going round to the sign-in page*: tap **Sign out** on the app's home screen, sign in again and open the docs link once more. If it still loops, check your phone's date and time are set automatically, and tell the Super Admin.
 - *"This part of the docs isn't open to you"*: you tried a page outside the manuals. As the Super Admin you can read everything, so this appears only if your sign-in has ended; sign in again.
 - *You were signed out of the app but the docs still open*: that is expected for up to 15 minutes; after that the docs ask you to sign in again.
+
+## Your account and who can hold it
+
+**What it's for:** your account is created from the deployment settings (your email and name), never through the app, so nobody can claim it. There is only ever one Super Admin.
+
+**Who can do it:** the builder or a Tech Deputy, by entering the settings; it isn't an app screen.
+
+**Steps:** the two settings are `super-admin-email` and `super-admin-name` (see the developer getting-started page). Every deploy checks your account exists and creates it if the environment was rebuilt.
+
+**If something goes wrong**
+
+- *A deploy stops at "ensure Super Admin" with "a Super Admin with a different email already exists"*: someone changed the configured email. This is deliberate protection, so the wedding can't be handed over by a typo. Put the original email back; moving the Super Admin is a separate, deliberate act the developers do with you.
+- *The app won't start after a deploy*: a sign-in setting is missing or too short; the error names which. Ask a Tech Deputy to fix the parameter and redeploy.

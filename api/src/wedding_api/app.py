@@ -18,13 +18,14 @@ from .auth import auth_router, origin_allowed, utcnow
 from .db import create_engine, current_revision
 from .one_time_codes import OneTimeCodes
 from .providers.registry import build_providers
-from .settings import Settings, load_settings
+from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
     settings = settings or load_settings()
     providers = build_providers(settings)
+    check_sign_in_secrets(settings)
     engine = create_engine(settings.database_url) if settings.database_url else None
     api = FastAPI(title="Wedding planner API", docs_url=None, redoc_url=None, openapi_url=None)
     api.state.settings = settings
