@@ -142,6 +142,12 @@ The QR code printed identically on every card. It leads to a phone-number or ema
 **One-Time Code**:
 A short code sent to a Contact's email address, proving the person typing it in actually controls that Contact.
 
+**Session**:
+A staff person's signed-in device, kept on the server and checked on every request. It lasts exactly 30 days from sign-in, and signing out or deactivation ends it at once. _Avoid_: login cookie, token.
+
+**Docs Pass**:
+The 15-minute signed cookie that lets a signed-in staff person read the docs site, for the manuals or for everything. It is renewed from the live Session, so signing out reaches the docs within 15 minutes.
+
 **Vendor**:
 A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
 

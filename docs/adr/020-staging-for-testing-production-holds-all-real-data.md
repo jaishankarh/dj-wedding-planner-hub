@@ -1,6 +1,6 @@
 # ADR-020: Staging Is for Testing Only; Production Holds All Real Data
 
-- **Status:** Decided (2026-12-17; amended 2026-12-17, session 4: cloud dev sessions, branch previews on staging, production deploy gate for a private repo; Claude deploys to production on the builder's command; forced deploy)
+- **Status:** Decided (2026-12-17; amended 2026-12-17, session 4: cloud dev sessions, branch previews on staging, production deploy gate for a private repo; Claude deploys to production on the builder's command; forced deploy; amended 2026-12-18: production docs publish with Deploy production, ADR-028)
 - **Context:** A broken change during the RSVP period would hit hundreds of Households at once, so changes need somewhere to be tried first. But a second copy of the app is a second place for Guests' data to leak from, and SES production access covers the whole AWS account and region, so a test environment could email a real relative.
 - **Decision:**
   - **Two environments, both in Mumbai, in the one wedding AWS account:** **staging** and **production**, as separate stacks with name prefixes and separate SSM paths (`/wedding/staging/…`, `/wedding/prod/…`).
