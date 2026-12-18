@@ -14,7 +14,7 @@ import secrets
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 
@@ -43,6 +43,10 @@ def device_label(user_agent: str | None) -> str:
         "unknown device",
     )
     return f"{browser} on {system}"
+
+
+def _iso(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def hash_token(token: str) -> str:
@@ -87,6 +91,41 @@ class Sessions:
             if now - row.last_seen_at >= LAST_SEEN_EVERY:
                 conn.execute(sa.text("UPDATE sessions SET last_seen_at = :now WHERE id = :id"), {"now": now, "id": row.session_id})
         return SignedInUser(row.id, row.name, row.email, row.role, row.session_id)
+
+    def list_for_user(self, user_id: uuid.UUID, current: uuid.UUID | None = None) -> list[dict]:
+        """A User's live sessions, newest first. Shows a coarse device label and times; never a token."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(
+                    "SELECT id, device_label, created_at, last_seen_at FROM sessions"
+                    " WHERE user_id = :u AND ended_at IS NULL AND expires_at > :now"
+                    " ORDER BY created_at DESC, id"
+                ),
+                {"u": user_id, "now": self._clock()},
+            ).all()
+        return [
+            {
+                "id": str(row.id),
+                "device_label": row.device_label,
+                "signed_in_at": _iso(row.created_at),
+                "last_used_at": _iso(row.last_seen_at),
+                "current": row.id == current,
+            }
+            for row in rows
+        ]
+
+    def end_all(self, user_id: uuid.UUID, keep: uuid.UUID | None = None, reason: str = "signed-out-everywhere") -> int:
+        """Ends every live session of a User, optionally keeping one; returns how many ended."""
+        with self._engine.begin() as conn:
+            result = conn.execute(
+                sa.text(
+                    "UPDATE sessions SET ended_at = :now, ended_reason = :r"
+                    " WHERE user_id = :u AND ended_at IS NULL AND expires_at > :now"
+                    " AND (CAST(:keep AS uuid) IS NULL OR id <> CAST(:keep AS uuid))"
+                ),
+                {"now": self._clock(), "r": reason, "u": user_id, "keep": keep},
+            )
+        return result.rowcount
 
     def end(self, session_id: uuid.UUID, reason: str = "signed-out") -> None:
         with self._engine.begin() as conn:

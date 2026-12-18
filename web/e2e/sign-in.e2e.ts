@@ -9,7 +9,7 @@ test("signs in with a code from the outbox, sees who they are, and signs out", a
   await expect(page.getByTestId("me-email")).toHaveText(SEED_STAFF.email);
   await expect(page.getByTestId("me-role")).toHaveText("Super Admin");
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
 
   await expect(page).toHaveURL(/\/sign-in$/);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
@@ -91,4 +91,28 @@ test("a session ended elsewhere bounces the next screen back to sign in", async 
   await page.goto("/");
 
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("home lists my devices, and signing out others takes effect on the other device's next request", async ({ page, browser }) => {
+  const phone = await browser.newContext({
+    userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+  });
+  const phonePage = await phone.newPage();
+  await signIn(page);
+  // The dev database is shared by every test and keeps earlier sessions; start from this device alone.
+  expect((await page.request.post("/api/auth/sign-out-others")).status()).toBe(200);
+  await signIn(phonePage);
+  await page.goto("/");
+
+  await expect(page.getByTestId("device")).toHaveCount(2);
+  await expect(page.getByTestId("device").filter({ hasText: "Chrome on Android" })).toBeVisible();
+  await expect(page.getByTestId("device").filter({ hasText: "This device" })).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Sign out other devices" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Signed out of 1 other device");
+  await expect(page.getByTestId("device")).toHaveCount(1);
+  expect((await phonePage.request.get("/api/auth/me")).status()).toBe(401);
+  expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+  await phone.close();
 });

@@ -4,6 +4,8 @@
     POST /api/auth/verify    exchange email + code for a session cookie
     GET  /api/auth/me        who am I (401 with no body when not signed in)
     POST /api/auth/sign-out  end this device's session
+    GET  /api/auth/sessions  my signed-in devices (label, signed in, last used)
+    POST /api/auth/sign-out-others  end every other device of mine
 
 Nothing here logs or returns an email address, a code or a token; logs carry
 event names and ids only (ADR-021). Auth responses are never cached.
@@ -143,6 +145,20 @@ def auth_router(
         response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
         log.info("signed out user=%s", user.id)
         return response
+
+    @router.get("/sessions")
+    def my_sessions(user: SignedInUser | None = Depends(current_user)):
+        if user is None:
+            return Response(status_code=401)
+        return {"sessions": sessions.list_for_user(user.id, current=user.session_id)}
+
+    @router.post("/sign-out-others")
+    def sign_out_others(user: SignedInUser | None = Depends(current_user)):
+        if user is None:
+            return Response(status_code=401)
+        ended = sessions.end_all(user.id, keep=user.session_id, reason="signed-out-others")
+        log.info("signed out other devices user=%s count=%d", user.id, ended)
+        return {"ended": ended}
 
     if settings is not None and settings.docs_pass_key and settings.docs_origin:
         now = clock or utcnow

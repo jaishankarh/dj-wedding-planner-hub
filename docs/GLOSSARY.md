@@ -356,6 +356,14 @@ _Avoid_: Stage, tier, instance
 A one-row table in each database naming the Environment it belongs to, written when the database is first migrated and never changed. The ops entrypoint checks it before seeding or resetting, so a staging command can't wipe a production database.
 _Avoid_: Env flag, database label
 
+**Seed Wedding**:
+The invented wedding that `seed` and `reset-and-seed` write in dev and staging: staff in every Role plus the Seed Cast. Identical every time (same names, ids and emails). Never real people; dev emails end `@seed.invalid`, staging emails are `+tag` addresses of the family mailbox. Never in production.
+_Avoid_: Demo data, fixtures, test data
+
+**Seed Cast**:
+The invented Households and Guests of the Seed Wedding (families, Sides, cities, a Preferred Language mix), in two sizes: standard (50 Households, the dev default) and large (400, a staging setting). It includes one **Known Seed Guest** (and the roster one **Known Seed Staff** person) with fixed, obviously invented details that tests look for, such as the log-scrubbing test. Data only until Epic 2 adds the tables.
+_Avoid_: Dummy guests, sample users
+
 **Provider**:
 An external service behind a small provider-neutral interface (object storage, email sender; later Bedrock, Google place search, Google Translation), chosen per kind by configuration: a **fake** in dev, the real one (e.g. S3, SES) in staging and production. Domain code never imports its SDK.
 _Avoid_: Vendor (that's a hotel, driver or caterer), integration, plugin

@@ -23,6 +23,25 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *No email arrives*: check spam, check you typed the address the families have for you, and tell the Super Admin. For safety the app gives the same answer for every address, so it can't say whether yours is known.
 - *You were deactivated*: you are signed out on your next tap. Ask the Super Admin.
 
+## Your devices
+
+**What it's for:** seeing where you're signed in, and signing out of a phone you've lost or no longer trust.
+
+**Who can do it:** anyone with an active account (Admins), for their own devices.
+
+**Steps**
+
+1. Open the home screen. **My devices** lists each device as a plain label (for example "Chrome on Android"), when you signed in and when it was last used. The one in your hand says **This device**.
+2. If you see one you don't recognise, or you lost a phone, tap **Sign out other devices**. Every other device is signed out on its very next tap; this one stays signed in. Tap **Sign out** to sign out of this device too.
+3. To get back in on a new device, sign in with a new code as usual.
+
+"Last used" is rounded to about 15 minutes.
+
+**If something goes wrong**
+
+- *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
+- *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
+
 ## Reading the manuals
 
 **What it's for:** reading these manuals on the docs site.
@@ -41,3 +60,18 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"This part of the docs isn't open to you"*: you tried a page outside the manuals. Ask the Super Admin for **View Developer Docs** if you need the developer docs.
 - *A "TEST" banner at the top*: you are on the practice (staging) docs, which hold no real data. Use the real docs link you were given for the wedding.
 - *You were signed out of the app but the docs still open*: that is expected for up to 15 minutes; after that the docs ask you to sign in again.
+
+## Practising on staging
+
+**What it's for:** trying the app on invented data. Staging never holds real people.
+
+**Who can do it:** anyone the Super Admin gives a staging login. The invented Admins are Arvind Seedwell and Lakshmi Testrao.
+
+**Steps**
+
+1. Open the staging site (every page says TEST) and sign in with a `+tag` email of the family mailbox, for example `family+admin-1@...`. The code arrives in the family mailbox.
+2. Everything you do is wiped at the next reset.
+
+**If something goes wrong**
+
+- *No code arrives*: check the family mailbox and spam, and ask the Super Admin.

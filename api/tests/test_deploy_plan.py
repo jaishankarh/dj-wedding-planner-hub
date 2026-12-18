@@ -164,7 +164,7 @@ def test_the_change_freeze_does_not_apply_to_staging():
 
 def test_production_steps_migrate_and_never_reset_and_seed():
     assert plan(production())["steps"] == [
-        "build-image", "build-web", "apply-infra", "migrate", "switch-api", "publish-web", "smoke",
+        "build-image", "build-web", "apply-infra", "migrate", "ensure-super-admin", "switch-api", "publish-web", "smoke",
     ]
 
 
@@ -174,7 +174,7 @@ def test_staging_kinds_reset_and_seed_instead_of_migrating(kind):
     assert result["decision"] == "go"
     assert result["environment"] == "staging"
     assert result["steps"] == [
-        "build-image", "build-web", "apply-infra", "reset-and-seed", "switch-api", "publish-web", "smoke",
+        "build-image", "build-web", "apply-infra", "reset-and-seed", "ensure-super-admin", "switch-api", "publish-web", "smoke",
     ]
 
 
@@ -338,3 +338,9 @@ def test_staging_facts_need_not_include_production_only_facts(monkeypatch, capsy
     code, out = run_cli(monkeypatch, capsys, json.dumps(case))
     assert code == 0
     assert out["decision"] == "go"
+
+
+def test_a_rollback_skips_migrations_and_the_super_admin_step():
+    steps = plan(production(database_revision_known=False, production_image_exists=True))["steps"]
+    assert "skip-migrations-rollback" in steps
+    assert "ensure-super-admin" not in steps

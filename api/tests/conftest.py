@@ -43,6 +43,8 @@ def app_env(monkeypatch):
     for key in (
         "APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX",
         "STORAGE_PROVIDER", "EMAIL_PROVIDER", "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
+        "CODE_HASH_KEY", "DOCS_PASS_KEY", "APP_ORIGIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
+        "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
     ):
         monkeypatch.delenv(key, raising=False)
 
