@@ -5,6 +5,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 ## Unreleased
 
 - ADR-028 (Spec 0.4, #88): staff Sessions are server-side with hashed tokens and a fixed 30-day life, the docs site gets a 15-minute Docs Pass, two docs builds, and production docs publish with Deploy production; amends ADR-026, pointers in ADR-001 and ADR-020; GLOSSARY (Session, Docs Pass).
+- Docs site builds: MkDocs Material staff build (`manuals/` alone, own search index) and full build (everything else), both strict with Mermaid, `scripts/dev/docs.sh preview|build`, pinned tooling in `docs-site/` installed by `setup.sh`, a `docs-build` CI job and `test-all.sh` step; out-of-docs links in existing pages now full GitHub URLs (Spec 0.4, #89); developer page `features/docs-site.md`, getting-started, dev-environment.
 - Fix: `scripts/dev/setup.sh` no longer exits 141 (SIGPIPE under `pipefail`) after installing OpenTofu, which failed the `e2e-tests` job; troubleshooting page updated.
 - Dev environment: `scripts/dev/setup.sh` installs a pinned, checksum-verified OpenTofu so `infra/check.sh` runs `fmt` and `validate` in cloud sessions (needs `registry.opentofu.org` allowed); updated `docs/developer/getting-started.md`.
 - Ops function handler: `wedding_api.ops_lambda.handler` runs `migrate`, `seed` and `reset-and-seed` inside AWS and fails the invocation on a refusal, so no database owner credential reaches a runner; `wedding-ops` and the handler share `ops.run()` (Spec 0.1, #70, second part); developer page `features/deploys.md`.

@@ -1,0 +1,7 @@
+# Full build: everything in docs/ except manuals/ (developer manual, runbook, ADRs,
+# requirements, build plan). Served only to the Super Admin and View Developer Docs (ADR-026).
+INHERIT: mkdocs-base.yml
+site_name: Wedding developer docs
+docs_dir: ../docs
+exclude_docs: |
+  manuals/

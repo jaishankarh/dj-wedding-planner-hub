@@ -1,0 +1,5 @@
+# Staff build: manuals/ alone, with its own search index. Anything a manual links to
+# outside manuals/ is not in this site, so the strict build fails (ADR-026).
+INHERIT: mkdocs-base.yml
+site_name: Wedding manuals
+docs_dir: ../docs/manuals
