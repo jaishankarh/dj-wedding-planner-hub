@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
+SEED_SIZES = ("standard", "large")
 PROVIDER_KINDS = ("storage", "email")  # see providers/registry.py
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
@@ -42,6 +43,12 @@ class Settings:
     app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
     code_requests_per_address: int = 5
     code_requests_per_client: int = 30
+    # Seed wedding (Spec 0.4, #92). The family mailbox (staging only, from SSM) is the one
+    # real inbox every staging seed email is a `+tag` of; the allow-list names the mailboxes
+    # staging may mail (comma-separated). Size: "standard" (~50 Households) or "large".
+    family_mailbox: str | None = None
+    email_allow_list: tuple[str, ...] = ()
+    seed_size: str = "standard"
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -62,6 +69,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
     migrator_url = env.get("MIGRATOR_DATABASE_URL") or None
     if migrator_url is None and app_env == "dev":
         migrator_url = database_url
+    seed_size = (env.get("SEED_SIZE") or "standard").strip().lower()
+    if seed_size not in SEED_SIZES:
+        raise SettingsError(f"SEED_SIZE must be one of {', '.join(SEED_SIZES)}")
     return Settings(
         app_env=app_env,
         release=env.get("RELEASE") or "local",
@@ -79,6 +89,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
         code_requests_per_address=int(env.get("CODE_REQUESTS_PER_ADDRESS") or 5),
         code_requests_per_client=int(env.get("CODE_REQUESTS_PER_CLIENT") or 30),
+        family_mailbox=(env.get("FAMILY_MAILBOX") or "").strip() or None,
+        email_allow_list=tuple(a.strip() for a in (env.get("EMAIL_ALLOW_LIST") or "").split(",") if a.strip()),
+        seed_size=seed_size,
     )
 
 

@@ -22,3 +22,20 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"Too many requests"*: wait an hour, then try again.
 - *No email arrives*: check spam, check you typed the address the families have for you, and tell the Super Admin. For safety the app gives the same answer for every address, so it can't say whether yours is known.
 - *You were deactivated*: you are signed out on your next tap. Ask the Super Admin.
+
+## Trying the app on staging
+
+**What it's for:** practising with an invented wedding before real people use the app. Staging holds seed data only, never real people.
+
+**Who can do it:** the Super Admin.
+
+**Steps**
+
+1. Open the staging site. Every page says TEST.
+2. Sign in as one of the invented staff: two Admins, three Inviters, two Coordinators. Their emails are `+tag` versions of the family mailbox (for example `family+inviter-1@...`), so every code lands in that one inbox.
+3. One invented Inviter is deactivated: signing in as them is refused, which is how you see deactivation.
+
+**If something goes wrong**
+
+- *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed.
+- *Your changes vanish*: each branch deploy resets staging to the same invented people, so nothing added there is kept.

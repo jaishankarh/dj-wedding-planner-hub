@@ -1,0 +1,206 @@
+"""The seed wedding: staff roster, invented cast, known identities, staging safety.
+
+Seam 2 (the ops entrypoint, real PostgreSQL) plus the pure cast; sign-in for the
+seeded people goes through the real HTTP flow (seam 1).
+"""
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from wedding_api import ops
+from wedding_api.app import create_app
+from wedding_api.seed_data import (
+    KNOWN_SEED_GUEST,
+    KNOWN_SEED_STAFF,
+    build_cast,
+    seed_email,
+    staff_id,
+    staff_roster,
+)
+
+from conftest import query
+
+REFUSED = 2
+MAILBOX = "family.wedding@example.org"
+ROSTER_KEYS = {
+    "super-admin", "admin-1", "admin-2", "inviter-1", "inviter-2", "inviter-3",
+    "coordinator-1", "coordinator-2", "inviter-deactivated",
+}
+STAFF_SQL = "SELECT id::text, name, email, role, active FROM users ORDER BY email"
+
+
+def run(capsys, *argv):
+    code = ops.main(list(argv))
+    return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+@pytest.fixture
+def dev_db(empty_db, app_env, tmp_path):
+    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    assert ops.main(["migrate"]) == 0
+    return empty_db
+
+
+def test_the_dev_roster_has_staff_in_every_role_and_one_deactivated_inviter(dev_db, capsys):
+    run(capsys, "seed")
+
+    rows = query(dev_db, "SELECT role, active, count(*) FROM users GROUP BY role, active ORDER BY role, active")
+    assert rows == [
+        ("admin", True, 2),
+        ("coordinator", True, 2),
+        ("inviter", False, 1),
+        ("inviter", True, 3),
+        ("super_admin", True, 1),
+    ]
+    ids = {r[0] for r in query(dev_db, "SELECT id::text FROM users")}
+    assert ids == {str(staff_id(key)) for key in ROSTER_KEYS}
+
+
+def test_seeding_twice_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    before = query(dev_db, STAFF_SQL + ", created_at")
+    code, report = run(capsys, "seed")
+    assert (code, report["result"]) == (0, "already-seeded")
+    assert query(dev_db, STAFF_SQL + ", created_at") == before
+
+
+def test_reset_and_seed_reproduces_identical_names_ids_and_emails(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, STAFF_SQL)
+
+    assert run(capsys, "reset-and-seed")[0] == 0
+
+    assert query(dev_db, STAFF_SQL) == first
+    assert len(first) == len(ROSTER_KEYS)
+
+
+def test_dev_emails_use_the_reserved_never_real_domain(dev_db, capsys):
+    run(capsys, "seed")
+    emails = [r[0] for r in query(dev_db, "SELECT email FROM users")]
+    assert emails and all(e.endswith("@seed.invalid") for e in emails)
+
+
+def test_every_seeded_person_signs_in_through_the_real_flow_but_the_deactivated_one_is_refused(dev_db, capsys):
+    run(capsys, "seed")
+    people = {r[0]: r for r in query(dev_db, "SELECT email, name, role, active FROM users")}
+    for email, name, role, active in people.values():
+        with TestClient(create_app(), base_url="https://testserver") as client:
+            assert client.post("/api/auth/code", json={"email": email}).status_code == 200
+            mails = [m for m in client.get("/api/dev/outbox.json").json()["messages"] if m["to"] == [email]]
+            if not active:
+                assert mails == []
+                assert client.post("/api/auth/verify", json={"email": email, "code": "123456"}).status_code == 400
+                continue
+            code = next(w for w in mails[-1]["text"].split() if len(w) == 6 and w.isdigit())
+            assert client.post("/api/auth/verify", json={"email": email, "code": code}).status_code == 200
+            me = client.get("/api/auth/me").json()
+            assert (me["name"], me["role"]) == (name, role)
+
+
+def test_known_seed_staff_is_the_dev_super_admin(dev_db, capsys):
+    run(capsys, "seed")
+    assert KNOWN_SEED_STAFF["key"] in ROSTER_KEYS
+    assert (str(staff_id(KNOWN_SEED_STAFF["key"])), KNOWN_SEED_STAFF["email"]) in [
+        (r[0], r[1]) for r in query(dev_db, "SELECT id::text, email FROM users")
+    ]
+
+
+# --- the cast (pure) ---------------------------------------------------------
+
+
+def test_the_standard_cast_has_about_fifty_households_and_is_the_same_every_time():
+    cast = build_cast("standard")
+    assert 45 <= len(cast.households) <= 55
+    assert build_cast("standard") == cast
+
+
+def test_the_large_cast_has_at_least_a_few_hundred_households():
+    assert len(build_cast("large").households) >= 300
+
+
+def test_the_cast_mixes_sides_cities_and_preferred_languages_with_unique_keys_and_ids():
+    cast = build_cast("standard")
+    guests = [g for h in cast.households for g in h.guests]
+    assert {h.side for h in cast.households} == {"groom", "bride"}
+    assert len({h.city for h in cast.households}) >= 3
+    assert {g.preferred_language for g in guests} == {"en", "kn", "ta", "hi"}
+    assert len({g.id for g in guests}) == len(guests) == len({g.key for g in guests})
+    assert len({g.email for g in guests}) == len(guests)
+    assert all(h.guests for h in cast.households)
+
+
+def test_the_known_seed_guest_is_in_the_cast_with_fixed_invented_details():
+    guests = [g for h in build_cast("standard").households for g in h.guests]
+    known = [g for g in guests if g.key == KNOWN_SEED_GUEST["key"]]
+    assert len(known) == 1
+    for field in ("name", "email", "phone", "address"):
+        assert getattr(known[0], field) == KNOWN_SEED_GUEST[field]
+    assert KNOWN_SEED_GUEST["email"].endswith(".invalid")
+
+
+def test_the_staff_roster_has_the_contracted_shape():
+    roster = staff_roster()
+    assert {p["key"] for p in roster} == ROSTER_KEYS
+    assert len({p["name"] for p in roster}) == len(roster)
+    assert [p["key"] for p in roster if not p["active"]] == ["inviter-deactivated"]
+    assert [p["role"] for p in roster if p["key"] == "inviter-deactivated"] == ["inviter"]
+
+
+def test_staging_emails_are_plus_tags_of_the_family_mailbox_with_unique_tags():
+    cast = build_cast("large", mailbox=MAILBOX)
+    emails = [g.email for h in cast.households for g in h.guests]
+    emails += [seed_email(p["key"], MAILBOX) for p in staff_roster()]
+    local, domain = MAILBOX.split("@")
+    assert all(e.startswith(local + "+") and e.endswith("@" + domain) for e in emails)
+    assert len(set(emails)) == len(emails)
+
+
+# --- staging safety ---------------------------------------------------------
+
+
+@pytest.fixture
+def staging(empty_db, app_env, ssm, capsys):
+    ssm.put_parameter(Name="/wedding/staging/migrator-database-url", Value=empty_db, Type="SecureString")
+    app_env(app_env="staging")
+    assert run(capsys, "migrate")[0] == 0
+    return empty_db
+
+
+def test_staging_refuses_to_seed_without_the_family_mailbox(staging, capsys, monkeypatch):
+    monkeypatch.setenv("EMAIL_ALLOW_LIST", MAILBOX)
+    code, report = run(capsys, "seed")
+    assert (code, report["result"]) == (REFUSED, "refused")
+    assert query(staging, "SELECT count(*) FROM users") == [(0,)]
+    assert query(staging, "SELECT seeded_at FROM environment_marker") == [(None,)]
+
+
+def test_staging_refuses_to_seed_when_the_mailbox_is_not_on_the_allow_list(staging, capsys, monkeypatch):
+    monkeypatch.setenv("FAMILY_MAILBOX", MAILBOX)
+    monkeypatch.setenv("EMAIL_ALLOW_LIST", "someone.else@example.org")
+    code, report = run(capsys, "seed")
+    assert (code, report["result"]) == (REFUSED, "refused")
+    assert MAILBOX not in json.dumps(report)
+    assert query(staging, "SELECT count(*) FROM users") == [(0,)]
+
+
+def test_staging_refuses_to_reset_without_the_family_mailbox(staging, capsys):
+    query(staging, "CREATE TABLE precious (id int)")
+    code, report = run(capsys, "reset-and-seed")
+    assert (code, report["result"]) == (REFUSED, "refused")
+    assert query(staging, "SELECT to_regclass('public.precious')::text") == [("precious",)]
+
+
+def test_staging_seeds_the_roster_with_plus_tag_emails_of_the_mailbox(staging, capsys, monkeypatch):
+    monkeypatch.setenv("FAMILY_MAILBOX", MAILBOX)
+    monkeypatch.setenv("EMAIL_ALLOW_LIST", MAILBOX.upper())  # case-insensitive
+
+    assert run(capsys, "seed")[0] == 0
+
+    rows = query(staging, "SELECT email, role FROM users")
+    local, domain = MAILBOX.split("@")
+    assert len(rows) == len(ROSTER_KEYS) - 1  # the Super Admin comes from configuration (#91)
+    assert all(e.startswith(local + "+") and e.endswith("@" + domain) for e, _ in rows)
+    assert "super_admin" not in {r for _, r in rows}
+    assert run(capsys, "seed")[1]["result"] == "already-seeded"

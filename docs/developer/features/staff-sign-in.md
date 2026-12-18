@@ -2,7 +2,7 @@
 
 **What it does:** staff (the Super Admin, Admins, Inviters and Coordinators) sign in with an email One-Time Code: type the email, type the 6-digit code that arrives from `codes@`, and the device stays signed in for 30 days. There is no password and no link in the email. The app knows who is calling on every request.
 
-Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#88), the Super Admin from configuration and startup checks (#90), the full seed roster (#91) and the staging allow-list and TEST banner (#92). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
+Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#88), the Super Admin from configuration and startup checks (#90), the seed roster and cast (#92, see [seed-data.md](seed-data.md)) and the staging allow-list and TEST banner (#93). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
 
 ## How it works
 
@@ -20,7 +20,7 @@ Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and 
 - `one_time_codes.py`: `OneTimeCodes.issue(purpose, subject)`, `verify(purpose, subject, code)` and `allow_request(address, client_address)`. Knows nothing about staff, so Spec 5.1 (Card QR) reuses it. Constants: 10-minute life, 5 tries, 5 requests per address and 30 per client address per hour (overridable by `CODE_REQUESTS_PER_ADDRESS` and `CODE_REQUESTS_PER_CLIENT`; `scripts/dev/run.sh` raises them to 1000 for dev and Playwright). Verdicts: `ok`, `wrong`, `expired`, `used`, `replaced` (a newer code exists), `locked` (5 wrong tries). Expired rows are deleted when a new code is written (kept an hour so "expired" can be told from "wrong").
 - `staff_sessions.py`: `Sessions.start`, `resolve`, `end`. `resolve` joins `users` and refuses inactive Users on every request; nothing about the User is cached in the cookie.
 - `auth.py`: the router and the Origin check.
-- `seed_data.py`: `KNOWN_SEED_STAFF`, the dev Super Admin (invented, email on the reserved `.invalid` domain), and `staff_id(key)`, the deterministic id.
+- `seed_data.py` and `seed.py`: the seeded staff roster and `staff_id(key)`, the deterministic id; `KNOWN_SEED_STAFF` is the dev Super Admin (invented, email on the reserved `.invalid` domain). See [seed-data.md](seed-data.md).
 - The clock is injected (`create_app(clock=...)`), so tests move time instead of waiting.
 
 ### Endpoints
@@ -52,7 +52,7 @@ None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spe
 
 - `api/tests/test_staff_sign_in.py` (HTTP API, real PostgreSQL, fake email provider, injectable clock): the whole flow; wrong, expired, reused, replaced and locked codes; email case and spaces; the code email; byte-identical answers for active, deactivated and unknown addresses with mail only to the active one; both rate limits; the 30-day session and its exact end; sign-out on the next request; a deactivated person's live session; bare 401 for tampered tokens; cookie attributes; cross-origin refusal; nothing in clear at rest; no email, code or token in logs or error bodies.
 - `api/tests/test_migrations.py`: `0002` upgrades from empty and from `0001`, is `expand`, has no `downgrade`; one Super Admin and case-insensitive unique emails in the database.
-- `api/tests/test_ops.py`: the dev seed creates the known Super Admin once.
+- `api/tests/test_ops.py`: the dev seed creates the known Super Admin once. `api/tests/test_seed.py`: every seeded person signs in through the real flow and the deactivated one is refused.
 - `web/src/Sign.test.tsx` and `web/e2e/sign-in.e2e.ts` (390 px): sign in, wrong code, expired code, resend, home, sign out, 401 bounce, return to the wanted page.
 
 ## Known issues

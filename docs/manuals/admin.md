@@ -22,3 +22,18 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"Too many requests"*: wait an hour, then try again.
 - *No email arrives*: check spam, check you typed the address the families have for you, and tell the Super Admin. For safety the app gives the same answer for every address, so it can't say whether yours is known.
 - *You were deactivated*: you are signed out on your next tap. Ask the Super Admin.
+
+## Practising on staging
+
+**What it's for:** trying the app on invented data. Staging never holds real people.
+
+**Who can do it:** anyone the Super Admin gives a staging login. The invented Admins are Arvind Seedwell and Lakshmi Testrao.
+
+**Steps**
+
+1. Open the staging site (every page says TEST) and sign in with a `+tag` email of the family mailbox, for example `family+admin-1@...`. The code arrives in the family mailbox.
+2. Everything you do is wiped at the next reset.
+
+**If something goes wrong**
+
+- *No code arrives*: check the family mailbox and spam, and ask the Super Admin.
