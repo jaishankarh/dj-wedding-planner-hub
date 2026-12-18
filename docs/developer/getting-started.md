@@ -67,12 +67,14 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 3. Paste:
 
     ```bash
-    git clone https://github.com/jaishankarh/dj-wedding-planner-hub.git
+    git clone -b spec/5-deploy-pipeline https://github.com/jaishankarh/dj-wedding-planner-hub.git
     cd dj-wedding-planner-hub/infra/bootstrap
     bash cloudshell.sh
     ```
 
     Git asks for a username (your GitHub username) and a password: paste the token.
+
+    Until PR #76 merges, the bootstrap code is only on branch `spec/5-deploy-pipeline`, hence `-b`. Once it is on `main`, leave `-b spec/5-deploy-pipeline` out.
 4. The script installs OpenTofu, then shows the AWS account number. Type `yes` if it is the wedding account.
 5. Paste the token again when asked. The input is hidden and the token is not saved.
 6. Read the plan. The first time, it only **creates** resources: 22 of them, and none to destroy. Type `yes` to apply.
