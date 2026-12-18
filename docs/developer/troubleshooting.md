@@ -25,3 +25,11 @@ Usual causes:
 **Why:** CloudShell's home folder holds only about 1 GB, and the AWS provider plugin alone is several hundred MB. The first version of the script installed OpenTofu and its plugins there (#65).
 
 **Fixed:** `cloudshell.sh` now keeps the tofu binary and plugins in `/tmp/wedding-tofu` (`TF_DATA_DIR`), deletes a half-installed `.terraform` folder left in the home folder, and checks for about 1.5 GB free before `tofu init`. `/tmp` is wiped when CloudShell ends, which is fine: the plugins are downloaded again, and the state file stays in the repo folder and in the state bucket. If you still hit it, free the home folder with `rm -rf ~/.local/bin/tofu ~/dj-wedding-planner-hub/infra/bootstrap/.terraform` and run the script again.
+
+## Bootstrap: "Resource vendor must be fully qualified and cannot contain regexes"
+
+**Symptom:** the first real `tofu apply` of the bootstrap created everything except the staging role's `staging-only` policy and the `wedding-boundary-staging` policy, both failing with `MalformedPolicyDocument: Resource vendor must be fully qualified and cannot contain regexes` (#65).
+
+**Why:** the staging guard denied anything named `wedding-production-*` with one ARN, `arn:aws:*:*:*:*wedding-production-*`. IAM doesn't allow a wildcard in an ARN's service part. The offline tests in `infra/bootstrap/tests` model IAM matching and accepted it.
+
+**Fixed:** `guards.tf` lists one ARN per service the stacks name resources in (acm, cloudfront, cloudwatch, ecr, events, kms, lambda, logs, scheduler, secretsmanager, ses, sns, sqs, ssm), plus IAM roles and policies. A new test fails on any ARN in the bootstrap whose service isn't spelled out. **A stack that starts using another such service adds a line to the `NoProductionByName` statement in `guards.tf`.** Re-running `cloudshell.sh` after a partly failed apply is safe: the state file in the repo folder remembers what was created, and the plan only adds what's missing.

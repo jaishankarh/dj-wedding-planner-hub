@@ -319,3 +319,18 @@ class CloudShellScript(unittest.TestCase):
     def test_checks_free_space_before_init(self):
         self.assertIn("df ", self.script)
         self.assertLess(self.script.index("df "), self.script.index("tofu init"))
+
+
+class PolicyDocumentsAwsAccepts(unittest.TestCase):
+    """IAM rejects a policy whose resource ARN has a wildcard service ("vendor"), e.g.
+    arn:aws:*:… ("Resource vendor must be fully qualified and cannot contain regexes").
+    The offline model accepted it; the first real apply did not (#65)."""
+
+    def test_every_arn_names_its_service(self):
+        bad = []
+        for tf in sorted((pathlib.Path(__file__).resolve().parents[1]).glob("*.tf")):
+            for n, line in enumerate(tf.read_text().splitlines(), 1):
+                for service in re.findall(r'arn:aws:([^:"]*):', line):
+                    if not re.fullmatch(r"[a-z0-9-]+", service):
+                        bad.append(f"{tf.name}:{n}: {line.strip()}")
+        self.assertEqual(bad, [])

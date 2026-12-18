@@ -94,11 +94,28 @@ data "aws_iam_policy_document" "guard_staging" {
     sid     = "NoProductionByName"
     effect  = "Deny"
     actions = ["*"]
+    # IAM refuses a wildcard service in an ARN ("Resource vendor must be fully qualified"),
+    # so each service the stacks name resources in is listed. A stack that starts using
+    # another such service adds a line here (#65).
     resources = [
-      "arn:aws:*:*:*:*${local.production_prefix}*",
+      "arn:aws:acm:*:*:*${local.production_prefix}*",
+      "arn:aws:cloudfront:*:*:*${local.production_prefix}*",
+      "arn:aws:cloudwatch:*:*:*${local.production_prefix}*",
+      "arn:aws:ecr:*:*:*${local.production_prefix}*",
+      "arn:aws:events:*:*:*${local.production_prefix}*",
+      "arn:aws:kms:*:*:*${local.production_prefix}*",
+      "arn:aws:lambda:*:*:*${local.production_prefix}*",
+      "arn:aws:logs:*:*:*${local.production_prefix}*",
+      "arn:aws:scheduler:*:*:*${local.production_prefix}*",
+      "arn:aws:secretsmanager:*:*:*${local.production_prefix}*",
+      "arn:aws:ses:*:*:*${local.production_prefix}*",
+      "arn:aws:sns:*:*:*${local.production_prefix}*",
+      "arn:aws:sqs:*:*:*${local.production_prefix}*",
+      "arn:aws:ssm:*:*:*${local.production_prefix}*",
       "arn:aws:s3:::${local.production_prefix}*",
       "arn:aws:ssm:*:*:parameter/wedding/production/*",
       "arn:aws:iam::${local.account_id}:role/${local.production_prefix}*",
+      "arn:aws:iam::${local.account_id}:policy/${local.production_prefix}*",
     ]
   }
 
