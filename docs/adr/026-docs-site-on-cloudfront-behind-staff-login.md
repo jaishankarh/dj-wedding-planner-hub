@@ -1,6 +1,6 @@
 # ADR-026: The Docs Site Runs on CloudFront Behind the Staff Login, Built from Markdown
 
-- **Status:** Decided (2026-12-18)
+- **Status:** Decided (2026-12-18); amended 2026-12-18 by [ADR-028](028-server-side-staff-sessions-and-short-docs-pass.md): the cookie the edge checks is a 15-minute Docs Pass, not the staff session cookie; the docs are built twice (manuals and full); production docs publish with Deploy production, not on every push to `main`
 - **Context:** The docs (user manuals, developer manual, runbook, ADRs) should read as a website, from a phone, so another developer or a family helper can take over. GitHub Pages on a private personal repo is either unavailable (Free) or public to anyone (Pro); private Pages need an organisation on GitHub Enterprise Cloud. The docs include the runbook and the security design, so they must not be public.
 - **Decision:**
   1. **Markdown in `docs/` is the only source.** The website is generated from it by GitHub Actions with **MkDocs Material** (search, mobile layout, Mermaid diagrams) on every push to `main`. HTML is never committed, so the two can't drift.

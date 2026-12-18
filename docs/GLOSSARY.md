@@ -150,6 +150,12 @@ _Avoid_: Account holder, member, login
 One signed-in device of a User. Starts when they enter a One-Time Code, lasts exactly 30 days from sign-in (never extended by use), and ends sooner when they sign out or are deactivated. Only a hash of its token is stored, and the User is read from the database on every request.
 _Avoid_: Login, token, cookie
 
+**Session**:
+A staff person's signed-in device, kept on the server and checked on every request. It lasts exactly 30 days from sign-in, and signing out or deactivation ends it at once. _Avoid_: login cookie, token.
+
+**Docs Pass**:
+The 15-minute signed cookie that lets a signed-in staff person read the docs site, for the manuals or for everything. It is renewed from the live Session, so signing out reaches the docs within 15 minutes.
+
 **Vendor**:
 A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
 
