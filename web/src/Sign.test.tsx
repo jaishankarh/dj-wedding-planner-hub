@@ -46,6 +46,27 @@ describe("sign-in", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/status"));
   });
 
+  it("hands a docs link back to the server after sign-in, so the Docs Pass can be issued", async () => {
+    const user = userEvent.setup();
+    const next = "/api/auth/docs-pass?next=%2Fmanuals%2Fadmin%2F";
+    window.history.replaceState(null, "", `/sign-in?next=${encodeURIComponent(next)}`);
+    const assign = vi.fn();
+    const here = window.location;
+    vi.stubGlobal("location", { ...here, search: here.search, pathname: here.pathname, assign });
+    serve({
+      "/api/auth/code": () => ({ body: { ok: true } }),
+      "/api/auth/verify": () => ({ body: me }),
+    });
+    render(<App />);
+
+    await askForCode(user);
+    await user.type(await screen.findByLabelText("6-digit code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(next));
+    vi.unstubAllGlobals();
+  });
+
   it.each([
     ["wrong", "isn't right"],
     ["expired", "has expired"],

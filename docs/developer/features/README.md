@@ -17,3 +17,4 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [docs-site.md](docs-site.md): the two strict MkDocs Material builds (staff manuals, everything else), their search indexes, the preview command and tests.
 - [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.
 - [staff-sign-in.md](staff-sign-in.md): staff email One-Time Code sign-in, Sessions, the `users` table, the dev Super Admin and the sign-in screens.
+- [docs-pass.md](docs-pass.md): the Docs Pass (15-minute signed cookie for the docs site), its endpoint, the edge function, contract vectors and key rotation.

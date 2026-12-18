@@ -58,6 +58,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
                 ),
                 Sessions(engine, clock),
                 providers.email,
+                settings,
+                clock,
             )
         )
 

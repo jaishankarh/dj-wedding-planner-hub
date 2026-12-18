@@ -123,4 +123,6 @@ The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/sta
 
 Staff sign-in also needs `/wedding/<env>/code-hash-key` (a SecureString of at least 32 random characters, never reused) and `/wedding/<env>/app-origin` (the public origin, e.g. `https://staging.<domain>`, so the cross-origin check compares against it, not the function's Host). The startup check that refuses to start without them arrives with #90; until then staging and production don't mount the sign-in routes.
 
+The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at least 32 random characters, different in each environment), `/wedding/<env>/docs-origin` (the docs host's origin, e.g. `https://docs.<domain>`) and, so the pass reaches the docs host, `/wedding/<env>/docs-cookie-domain` (the wedding domain, e.g. `<domain>`). Without the key and origin the endpoint isn't mounted. See [Docs Pass](features/docs-pass.md), including key rotation.
+
 The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
