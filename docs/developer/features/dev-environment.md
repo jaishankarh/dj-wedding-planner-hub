@@ -17,7 +17,7 @@ All from the repo root. Each is safe to run again.
 | `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). See [web-shell.md](web-shell.md). |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
-| `uv run wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). |
+| `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). |
 
 ## How it works
 
@@ -72,6 +72,8 @@ Runs as the ops function in deployed stacks, holding the migrator credential (th
 | `migrate` | Upgrades to head. Reports `upgraded` or `up-to-date`. | Never refuses. On a revision this code doesn't know (a rollback to an older Release) it reports `skipped-unknown-revision` and changes nothing; it never downgrades. |
 | `seed` | Writes seed data. Idempotent: `seeded`, then `already-seeded`. Sets the marker's `seeded_at`; in dev also creates the known Super Admin (`seed_data.KNOWN_SEED_STAFF`). The rest of the seed wedding arrives with #91. | `APP_ENV` is production; there is no marker; the marker names another Environment. |
 | `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`. |
+
+| `ensure-super-admin` | Creates the Super Admin from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME`; a no-op if it exists. Dev needs no configuration (the fixed invented Super Admin). | A Super Admin with a different email exists; the configured email belongs to another account; the settings are missing or not an address. |
 
 `reset-and-seed` locks the marker row and drops the schema in the same transaction, so the check and the drop can't be separated.
 

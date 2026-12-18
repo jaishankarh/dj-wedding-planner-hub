@@ -2,7 +2,7 @@
 
 **What it does:** staff (the Super Admin, Admins, Inviters and Coordinators) sign in with an email One-Time Code: type the email, type the 6-digit code that arrives from `codes@`, and the device stays signed in for 30 days. There is no password and no link in the email. The app knows who is calling on every request.
 
-Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#88), the Super Admin from configuration and startup checks (#90), the full seed roster (#91) and the staging allow-list and TEST banner (#92). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
+Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#88), the Super Admin from configuration and startup checks (#91), the full seed roster (#92) and the staging allow-list and TEST banner (#92). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
 
 ## How it works
 
@@ -44,6 +44,11 @@ The client address is CloudFront's `CloudFront-Viewer-Address` header, falling b
 
 `/sign-in` (email, then code, same URL; the email is never in a URL), `/` (signed-in home: name, email, Role, System status link, Sign out), `/status` (the system status page that used to be at `/`). A 401 from any API call goes to `/sign-in?next=<page>`; after sign-in the person returns to `next` (only a path on this app). The code field is `inputmode="numeric"` with `autocomplete="one-time-code"`.
 
+### The Super Admin from configuration and startup checks (#91)
+
+- `wedding-ops ensure-super-admin` (`ops.ensure_super_admin`; also `{"command": "ensure-super-admin"}` to the ops function, and a Deploy Plan step after the database step, not on a rollback) creates the one `super_admin` User from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME`. A second run says `already-exists`. It **refuses** (exit 2, `result: "refused"`) when a Super Admin with a different email exists, when the configured email belongs to another account, or when the settings are missing or not an address. Reports are result words and a fixed reason: no email, name or id. An advisory lock keeps two concurrent runs from racing; the database's one-Super-Admin index is the last line. It never changes an existing account's name.
+- `settings.check_sign_in_secrets`, called by `create_app`, makes staging and production refuse to start unless `CODE_HASH_KEY` and `DOCS_PASS_KEY` are at least 32 characters, `APP_ORIGIN` is an `https://` origin, and `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME` are set. The error lists every problem by setting name and never a value. Dev passes: `load_settings` gives it fixed fake values (the seed Super Admin, `dev-only-…` keys) and never calls SSM. The parameters are listed in [getting-started](../getting-started.md).
+
 ## Permissions and access checks
 
 None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spec 1.1 the Permissions. The Super Admin is found by the `super_admin` Role (the database allows one); nothing else in this feature reads the Role.
@@ -52,11 +57,11 @@ None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spe
 
 - `api/tests/test_staff_sign_in.py` (HTTP API, real PostgreSQL, fake email provider, injectable clock): the whole flow; wrong, expired, reused, replaced and locked codes; email case and spaces; the code email; byte-identical answers for active, deactivated and unknown addresses with mail only to the active one; both rate limits; the 30-day session and its exact end; sign-out on the next request; a deactivated person's live session; bare 401 for tampered tokens; cookie attributes; cross-origin refusal; nothing in clear at rest; no email, code or token in logs or error bodies.
 - `api/tests/test_migrations.py`: `0002` upgrades from empty and from `0001`, is `expand`, has no `downgrade`; one Super Admin and case-insensitive unique emails in the database.
+- `api/tests/test_super_admin_config.py`: ensure creates, is a no-op, matches the email ignoring capitals, refuses a different or taken or missing or malformed email with no personal data in the report, the database rejects a second Super Admin, dev needs no configuration, the ops function handler runs it and fails on a refusal; startup fails for each missing or short setting in staging and production without echoing values, reads from SSM, and passes in dev.
 - `api/tests/test_ops.py`: the dev seed creates the known Super Admin once.
 - `web/src/Sign.test.tsx` and `web/e2e/sign-in.e2e.ts` (390 px): sign in, wrong code, expired code, resend, home, sign out, 401 bounce, return to the wanted page.
 
 ## Known issues
 
 - Sending a code takes longer for a real address than an unknown one, so a patient attacker could measure it. The staff list is a few dozen family members; Spec 0.2's review should look at this.
-- The startup checks for `CODE_HASH_KEY` and `APP_ORIGIN` in staging and production arrive with #90. Until then, without `CODE_HASH_KEY` the sign-in routes are not mounted.
 - CloudFront serves only `index.html` at the root: deep links such as `/sign-in` need the web distribution to fall back to `index.html` for non-file paths on the default behaviour (not for `/api/*`). Not yet in `infra/`.

@@ -5,6 +5,10 @@ the API function doesn't).
                                  know (a rollback) skip and report, never downgrade
     wedding-ops seed             idempotent; refuses in production and when the
                                  environment marker names another environment
+    wedding-ops ensure-super-admin
+                                 create the Super Admin from SUPER_ADMIN_EMAIL and
+                                 SUPER_ADMIN_NAME; a no-op if it exists; refuses if a
+                                 Super Admin with another email exists
     wedding-ops reset-and-seed   drop and recreate schema public, migrate, seed;
                                  refuses unless APP_ENV and the environment marker
                                  both say dev or staging (and agree)
@@ -85,6 +89,32 @@ def _seed_staff(conn: sa.Connection) -> None:
     )
 
 
+def ensure_super_admin(engine: sa.Engine, app_env: str, settings=None) -> dict:
+    """The Super Admin account exists, from configuration (never through the app).
+
+    Reports result words only: no email, name or other personal data, even in a refusal.
+    """
+    settings = settings or load_settings()
+    email = (settings.super_admin_email or "").strip()
+    name = (settings.super_admin_name or "").strip()
+    if not name or "@" not in email or email.startswith("@") or email.endswith("@") or " " in email:
+        raise Refused("the Super Admin email and name are not configured (or the email is not an address)")
+    with engine.begin() as conn:
+        conn.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext('ensure-super-admin'))"))
+        existing = conn.execute(sa.text("SELECT lower(email) FROM users WHERE role = 'super_admin'")).scalar()
+        if existing is not None:
+            if existing != email.lower():
+                raise Refused("a Super Admin with a different email already exists; moving the Super Admin is a deliberate act")
+            return {"command": "ensure-super-admin", "result": "already-exists"}
+        if conn.execute(sa.text("SELECT 1 FROM users WHERE lower(email) = :e"), {"e": email.lower()}).scalar():
+            raise Refused("the configured Super Admin email already belongs to another account")
+        conn.execute(
+            sa.text("INSERT INTO users (id, name, email, role) VALUES (:id, :name, :email, 'super_admin')"),
+            {"id": staff_id("super-admin"), "name": name, "email": email},
+        )
+    return {"command": "ensure-super-admin", "result": "created"}
+
+
 def seed(engine: sa.Engine, app_env: str) -> dict:
     with engine.begin() as conn:
         result = _seed(conn, app_env)
@@ -112,7 +142,12 @@ def reset_and_seed(engine: sa.Engine, app_env: str) -> dict:
     }
 
 
-COMMANDS = {"migrate": migrate, "seed": seed, "reset-and-seed": reset_and_seed}
+COMMANDS = {
+    "migrate": migrate,
+    "seed": seed,
+    "reset-and-seed": reset_and_seed,
+    "ensure-super-admin": ensure_super_admin,
+}
 
 
 def run(command_name: str) -> tuple[int, dict]:
@@ -126,7 +161,10 @@ def run(command_name: str) -> tuple[int, dict]:
             raise SystemExit("MIGRATOR_DATABASE_URL is not set")
         engine = create_engine(settings.migrator_database_url)
         try:
-            report = COMMANDS[command_name](engine, settings.app_env)
+            if command_name == "ensure-super-admin":
+                report = ensure_super_admin(engine, settings.app_env, settings)
+            else:
+                report = COMMANDS[command_name](engine, settings.app_env)
         finally:
             engine.dispose()
     except Refused as refusal:

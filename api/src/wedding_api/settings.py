@@ -19,6 +19,8 @@ ENVIRONMENTS = ("dev", "staging", "production")
 PROVIDER_KINDS = ("storage", "email")  # see providers/registry.py
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
+DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
+MIN_KEY_LENGTH = 32  # code hashing key and Docs Pass signing key, in staging and production
 
 
 class SettingsError(RuntimeError):
@@ -37,8 +39,11 @@ class Settings:
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
     fake_provider_dir: str = DEFAULT_FAKE_PROVIDER_DIR
     # Staff sign-in. The key hashes One-Time Codes; dev gets an obviously fake one.
-    # Startup checks for staging and production (missing or weak) arrive with #90.
+    # `check_sign_in_secrets` refuses to start staging and production without them.
     code_hash_key: str | None = None
+    docs_pass_key: str | None = None  # signs Docs Passes; dev gets an obviously fake one
+    super_admin_email: str | None = None  # the Super Admin account, created by `wedding-ops ensure-super-admin`
+    super_admin_name: str | None = None
     app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
     code_requests_per_address: int = 5
     code_requests_per_client: int = 30
@@ -76,10 +81,44 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
         code_hash_key=env.get("CODE_HASH_KEY") or (DEV_CODE_HASH_KEY if app_env == "dev" else None),
+        docs_pass_key=env.get("DOCS_PASS_KEY") or (DEV_DOCS_PASS_KEY if app_env == "dev" else None),
+        super_admin_email=env.get("SUPER_ADMIN_EMAIL") or (_dev_super_admin("email") if app_env == "dev" else None),
+        super_admin_name=env.get("SUPER_ADMIN_NAME") or (_dev_super_admin("name") if app_env == "dev" else None),
         app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
         code_requests_per_address=int(env.get("CODE_REQUESTS_PER_ADDRESS") or 5),
         code_requests_per_client=int(env.get("CODE_REQUESTS_PER_CLIENT") or 30),
     )
+
+
+def _dev_super_admin(field_name: str) -> str:
+    from .seed_data import KNOWN_SEED_STAFF  # invented identity; the dev seed creates the same account
+
+    return KNOWN_SEED_STAFF[field_name]
+
+
+def check_sign_in_secrets(settings: Settings) -> None:
+    """Staging and production refuse to start without the sign-in settings, long enough.
+
+    Names the settings and what is wrong, never a value. Dev passes: it has fixed fake values.
+    """
+    if settings.app_env == "dev":
+        return
+    problems = []
+    for name, value in (("CODE_HASH_KEY", settings.code_hash_key), ("DOCS_PASS_KEY", settings.docs_pass_key)):
+        if not value:
+            problems.append(f"{name} is missing")
+        elif len(value) < MIN_KEY_LENGTH:
+            problems.append(f"{name} is too short (needs at least {MIN_KEY_LENGTH} characters)")
+    if not settings.app_origin:
+        problems.append("APP_ORIGIN is missing")
+    elif not settings.app_origin.startswith("https://"):
+        problems.append("APP_ORIGIN must start with https://")
+    if not settings.super_admin_email:
+        problems.append("SUPER_ADMIN_EMAIL is missing")
+    if not settings.super_admin_name:
+        problems.append("SUPER_ADMIN_NAME is missing")
+    if problems:
+        raise SettingsError(f"sign-in settings are not usable in {settings.app_env}: " + "; ".join(problems))
 
 
 def _read_ssm(prefix: str, client=None) -> dict[str, str]:

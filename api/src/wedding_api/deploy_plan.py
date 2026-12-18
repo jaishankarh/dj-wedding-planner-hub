@@ -102,7 +102,9 @@ def _steps(kind: str, rollback: bool, reuse_image: bool) -> list[str]:
     else:
         database = "migrate"
     build = [] if reuse_image else ["build-image"]
-    return [*build, "build-web", "apply-infra", database, "switch-api", "publish-web", "smoke"]
+    # The Super Admin comes from configuration after every database step; a rollback leaves the database alone.
+    ensure = [] if rollback and kind == PRODUCTION else ["ensure-super-admin"]
+    return [*build, "build-web", "apply-infra", database, *ensure, "switch-api", "publish-web", "smoke"]
 
 
 def _check_results(reported: dict) -> dict:

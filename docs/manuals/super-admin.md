@@ -22,3 +22,17 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"Too many requests"*: wait an hour, then try again.
 - *No email arrives*: check spam, check you typed the address the families have for you, and tell the Super Admin. For safety the app gives the same answer for every address, so it can't say whether yours is known.
 - *You were deactivated*: you are signed out on your next tap. Ask the Super Admin.
+
+
+## Your account and who can hold it
+
+**What it's for:** your account is created from the deployment settings (your email and name), never through the app, so nobody can claim it. There is only ever one Super Admin.
+
+**Who can do it:** the builder or a Tech Deputy, by entering the settings; it isn't an app screen.
+
+**Steps:** the two settings are `super-admin-email` and `super-admin-name` (see the developer getting-started page). Every deploy checks your account exists and creates it if the environment was rebuilt.
+
+**If something goes wrong**
+
+- *A deploy stops at "ensure Super Admin" with "a Super Admin with a different email already exists"*: someone changed the configured email. This is deliberate protection, so the wedding can't be handed over by a typo. Put the original email back; moving the Super Admin is a separate, deliberate act the developers do with you.
+- *The app won't start after a deploy*: a sign-in setting is missing or too short; the error names which. Ask a Tech Deputy to fix the parameter and redeploy.

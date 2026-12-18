@@ -25,7 +25,7 @@ The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deplo
 
 - `api/src/wedding_api/deploy_plan.py`: `plan(request, facts) -> dict`, pure (no database, network or clock; "today" is a fact), plus the CLI `wedding-deploy-plan` (`[project.scripts]` in `api/pyproject.toml`).
 - Steps always come in this order; a stopped plan has none:
-  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` / `skip-migrations-rollback`, `switch-api`, `publish-web`, `smoke`.
+  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` / `skip-migrations-rollback`, then `ensure-super-admin` (not on a rollback), `switch-api`, `publish-web`, `smoke`.
 
 ### CLI
 
@@ -109,7 +109,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
   --payload '{"command": "reset-and-seed"}' out.json     # the report is in out.json
 ```
 
-- Event: `{"command": "migrate" | "seed" | "reset-and-seed"}`. Anything else fails with `result: "unknown-command"`.
+- Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`. Anything else fails with `result: "unknown-command"`.
 - Success returns the same one-line report `wedding-ops` prints. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
 - The CLI and the handler share `ops.run()`, so they refuse alike. The function reads its credential from `/wedding/<env>/ops/` only (see [infrastructure](infrastructure.md)).
 - Tests: `api/tests/test_ops_lambda.py` (reports, refusal, unknown command, missing credential, and that the API's SSM path never returns the migrator URL).
@@ -163,7 +163,7 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 `api/tests/test_smoke_check.py` (smoke check): a stub stack over real HTTP, one case per failure (mismatched Release, mismatched environment, unreachable database, missing `noindex` on staging but not elsewhere, missing page shell, `config.json` not JSON, unreachable stack, every failure reported, exit codes), and `web/e2e/smoke.e2e.ts` runs the real CLI against the dev stack (passes on a matching Release, fails on another).
 
-`api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The deploy workflow YAML is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it. For `ci.yml`, only the promises other code relies on are tested (above).
+`api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (`ensure-super-admin` after the database step except on a rollback; production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The deploy workflow YAML is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it. For `ci.yml`, only the promises other code relies on are tested (above).
 
 ## Known issues
 

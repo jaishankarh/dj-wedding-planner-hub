@@ -32,7 +32,7 @@ From the repo root:
 | `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
-| `uv run --project api wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint |
+| `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin` | The ops entrypoint |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
@@ -121,6 +121,15 @@ The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/sta
 | `/wedding/<env>/database-url` | the API function | Supabase **transaction pooler** URL for the app role |
 | `/wedding/<env>/ops/migrator-database-url` | the ops function only | Supabase **session pooler** URL for the migrator role |
 
-Staff sign-in also needs `/wedding/<env>/code-hash-key` (a SecureString of at least 32 random characters, never reused) and `/wedding/<env>/app-origin` (the public origin, e.g. `https://staging.<domain>`, so the cross-origin check compares against it, not the function's Host). The startup check that refuses to start without them arrives with #90; until then staging and production don't mount the sign-in routes.
+Staff sign-in needs more parameters, and the app **refuses to start** in staging and production without them (the message names the setting and what is wrong, never a value). Under `/wedding/<env>/` (the API reads them):
+
+| Parameter | Value |
+| :-- | :-- |
+| `/wedding/<env>/code-hash-key` | SecureString, at least 32 random characters, never reused: hashes One-Time Codes |
+| `/wedding/<env>/docs-pass-key` | SecureString, at least 32 random characters, a different value: signs Docs Passes |
+| `/wedding/<env>/app-origin` | the public origin, `https://staging.<domain>` or `https://<domain>`, so the cross-origin check compares against it, not the function's Host |
+| `/wedding/<env>/super-admin-email` and `/wedding/<env>/super-admin-name` | the Super Admin's address and name |
+
+Enter `super-admin-email` and `super-admin-name` again under `/wedding/<env>/ops/` too: the ops function reads only that path, and its `ensure-super-admin` command (run by every deploy right after the database step) creates the account from them. If a Super Admin with a different email already exists the command refuses, so changing the value never hands the wedding over by accident; moving the Super Admin is a deliberate act. Dev needs none of this: it uses fixed invented values and never calls SSM.
 
 The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).

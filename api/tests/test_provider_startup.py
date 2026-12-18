@@ -6,7 +6,11 @@ from fastapi.testclient import TestClient
 from wedding_api.app import create_app
 from wedding_api.providers.registry import ProviderConfigError
 
-AWS_SETTINGS = dict(private_bucket="wedding-private", public_bucket="wedding-public", email_from_domain="wedding.test")
+AWS_SETTINGS = dict(
+    private_bucket="wedding-private", public_bucket="wedding-public", email_from_domain="wedding.test",
+    code_hash_key="k" * 32, docs_pass_key="d" * 32, app_origin="https://staging.wedding.test",
+    super_admin_email="owner@wedding.test", super_admin_name="Owner",
+)
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
