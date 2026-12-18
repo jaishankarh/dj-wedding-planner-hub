@@ -68,7 +68,10 @@ export function SignIn() {
     try {
       const response = await postJson("/auth/verify", { email, code });
       if (response.ok) {
-        navigate(safeNext(new URLSearchParams(window.location.search).get("next")), { replace: true });
+        const next = safeNext(new URLSearchParams(window.location.search).get("next"));
+        // A link from the docs site returns through the server, which issues the Docs Pass.
+        if (next.startsWith("/api/")) window.location.assign(next);
+        else navigate(next, { replace: true });
         return;
       }
       const body = await response.json().catch(() => null);

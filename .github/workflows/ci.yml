@@ -103,6 +103,12 @@ jobs:
         run: uv run --frozen --project docs-site pytest -q docs-site/tests
       - name: Strict builds, staff and full
         run: scripts/dev/docs.sh build
+      # The edge function as a pure function, against passes signed by the Python signer (#93).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Docs edge function tests
+        run: node --test docs-site/edge/edge.test.mjs
 
   e2e-tests:
     name: e2e-tests

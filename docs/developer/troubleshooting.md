@@ -81,3 +81,11 @@ Re-running the smoke check by hand is always safe: it only reads.
 **Why:** the script runs with `set -o pipefail`, and `tofu version | head -1` can kill `tofu` with SIGPIPE when `head` closes the pipe first. It is a race, so it passed on some machines and failed on the CI runner.
 
 **Fixed:** `setup.sh` captures `tofu version` in a variable instead of piping it. In any script with `pipefail`, don't pipe a command into `head -1` or `grep -q`; capture its output first.
+
+## Docs site: redirect loop, or "not open to you" for someone who should get in
+
+**What you see:** opening a docs link bounces between the docs host and the app host, or a signed-in person gets the friendly "isn't open to you" page.
+
+**Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the wedding domain; the browser drops it). (2) A skew between the app's and the edge's clocks of more than a few minutes shortens or lengthens a pass. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
+
+**Fix:** check the key-value store holds the key the app signs with ([rotation](features/docs-pass.md#rotating-the-key)), the cookie domain, and `docs-origin`. Work out which side is wrong with `node --test docs-site/edge/edge.test.mjs` and the vectors, which prove the two agree.

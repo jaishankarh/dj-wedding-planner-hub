@@ -1,0 +1,568 @@
+{
+  "now": 1798000000,
+  "config": {
+    "environment": "production",
+    "keys": [
+      "current-key-current-key-current-key-0001",
+      "previous-key-previous-key-previous-key-02"
+    ],
+    "docsOrigin": "https://docs.example.org",
+    "appOrigin": "https://app.example.org"
+  },
+  "cases": [
+    {
+      "name": "valid manuals pass reads a manual",
+      "request": {
+        "uri": "/manuals/admin/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "valid manuals pass reads the manuals index",
+      "request": {
+        "uri": "/manuals/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "valid manuals pass reads the manuals' assets",
+      "request": {
+        "uri": "/manuals/assets/stylesheets/main.css",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "manuals pass outside the manuals path gets the friendly page",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "manuals pass cannot reach the developer docs",
+      "request": {
+        "uri": "/developer/architecture/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "manuals pass cannot climb out with dot segments",
+      "request": {
+        "uri": "/manuals/../runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "manuals pass cannot climb out with an escaped dot segment",
+      "request": {
+        "uri": "/manuals/%2e%2e/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "manuals pass cannot use a backslash",
+      "request": {
+        "uri": "/manuals/..\\runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "manuals pass cannot use a double slash",
+      "request": {
+        "uri": "//manuals/x",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "a prefix that only looks like manuals is refused",
+      "request": {
+        "uri": "/manuals-secret/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body_contains": "View Developer Docs"
+      }
+    },
+    {
+      "name": "manuals pass on the bare root goes to the manuals",
+      "request": {
+        "uri": "/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://docs.example.org/manuals/"
+      }
+    },
+    {
+      "name": "manuals pass on /manuals without a slash goes to the manuals",
+      "request": {
+        "uri": "/manuals",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwNjAwLCJuIjoicHJvZHVjdGlvbiJ9.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://docs.example.org/manuals/"
+      }
+    },
+    {
+      "name": "all pass reads the root",
+      "request": {
+        "uri": "/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.pJ5LIhi7jASWnnEHf41rpl0mXWVZQGOa-jFbd6PVMnk"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "all pass reads the developer docs",
+      "request": {
+        "uri": "/developer/architecture/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.pJ5LIhi7jASWnnEHf41rpl0mXWVZQGOa-jFbd6PVMnk"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "all pass reads the runbook",
+      "request": {
+        "uri": "/RUNBOOK/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.pJ5LIhi7jASWnnEHf41rpl0mXWVZQGOa-jFbd6PVMnk"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "all pass reads the manuals too",
+      "request": {
+        "uri": "/manuals/admin/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.pJ5LIhi7jASWnnEHf41rpl0mXWVZQGOa-jFbd6PVMnk"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "no pass goes to the Docs Pass endpoint",
+      "request": {
+        "uri": "/manuals/admin/",
+        "querystring": {},
+        "cookies": {}
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fmanuals%2Fadmin%2F"
+      }
+    },
+    {
+      "name": "the wanted page keeps its query",
+      "request": {
+        "uri": "/search/",
+        "querystring": {
+          "q": {
+            "value": "rsvp"
+          },
+          "page": {
+            "value": "2"
+          }
+        },
+        "cookies": {}
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fsearch%2F%3Fq%3Drsvp%26page%3D2"
+      }
+    },
+    {
+      "name": "an expired pass goes to the Docs Pass endpoint",
+      "request": {
+        "uri": "/manuals/admin/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk3OTk5OTk5LCJuIjoicHJvZHVjdGlvbiJ9.tunmfTKRVEk1j8zsYQOOTjmRX8K5lfC39KIh0yClZ5k"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fmanuals%2Fadmin%2F"
+      }
+    },
+    {
+      "name": "a pass expiring this very second is expired",
+      "request": {
+        "uri": "/manuals/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwMDAwLCJuIjoicHJvZHVjdGlvbiJ9._sk5igzEhTP4IMHo84mW1ps_4tDegauntIXTvBmzdeg"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fmanuals%2F"
+      }
+    },
+    {
+      "name": "a pass one second from expiry still works",
+      "request": {
+        "uri": "/manuals/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6Im1hbnVhbHMiLCJlIjoxNzk4MDAwMDAxLCJuIjoicHJvZHVjdGlvbiJ9.eVfnhOHg0zKZBDcj_gShKfKxCga8ewhVUZBMwGk9VQY"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "a tampered pass (area raised to all) is refused",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.MPDJWqIWaf9c99PlrjM6eaTiLDs6RqmrR7zp9WBKaIo"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Frunbook%2F"
+      }
+    },
+    {
+      "name": "a pass signed with a wrong key is refused",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.Fqk_B8nQwwjUL7aPW5q-tv2uSsS79pAo7O59PSUvCeM"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Frunbook%2F"
+      }
+    },
+    {
+      "name": "a pass signed for staging is refused in production",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJzdGFnaW5nIn0.Pq_tfzS9WOeS9S91jl0CUH5TNCCOhQgsgbZNsQUeCQE"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Frunbook%2F"
+      }
+    },
+    {
+      "name": "a staging pass under the production cookie name is refused",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJzdGFnaW5nIn0.Pq_tfzS9WOeS9S91jl0CUH5TNCCOhQgsgbZNsQUeCQE"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Frunbook%2F"
+      }
+    },
+    {
+      "name": "a pass under another environment's cookie name is not looked at",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-staging": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJzdGFnaW5nIn0.Pq_tfzS9WOeS9S91jl0CUH5TNCCOhQgsgbZNsQUeCQE"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Frunbook%2F"
+      }
+    },
+    {
+      "name": "a pass signed with the previous key is accepted during rotation",
+      "request": {
+        "uri": "/runbook/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.PFGtbcJYy2HrMW8rnlPIQbuPhEZ-fr-wIC6baOvqwpc"
+          }
+        }
+      },
+      "expect": {
+        "allow": true
+      }
+    },
+    {
+      "name": "garbage in the cookie is refused",
+      "request": {
+        "uri": "/manuals/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "not-a-pass"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fmanuals%2F"
+      }
+    },
+    {
+      "name": "an empty cookie is refused",
+      "request": {
+        "uri": "/manuals/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": ""
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fmanuals%2F"
+      }
+    },
+    {
+      "name": "a pass with a missing signature is refused",
+      "request": {
+        "uri": "/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0."
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2F"
+      }
+    },
+    {
+      "name": "a pass with a different version tag is refused",
+      "request": {
+        "uri": "/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v2.eyJ1IjoiN2EzZjBjMmUtMWI1ZC00ZjZhLTljOGUtMmQ0YjZhOGMwZTFmIiwiYSI6ImFsbCIsImUiOjE3OTgwMDA2MDAsIm4iOiJwcm9kdWN0aW9uIn0.pJ5LIhi7jASWnnEHf41rpl0mXWVZQGOa-jFbd6PVMnk"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2F"
+      }
+    },
+    {
+      "name": "an open-redirect path becomes the docs root",
+      "request": {
+        "uri": "//evil.example/x",
+        "querystring": {},
+        "cookies": {}
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2F"
+      }
+    },
+    {
+      "name": "a backslash path becomes the docs root",
+      "request": {
+        "uri": "/\\evil.example",
+        "querystring": {},
+        "cookies": {}
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2F"
+      }
+    },
+    {
+      "name": "a dot-segment path becomes the docs root",
+      "request": {
+        "uri": "/manuals/../../evil",
+        "querystring": {},
+        "cookies": {}
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2F"
+      }
+    },
+    {
+      "name": "a next parameter in the query never decides where it goes",
+      "request": {
+        "uri": "/manuals/",
+        "querystring": {
+          "next": {
+            "value": "https://evil.example/"
+          }
+        },
+        "cookies": {}
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2Fmanuals%2F%3Fnext%3Dhttps%3A%2F%2Fevil.example%2F"
+      }
+    },
+    {
+      "name": "an unsigned pass naming an area is refused",
+      "request": {
+        "uri": "/",
+        "querystring": {},
+        "cookies": {
+          "__Secure-docs-pass-production": {
+            "value": "v1.eyJ1IjoieCIsImEiOiJhbGwiLCJlIjo5OTk5OTk5OTk5LCJuIjoicHJvZHVjdGlvbiJ9.AAAA"
+          }
+        }
+      },
+      "expect": {
+        "status": 302,
+        "location": "https://app.example.org/api/auth/docs-pass?next=https%3A%2F%2Fdocs.example.org%2F"
+      }
+    }
+  ]
+}

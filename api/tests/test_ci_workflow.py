@@ -122,3 +122,7 @@ def test_every_job_runs_on_a_pinned_runner_image(ci):
     # `ubuntu-latest` moved to a release without postgresql-16 and with a newer
     # pg_dump than our PostgreSQL 16 server accepts; pin it, change it on purpose.
     assert {job["runs-on"] for job in ci["jobs"].values()} == {"ubuntu-24.04"}
+
+
+def test_ci_runs_the_docs_edge_function_tests(ci):
+    assert "node --test docs-site/edge/edge.test.mjs" in commands(ci["jobs"]["docs-build"])

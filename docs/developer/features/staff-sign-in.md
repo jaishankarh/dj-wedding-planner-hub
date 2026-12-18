@@ -31,6 +31,7 @@ Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and 
 | `POST /api/auth/verify` `{email, code}` | `200` with the User and the session cookie, or `400 {"error": <verdict>}`. Email is trimmed and case-insensitive. |
 | `GET /api/auth/me` | The signed-in User (`id`, `name`, `email`, `role`), or a bare `401`. |
 | `POST /api/auth/sign-out` | Ends this device's session (effective on the very next request) and clears the cookie. |
+| `GET /api/auth/docs-pass?next=` | Issues a 15-minute Docs Pass for the docs site, or sends the reader to sign in and back. See [Docs Pass](docs-pass.md). |
 
 All `/api/auth/*` responses carry `Cache-Control: no-store`. Validation errors return `422 {"error": "invalid_request"}` and never echo the input.
 
@@ -42,7 +43,7 @@ The client address is CloudFront's `CloudFront-Viewer-Address` header, falling b
 
 ### Web screens (`web/src/`)
 
-`/sign-in` (email, then code, same URL; the email is never in a URL), `/` (signed-in home: name, email, Role, System status link, Sign out), `/status` (the system status page that used to be at `/`). A 401 from any API call goes to `/sign-in?next=<page>`; after sign-in the person returns to `next` (only a path on this app). The code field is `inputmode="numeric"` with `autocomplete="one-time-code"`.
+`/sign-in` (email, then code, same URL; the email is never in a URL), `/` (signed-in home: name, email, Role, System status link, Sign out), `/status` (the system status page that used to be at `/`). A 401 from any API call goes to `/sign-in?next=<page>`; after sign-in the person returns to `next` (only a path on this app; a path under `/api/`, such as the Docs Pass link, is opened as a full page load so the server answers it). The code field is `inputmode="numeric"` with `autocomplete="one-time-code"`.
 
 ## Permissions and access checks
 

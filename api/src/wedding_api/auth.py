@@ -13,17 +13,20 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from . import docs_pass
 from . import one_time_codes as codes
 from .one_time_codes import OneTimeCodes
 from .providers import EmailSender
+from .settings import Settings
 from .staff_sessions import SESSION_LIFE, Sessions, SignedInUser, device_label
 
 log = logging.getLogger("wedding_api.auth")
@@ -66,7 +69,14 @@ def origin_allowed(request: Request, app_origin: str | None) -> bool:
     return origin != "null" and urlsplit(origin).netloc == request.headers.get("host")
 
 
-def auth_router(engine: sa.Engine, one_time_codes: OneTimeCodes, sessions: Sessions, email: EmailSender) -> APIRouter:
+def auth_router(
+    engine: sa.Engine,
+    one_time_codes: OneTimeCodes,
+    sessions: Sessions,
+    email: EmailSender,
+    settings: Settings | None = None,
+    clock: Callable[[], datetime] | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/auth")
 
     def find_active_user(address: str):
@@ -133,6 +143,36 @@ def auth_router(engine: sa.Engine, one_time_codes: OneTimeCodes, sessions: Sessi
         response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
         log.info("signed out user=%s", user.id)
         return response
+
+    if settings is not None and settings.docs_pass_key and settings.docs_origin:
+        now = clock or utcnow
+
+        @router.get("/docs-pass")
+        def docs_pass_endpoint(request: Request, next: str | None = None):
+            """Issue a 15-minute Docs Pass from the live session and send the reader to the page they wanted."""
+            wanted = docs_pass.wanted_page(next, settings.docs_origin)
+            user = current_user(request)
+            if user is None:
+                # Sign in, then come straight back here. Only a path on this app is ever put in `next`.
+                here = "/api/auth/docs-pass?next=" + quote(wanted.removeprefix(settings.docs_origin) or "/", safe="")
+                return RedirectResponse("/sign-in?next=" + quote(here, safe=""), status_code=302)
+            expires = int(now().timestamp()) + docs_pass.PASS_LIFE_SECONDS
+            token = docs_pass.sign(
+                str(user.id), docs_pass.docs_area(user.role), expires, settings.docs_pass_key, settings.app_env
+            )
+            response = RedirectResponse(wanted, status_code=302)
+            response.set_cookie(
+                docs_pass.cookie_name(settings.app_env),
+                token,
+                max_age=docs_pass.PASS_LIFE_SECONDS,
+                path="/",
+                domain=settings.docs_cookie_domain,
+                secure=True,
+                httponly=True,
+                samesite="lax",
+            )
+            log.info("docs pass issued user=%s", user.id)
+            return response
 
     return router
 
