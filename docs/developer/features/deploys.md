@@ -101,6 +101,8 @@ Later specs add checks (#6: scans and cross-Household access tests) by adding a 
 
 Every job runs on the pinned `ubuntu-24.04` runner: `ubuntu-latest` moved to a release without a `postgresql-16` package, and its newer `pg_dump` wrote SQL that our PostgreSQL 16 server rejects (`SET transaction_timeout`), which failed the backup round-trip test. The backup test uses the version 16 client (`/usr/lib/postgresql/16/bin` first on `PATH`). Move the runner (and PostgreSQL) on purpose, together.
 
+Verified once (2026-12-18): commit `3225049` added a deliberately failing API test, `api-tests` went red (the other four stayed green), and the next commit reverted it.
+
 Reproduce CI locally with `scripts/dev/test-all.sh`. Actions are pinned to major versions; pinning them to commit hashes belongs to the security baseline (#6).
 
 ## The smoke check
