@@ -100,6 +100,20 @@ uv run --project api wedding-deploy-facts --current-revision <schema_revision fr
 
 Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty database, unknown revision, no phase, the repo's real migrations, the command).
 
+## The ops function
+
+**What it does:** runs `migrate`, `seed` and `reset-and-seed` inside AWS with the migrator credential, so no database owner credential reaches a GitHub runner (ADR-020; Spec 0.1, ticket #70). `api/src/wedding_api/ops_lambda.py`; the function's image command is `wedding_api.ops_lambda.handler` (set in `infra/modules/app`).
+
+```sh
+aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in-base64-out \
+  --payload '{"command": "reset-and-seed"}' out.json     # the report is in out.json
+```
+
+- Event: `{"command": "migrate" | "seed" | "reset-and-seed"}`. Anything else fails with `result: "unknown-command"`.
+- Success returns the same one-line report `wedding-ops` prints. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
+- The CLI and the handler share `ops.run()`, so they refuse alike. The function reads its credential from `/wedding/<env>/ops/` only (see [infrastructure](infrastructure.md)).
+- Tests: `api/tests/test_ops_lambda.py` (reports, refusal, unknown command, missing credential, and that the API's SSM path never returns the migrator URL).
+
 ## CI
 
 **What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into five jobs. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy.
@@ -111,6 +125,8 @@ Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty 
 | `web-tests` | `tsc` type-check, ESLint and the Vitest unit tests in `web/` |
 | `e2e-tests` | `scripts/dev/setup.sh`, then the Playwright end-to-end tests (390 px) against the dev stack (API, web app and seed data) |
 | `tofu-validate` | OpenTofu installed, then `infra/check.sh` with `CI=1`: `tofu fmt -check`, `init -backend=false` and `validate` for each root, and the bootstrap IAM tests. With `CI=1` a missing `tofu` fails instead of skipping. |
+
+A sixth job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
 
 Later specs add checks (#6: scans and cross-Household access tests) by adding a job **and** its name to `REQUIRED_CHECKS` in the same change. `api/tests/test_ci_workflow.py` fails if the job names and `REQUIRED_CHECKS` differ, if CI stops running on pull requests or pushes, if it gains write permissions, or if the API and migration jobs stop using a PostgreSQL 16 service container.
 

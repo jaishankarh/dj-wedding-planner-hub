@@ -110,3 +110,14 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 - Staging resources are named `wedding-staging-…` and tagged `wedding-env = staging`. Production resources are named `wedding-production-…` and tagged `wedding-env = production`. SSM parameters go under `/wedding/staging/` and `/wedding/production/`.
 - Secret values are never managed by OpenTofu: it doesn't create `SecureString` parameters, so values never reach state.
 - **Known gap:** CloudFront origin access controls, cache policies and response-headers policies have neither names nor tags that IAM can match, so the staging role can edit any of them. The production stack's `tofu plan` shows drift if one changes.
+
+### Stacks and the SSM parameters you enter by hand
+
+The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/stack`) create the parameters that aren't secret. The two database URLs are secrets, so OpenTofu never creates them: after a stack exists, enter each as a **SecureString** in SSM Parameter Store (Mumbai), with the same names in both environments (`<env>` is `staging` or `production`):
+
+| Parameter | Who reads it | Value |
+| :-- | :-- | :-- |
+| `/wedding/<env>/database-url` | the API function | Supabase **transaction pooler** URL for the app role |
+| `/wedding/<env>/ops/migrator-database-url` | the ops function only | Supabase **session pooler** URL for the migrator role |
+
+The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).

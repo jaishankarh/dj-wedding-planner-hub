@@ -65,3 +65,11 @@ Re-running the smoke check by hand is always safe: it only reads.
 **Why:** the staging guard denied anything named `wedding-production-*` with one ARN, `arn:aws:*:*:*:*wedding-production-*`. IAM doesn't allow a wildcard in an ARN's service part. The offline tests in `infra/bootstrap/tests` model IAM matching and accepted it.
 
 **Fixed:** `guards.tf` lists one ARN per service the stacks name resources in (acm, cloudfront, cloudwatch, ecr, events, kms, lambda, logs, scheduler, secretsmanager, ses, sns, sqs, ssm), plus IAM roles and policies. A new test fails on any ARN in the bootstrap whose service isn't spelled out. **A stack that starts using another such service adds a line to the `NoProductionByName` statement in `guards.tf`.** Re-running `cloudshell.sh` after a partly failed apply is safe: the state file in the repo folder remembers what was created, and the plan only adds what's missing.
+
+## A stack apply fails on `ReservedConcurrentExecutions`
+
+**What you see:** `tofu apply` for a stack fails creating a Lambda function with an error that reserved concurrency would leave too little unreserved.
+
+**Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. The stacks reserve 5 / 1 (staging) and 20 / 2 (production) for the API and ops functions.
+
+**Fix:** request a Lambda concurrent-executions quota increase in Service Quotas (Mumbai), or set `api_reserved_concurrency` and `ops_reserved_concurrency` to `null` in that root until it arrives. Put the change in code, not the console ([infrastructure](features/infrastructure.md)).
