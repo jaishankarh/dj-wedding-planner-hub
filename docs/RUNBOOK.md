@@ -37,7 +37,7 @@ Full details: [`ops/db-backup/README.md`](../ops/db-backup/README.md).
    aws s3 cp "s3://<backup-bucket>/$KEY" backup.sql.gz
    gunzip -c backup.sql.gz | psql "<new database URL>" -v ON_ERROR_STOP=1
    ```
-3. Put the new URL in SSM (`/wedding/db/url` for the API, `/wedding/db/backup-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
+3. Put the new URL in SSM (`/wedding/<env>/database-url` for the API, `/wedding/<env>/ops/migrator-database-url` for migrations and the staging reset, `/wedding/db/backup-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
 4. Open the app and check the Household count.
 
 You lose at most the changes since the last hourly backup.

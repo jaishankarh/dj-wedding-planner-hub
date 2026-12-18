@@ -22,7 +22,7 @@ flowchart LR
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump"]
     R53["Route 53<br/>wedding .com + DNS"]
-    ECR["ECR<br/>app container images"]
+    ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
