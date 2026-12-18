@@ -21,7 +21,7 @@ env:
 jobs:
   api-tests:
     name: api-tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -36,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      # The backup tests run pg_dump and psql against the PostgreSQL 16 service: use the version 16 client.
+      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: uv sync --frozen
       - name: API tests
         run: uv run --frozen pytest api/tests
@@ -47,7 +49,7 @@ jobs:
 
   migration-checks:
     name: migration-checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
       postgres:
@@ -69,7 +71,7 @@ jobs:
 
   web-tests:
     name: web-tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -88,7 +90,7 @@ jobs:
 
   e2e-tests:
     name: e2e-tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -107,7 +109,7 @@ jobs:
 
   tofu-validate:
     name: tofu-validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

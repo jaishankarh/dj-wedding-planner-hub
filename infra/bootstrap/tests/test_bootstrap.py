@@ -285,7 +285,10 @@ class RegionStateAndSecrets(unittest.TestCase):
         self.assertEqual(sse["apply_server_side_encryption_by_default"][0]["sse_algorithm"], "aws:kms")
 
     def test_no_secrets_in_code(self):
-        text = "\n".join(p.read_text() for p in ROOT.directory.rglob("*") if p.is_file() and "tests" not in p.parts)
+        # `tofu init` fills .terraform/ with binary provider plugins (git-ignored); they are not our code.
+        files = [p for p in ROOT.directory.rglob("*")
+                 if p.is_file() and "tests" not in p.parts and ".terraform" not in p.parts]
+        text = "\n".join(p.read_text(errors="replace") for p in files)
         for pattern in (r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{20,}", r"github_pat_", r"-----BEGIN",
                         r"(?i)\b(token|password|secret_key)\s*=\s*\""):
             self.assertIsNone(re.search(pattern, text), pattern)

@@ -99,6 +99,8 @@ A stop has `"decision": "stop"`, one line per broken rule in `reasons` (e.g. `"C
 
 Later specs add checks (#6: scans and cross-Household access tests) by adding a job **and** its name to `REQUIRED_CHECKS` in the same change. `api/tests/test_ci_workflow.py` fails if the job names and `REQUIRED_CHECKS` differ, if CI stops running on pull requests or pushes, if it gains write permissions, or if the API and migration jobs stop using a PostgreSQL 16 service container.
 
+Every job runs on the pinned `ubuntu-24.04` runner: `ubuntu-latest` moved to a release without a `postgresql-16` package, and its newer `pg_dump` wrote SQL that our PostgreSQL 16 server rejects (`SET transaction_timeout`), which failed the backup round-trip test. The backup test uses the version 16 client (`/usr/lib/postgresql/16/bin` first on `PATH`). Move the runner (and PostgreSQL) on purpose, together.
+
 Reproduce CI locally with `scripts/dev/test-all.sh`. Actions are pinned to major versions; pinning them to commit hashes belongs to the security baseline (#6).
 
 ## The smoke check

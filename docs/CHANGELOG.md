@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fix: the bootstrap "no secrets in code" test skips `.terraform/` (binary provider plugins made it error after `tofu init`); CI pinned to `ubuntu-24.04` with the PostgreSQL 16 client (#60); troubleshooting, deploys page.
 - CI: GitHub Actions workflow running the API tests (PostgreSQL 16 service container) with the backup tests, migration checks, web type-check/lint/unit tests, Playwright end-to-end tests and `tofu fmt`/`validate`, as the five required checks, with a test that keeps job names equal to `REQUIRED_CHECKS` (Spec 0.1, #60); developer page `features/deploys.md`, getting-started.
 - Smoke check: `wedding-smoke-check` confirms a live stack serves the expected environment and Release (`/config.json`, `/api/health` with the database, the page shell, `noindex` on staging) with a usable exit code (Spec 0.1, #63); developer page `features/deploys.md`, troubleshooting.
 - Fix: bootstrap staging guard lists each service's ARN, since IAM rejects a wildcard service (`arn:aws:*:…`); test added (#65); troubleshooting.

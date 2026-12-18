@@ -34,6 +34,22 @@ Usual causes:
 
 Re-running the smoke check by hand is always safe: it only reads.
 
+## CI: `tofu-validate` fails with `UnicodeDecodeError` in `test_no_secrets_in_code`
+
+**Symptom:** `infra/check.sh` passes `tofu validate`, then the bootstrap IAM tests error with `UnicodeDecodeError: 'utf-8' codec can't decode byte …` (#60).
+
+**Why:** `tofu init` unpacks binary provider plugins into `infra/bootstrap/.terraform/`, and the "no secrets in code" test read every file under the root as text. It never showed locally until `tofu init` had run there; CI always runs it first.
+
+**Fixed:** the test skips `.terraform/` (git-ignored) and reads tolerantly. If you add another generated folder under an OpenTofu root, skip it there too.
+
+## CI: the backup round-trip test fails with `unrecognized configuration parameter "transaction_timeout"`
+
+**Symptom:** `api-tests` passes the API tests, then `ops/db-backup` `test_backup_round_trip` fails with `psql … exit status 3` (#60).
+
+**Why:** the runner's `pg_dump` was newer than the PostgreSQL 16 server it restored into, and newer dumps contain `SET transaction_timeout`. The runner image (`ubuntu-latest`) had also moved to a release with no `postgresql-16` package, which broke `scripts/dev/setup.sh` in `e2e-tests`.
+
+**Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The production backup job ships its own PostgreSQL 16 client in its image (`ops/db-backup/Dockerfile`).
+
 ## Bootstrap: "no space left on device" in CloudShell
 
 **Symptom:** `bash cloudshell.sh` stops at `tofu init` with `Error while installing hashicorp/aws …: no space left on device`.

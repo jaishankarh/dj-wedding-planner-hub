@@ -73,3 +73,9 @@ def test_tofu_validate_installs_opentofu_and_requires_it(ci):
     assert any("setup-opentofu" in step.get("uses", "") for step in job["steps"])
     assert "infra/check.sh" in commands(job)
     assert "CI" in str(job), "CI=1 makes infra/check.sh fail when tofu is missing"
+
+
+def test_every_job_runs_on_a_pinned_runner_image(ci):
+    # `ubuntu-latest` moved to a release without postgresql-16 and with a newer
+    # pg_dump than our PostgreSQL 16 server accepts; pin it, change it on purpose.
+    assert {job["runs-on"] for job in ci["jobs"].values()} == {"ubuntu-24.04"}
