@@ -99,25 +99,33 @@ def reset_and_seed(engine: sa.Engine, app_env: str) -> dict:
 COMMANDS = {"migrate": migrate, "seed": seed, "reset-and-seed": reset_and_seed}
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="wedding-ops", description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=sorted(COMMANDS))
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+def run(command_name: str) -> tuple[int, dict]:
+    """Run one ops command against the migrator database; (exit code, report).
 
+    Shared by the CLI (`main`) and the Lambda handler (`ops_lambda`), so both refuse alike.
+    """
     settings = load_settings()
     try:
         if not settings.migrator_database_url:
             raise SystemExit("MIGRATOR_DATABASE_URL is not set")
         engine = create_engine(settings.migrator_database_url)
         try:
-            report = COMMANDS[args.command](engine, settings.app_env)
+            report = COMMANDS[command_name](engine, settings.app_env)
         finally:
             engine.dispose()
     except Refused as refusal:
-        print(json.dumps({"command": args.command, "result": "refused", "reason": str(refusal)}))
-        return REFUSED
+        return REFUSED, {"command": command_name, "result": "refused", "reason": str(refusal)}
+    return 0, report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="wedding-ops", description=__doc__.split("\n\n")[0])
+    parser.add_argument("command", choices=sorted(COMMANDS))
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
+    code, report = run(args.command)
     print(json.dumps(report))
-    return 0
+    return code
 
 
 if __name__ == "__main__":
