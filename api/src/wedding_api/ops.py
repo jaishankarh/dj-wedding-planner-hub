@@ -12,6 +12,9 @@ the API function doesn't).
     wedding-ops reset-and-seed   drop and recreate schema public, migrate, seed;
                                  refuses unless APP_ENV and the environment marker
                                  both say dev or staging (and agree)
+    wedding-ops sign-out-person --email <address>
+                                 end every session of that person; safe to repeat;
+                                 the report carries a count only, never the address
 
 Each command prints one JSON line (no connection URLs, no personal data) and
 exits 0 on success, 2 on a refusal.
@@ -22,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import command
@@ -30,6 +34,7 @@ from .db import alembic_config, create_engine, current_revision, known_revisions
 from .seed import Refused, SeedContext, prepare, run_steps
 from .seed_data import staff_id
 from .settings import Settings, load_settings
+from .staff_sessions import Sessions
 
 REFUSED = 2
 RESETTABLE = ("dev", "staging")
@@ -126,15 +131,27 @@ def reset_and_seed(engine: sa.Engine, app_env: str, settings: Settings | None = 
     }
 
 
+def sign_out_person(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, email: str) -> dict:
+    """Signs a person out of every device, by email: for a lost phone before the People
+    screen exists, and for a Tech Deputy at any time. Works for a deactivated person too.
+    An address with no account reports 0, in the same shape, so the report never says
+    whether someone works for the families. Nothing here logs or returns the address."""
+    with engine.connect() as conn:
+        found = conn.execute(sa.text("SELECT id FROM users WHERE lower(email) = :e"), {"e": email.strip().lower()}).one_or_none()
+    ended = Sessions(engine, lambda: datetime.now(UTC)).end_all(found.id, reason="ops-sign-out") if found else 0
+    return {"command": "sign-out-person", "result": "signed-out", "sessions_ended": ended}
+
+
 COMMANDS = {
     "migrate": migrate,
     "seed": seed,
     "reset-and-seed": reset_and_seed,
     "ensure-super-admin": ensure_super_admin,
+    "sign-out-person": sign_out_person,
 }
 
 
-def run(command_name: str) -> tuple[int, dict]:
+def run(command_name: str, **params: str) -> tuple[int, dict]:
     """Run one ops command against the migrator database; (exit code, report).
 
     Shared by the CLI (`main`) and the Lambda handler (`ops_lambda`), so both refuse alike.
@@ -145,7 +162,7 @@ def run(command_name: str) -> tuple[int, dict]:
             raise SystemExit("MIGRATOR_DATABASE_URL is not set")
         engine = create_engine(settings.migrator_database_url)
         try:
-            report = COMMANDS[command_name](engine, settings.app_env, settings)
+            report = COMMANDS[command_name](engine, settings.app_env, settings, **params)
         finally:
             engine.dispose()
     except Refused as refusal:
@@ -156,9 +173,15 @@ def run(command_name: str) -> tuple[int, dict]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wedding-ops", description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=sorted(COMMANDS))
+    parser.add_argument("--email", help="sign-out-person: the person's address")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    params = {}
+    if args.command == "sign-out-person":
+        if not args.email:
+            parser.error("sign-out-person needs --email")
+        params["email"] = args.email
 
-    code, report = run(args.command)
+    code, report = run(args.command, **params)
     print(json.dumps(report))
     return code
 

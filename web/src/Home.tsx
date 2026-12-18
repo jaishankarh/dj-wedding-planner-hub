@@ -4,6 +4,12 @@ import { navigate } from "./router";
 
 // The signed-in home: who you are, sign out, and the system status.
 
+type Device = { id: string; device_label: string; signed_in_at: string; last_used_at: string; current: boolean };
+
+function when(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
 type Me = { id: string; name: string; email: string; role: string };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -16,12 +22,31 @@ const ROLE_LABELS: Record<string, string> = {
 export function Home() {
   const [me, setMe] = useState<Me | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [notice, setNotice] = useState("");
+
+  async function loadDevices() {
+    const response = await apiFetch("/auth/sessions");
+    if (response.ok) setDevices((await response.json()).sessions);
+  }
+
+  async function signOutOthers() {
+    const response = await apiFetch("/auth/sign-out-others", { method: "POST" });
+    if (!response.ok) return setNotice("Couldn't sign out the other devices. Try again.");
+    const { ended } = await response.json();
+    setNotice(ended === 1 ? "Signed out of 1 other device." : `Signed out of ${ended} other devices.`);
+    await loadDevices();
+  }
 
   useEffect(() => {
     let live = true;
     (async () => {
       const response = await apiFetch("/auth/me");
       if (live && response.ok) setMe(await response.json());
+    })().catch(() => undefined);
+    (async () => {
+      const response = await apiFetch("/auth/sessions");
+      if (live && response.ok) setDevices((await response.json()).sessions);
     })().catch(() => undefined);
     return () => {
       live = false;
@@ -45,6 +70,30 @@ export function Home() {
         <Row label="Name" testId="me-name">{me?.name ?? "…"}</Row>
         <Row label="Email" testId="me-email">{me?.email ?? "…"}</Row>
         <Row label="Role" testId="me-role">{me ? (ROLE_LABELS[me.role] ?? me.role) : "…"}</Row>
+      </section>
+
+      <section aria-labelledby="devices-heading" className="flex flex-col gap-3">
+        <h2 id="devices-heading" className="text-lg font-semibold text-stone-900">My devices</h2>
+        <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
+          {(devices ?? []).map((d) => (
+            <li key={d.id} data-testid="device" className="px-4 py-3">
+              <p className="flex items-center justify-between gap-3 text-base font-medium text-stone-900">
+                {d.device_label}
+                {d.current && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">This device</span>}
+              </p>
+              <p className="mt-1 text-sm text-stone-500">Signed in {when(d.signed_in_at)}</p>
+              <p className="text-sm text-stone-500">Last used {when(d.last_used_at)}</p>
+            </li>
+          ))}
+        </ul>
+        {devices && devices.length <= 1 ? (
+          <p className="text-sm text-stone-500">This is the only device you're signed in on.</p>
+        ) : devices ? (
+          <button type="button" onClick={signOutOthers} className="rounded-xl border border-rose-700 bg-white px-4 py-3 text-base font-medium text-rose-700">
+            Sign out other devices
+          </button>
+        ) : null}
+        {notice && <p role="status" className="text-sm text-stone-700">{notice}</p>}
       </section>
 
       <nav className="flex flex-col gap-3">
