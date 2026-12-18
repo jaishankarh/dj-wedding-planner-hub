@@ -86,7 +86,9 @@ def test_reset_and_seed_rebuilds_a_dev_database(dev_db, capsys):
     assert query(dev_db, "SELECT environment, seeded_at IS NOT NULL FROM environment_marker") == [("dev", True)]
 
 
-def test_reset_and_seed_works_on_staging(empty_db, app_env, ssm, capsys):
+def test_reset_and_seed_works_on_staging(empty_db, app_env, ssm, capsys, monkeypatch):
+    monkeypatch.setenv("FAMILY_MAILBOX", "family@example.org")
+    monkeypatch.setenv("EMAIL_ALLOW_LIST", "family@example.org")
     _ssm_database(ssm, "staging", empty_db)
     app_env(app_env="staging")
     assert run(capsys, "migrate")[0] == 0
@@ -144,7 +146,7 @@ def test_dev_seed_creates_the_known_super_admin_once(dev_db, capsys):
     run(capsys, "seed")
     run(capsys, "seed")
 
-    assert query(dev_db, "SELECT id::text, name, email, role, active FROM users") == [
-        (str(staff_id("super-admin")), KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "super_admin", True)
-    ]
+    assert query(
+        dev_db, "SELECT id::text, name, email, role, active FROM users WHERE role = 'super_admin'"
+    ) == [(str(staff_id("super-admin")), KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "super_admin", True)]
     assert KNOWN_SEED_STAFF["email"].endswith(".invalid")

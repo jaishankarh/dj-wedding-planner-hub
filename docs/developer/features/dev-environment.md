@@ -70,8 +70,10 @@ Runs as the ops function in deployed stacks, holding the migrator credential (th
 | Command | Does | Refuses when |
 | :-- | :-- | :-- |
 | `migrate` | Upgrades to head. Reports `upgraded` or `up-to-date`. | Never refuses. On a revision this code doesn't know (a rollback to an older Release) it reports `skipped-unknown-revision` and changes nothing; it never downgrades. |
-| `seed` | Writes seed data. Idempotent: `seeded`, then `already-seeded`. Sets the marker's `seeded_at`; in dev also creates the known Super Admin (`seed_data.KNOWN_SEED_STAFF`). The rest of the seed wedding arrives with #91. | `APP_ENV` is production; there is no marker; the marker names another Environment. |
-| `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`. |
+| `seed` | Writes the Seed Wedding by running the ordered seed steps ([seed-data.md](seed-data.md)). Idempotent: `seeded`, then `already-seeded`. Sets the marker's `seeded_at`. | `APP_ENV` is production; there is no marker; the marker names another Environment; in staging, `FAMILY_MAILBOX` is missing or not on `EMAIL_ALLOW_LIST`. |
+| `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`; staging's seed configuration is refused (checked before anything is dropped). |
+
+**Seed sizes and settings.** `SEED_SIZE` is `standard` (default; 50 Households, used in dev) or `large` (400 Households, for staging volume checks). `FAMILY_MAILBOX` and `EMAIL_ALLOW_LIST` (comma-separated mailboxes) are needed only in staging, from SSM like any setting; the same ops command serves both. Dev needs none of them. Inspect a cast: `uv run --project api python -c "from wedding_api.seed_data import build_cast; print(len(build_cast('large').households))"`.
 
 | `ensure-super-admin` | Creates the Super Admin from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME`; a no-op if it exists. Dev needs no configuration (the fixed invented Super Admin). | A Super Admin with a different email exists; the configured email belongs to another account; the settings are missing or not an address. |
 
@@ -89,6 +91,7 @@ Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABAS
 - `api/tests/test_settings.py`: `APP_ENV` values; staging and production read their SSM path; dev never reads SSM; URLs never shown.
 - `api/tests/test_migrations.py`: every revision in the repo follows the rules; a revision with `downgrade()` or without a phase is reported; upgrade from empty reaches head and writes the marker.
 - `api/tests/test_ops.py`: `migrate` at head and on an unknown revision; `seed` idempotent and refusing production and a mismatched marker; `reset-and-seed` rebuilding dev and staging and refusing production `APP_ENV`, a production marker and a missing marker.
+- `api/tests/test_seed.py`: the roster, the cast, the known identities, reset reproducing identical rows, sign-in for every seeded person, staging's `+tag` emails and refusals; see [seed-data.md](seed-data.md#tests).
 - `api/tests/test_staff_sign_in.py`: staff sign-in end to end; see [staff-sign-in.md](staff-sign-in.md#tests).
 - `ops/db-backup/test_handler.py`: the backup job, unchanged.
 - `web/`: type-check, lint, unit and Playwright tests; see [web-shell.md](web-shell.md#tests).

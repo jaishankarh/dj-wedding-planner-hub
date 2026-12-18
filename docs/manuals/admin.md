@@ -40,3 +40,18 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You keep going round to the sign-in page*: tap **Sign out** on the app's home screen, sign in again and open the docs link once more. If it still loops, check your phone's date and time are set automatically, and tell the Super Admin.
 - *"This part of the docs isn't open to you"*: you tried a page outside the manuals. Ask the Super Admin for **View Developer Docs** if you need the developer docs.
 - *You were signed out of the app but the docs still open*: that is expected for up to 15 minutes; after that the docs ask you to sign in again.
+
+## Practising on staging
+
+**What it's for:** trying the app on invented data. Staging never holds real people.
+
+**Who can do it:** anyone the Super Admin gives a staging login. The invented Admins are Arvind Seedwell and Lakshmi Testrao.
+
+**Steps**
+
+1. Open the staging site (every page says TEST) and sign in with a `+tag` email of the family mailbox, for example `family+admin-1@...`. The code arrives in the family mailbox.
+2. Everything you do is wiped at the next reset.
+
+**If something goes wrong**
+
+- *No code arrives*: check the family mailbox and spam, and ask the Super Admin.

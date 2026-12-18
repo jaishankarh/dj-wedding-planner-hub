@@ -27,18 +27,14 @@ import sqlalchemy as sa
 from alembic import command
 
 from .db import alembic_config, create_engine, current_revision, known_revisions
-from .seed_data import KNOWN_SEED_STAFF, staff_id
-from .settings import load_settings
+from .seed import Refused, SeedContext, prepare, run_steps
+from .settings import Settings, load_settings
 
 REFUSED = 2
 RESETTABLE = ("dev", "staging")
 
 
-class Refused(Exception):
-    pass
-
-
-def migrate(engine: sa.Engine, app_env: str) -> dict:
+def migrate(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     with engine.connect() as conn:
         before = current_revision(conn)
     if before is not None and before not in known_revisions():
@@ -58,38 +54,23 @@ def _marker(conn: sa.Connection, lock: bool = False) -> str | None:
     return conn.execute(sa.text(sql)).scalar()
 
 
-def _seed(conn: sa.Connection, app_env: str) -> str:
-    """Writes the seed data. In Spec 0.1 that is only the marker's seeded_at
-    placeholder; the seed wedding arrives with #8."""
-    if app_env == "production":
+def _seed(conn: sa.Connection, ctx: SeedContext) -> str:
+    """Runs the seed steps behind the environment-marker checks."""
+    if ctx.app_env == "production":
         raise Refused("seed never runs in production")
     marker = _marker(conn, lock=True)
     if marker is None:
         raise Refused("no environment marker; run migrate first")
-    if marker != app_env:
-        raise Refused(f"APP_ENV is {app_env} but the environment marker says {marker}")
+    if marker != ctx.app_env:
+        raise Refused(f"APP_ENV is {ctx.app_env} but the environment marker says {marker}")
     updated = conn.execute(
         sa.text("UPDATE environment_marker SET seeded_at = now() WHERE seeded_at IS NULL")
     ).rowcount
-    if app_env == "dev":
-        _seed_staff(conn)
+    run_steps(conn, ctx)
     return "seeded" if updated else "already-seeded"
 
 
-def _seed_staff(conn: sa.Connection) -> None:
-    """The dev Super Admin, a fixed invented identity. Idempotent. The full roster
-    and the staging cast arrive with #91; staging's Super Admin with #90."""
-    person = KNOWN_SEED_STAFF
-    conn.execute(
-        sa.text(
-            "INSERT INTO users (id, name, email, role) VALUES (:id, :name, :email, :role)"
-            " ON CONFLICT DO NOTHING"
-        ),
-        {"id": staff_id(person["key"]), **{k: person[k] for k in ("name", "email", "role")}},
-    )
-
-
-def ensure_super_admin(engine: sa.Engine, app_env: str, settings=None) -> dict:
+def ensure_super_admin(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     """The Super Admin account exists, from configuration (never through the app).
 
     Reports result words only: no email, name or other personal data, even in a refusal.
@@ -115,15 +96,17 @@ def ensure_super_admin(engine: sa.Engine, app_env: str, settings=None) -> dict:
     return {"command": "ensure-super-admin", "result": "created"}
 
 
-def seed(engine: sa.Engine, app_env: str) -> dict:
+def seed(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    ctx = prepare(settings or load_settings(), app_env)
     with engine.begin() as conn:
-        result = _seed(conn, app_env)
+        result = _seed(conn, ctx)
     return {"command": "seed", "result": result, "environment": app_env}
 
 
-def reset_and_seed(engine: sa.Engine, app_env: str) -> dict:
+def reset_and_seed(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     if app_env not in RESETTABLE:
         raise Refused(f"reset-and-seed runs only when APP_ENV is dev or staging, not {app_env}")
+    ctx = prepare(settings or load_settings(), app_env)  # before the drop: a bad config wipes nothing
     with engine.begin() as conn:
         marker = _marker(conn, lock=True)
         if marker not in RESETTABLE or marker != app_env:
@@ -133,7 +116,7 @@ def reset_and_seed(engine: sa.Engine, app_env: str) -> dict:
         conn.execute(sa.text("GRANT USAGE ON SCHEMA public TO PUBLIC"))
     migrated = migrate(engine, app_env)
     with engine.begin() as conn:
-        _seed(conn, app_env)
+        _seed(conn, ctx)
     return {
         "command": "reset-and-seed",
         "result": "seeded",
@@ -161,10 +144,7 @@ def run(command_name: str) -> tuple[int, dict]:
             raise SystemExit("MIGRATOR_DATABASE_URL is not set")
         engine = create_engine(settings.migrator_database_url)
         try:
-            if command_name == "ensure-super-admin":
-                report = ensure_super_admin(engine, settings.app_env, settings)
-            else:
-                report = COMMANDS[command_name](engine, settings.app_env)
+            report = COMMANDS[command_name](engine, settings.app_env, settings)
         finally:
             engine.dispose()
     except Refused as refusal:
