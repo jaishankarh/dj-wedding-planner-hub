@@ -7,21 +7,59 @@ deploy fails at cold start. Dev-only routes are mounted only when APP_ENV=dev.
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from collections.abc import Callable
+from datetime import datetime
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .auth import auth_router, origin_allowed, utcnow
 from .db import create_engine, current_revision
+from .one_time_codes import OneTimeCodes
 from .providers.registry import build_providers
 from .settings import Settings, load_settings
+from .staff_sessions import Sessions
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
     settings = settings or load_settings()
     providers = build_providers(settings)
     engine = create_engine(settings.database_url) if settings.database_url else None
     api = FastAPI(title="Wedding planner API", docs_url=None, redoc_url=None, openapi_url=None)
     api.state.settings = settings
     api.state.providers = providers
+    api.state.engine = engine
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # FastAPI's default body echoes the input (an email, a code); say nothing.
+        return JSONResponse({"error": "invalid_request"}, status_code=422)
+
+    @api.middleware("http")
+    async def refuse_cross_origin(request: Request, call_next):
+        if not origin_allowed(request, settings.app_origin):
+            return JSONResponse({"error": "cross_origin"}, status_code=403)
+        response = await call_next(request)
+        if request.url.path.startswith("/api/auth/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    if engine is not None and settings.code_hash_key:
+        api.include_router(
+            auth_router(
+                engine,
+                OneTimeCodes(
+                    engine,
+                    settings.code_hash_key,
+                    clock,
+                    settings.code_requests_per_address,
+                    settings.code_requests_per_client,
+                ),
+                Sessions(engine, clock),
+                providers.email,
+            )
+        )
 
     @api.get("/api/health")
     def health():

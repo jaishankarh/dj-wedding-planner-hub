@@ -18,7 +18,7 @@ class Stack:
     """A fake web + API stack. `routes` maps a path to (status, headers, body)."""
 
     def __init__(self, environment="staging", release="abc1234", noindex=True):
-        health = {"environment": environment, "release": release, "schema_revision": "0001", "database": "ok"}
+        health = {"environment": environment, "release": release, "schema_revision": "0002", "database": "ok"}
         config = {"environment": environment, "release": release, "apiBase": "/api"}
         page_headers = {"Content-Type": "text/html"}
         if noindex:

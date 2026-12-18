@@ -3,8 +3,10 @@ and the chain upgrades cleanly from an empty database."""
 
 import textwrap
 
+import pytest
+
 from wedding_api import ops
-from wedding_api.db import MIGRATIONS_DIR
+from wedding_api.db import MIGRATIONS_DIR, script_directory
 from wedding_api.migration_rules import check_revisions
 
 from conftest import query
@@ -63,5 +65,50 @@ def test_upgrade_from_empty_reaches_head_and_writes_the_environment_marker(empty
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0001",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0002",)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
+
+
+def test_the_staff_sign_in_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), "0001")
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0001",)]
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0002",)]
+    assert query(empty_db, "SELECT count(*) FROM users") == [(0,)]
+    assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0002")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_database_allows_one_super_admin_and_one_account_per_email_whatever_its_case(empty_db, app_env):
+    import sqlalchemy as sa
+
+    app_env(app_env="dev", database_url=empty_db)
+    assert ops.main(["migrate"]) == 0
+
+    def add(name, email, role):
+        query(
+            empty_db,
+            f"INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), '{name}', '{email}', '{role}')",
+        )
+
+    add("A", "a@seed.invalid", "super_admin")
+    add("B", "b@seed.invalid", "admin")
+    add("C", "c@seed.invalid", "admin")  # many of any other Role
+    for name, email, role in (
+        ("D", "d@seed.invalid", "super_admin"),  # a second Super Admin
+        ("E", "B@SEED.invalid", "inviter"),  # the same email in other capitals
+        ("F", "f@seed.invalid", "guest"),  # not a staff Role
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            add(name, email, role)

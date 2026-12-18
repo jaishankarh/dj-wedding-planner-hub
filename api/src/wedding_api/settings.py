@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 ENVIRONMENTS = ("dev", "staging", "production")
 PROVIDER_KINDS = ("storage", "email")  # see providers/registry.py
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
+DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 
 
 class SettingsError(RuntimeError):
@@ -35,6 +36,12 @@ class Settings:
     public_bucket: str | None = None
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
     fake_provider_dir: str = DEFAULT_FAKE_PROVIDER_DIR
+    # Staff sign-in. The key hashes One-Time Codes; dev gets an obviously fake one.
+    # Startup checks for staging and production (missing or weak) arrive with #90.
+    code_hash_key: str | None = None
+    app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
+    code_requests_per_address: int = 5
+    code_requests_per_client: int = 30
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -68,6 +75,10 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         public_bucket=env.get("PUBLIC_BUCKET") or None,
         email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
+        code_hash_key=env.get("CODE_HASH_KEY") or (DEV_CODE_HASH_KEY if app_env == "dev" else None),
+        app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
+        code_requests_per_address=int(env.get("CODE_REQUESTS_PER_ADDRESS") or 5),
+        code_requests_per_client=int(env.get("CODE_REQUESTS_PER_CLIENT") or 30),
     )
 
 

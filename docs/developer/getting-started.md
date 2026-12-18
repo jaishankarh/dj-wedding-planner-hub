@@ -120,4 +120,6 @@ The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/sta
 | `/wedding/<env>/database-url` | the API function | Supabase **transaction pooler** URL for the app role |
 | `/wedding/<env>/ops/migrator-database-url` | the ops function only | Supabase **session pooler** URL for the migrator role |
 
+Staff sign-in also needs `/wedding/<env>/code-hash-key` (a SecureString of at least 32 random characters, never reused) and `/wedding/<env>/app-origin` (the public origin, e.g. `https://staging.<domain>`, so the cross-origin check compares against it, not the function's Host). The startup check that refuses to start without them arrives with #90; until then staging and production don't mount the sign-in routes.
+
 The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).

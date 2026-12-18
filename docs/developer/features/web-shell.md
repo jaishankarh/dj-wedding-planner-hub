@@ -10,7 +10,7 @@ Spec 0.1 (issue #5), ticket #59. Decisions: [ADR-013](../../adr/013-aws-mumbai-a
 
 `web/`: Vite + React 19 + TypeScript + Tailwind CSS 4 (`@tailwindcss/vite`).
 
-- `src/Shell.tsx`: the shell page. `src/main.tsx` mounts it.
+- `src/Shell.tsx`: the system status page, shown at `/status`. `src/App.tsx` picks the screen from the path (`/` signed-in home, `/sign-in`, `/status`) and `src/main.tsx` mounts it. The sign-in screens are described in [staff-sign-in.md](staff-sign-in.md).
 - `vite.config.ts`: dev server (port `WEB_PORT`, default 5173), the `/api` proxy and the dev `/config.json` (below); Vitest settings.
 - `e2e/`: Playwright tests (`*.e2e.ts`), `routes.ts` (named routes for screenshots) and `screenshots.ts`.
 - `playwright.config.ts`: 390 px phone viewport for everything; starts the dev stack itself.
@@ -49,7 +49,7 @@ The API is always on the web app's own origin under `/api`, as CloudFront will s
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px screenshots (`<route>.png`, full page, 2× pixel density) of named routes from `web/e2e/routes.ts` into `out-dir` (default `.dev/screenshots`, git-ignored). With no routes, captures all of them. Reuses a running `run.sh` on `WEB_PORT`, or starts one. |
 | `npm --prefix web run test:all` | Type-check (`tsc -b`), lint (ESLint), unit tests (Vitest) and the Playwright end-to-end tests. `scripts/dev/test-all.sh` runs it. |
 
-To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`.
+To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`. A route written `{ path, signedIn: true }` is captured after signing in through the real flow (the code is read from the dev outbox; there is no test backdoor). The dev stack started by `run.sh` raises the code request limits so repeated sign-ins don't hit them.
 
 ### Chromium
 
@@ -57,7 +57,7 @@ Playwright uses its own Chromium when `scripts/dev/setup.sh` could install it. I
 
 ## Permissions and access checks
 
-None: the page shows only the Environment, Release and health, and holds no personal data. The TEST banner and the staging email allow-list arrive with #8.
+The status page needs no sign-in and holds no personal data. The signed-in home needs a Session ([staff-sign-in.md](staff-sign-in.md)). The TEST banner and the staging email allow-list arrive with #92.
 
 ## Tests
 

@@ -26,7 +26,7 @@ def dev_db(empty_db, app_env):
 def test_migrate_at_head_changes_nothing(dev_db, capsys):
     code, report = run(capsys, "migrate")
     assert code == 0
-    assert report == {"command": "migrate", "result": "up-to-date", "from": "0001", "to": "0001"}
+    assert report == {"command": "migrate", "result": "up-to-date", "from": "0002", "to": "0002"}
 
 
 def test_migrate_skips_and_reports_a_revision_the_code_does_not_know(dev_db, capsys):
@@ -81,7 +81,7 @@ def test_reset_and_seed_rebuilds_a_dev_database(dev_db, capsys):
     code, report = run(capsys, "reset-and-seed")
 
     assert code == 0
-    assert report == {"command": "reset-and-seed", "result": "seeded", "environment": "dev", "schema_revision": "0001"}
+    assert report == {"command": "reset-and-seed", "result": "seeded", "environment": "dev", "schema_revision": "0002"}
     assert query(dev_db, "SELECT to_regclass('public.leftover')") == [(None,)]
     assert query(dev_db, "SELECT environment, seeded_at IS NOT NULL FROM environment_marker") == [("dev", True)]
 
@@ -136,3 +136,15 @@ def test_unknown_command_is_rejected(app_env, capsys):
     app_env(app_env="dev", database_url="postgresql://postgres@127.0.0.1:1/x")
     with pytest.raises(SystemExit):
         ops.main(["drop-everything"])
+
+
+def test_dev_seed_creates_the_known_super_admin_once(dev_db, capsys):
+    from wedding_api.seed_data import KNOWN_SEED_STAFF, staff_id
+
+    run(capsys, "seed")
+    run(capsys, "seed")
+
+    assert query(dev_db, "SELECT id::text, name, email, role, active FROM users") == [
+        (str(staff_id("super-admin")), KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "super_admin", True)
+    ]
+    assert KNOWN_SEED_STAFF["email"].endswith(".invalid")

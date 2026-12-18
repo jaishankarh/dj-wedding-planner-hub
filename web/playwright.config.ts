@@ -20,6 +20,7 @@ const isScreenshots = process.env.WEDDING_SCREENSHOTS === "1";
 const webPort = Number(isScreenshots ? (process.env.WEB_PORT ?? 5173) : (process.env.E2E_WEB_PORT ?? 5179));
 const apiPort = Number(isScreenshots ? (process.env.API_PORT ?? 8000) : (process.env.E2E_API_PORT ?? 8079));
 process.env.E2E_RELEASE ??= "e2e-release";
+const rateLimits = { CODE_REQUESTS_PER_ADDRESS: "1000", CODE_REQUESTS_PER_CLIENT: "1000" };
 
 export default defineConfig({
   testDir: "e2e",
@@ -41,8 +42,9 @@ export default defineConfig({
     reuseExistingServer: isScreenshots,
     timeout: 180_000,
     stdout: "pipe",
+    // The tests sign in many times an hour, so the dev stack's code rate limits are raised.
     env: isScreenshots
-      ? { WEB_PORT: String(webPort), API_PORT: String(apiPort) }
-      : { WEB_PORT: String(webPort), API_PORT: String(apiPort), RELEASE: process.env.E2E_RELEASE },
+      ? { WEB_PORT: String(webPort), API_PORT: String(apiPort), ...rateLimits }
+      : { WEB_PORT: String(webPort), API_PORT: String(apiPort), RELEASE: process.env.E2E_RELEASE, ...rateLimits },
   },
 });

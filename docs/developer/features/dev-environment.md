@@ -41,7 +41,7 @@ All from the repo root. Each is safe to run again.
 - `APP_ENV` must be `dev`, `staging` or `production`; anything else stops startup.
 - In staging and production, the parameters under `/wedding/<APP_ENV>/` (or `SSM_PREFIX`) are read once at cold start. A parameter's last segment names the setting: `/wedding/staging/database-url` → `DATABASE_URL`. Environment variables win over SSM.
 - Dev never calls SSM. Sessions hold no AWS credentials.
-- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
+- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Sign-in settings: `CODE_HASH_KEY` (dev has an obviously fake one), `APP_ORIGIN`, `CODE_REQUESTS_PER_ADDRESS`, `CODE_REQUESTS_PER_CLIENT` (see [staff-sign-in.md](staff-sign-in.md)). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
 - Settings never print connection URLs.
 
 ### Health endpoint
@@ -70,14 +70,14 @@ Runs as the ops function in deployed stacks, holding the migrator credential (th
 | Command | Does | Refuses when |
 | :-- | :-- | :-- |
 | `migrate` | Upgrades to head. Reports `upgraded` or `up-to-date`. | Never refuses. On a revision this code doesn't know (a rollback to an older Release) it reports `skipped-unknown-revision` and changes nothing; it never downgrades. |
-| `seed` | Writes seed data. Idempotent: `seeded`, then `already-seeded`. In this spec it only sets the marker's `seeded_at`; #8 adds the seed wedding. | `APP_ENV` is production; there is no marker; the marker names another Environment. |
+| `seed` | Writes seed data. Idempotent: `seeded`, then `already-seeded`. Sets the marker's `seeded_at`; in dev also creates the known Super Admin (`seed_data.KNOWN_SEED_STAFF`). The rest of the seed wedding arrives with #91. | `APP_ENV` is production; there is no marker; the marker names another Environment. |
 | `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`. |
 
 `reset-and-seed` locks the marker row and drops the schema in the same transaction, so the check and the drop can't be separated.
 
 ## Permissions and access checks
 
-None yet: the health endpoint is public by design and returns no personal data. Staff login and the single access checks arrive with #8 and #6.
+The health endpoint is public by design and returns no personal data. Staff sign-in is in [staff-sign-in.md](staff-sign-in.md); the single access checks arrive with #6.
 
 ## Tests
 
@@ -87,6 +87,7 @@ Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABAS
 - `api/tests/test_settings.py`: `APP_ENV` values; staging and production read their SSM path; dev never reads SSM; URLs never shown.
 - `api/tests/test_migrations.py`: every revision in the repo follows the rules; a revision with `downgrade()` or without a phase is reported; upgrade from empty reaches head and writes the marker.
 - `api/tests/test_ops.py`: `migrate` at head and on an unknown revision; `seed` idempotent and refusing production and a mismatched marker; `reset-and-seed` rebuilding dev and staging and refusing production `APP_ENV`, a production marker and a missing marker.
+- `api/tests/test_staff_sign_in.py`: staff sign-in end to end; see [staff-sign-in.md](staff-sign-in.md#tests).
 - `ops/db-backup/test_handler.py`: the backup job, unchanged.
 - `web/`: type-check, lint, unit and Playwright tests; see [web-shell.md](web-shell.md#tests).
 

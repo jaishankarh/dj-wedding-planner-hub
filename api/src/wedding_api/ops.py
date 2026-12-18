@@ -23,6 +23,7 @@ import sqlalchemy as sa
 from alembic import command
 
 from .db import alembic_config, create_engine, current_revision, known_revisions
+from .seed_data import KNOWN_SEED_STAFF, staff_id
 from .settings import load_settings
 
 REFUSED = 2
@@ -66,7 +67,22 @@ def _seed(conn: sa.Connection, app_env: str) -> str:
     updated = conn.execute(
         sa.text("UPDATE environment_marker SET seeded_at = now() WHERE seeded_at IS NULL")
     ).rowcount
+    if app_env == "dev":
+        _seed_staff(conn)
     return "seeded" if updated else "already-seeded"
+
+
+def _seed_staff(conn: sa.Connection) -> None:
+    """The dev Super Admin, a fixed invented identity. Idempotent. The full roster
+    and the staging cast arrive with #91; staging's Super Admin with #90."""
+    person = KNOWN_SEED_STAFF
+    conn.execute(
+        sa.text(
+            "INSERT INTO users (id, name, email, role) VALUES (:id, :name, :email, :role)"
+            " ON CONFLICT DO NOTHING"
+        ),
+        {"id": staff_id(person["key"]), **{k: person[k] for k in ("name", "email", "role")}},
+    )
 
 
 def seed(engine: sa.Engine, app_env: str) -> dict:
