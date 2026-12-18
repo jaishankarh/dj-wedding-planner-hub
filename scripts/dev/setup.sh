@@ -44,7 +44,9 @@ fi
 
 # OpenTofu, so infra/check.sh runs fmt and validate here as CI does. No AWS
 # credentials are needed or ever installed (ADR-020); plan and apply run in GitHub Actions.
-if ! command -v tofu >/dev/null || ! tofu version | head -1 | grep -q "v${TOFU_VERSION}$"; then
+# Capture the output first: piping `tofu version` into head/grep -q can SIGPIPE it (exit 141) under pipefail.
+tofu_now="$(command -v tofu >/dev/null && tofu version 2>/dev/null || true)"
+if [[ "$tofu_now" != "OpenTofu v${TOFU_VERSION}"* ]]; then
   echo "setup: installing OpenTofu ${TOFU_VERSION}"
   tmp="$(mktemp -d)"
   base="https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}"
@@ -54,7 +56,8 @@ if ! command -v tofu >/dev/null || ! tofu version | head -1 | grep -q "v${TOFU_V
      && (cd "$tmp" && grep " $zip\$" SHA256SUMS | sha256sum -c --quiet -) \
      && (cd "$tmp" && python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extract('tofu', '.')" "$zip") \
      && $SUDO install -m 0755 "$tmp/tofu" /usr/local/bin/tofu; then
-    tofu version | head -1
+    tofu_now="$(tofu version)"
+    echo "${tofu_now%%$'\n'*}"
   else
     echo "setup: WARNING OpenTofu ${TOFU_VERSION} could not be installed; infra/check.sh will skip fmt and validate (CI runs them)." >&2
   fi

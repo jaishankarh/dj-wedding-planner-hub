@@ -73,3 +73,11 @@ Re-running the smoke check by hand is always safe: it only reads.
 **Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. The stacks reserve 5 / 1 (staging) and 20 / 2 (production) for the API and ops functions.
 
 **Fix:** request a Lambda concurrent-executions quota increase in Service Quotas (Mumbai), or set `api_reserved_concurrency` and `ops_reserved_concurrency` to `null` in that root until it arrives. Put the change in code, not the console ([infrastructure](features/infrastructure.md)).
+
+## `scripts/dev/setup.sh` exits 141 right after "OpenTofu v…"
+
+**What you see:** the `e2e-tests` job (or a fresh session's setup) prints `setup: installing OpenTofu …` and the version, then stops with exit code 141 and no `setup: done`.
+
+**Why:** the script runs with `set -o pipefail`, and `tofu version | head -1` can kill `tofu` with SIGPIPE when `head` closes the pipe first. It is a race, so it passed on some machines and failed on the CI runner.
+
+**Fixed:** `setup.sh` captures `tofu version` in a variable instead of piping it. In any script with `pipefail`, don't pipe a command into `head -1` or `grep -q`; capture its output first.
