@@ -85,15 +85,35 @@ Output (a forced production deploy):
 
 A stop has `"decision": "stop"`, one line per broken rule in `reasons` (e.g. `"Change Freeze since 2027-01-08: contract migration 0004 can't ship"`), and `"steps": []`.
 
+## The smoke check
+
+**What it does:** the last step of every deploy (`smoke` in the plan's steps) asks the live stack whether it serves what was just shipped. Spec 0.1, ticket #63. `api/src/wedding_api/smoke_check.py`, standard library only so a workflow can run it without installing the project:
+
+```sh
+uv run --project api wedding-smoke-check --base-url https://staging.<domain> --environment staging --release <commit>
+```
+
+| Check | Passes when |
+| :-- | :-- |
+| `config.json` | `/config.json` is JSON and its `environment` and `release` are the expected ones |
+| `api/health` | `/api/health` answers 200 with `database: ok`, and the same `environment` and `release` |
+| `page shell` | `/` returns the app's page (a `#root` element), not an error page |
+| `noindex` | **Staging only:** the page carries an `X-Robots-Tag` header containing `noindex` |
+
+It runs every check each time and prints one line per check (`ok   <check>` or `FAIL <check>: <why>`), then a summary. **Exit 0** when all pass, **1** when any fails (use it directly as a workflow step), **2** on a usage error. `--timeout` (default 10 seconds) applies to each request.
+
 ## Permissions and access checks
 
 None in the app. Who can deploy is decided outside the plan: write access to the repo (the builder and the Tech Deputies) to run the workflows, and the AWS OIDC trust that lets only **Deploy production** on `main` assume the production role. Agents deploy to production only on the builder's own command in chat (AGENTS.md → Dev environment).
 
 ## Tests
 
+`api/tests/test_smoke_check.py` (smoke check): a stub stack over real HTTP, one case per failure (mismatched Release, mismatched environment, unreachable database, missing `noindex` on staging but not elsewhere, missing page shell, `config.json` not JSON, unreachable stack, every failure reported, exit codes), and `web/e2e/smoke.e2e.ts` runs the real CLI against the dev stack (passes on a matching Release, fails on another).
+
 `api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The workflow YAML itself is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it.
 
 ## Known issues
 
+- The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 - The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
 - `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change.

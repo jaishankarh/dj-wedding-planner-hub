@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 wedding-ops = "wedding_api.ops:main"
 wedding-deploy-plan = "wedding_api.deploy_plan:main"
+wedding-smoke-check = "wedding_api.smoke_check:main"
 
 [dependency-groups]
 dev = [
