@@ -1,6 +1,6 @@
 # Build Plan
 
-Build in thin vertical slices, each usable end to end, in the order the domain depends on itself. Terms follow [GLOSSARY.md](GLOSSARY.md); decisions follow the [ADRs](adr/).
+Build in thin vertical slices, each usable end to end, in the order the domain depends on itself. Terms follow [GLOSSARY.md](GLOSSARY.md); decisions follow the [ADRs](https://github.com/jaishankarh/dj-wedding-planner-hub/tree/main/docs/adr).
 
 **Email first, WhatsApp personal.** WhatsApp is one Channel among several and is sent only in Personal mode (ADR-011), so nothing waits on Meta: invitations, RSVPs, the Card QR and reply triage all run on email, and WhatsApp messages are filled in by the app and sent by a person.
 

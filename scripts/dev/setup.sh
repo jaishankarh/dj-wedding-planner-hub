@@ -3,7 +3,7 @@
 # The Claude Code cloud environment runs and caches this; .devcontainer uses it too.
 #
 #   PostgreSQL 16, uv, the API's Python dependencies, the web app's Node
-#   dependencies (web/), Playwright with Chromium and OpenTofu (for infra/check.sh).
+#   dependencies (web/), the docs site tooling (docs-site/), Playwright with Chromium and OpenTofu (for infra/check.sh).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
@@ -26,6 +26,9 @@ fi
 
 echo "setup: Python dependencies (api/)"
 "$UV" sync --project "$REPO/api" --frozen --quiet
+
+echo "setup: docs site tooling (docs-site/: pinned MkDocs Material, from PyPI via uv)"
+"$UV" sync --project "$REPO/docs-site" --frozen --quiet
 
 if [ -f "$REPO/web/package.json" ]; then
   echo "setup: Node dependencies (web/)"

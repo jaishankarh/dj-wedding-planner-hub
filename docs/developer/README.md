@@ -1,6 +1,6 @@
 # Developer manual
 
-For anyone building on or taking over this app. Read [AGENTS.md](../../AGENTS.md) first: it holds the rules every change keeps.
+For anyone building on or taking over this app. Read [AGENTS.md](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/AGENTS.md) first: it holds the rules every change keeps.
 
 | Page | What's in it |
 | :-- | :-- |

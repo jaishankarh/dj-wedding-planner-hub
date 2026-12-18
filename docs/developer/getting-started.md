@@ -15,7 +15,7 @@ Once, in the Claude Code cloud environment's settings, set the setup script to:
 scripts/dev/setup.sh
 ```
 
-It installs PostgreSQL 16, uv, the API's Python dependencies, the web app's Node dependencies (`web/`) and Playwright with Chromium, and is cached between sessions. If Playwright's download host is blocked by the environment's network settings, it warns and carries on; Playwright then uses an installed Chrome or Chromium (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Allow `cdn.playwright.dev` to get Playwright's own Chromium.
+It installs PostgreSQL 16, uv, the API's Python dependencies, the docs site tooling (`docs-site/`, pinned MkDocs Material from PyPI), the web app's Node dependencies (`web/`) and Playwright with Chromium, and is cached between sessions. If Playwright's download host is blocked by the environment's network settings, it warns and carries on; Playwright then uses an installed Chrome or Chromium (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Allow `cdn.playwright.dev` to get Playwright's own Chromium.
 
 Each session then starts itself: the SessionStart hook in `.claude/settings.json` runs `scripts/dev/session-start.sh`, which starts Postgres, creates the `wedding_dev` database, migrates (writing the Environment Marker `dev`) and seeds. Running it again does nothing extra.
 
@@ -25,9 +25,10 @@ From the repo root:
 
 | Command | What it does |
 | :-- | :-- |
-| `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, and the web app's type-check, lint, unit and Playwright tests |
+| `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, the strict docs builds, and the web app's type-check, lint, unit and Playwright tests |
 | `scripts/dev/run.sh` | The API and web app together against the seed data: open `http://127.0.0.1:5173`; the API is under `/api` |
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | 390 px phone screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`) |
+| `scripts/dev/docs.sh preview` | Build the docs site and serve it at `http://127.0.0.1:8002` (manuals at `/manuals/`); `docs.sh build` only builds. See [features/docs-site.md](features/docs-site.md) |
 | `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
@@ -36,7 +37,7 @@ From the repo root:
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
 
-**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five jobs: `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
+**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five required jobs (plus `docs-build`, the two strict docs builds, which is not yet required): `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
 
 ## On a computer (Codespaces)
 

@@ -28,7 +28,7 @@ In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end
 
 ## Restore the latest backup into a new database
 
-Full details: [`ops/db-backup/README.md`](../ops/db-backup/README.md).
+Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md).
 
 1. Create an empty PostgreSQL, e.g. a new Supabase project in Mumbai, or AWS RDS in `ap-south-1` with *Publicly accessible* on.
 2. Fetch and restore the newest backup:

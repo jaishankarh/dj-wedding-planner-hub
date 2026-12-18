@@ -85,7 +85,7 @@ flowchart LR
 | Job Lambdas + EventBridge Scheduler | Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
 | Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
 | S3 private bucket + KMS | ID Proofs, tickets, vouchers, invoices | [ADR-005](../adr/005-guest-uploads-and-id-security.md) |
-| Backup Lambda + backup bucket | Hourly portable `pg_dump`, Object Lock | [`ops/db-backup`](../../ops/db-backup/README.md) |
+| Backup Lambda + backup bucket | Hourly portable `pg_dump`, Object Lock | [`ops/db-backup`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md) |
 | Amazon SES | Bulk email, One-Time Codes, Guest Notices, inbound replies | [ADR-011](../adr/011-channel-agnostic-dispatch-email-first.md) |
 | Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |
