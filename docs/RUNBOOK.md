@@ -42,6 +42,15 @@ Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedd
 
 You lose at most the changes since the last hourly backup.
 
+## A staff person lost a device
+
+Use this when a phone is lost or stolen, or someone can't reach their own devices. Sessions are server-side, so signing out takes effect on the very next request from that device. (The docs site may keep working for up to 15 minutes more, because of the Docs Pass.)
+
+1. If the person can still sign in on another device, they open the home screen and tap **Sign out other devices** (manual: *Your devices*). Done.
+2. Otherwise a Tech Deputy runs the ops command for that person's email: `uv run --project api wedding-ops sign-out-person --email <address>` in a cloud session against dev, or for staging and production invoke the ops function with `{"command": "sign-out-person", "email": "<address>"}` (GitHub Actions' ops invoke step or the Lambda console). Never paste the address into chat or issues.
+3. The report is `{"command": "sign-out-person", "result": "signed-out", "sessions_ended": N}`: a count only. `0` means they had no live session (or the address has no account). It is safe to run again.
+4. Ask the person to sign in again with a new code. If the phone was stolen and the email app on it is unlocked, they should also secure their email account. If they are no longer to have access, the Super Admin deactivates them (Spec 1.1's People screen); the command also works on deactivated people.
+
 ## Email isn't going out
 
 1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates.

@@ -4,11 +4,13 @@
  *
  * A route is a path, or `{ path, signedIn: true }` for a screen that needs a
  * session: the screenshot signs in through the real flow first (no backdoor).
+ * `otherDevices: n` first signs the same person in on n other (phone-like) devices.
  */
-export type Route = string | { path: string; signedIn: true };
+export type Route = string | { path: string; signedIn: true; otherDevices?: number };
 
 export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
   home: { path: "/", signedIn: true },
+  devices: { path: "/", signedIn: true, otherDevices: 2 },
 };

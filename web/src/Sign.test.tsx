@@ -106,3 +106,51 @@ describe("signed-in home", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/sign-in"));
   });
 });
+
+describe("my devices", () => {
+  const devices = [
+    { id: "s2", device_label: "Safari on Mac", signed_in_at: "2027-01-04T11:00:00Z", last_used_at: "2027-01-04T11:20:00Z", current: true },
+    { id: "s1", device_label: "Chrome on Android", signed_in_at: "2027-01-03T09:00:00Z", last_used_at: "2027-01-04T08:00:00Z", current: false },
+  ];
+
+  it("lists my devices, marks this one, and signs out the others", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+    let list = devices;
+    const fetchMock = serve({
+      "/api/auth/me": () => ({ body: me }),
+      "/api/auth/sessions": () => ({ body: { sessions: list } }),
+      "/api/auth/sign-out-others": () => {
+        list = devices.slice(0, 1);
+        return { body: { ended: 1 } };
+      },
+    });
+    render(<App />);
+
+    const rows = await screen.findAllByTestId("device");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Safari on Mac");
+    expect(rows[0]).toHaveTextContent("This device");
+    expect(rows[1]).toHaveTextContent("Chrome on Android");
+    expect(rows[1]).not.toHaveTextContent("This device");
+
+    await user.click(screen.getByRole("button", { name: "Sign out other devices" }));
+
+    await waitFor(() => expect(screen.getAllByTestId("device")).toHaveLength(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Signed out of 1 other device");
+    expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/auth/sign-out-others" && init?.method === "POST")).toBe(true);
+  });
+
+  it("offers no sign-out-others button when this is the only device", async () => {
+    window.history.replaceState(null, "", "/");
+    serve({
+      "/api/auth/me": () => ({ body: me }),
+      "/api/auth/sessions": () => ({ body: { sessions: devices.slice(0, 1) } }),
+    });
+    render(<App />);
+
+    await screen.findAllByTestId("device");
+    expect(screen.queryByRole("button", { name: "Sign out other devices" })).not.toBeInTheDocument();
+    expect(screen.getByText("This is the only device you're signed in on.")).toBeInTheDocument();
+  });
+});
