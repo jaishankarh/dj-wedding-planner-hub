@@ -85,6 +85,21 @@ Output (a forced production deploy):
 
 A stop has `"decision": "stop"`, one line per broken rule in `reasons` (e.g. `"Change Freeze since 2027-01-08: contract migration 0004 can't ship"`), and `"steps": []`.
 
+## Migration facts
+
+**What it does:** gives the Deploy Plan its two migration facts, `pending_migrations` and `database_revision_known`, without a database credential on the runner (Spec 0.1, ticket #70; #72 and #74 use it too). `api/src/wedding_api/deploy_facts.py`:
+
+```sh
+uv run --project api wedding-deploy-facts --current-revision <schema_revision from the live /api/health>
+```
+
+- The runner reads `schema_revision` from the deployed stack's `/api/health` (no personal data, no credential), then asks the code it is about to deploy. Leave `--current-revision` out (or pass `none`) for an empty database: every migration is pending.
+- `pending_migrations`: the revisions after the stack's, oldest first, each with its `phase` (`null` when a revision declares none; the Deploy Plan counts that as contract).
+- `database_revision_known` is `false` when the stack's revision isn't in this code's migration chain. That is a rollback to an earlier Release: nothing is pending, and the Deploy Plan picks `skip-migrations-rollback`.
+- Prints JSON and exits 0. A broken migration chain exits 2 with `{"error": "..."}` on stderr, which must stop the deploy.
+
+Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty database, unknown revision, no phase, the repo's real migrations, the command).
+
 ## CI
 
 **What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into five jobs. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy.
