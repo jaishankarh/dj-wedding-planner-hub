@@ -303,3 +303,19 @@ class RegionStateAndSecrets(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloudShellScript(unittest.TestCase):
+    """CloudShell's home folder holds only about 1 GB; the AWS provider alone fills it (#65)."""
+
+    script = (pathlib.Path(__file__).resolve().parents[1] / "cloudshell.sh").read_text()
+
+    def test_keeps_provider_plugins_out_of_home(self):
+        self.assertRegex(self.script, r'(?m)^export TF_DATA_DIR="\$\{TF_DATA_DIR:-/tmp/')
+
+    def test_installs_tofu_outside_home(self):
+        self.assertNotIn('${HOME}/.local/bin', self.script)
+
+    def test_checks_free_space_before_init(self):
+        self.assertIn("df ", self.script)
+        self.assertLess(self.script.index("df "), self.script.index("tofu init"))

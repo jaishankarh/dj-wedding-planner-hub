@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fix: bootstrap `cloudshell.sh` keeps OpenTofu and its plugins in `/tmp` and checks free space, since CloudShell's home folder is too small (#65); getting-started, troubleshooting.
 - Web app shell: React + TypeScript + Tailwind (Vite) page showing Environment, Release and API health from `/config.json`; `scripts/dev/run.sh` (API + web together), `scripts/dev/screenshots.sh` (390 px), Playwright and web checks in `scripts/dev/test-all.sh`, `.devcontainer` (Spec 0.1, #59); developer page `features/web-shell.md`, dev-environment, getting-started, architecture, AGENTS.md.
 - Providers: object storage and email interfaces with fakes (local disk, dev outbox page) and S3/SES adapters, a provider registry that refuses fakes in staging and production and AWS in dev (Spec 0.1, #61); developer page `features/providers.md`, architecture, getting-started, glossary.
 - Deploy Plan: the deploy rules (production only from `main`, required checks and Forced Deploy, Change Freeze, `reset-and-seed` only on staging, rollback, image reuse, Tech Deputy notifications) as a tested pure function and the `wedding-deploy-plan` CLI (Spec 0.1, #62); developer page `features/deploys.md`, GLOSSARY (Release, Forced Deploy, Change Freeze, Tech Deputy).

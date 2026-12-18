@@ -72,10 +72,10 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
     bash cloudshell.sh
     ```
 
-    Git asks for a username (your GitHub username) and a password: paste the token.
+    Paste one line at a time: a line pasted while Git is asking for a username is taken as the answer. Git asks for your GitHub username (for example `jaishankarh`, not your email) and a password: paste the token. If it doesn't ask, the repository is public and no token is needed to clone.
 
     Until PR #76 merges, the bootstrap code is only on branch `spec/5-deploy-pipeline`, hence `-b`. Once it is on `main`, leave `-b spec/5-deploy-pipeline` out.
-4. The script installs OpenTofu, then shows the AWS account number. Type `yes` if it is the wedding account.
+4. The script installs OpenTofu into `/tmp` (CloudShell's home folder is too small for its plugins), then shows the AWS account number. Type `yes` if it is the wedding account.
 5. Paste the token again when asked. The input is hidden and the token is not saved.
 6. Read the plan. The first time, it only **creates** resources: 22 of them, and none to destroy. Type `yes` to apply.
 7. The script copies its state to the bucket and prints the outputs (bucket, key, role ARNs). None of them are secret. Paste them into the bootstrap ticket and set them as repository variables (GitHub → Settings → Secrets and variables → Actions → Variables): `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`, `TOFU_STATE_BUCKET`.
