@@ -133,6 +133,8 @@ def check_sign_in_secrets(settings: Settings) -> None:
         problems.append("APP_ORIGIN is missing")
     elif not settings.app_origin.startswith("https://"):
         problems.append("APP_ORIGIN must start with https://")
+    if not settings.docs_origin:  # without it the Docs Pass endpoint would silently not be mounted
+        problems.append("DOCS_ORIGIN is missing")
     if not settings.super_admin_email:
         problems.append("SUPER_ADMIN_EMAIL is missing")
     if not settings.super_admin_name:

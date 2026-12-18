@@ -47,6 +47,23 @@ class VerifyRequest(BaseModel):
     code: str = Field(max_length=32)
 
 
+# Attributes the session cookie is set and cleared with; one place so they can't drift.
+COOKIE_ATTRIBUTES = {"path": "/", "secure": True, "httponly": True, "samesite": "lax"}
+
+
+class NotSignedIn(Exception):
+    """Raised by the `signed_in_user` dependency; the app answers it with a bare 401."""
+
+
+def not_signed_in_response(request: Request, exc: NotSignedIn) -> Response:
+    return Response(status_code=401)
+
+
+def public_user(user) -> dict[str, str]:
+    """The only user fields the API shows (verify and who-am-I)."""
+    return {"id": str(user.id), "name": user.name, "email": user.email, "role": user.role}
+
+
 def normalise_email(email: str) -> str:
     return email.strip().lower()
 
@@ -91,6 +108,12 @@ def auth_router(
     def current_user(request: Request) -> SignedInUser | None:
         return sessions.resolve(request.cookies.get(COOKIE))
 
+    def signed_in_user(request: Request) -> SignedInUser:
+        user = current_user(request)
+        if user is None:
+            raise NotSignedIn
+        return user
+
     @router.post("/code")
     def request_code(body: CodeRequest, request: Request):
         address = normalise_email(body.email)
@@ -123,39 +146,29 @@ def auth_router(
         if verdict != codes.OK:
             return JSONResponse({"error": verdict}, status_code=400)
         token, _ = sessions.start(user.id, device_label(request.headers.get("user-agent")))
-        response = JSONResponse({"id": str(user.id), "name": user.name, "email": user.email, "role": user.role})
-        response.set_cookie(
-            COOKIE, token, max_age=int(SESSION_LIFE.total_seconds()), path="/", secure=True, httponly=True, samesite="lax"
-        )
+        response = JSONResponse(public_user(user))
+        response.set_cookie(COOKIE, token, max_age=int(SESSION_LIFE.total_seconds()), **COOKIE_ATTRIBUTES)
         log.info("signed in user=%s", user.id)
         return response
 
     @router.get("/me")
-    def me(user: SignedInUser | None = Depends(current_user)):
-        if user is None:
-            return Response(status_code=401)
-        return {"id": str(user.id), "name": user.name, "email": user.email, "role": user.role}
+    def me(user: SignedInUser = Depends(signed_in_user)):
+        return public_user(user)
 
     @router.post("/sign-out")
-    def sign_out(user: SignedInUser | None = Depends(current_user)):
-        if user is None:
-            return Response(status_code=401)
+    def sign_out(user: SignedInUser = Depends(signed_in_user)):
         sessions.end(user.session_id)
         response = JSONResponse({"ok": True})
-        response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+        response.delete_cookie(COOKIE, **COOKIE_ATTRIBUTES)
         log.info("signed out user=%s", user.id)
         return response
 
     @router.get("/sessions")
-    def my_sessions(user: SignedInUser | None = Depends(current_user)):
-        if user is None:
-            return Response(status_code=401)
+    def my_sessions(user: SignedInUser = Depends(signed_in_user)):
         return {"sessions": sessions.list_for_user(user.id, current=user.session_id)}
 
     @router.post("/sign-out-others")
-    def sign_out_others(user: SignedInUser | None = Depends(current_user)):
-        if user is None:
-            return Response(status_code=401)
+    def sign_out_others(user: SignedInUser = Depends(signed_in_user)):
         ended = sessions.end_all(user.id, keep=user.session_id, reason="signed-out-others")
         log.info("signed out other devices user=%s count=%d", user.id, ended)
         return {"ended": ended}

@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from .auth import auth_router, origin_allowed, utcnow
+from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import create_engine, current_revision
 from .one_time_codes import OneTimeCodes
 from .providers.registry import build_providers
@@ -31,6 +31,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.state.settings = settings
     api.state.providers = providers
     api.state.engine = engine
+
+    api.add_exception_handler(NotSignedIn, not_signed_in_response)
 
     @api.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):

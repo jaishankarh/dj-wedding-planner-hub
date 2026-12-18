@@ -1,6 +1,6 @@
 # Docs site builds
 
-**What it does:** turns the Markdown in `docs/` into a website (search, phone layout, Mermaid diagrams) with MkDocs Material. Two separate builds, because the two areas have different readers ([ADR-026](../../adr/026-docs-site-on-cloudfront-behind-staff-login.md)): the **staff build** is `docs/manuals/` alone, with its own search index; the **full build** is everything else in `docs/` (developer manual, runbook, ADRs, requirements, build plan). The staff login in front of it is the [Docs Pass](docs-pass.md); this page covers the builds and the hosting.
+**What it does:** turns the Markdown in `docs/` into a website (search, phone layout, Mermaid diagrams) with MkDocs Material. Two separate builds, because the two areas have different readers ([ADR-026](../../adr/026-docs-site-on-cloudfront-behind-staff-login.md)): the **staff build** is `docs/manuals/` alone, with its own search index; the **full build** is everything else in `docs/` (developer manual, runbook, ADRs, requirements, build plan). The staff sign-in in front of it is the [Docs Pass](docs-pass.md); this page covers the builds and the hosting.
 
 Spec 0.4 (issue #8), tickets #89 (builds) and #95 (hosting and publishing).
 

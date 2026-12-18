@@ -100,7 +100,7 @@ function decide(request, config, now) {
   };
 }
 
-// CloudFront entry point. The deploy (#94) fills EDGE_CONFIG with the environment and
+// CloudFront entry point. The deploy (#95) fills EDGE_CONFIG with the environment and
 // origins; the verification keys come from the function's key-value store, filled from SSM.
 var EDGE_CONFIG = { environment: "__ENVIRONMENT__", docsOrigin: "__DOCS_ORIGIN__", appOrigin: "__APP_ORIGIN__" };
 

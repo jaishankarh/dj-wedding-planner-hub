@@ -65,7 +65,7 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 **What it's for:** trying the app on invented data. Staging never holds real people.
 
-**Who can do it:** anyone the Super Admin gives a staging login. The invented Inviters are Nikhil Fakename, Shruti Pretendia and Rohan Makebelieve; a fourth, Vikram Formerly, is deactivated and cannot sign in.
+**Who can do it:** anyone the Super Admin gives a staging sign-in. The invented Inviters are Nikhil Fakename, Shruti Pretendia and Rohan Makebelieve; a fourth, Vikram Formerly, is deactivated and cannot sign in.
 
 **Steps**
 

@@ -140,7 +140,7 @@ def test_the_ops_function_handler_fails_the_invocation_on_a_refusal(staging_db, 
 
 SECRET_VALUES = {
     "code_hash_key": "c" * 40, "docs_pass_key": "d" * 40,
-    "app_origin": "https://staging.wedding.test",
+    "app_origin": "https://staging.wedding.test", "docs_origin": "https://docs.staging.wedding.test",
     "super_admin_email": OWNER, "super_admin_name": "Asha Owner",
 }
 
