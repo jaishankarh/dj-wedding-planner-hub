@@ -103,6 +103,24 @@ data "aws_iam_policy_document" "staging_permissions" {
     resources = ["*"]
   }
 
+  # Edge functions are named wedding-staging-*; key-value stores are named by id and
+  # neither carries tags. The stores cannot be limited to staging (same known gap as above).
+  statement {
+    sid     = "StagingEdgeFunctions"
+    effect  = "Allow"
+    actions = ["cloudfront:*Function*"]
+    resources = [
+      "arn:aws:cloudfront::${local.account_id}:function/${local.staging_prefix}*",
+    ]
+  }
+
+  statement {
+    sid       = "KeyValueStores"
+    effect    = "Allow"
+    actions   = ["cloudfront:*KeyValueStore*", "cloudfront-keyvaluestore:*"]
+    resources = ["arn:aws:cloudfront::${local.account_id}:key-value-store/*"]
+  }
+
   # staging.<domain> records in the zone the production root owns.
   statement {
     sid       = "StagingDnsRecords"

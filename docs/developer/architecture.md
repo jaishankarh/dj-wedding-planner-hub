@@ -15,7 +15,7 @@ flowchart LR
   subgraph AWS["AWS Mumbai (ap-south-1)"]
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
-    DOCS["Docs site<br/>docs.domain, behind staff login"]
+    DOCS["Docs site<br/>docs.domain: private S3 + CloudFront,<br/>edge function checks the Docs Pass"]
     API["API Lambda<br/>FastAPI container, one access check<br/>settings from SSM at cold start"]
     OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
@@ -72,7 +72,7 @@ flowchart LR
   ROLES --> TFS
   GA --> STG
   GA -->|Deploy production| AWS
-  GA -->|build docs| DOCS
+  GA -->|"build + publish docs<br/>(staging on push, production with Deploy production)"| DOCS
 ```
 
 ## The pieces
@@ -92,7 +92,7 @@ flowchart LR
 | Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
 | OpenTofu (`infra/`) | Defines both stacks; encrypted state in S3 Mumbai | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md) |
 | Bootstrap (`infra/bootstrap`) and deploy roles | Applied once by hand from CloudShell: the state bucket and its KMS key, the GitHub OIDC provider, and three roles. The plan role is read-only, for pull requests. The staging role is trusted only by the staging workflows and limited to `wedding-staging-*`. The production role is trusted only by **Deploy production** on `main`. See [getting-started.md](getting-started.md#bootstrap-the-aws-account) | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md), [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
-| Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront behind the staff login | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
+| Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront; an edge function checks the 15-minute Docs Pass the app issues to signed-in staff ([hosting](features/docs-site.md#hosting)) | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |
 | Cloud sessions, GitHub Actions, staging | Build, test and deploy with seed data only; a session sets itself up with `scripts/dev/setup.sh` and the session-start hook ([dev-environment](features/dev-environment.md)); fake storage and email keep everything on local disk, with a dev outbox page ([providers](features/providers.md)) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 
 _Keep this page true: when a change adds, removes or moves a piece, update the diagram and table in the same change (and the whiteboard if you can)._

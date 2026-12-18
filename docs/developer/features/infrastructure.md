@@ -16,6 +16,7 @@ infra/
     registry/       ECR repository: immutable tags, lifecycle keeps recent Releases
     storage/        private bucket (own KMS key) and public bucket (CloudFront only)
     app/            API and ops functions, their roles, log groups, Function URL
+    docs/           docs site: private bucket, CloudFront, Docs Pass edge function and key-value store ([docs site](docs-site.md#hosting))
     cdn/            CloudFront: web app from the public bucket, /api/* to the API
     email/          SES configuration set
     scheduler/      EventBridge Scheduler group and execution role

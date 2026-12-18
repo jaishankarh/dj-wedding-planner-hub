@@ -20,3 +20,4 @@ else
 fi
 
 python3 -m unittest discover -s "${here}/bootstrap/tests" -t "${here}/bootstrap/tests"
+python3 -m unittest discover -s "${here}/modules/docs/tests" -t "${here}/modules/docs/tests"

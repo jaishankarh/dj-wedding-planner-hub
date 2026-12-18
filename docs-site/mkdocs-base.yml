@@ -1,6 +1,7 @@
 # Shared by both docs builds (ADR-026). Paths are relative to this file.
 theme:
   name: material
+  custom_dir: overrides
   features:
     - navigation.instant
     - navigation.top
@@ -18,6 +19,9 @@ markdown_extensions:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
+extra:
+  # Staging's build sets DOCS_TEST_BANNER=1 (overrides/main.html shows the TEST banner).
+  test_banner: !ENV [DOCS_TEST_BANNER, false]
 plugins:
   - search
 # Strict: any warning (broken link, missing anchor) fails the build.

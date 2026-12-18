@@ -1,0 +1,35 @@
+# Deploy production: started by hand (or by the builder's command to an agent), never by a
+# push (ADR-020). The OIDC role trusts this file on main only. Today it only publishes the
+# docs of the commit being deployed (Spec 0.4 #95); the Deploy Plan, the API and web deploy,
+# the forced-deploy rules and the smoke check join it with Spec 0.1's deploy tickets.
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to deploy (default: the tip of main). Use an earlier commit to roll back.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    name: publish-docs-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: ./.github/actions/publish-docs
+        with:
+          environment: production
+          role: ${{ vars.AWS_ROLE_DEPLOY_PRODUCTION }}

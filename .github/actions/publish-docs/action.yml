@@ -1,0 +1,31 @@
+name: Publish the docs
+description: >-
+  Builds the docs of the checked-out commit (staff and full, strict) and publishes them to one
+  environment (ADR-026, ADR-028). A composite action, not a reusable workflow, so the OIDC token
+  still names the calling deploy workflow, which is what the deploy roles trust.
+inputs:
+  environment:
+    description: staging or production
+    required: true
+  role:
+    description: ARN of the environment's deploy role
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+    - run: uv sync --project docs-site --frozen
+      shell: bash
+    - name: Build the docs (strict) and lay them out as hosted
+      shell: bash
+      env:
+        # Staging's docs carry the TEST banner (ADR-020); production's do not.
+        DOCS_TEST_BANNER: ${{ inputs.environment == 'staging' && '1' || '' }}
+      run: scripts/dev/docs.sh assemble "$RUNNER_TEMP/docs-hosted"
+    - uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.role }}
+        aws-region: ap-south-1
+    - name: Publish
+      shell: bash
+      run: scripts/docs/publish.sh "${{ inputs.environment }}" "$RUNNER_TEMP/docs-hosted"
