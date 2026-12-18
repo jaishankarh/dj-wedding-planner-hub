@@ -51,6 +51,23 @@ Use this when a phone is lost or stolen, or someone can't reach their own device
 3. The report is `{"command": "sign-out-person", "result": "signed-out", "sessions_ended": N}`: a count only. `0` means they had no live session (or the address has no account). It is safe to run again.
 4. Ask the person to sign in again with a new code. If the phone was stolen and the email app on it is unlocked, they should also secure their email account. If they are no longer to have access, the Super Admin deactivates them (Spec 1.1's People screen); the command also works on deactivated people.
 
+## A staff person can't sign in
+
+1. Ask what the screen says. *"That code isn't right"*, *"expired"*, *"already used"* or *"a newer code was sent"* mean they need one **Send a new code** and must use only the latest email. After 5 wrong tries a code is dead. *"Too many requests"* clears within an hour (5 requests per address and 30 per network address per hour).
+2. No email at all: follow [Sign-in codes aren't arriving](#sign-in-codes-arent-arriving).
+3. The app gives the same answer for every address, so it never says whether someone is known. Check the person is active (Spec 1.1's People screen; until then, ask a developer) and that they are using the address the families gave. Deactivated people are refused on purpose.
+4. Their phone was lost: [A staff person lost a device](#a-staff-person-lost-a-device).
+5. The Super Admin's address is fixed by the deployment settings (`super-admin-email`). There is no break-glass sign-in that skips email: if the Super Admin can't read that mailbox, recover the mailbox first.
+
+## Sign-in codes aren't arriving
+
+People already signed in are **not** affected: a Session lasts 30 days and keeps working even if email is down. Only new sign-ins fail.
+
+1. Check the logs for `sign-in code sent` (mail handed to SES) or `sign-in code not sent` (the send failed; the caller never sees this). Lines carry a user id, never an address. Nothing at all means the request never got past the rate limit or the address is unknown or deactivated.
+2. If sends fail, follow [Email isn't going out](#email-isnt-going-out): SES out of the sandbox, not paused, `codes@` sending from the verified domain, bounce and complaint rates.
+3. In **staging** only the family mailbox (any `+tag`) is mailed; everything else is refused and logged as `staging email refused` with no address. Check `email-allow-list` in SSM, and look for `[TEST]` in the subject.
+4. Tell the person to ask for one new code and wait: asking again voids the earlier code, so the newest email is the only one that works.
+
 ## Email isn't going out
 
 1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates.

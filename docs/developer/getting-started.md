@@ -32,7 +32,7 @@ From the repo root:
 | `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
-| `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
+| `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).

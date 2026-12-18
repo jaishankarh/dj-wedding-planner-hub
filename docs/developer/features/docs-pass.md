@@ -2,7 +2,7 @@
 
 **What it does:** lets a signed-in staff person open the docs site without a second login. The app gives their browser a **Docs Pass**: a 15-minute, signed cookie naming only an opaque user id, the docs area (`manuals` or `all`) and an expiry. A CloudFront Function at the docs host checks the pass; it never sees the 30-day Session cookie, which stays on the app host.
 
-Spec 0.4 (issue #8), ticket #93. Decision: [ADR-028](../../adr/028-server-side-staff-sessions-and-short-docs-pass.md) (amends [ADR-026](../../adr/026-docs-site-on-cloudfront-behind-staff-login.md)). The hosting (CloudFront, key-value store, DNS, publishing) is #95 and is described in [docs site builds](docs-site.md#hosting); this page covers the endpoint, the function's code and their tests. Related: [staff sign-in](staff-sign-in.md), [docs site builds](docs-site.md).
+Spec 0.4 (issue #8), ticket #93 (the pass and the edge function; hosting is #95). Decision: [ADR-028](../../adr/028-server-side-staff-sessions-and-short-docs-pass.md) (amends [ADR-026](../../adr/026-docs-site-on-cloudfront-behind-staff-login.md)). The hosting (CloudFront, key-value store, DNS, publishing) is #95 and is described in [docs site builds](docs-site.md#hosting); this page covers the endpoint, the function's code and their tests. Related: [staff sign-in](staff-sign-in.md), [docs site builds](docs-site.md).
 
 ## How it works
 
@@ -23,7 +23,7 @@ reader opens docs.<domain>/manuals/admin/
 - `docs_area(role)` is the one decision: Super Admin `all`, everyone else `manuals`. Spec 1.1 extends it for View Developer Docs.
 - `GET /api/auth/docs-pass?next=…` resolves the Session (the User must be active, checked on this request). With none it redirects to `/sign-in?next=<this endpoint with the wanted page>`. Otherwise it signs a pass and redirects to the wanted page.
 - `next` is accepted only as a path on the docs host, or a full URL whose scheme and host are exactly the docs origin (`DOCS_ORIGIN`). Anything else (another host, `//host`, userinfo, a relative path, control characters or backslashes) goes to the docs root `/`; the edge sends `manuals` users on to `/manuals/`. Fragments are dropped.
-- The route is mounted only when `DOCS_PASS_KEY` and `DOCS_ORIGIN` are set. Dev has fake values (`http://127.0.0.1:8002`, the docs preview) and never calls SSM. In staging and production they come from SSM (`docs-pass-key`, `docs-origin`, `docs-cookie-domain`; names in [getting-started](../getting-started.md)); the startup check that refuses to start without them arrives with #90.
+- The route is mounted only when `DOCS_PASS_KEY` and `DOCS_ORIGIN` are set. Dev has fake values (`http://127.0.0.1:8002`, the docs preview) and never calls SSM. In staging and production they come from SSM (`docs-pass-key`, `docs-origin`, `docs-cookie-domain`; names in [getting-started](../getting-started.md)); staging and production refuse to start without `DOCS_PASS_KEY` (at least 32 characters), checked by `check_sign_in_secrets` ([staff-sign-in](staff-sign-in.md#the-super-admin-from-configuration-and-startup-checks-91)). A missing `DOCS_ORIGIN` only leaves the endpoint unmounted.
 - Signing out or deactivating someone does **not** revoke a pass already issued: it works until it expires, at most 15 minutes (ADR-028, tested).
 
 ### The edge function (`docs-site/edge/edge.js`)
@@ -65,6 +65,6 @@ None beyond "signed in": the docs area is the only decision, in `docs_area`. The
 
 ## Known issues
 
-- The hosting is code only so far (#95); the CloudFront Functions runtime has not run it yet.
+- The hosting (#95) is code only so far: nothing has been applied, so the CloudFront Functions runtime has not run the function yet.
 - The CloudFront Functions runtime itself (`require("crypto")`, `base64url`, `kvs`) is covered only by Node's equivalents in tests; check it on first deploy.
-- A skew between the app's and the edge's clocks shortens or lengthens a pass slightly.
+- A skew between the app's and the edge's clocks shortens or lengthens a pass slightly. The expiry is a point in time set by the app and judged by CloudFront, so a reader's own device clock doesn't matter. See [troubleshooting](../troubleshooting.md#docs-site-redirect-loop-or-not-open-to-you-for-someone-who-should-get-in).

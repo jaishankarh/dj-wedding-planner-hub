@@ -76,7 +76,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
   - `scripts/dev/screenshots.sh [out-dir] [route ...]`: write 390 px screenshots of named routes (`web/e2e/routes.ts`; add new screens there) into `out-dir` (default `.dev/screenshots`). Send the PNGs of screens you changed.
   - `scripts/dev/api.sh`: run the API alone on port 8000 (`/api/health`).
   - `scripts/dev/pg.sh start|stop|status|url`: the session's Postgres (port 54316, data in `/tmp`).
-  - `uv run --project api wedding-ops migrate|seed|reset-and-seed|ensure-super-admin`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
+  - `uv run --project api wedding-ops migrate|seed|reset-and-seed|ensure-super-admin|sign-out-person --email <address>`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
   - `uv run --project api wedding-deploy-facts [--current-revision <rev>]`: the Deploy Plan's migration facts (pending migrations, revision known) from the live stack's schema revision.
   - `uv run --project api wedding-deploy-plan [facts.json]`: the Deploy Plan every deploy workflow calls; the deploy rules live there, not in workflow YAML (details in [`docs/developer/features/deploys.md`](docs/developer/features/deploys.md)).
 

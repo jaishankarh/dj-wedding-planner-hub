@@ -16,8 +16,8 @@ flowchart LR
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
     DOCS["Docs site<br/>docs.domain: private S3 + CloudFront,<br/>edge function checks the Docs Pass"]
-    API["API Lambda<br/>FastAPI container, one access check<br/>settings from SSM at cold start"]
-    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed<br/>holds the migrator credential"]
+    API["API Lambda<br/>FastAPI container, one access check<br/>staff sign-in: server-side Sessions, issues the Docs Pass<br/>settings from SSM at cold start"]
+    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump"]
@@ -32,7 +32,7 @@ flowchart LR
   end
 
   subgraph Data["Real personal data (Mumbai)"]
-    DB[("Supabase Postgres<br/>production records")]
+    DB[("Supabase Postgres<br/>production records, staff Users and Sessions")]
     S3X[("S3 private bucket + KMS<br/>ID Proofs, tickets, vouchers, invoices")]
     S3B[("S3 backup bucket<br/>30 days, Object Lock")]
   end
@@ -47,6 +47,8 @@ flowchart LR
   S --> CF
   CF --> S3P
   S --> DOCS
+  DOCS -. "no valid Docs Pass: back to sign in" .-> API
+  API -. "15-minute Docs Pass from the live Session" .-> DOCS
   CF --> API
   API --> DB
   OPS -->|migrations| DB
@@ -80,8 +82,8 @@ flowchart LR
 | Piece | What it does | Decision |
 | :-- | :-- | :-- |
 | CloudFront + S3 public bucket | Serves the React web app and Ceremony Assets; the API under `/api` on the same address. The web app reads `/config.json` (Environment, Release, API base), written by the deploy, so one build serves every Environment; see [web-shell](features/web-shell.md) | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
-| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check; settings from environment variables plus SSM `/wedding/<env>/` at cold start; public `/api/health`; reaches S3 and SES only through provider interfaces chosen by the provider registry, which refuses fakes outside dev ([providers](features/providers.md)) | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
-| Ops Lambda | Same image as the API; runs `migrate`, `seed`, `reset-and-seed` and `ensure-super-admin` (refusing unless the Environment Marker agrees) with the migrator credential, which the API doesn't hold. Code in `api/`, see [dev-environment](features/dev-environment.md) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
+| API Lambda | FastAPI in a container (Lambda Web Adapter); every request goes through one access check; staff sign in with an email One-Time Code and get a server-side Session, which also earns the Docs Pass ([staff sign-in](features/staff-sign-in.md), [Docs Pass](features/docs-pass.md)); settings from environment variables plus SSM `/wedding/<env>/` at cold start; public `/api/health`; reaches S3 and SES only through provider interfaces chosen by the provider registry, which refuses fakes outside dev ([providers](features/providers.md)) | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
+| Ops Lambda | Same image as the API; runs `migrate`, `seed`, `reset-and-seed`, `ensure-super-admin` and `sign-out-person` (`seed` and `reset-and-seed` refuse unless the Environment Marker agrees) with the migrator credential, which the API doesn't hold. Code in `api/`, see [dev-environment](features/dev-environment.md) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 | Job Lambdas + EventBridge Scheduler | Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
 | Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
 | S3 private bucket + KMS | ID Proofs, tickets, vouchers, invoices | [ADR-005](../adr/005-guest-uploads-and-id-security.md) |

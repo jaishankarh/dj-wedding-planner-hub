@@ -7,7 +7,7 @@ Spec 0.4 (issue #8), ticket #92. Decisions: [ADR-020](../../adr/020-staging-for-
 ## How it works
 
 - **Seed steps** (`api/src/wedding_api/seed.py`): `SEED_STEPS` is an ordered list of functions `(connection, SeedContext)`. Each is idempotent, never commits, and sits beside its own tables. A later spec adds its step to the list; nothing else changes. `ops.seed` and `ops.reset_and_seed` call `prepare()` (validates configuration and writes nothing, so a refused `reset-and-seed` drops nothing), then run the steps inside the marker checks ([dev-environment.md](dev-environment.md#ops-entrypoint)).
-- **Staff roster** (`seed_data.staff_roster()`): the contract for Spec 1.1. Each person has a stable `key` and `id = staff_id(key)` (UUIDv5, so later seeds attach grants and Households without lookups). Never rename or reorder keys; extend the list.
+- **Staff roster** (`seed_data.staff_roster()`): the contract for Spec 1.1 (#10), which does not add a Role column (`users.role` exists) and extends this seed with its own steps and people. Each person has a stable `key` and `id = staff_id(key)` (UUIDv5, so later seeds attach grants and Households without lookups). Never rename or reorder keys; extend the list.
 
   | Key | Name | Role | Active |
   | :-- | :-- | :-- | :-- |

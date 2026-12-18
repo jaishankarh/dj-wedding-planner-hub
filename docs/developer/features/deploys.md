@@ -102,14 +102,14 @@ Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty 
 
 ## The ops function
 
-**What it does:** runs `migrate`, `seed` and `reset-and-seed` inside AWS with the migrator credential, so no database owner credential reaches a GitHub runner (ADR-020; Spec 0.1, ticket #70). `api/src/wedding_api/ops_lambda.py`; the function's image command is `wedding_api.ops_lambda.handler` (set in `infra/modules/app`).
+**What it does:** runs `migrate`, `seed`, `reset-and-seed`, `ensure-super-admin` and `sign-out-person` inside AWS with the migrator credential, so no database owner credential reaches a GitHub runner (ADR-020; Spec 0.1, ticket #70). `api/src/wedding_api/ops_lambda.py`; the function's image command is `wedding_api.ops_lambda.handler` (set in `infra/modules/app`).
 
 ```sh
 aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in-base64-out \
   --payload '{"command": "reset-and-seed"}' out.json     # the report is in out.json
 ```
 
-- Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`. Anything else fails with `result: "unknown-command"`.
+- Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`, or `{"command": "sign-out-person", "email": "<address>"}` (a missing or empty email fails with `result: "missing-email"`). Anything else fails with `result: "unknown-command"`.
 - Success returns the same one-line report `wedding-ops` prints. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
 - The CLI and the handler share `ops.run()`, so they refuse alike. The function reads its credential from `/wedding/<env>/ops/` only (see [infrastructure](infrastructure.md)).
 - Tests: `api/tests/test_ops_lambda.py` (reports, refusal, unknown command, missing credential, and that the API's SSM path never returns the migrator URL).

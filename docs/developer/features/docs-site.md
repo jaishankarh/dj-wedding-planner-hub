@@ -56,6 +56,8 @@ The two workflow files today contain only the docs job; the API/web deploy, the 
 - the architecture page builds with a Mermaid block;
 - built output is gitignored.
 
+`docs-site/tests/test_diagram.py`: the Mermaid diagram in `README.md` and in `architecture.md` are identical (change both together), and show sessions, the Docs Pass and the edge function.
+
 `docs-site/tests/test_publish.py` (stub `aws`): publish syncs the assembled site with `--delete` and invalidates; keys come only from the environment's own SSM path; the current key is stored and the previous one removed outside a rotation, both stored during one; no key is printed; unknown environments and a site without `manuals/` are refused before any AWS call; only `deploy-production.yml` publishes to production and it never runs on push; `assemble` puts manuals under `manuals/` and the rest at the root; the TEST banner appears only when asked.
 
 `infra/modules/docs/tests/test_docs_module.py` (run by `infra/check.sh` and the `tofu-validate` job): bucket private, encrypted and TLS-only and readable only through the distribution; the edge function is on the only behaviour and uses `cloudfront-js-2.0` with the store; the placeholders are all filled; HSTS and noindex; domain, certificate and zone are optional variables; both roots pass the same variables to the stack.

@@ -82,10 +82,18 @@ Re-running the smoke check by hand is always safe: it only reads.
 
 **Fixed:** `setup.sh` captures `tofu version` in a variable instead of piping it. In any script with `pipefail`, don't pipe a command into `head -1` or `grep -q`; capture its output first.
 
+## Staff sign-in: codes don't arrive, or nobody can sign in
+
+**What you see:** a person asks for a code and nothing comes, or every sign-in is refused.
+
+**Why:** (1) the address is unknown, deactivated, or (staging) not on `email-allow-list`: the app answers `200` for all of them on purpose, so look in the logs for `sign-in code sent`, `sign-in code not sent` or `staging email refused` (user id and stream only, never an address). (2) SES is in the sandbox or paused: [RUNBOOK](../RUNBOOK.md#email-isnt-going-out). (3) The rate limit (5 per address, 30 per client address, per hour) is exhausted; behind a shared network the client limit can be hit by several people. (4) The API won't start at all after a deploy: `check_sign_in_secrets` names the missing or short setting (`CODE_HASH_KEY`, `DOCS_PASS_KEY`, `APP_ORIGIN`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`) in the Lambda log. (5) Sign-in succeeds but the next request is `401`: the `__Host-session` cookie needs HTTPS and no `Domain`; over plain `http` outside localhost the browser drops it. (6) Every state-changing request is `403`: the `Origin` is not `APP_ORIGIN` (unset or wrong in staging or production).
+
+**Fix:** check each in that order; the runbook has the wedding-day steps ([codes not arriving](../RUNBOOK.md#sign-in-codes-arent-arriving), [can't sign in](../RUNBOOK.md#a-staff-person-cant-sign-in)).
+
 ## Docs site: redirect loop, or "not open to you" for someone who should get in
 
 **What you see:** opening a docs link bounces between the docs host and the app host, or a signed-in person gets the friendly "isn't open to you" page.
 
-**Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the wedding domain; the browser drops it). (2) A skew between the app's and the edge's clocks of more than a few minutes shortens or lengthens a pass. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
+**Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the wedding domain; the browser drops it). (2) **Clock skew:** the app stamps the pass's expiry and CloudFront judges it, so a skew of a few minutes between the two shortens or lengthens a pass, and a larger one makes every pass look expired the moment it arrives, which loops. AWS keeps both clocks right; suspect it only after the key and cookie domain are ruled out, and compare the app's and the edge's view of the time in `docs-site/edge/edge.test.mjs` (expiry is judged to the second). A reader's own phone clock does not matter. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
 
 **Fix:** check the key-value store holds the key the app signs with ([rotation](features/docs-pass.md#rotating-the-key)), the cookie domain, and `docs-origin`. Work out which side is wrong with `node --test docs-site/edge/edge.test.mjs` and the vectors, which prove the two agree.

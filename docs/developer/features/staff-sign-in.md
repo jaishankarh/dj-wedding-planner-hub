@@ -2,7 +2,7 @@
 
 **What it does:** staff (the Super Admin, Admins, Inviters and Coordinators) sign in with an email One-Time Code: type the email, type the 6-digit code that arrives from `codes@`, and the device stays signed in for 30 days. There is no password and no link in the email. The app knows who is calling on every request.
 
-Spec 0.4 (issue #8), ticket #87 (the thin slice). Later tickets add devices and sign-out-others and the ops sign-out command (#90, done), the Super Admin from configuration and startup checks (#91), the seed roster and cast (#92, see [seed-data.md](seed-data.md)) and the staging allow-list and TEST banner (#94, see [staging-safety.md](staging-safety.md)). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
+Spec 0.4 (issue #8), ticket #87 (the thin slice). The rest of the spec: devices, sign-out-others and the ops sign-out command (#90), the Super Admin from configuration and startup checks (#91, below), the seed roster and cast (#92, see [seed-data.md](seed-data.md)), the Docs Pass (#93, see [docs-pass.md](docs-pass.md)) and the staging allow-list and TEST banner (#94, see [staging-safety.md](staging-safety.md)). Decisions: [ADR-001](../../adr/001-backend-and-rbac.md) (Roles), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (no personal data in logs), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (codes and tokens stored only as hashes, one code module).
 
 ## How it works
 
@@ -60,7 +60,11 @@ In staging the email sender is wrapped by the allow-list guard ([staging-safety.
 
 ## Permissions and access checks
 
-None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spec 1.1 the Permissions. The Super Admin is found by the `super_admin` Role (the database allows one); nothing else in this feature reads the Role.
+None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spec 1.1 the Permissions. The Super Admin is found by the `super_admin` Role (the database allows one); nothing else in this feature reads the Role, except `docs_area(role)`, which chooses the docs area ([docs-pass.md](docs-pass.md)).
+
+## For Spec 1.1 (#10)
+
+Spec 1.1 builds on this contract and **does not add a Role column**: `users.role` (check: `super_admin`, `admin`, `inviter`, `coordinator`) already exists from migration `0002`. It adds Permissions and Circles, the People screen and deactivation, and it **extends the seed** by adding steps to `SEED_STEPS` and people to the end of the roster (never renaming or reordering keys; see [seed-data.md](seed-data.md)). It calls `Sessions.list_for_user`, `end_all` and `end` to sign people out on deactivation or a Role change, and extends `docs_area` for View Developer Docs.
 
 ## Tests
 
@@ -69,7 +73,6 @@ None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spe
 - `api/tests/test_migrations.py`: `0002` upgrades from empty and from `0001`, is `expand`, has no `downgrade`; one Super Admin and case-insensitive unique emails in the database.
 - `api/tests/test_super_admin_config.py`: ensure creates, is a no-op, matches the email ignoring capitals, refuses a different or taken or missing or malformed email with no personal data in the report, the database rejects a second Super Admin, dev needs no configuration, the ops function handler runs it and fails on a refusal; startup fails for each missing or short setting in staging and production without echoing values, reads from SSM, and passes in dev.
 - `api/tests/test_ops.py`: the dev seed creates the known Super Admin once. `api/tests/test_seed.py`: every seeded person signs in through the real flow and the deactivated one is refused.
-- `api/tests/test_devices.py`: devices list, sign-out-others, ops sign-out-person.
 - `web/src/Sign.test.tsx` and `web/e2e/sign-in.e2e.ts` (390 px): sign in, wrong code, expired code, resend, home, sign out, 401 bounce, return to the wanted page.
 
 ## Known issues
