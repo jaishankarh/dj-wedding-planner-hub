@@ -51,7 +51,7 @@ pip install -r infra/bootstrap/tests/requirements.txt
 bash infra/check.sh
 ```
 
-`check.sh` runs `tofu fmt -check`, `tofu init -backend=false` and `tofu validate` for each root (skipped with a warning where `tofu` isn't installed; CI always runs them), then the bootstrap's IAM tests. The tests read the HCL and check the trust and permission rules below, for example that only **Deploy production** on `main` can assume the production role.
+`check.sh` runs `tofu fmt -check`, `tofu init -backend=false` and `tofu validate` for each root (skipped with a warning where `tofu` isn't installed; CI always runs them). `scripts/dev/setup.sh` installs a pinned, checksum-verified OpenTofu (`TOFU_VERSION`), so cloud sessions run them too. `tofu init` fetches providers from `registry.opentofu.org`, so the cloud environment's network must allow that host. No AWS credentials are used or installed: `plan` and `apply` run only in GitHub Actions through OIDC, then the bootstrap's IAM tests. The tests read the HCL and check the trust and permission rules below, for example that only **Deploy production** on `main` can assume the production role.
 
 ## Bootstrap the AWS account
 
