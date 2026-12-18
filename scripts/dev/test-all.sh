@@ -21,6 +21,9 @@ echo "== Docs site (docs-site/: tests, then both strict builds)"
 "$UV" run --frozen --project "$REPO/docs-site" pytest -q -p no:cacheprovider "$REPO/docs-site/tests"
 "$REPO/scripts/dev/docs.sh" build
 
+echo "== Docs edge function (docs-site/edge: Node tests against vectors from the Python signer)"
+node --test "$REPO/docs-site/edge/edge.test.mjs"
+
 if [ -f "$REPO/web/package.json" ]; then
   echo "== Web (web/: npm run test:all)"
   npm --prefix "$REPO/web" run test:all

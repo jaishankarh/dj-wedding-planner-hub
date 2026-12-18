@@ -71,6 +71,14 @@ Use this when a phone is lost or stolen, or someone can't reach their own device
 2. Update the value in **SSM Parameter Store**. Never paste it into chat or the repo.
 3. Redeploy the API so it reads the new value.
 
+## Rotate the Docs Pass key
+
+Do this when the key may have leaked, or on a schedule. Nobody is signed out of the app; docs readers may be sent back through the app once (a second).
+
+1. Set `/wedding/<env>/docs-pass-previous-key` to the **current** key's value, then set `/wedding/<env>/docs-pass-key` to a new random key of 32+ characters (SSM Parameter Store, SecureString).
+2. Redeploy that environment: the API reads the new key and the edge function's key-value store is filled with both.
+3. After 15 minutes (every old pass has expired) delete `docs-pass-previous-key` and redeploy. Details and the reasons for the order: [Docs Pass](developer/features/docs-pass.md#rotating-the-key).
+
 ## Budget alert email arrived
 
 **AWS → Billing → Cost Explorer**, grouped by service. A cost spike usually means a runaway schedule or a large media file being served repeatedly. Tell the builder before changing anything.

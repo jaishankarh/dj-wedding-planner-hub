@@ -41,3 +41,21 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 - *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
 - *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
+
+## Reading the manuals
+
+**What it's for:** reading these manuals on the docs site.
+
+**Who can do it:** any signed-in Admin.
+
+**Steps**
+
+1. Open the docs link you were given. If you aren't signed in to the app, you are taken to sign in (email, then the 6-digit code) and then straight back to the page you wanted. You never sign in a second time.
+2. You land on the manuals. You can read the manuals only.
+3. The docs remember you for 15 minutes at a time and renew themselves quietly while you are signed in.
+
+**If something goes wrong**
+
+- *You keep going round to the sign-in page*: tap **Sign out** on the app's home screen, sign in again and open the docs link once more. If it still loops, check your phone's date and time are set automatically, and tell the Super Admin.
+- *"This part of the docs isn't open to you"*: you tried a page outside the manuals. Ask the Super Admin for **View Developer Docs** if you need the developer docs.
+- *You were signed out of the app but the docs still open*: that is expected for up to 15 minutes; after that the docs ask you to sign in again.

@@ -33,6 +33,7 @@ Spec 0.4 (issue #8), ticket #87 (the thin slice). Ticket #90 added devices, sign
 | `GET /api/auth/sessions` | My live devices: `{sessions: [{id, device_label, signed_in_at, last_used_at, current}]}`, newest first. `last_used_at` moves at most every 15 minutes. Bare `401` when signed out. |
 | `POST /api/auth/sign-out-others` | Ends every other session of mine (reason `signed-out-others`), keeps this one; `{ended: n}`. Takes effect on the other devices' next request. |
 | `POST /api/auth/sign-out` | Ends this device's session (effective on the very next request) and clears the cookie. |
+| `GET /api/auth/docs-pass?next=` | Issues a 15-minute Docs Pass for the docs site, or sends the reader to sign in and back. See [Docs Pass](docs-pass.md). |
 
 All `/api/auth/*` responses carry `Cache-Control: no-store`. Validation errors return `422 {"error": "invalid_request"}` and never echo the input.
 
@@ -44,7 +45,7 @@ The client address is CloudFront's `CloudFront-Viewer-Address` header, falling b
 
 ### Web screens (`web/src/`)
 
-`/sign-in` (email, then code, same URL; the email is never in a URL), `/` (signed-in home: name, email, Role, My devices with Sign out other devices, System status link, Sign out), `/status` (the system status page that used to be at `/`). A 401 from any API call goes to `/sign-in?next=<page>`; after sign-in the person returns to `next` (only a path on this app). The code field is `inputmode="numeric"` with `autocomplete="one-time-code"`.
+`/sign-in` (email, then code, same URL; the email is never in a URL), `/` (signed-in home: name, email, Role, My devices with Sign out other devices, System status link, Sign out), `/status` (the system status page that used to be at `/`). A 401 from any API call goes to `/sign-in?next=<page>`; after sign-in the person returns to `next` (only a path on this app; a path under `/api/`, such as the Docs Pass link, is opened as a full page load so the server answers it). The code field is `inputmode="numeric"` with `autocomplete="one-time-code"`.
 
 ### Ops: sign a person out
 

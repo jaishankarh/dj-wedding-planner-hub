@@ -19,6 +19,8 @@ ENVIRONMENTS = ("dev", "staging", "production")
 PROVIDER_KINDS = ("storage", "email")  # see providers/registry.py
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
+DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
+DEV_DOCS_ORIGIN = "http://127.0.0.1:8002"  # scripts/dev/docs.sh preview
 
 
 class SettingsError(RuntimeError):
@@ -42,6 +44,11 @@ class Settings:
     app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
     code_requests_per_address: int = 5
     code_requests_per_client: int = 30
+    # The Docs Pass (ADR-028). Key: signs the pass; the edge also holds the previous key during
+    # rotation. Origin: the docs host, the only place a pass may send a reader.
+    docs_pass_key: str | None = None
+    docs_origin: str | None = None
+    docs_cookie_domain: str | None = None  # the wedding domain, so the pass reaches the docs host; unset in dev
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -79,6 +86,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
         code_requests_per_address=int(env.get("CODE_REQUESTS_PER_ADDRESS") or 5),
         code_requests_per_client=int(env.get("CODE_REQUESTS_PER_CLIENT") or 30),
+        docs_pass_key=env.get("DOCS_PASS_KEY") or (DEV_DOCS_PASS_KEY if app_env == "dev" else None),
+        docs_origin=(env.get("DOCS_ORIGIN") or (DEV_DOCS_ORIGIN if app_env == "dev" else "")).rstrip("/") or None,
+        docs_cookie_domain=env.get("DOCS_COOKIE_DOMAIN") or None,
     )
 
 
