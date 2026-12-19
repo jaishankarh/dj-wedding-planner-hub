@@ -17,6 +17,7 @@ wedding-ops = "wedding_api.ops:main"
 wedding-deploy-plan = "wedding_api.deploy_plan:main"
 wedding-smoke-check = "wedding_api.smoke_check:main"
 wedding-deploy-facts = "wedding_api.deploy_facts:main"
+wedding-deploy-run = "wedding_api.deploy_runner:main"
 
 [dependency-groups]
 dev = [
