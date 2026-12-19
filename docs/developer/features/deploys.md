@@ -6,7 +6,7 @@ Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy run
 
 ## The rules
 
-The three kinds of deploy are `main-to-staging` (every push to `main`), `branch-to-staging` (any branch, on request) and `production` (the **Deploy production** workflow).
+The three kinds of deploy are `main-to-staging` (every push to `main`, once CI has finished on it), `branch-to-staging` (any branch, on request) and `production` (the **Deploy production** workflow).
 
 | Rule | Production | `main-to-staging` | `branch-to-staging` |
 | :-- | :-- | :-- | :-- |
@@ -19,7 +19,7 @@ The three kinds of deploy are `main-to-staging` (every push to `main`), `branch-
 
 A forced plan that is stopped by `main` or the Change Freeze is not marked FORCED and opens no issue. `force` with every check passing is not FORCED either: nothing was bypassed.
 
-The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deploy_plan.py`: `api-tests`, `web-tests`, `e2e-tests`, `migration-checks`, `tofu-validate`. These are the CI job names the workflows report results under; #6 adds scans and cross-Household access tests.
+The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deploy_plan.py`: `api-tests`, `web-tests`, `e2e-tests`, `migration-checks`, `tofu-validate`, `docs-build` and `api-image` (the last two since #105: a commit whose docs or API image don't build reaches neither staging from `main` nor production). These are the CI job names the workflows report results under; #6 adds scans and cross-Household access tests.
 
 ## How it works
 
@@ -104,6 +104,21 @@ uv run --project api wedding-deploy-checks runs.json        # or pipe it on stdi
 
 Tests: `api/tests/test_deploy_checks.py`.
 
+## Deploy to staging (main)
+
+**What it does:** every push to `main` ends up on staging, with the seed wedding reset, once CI has finished on that commit (Spec 0.1, #105; ADR-020). `.github/workflows/deploy-staging.yml`. Nobody starts it; a red check stops it.
+
+- **Trigger:** `workflow_run` of the **CI** workflow (`types: [completed]`, `branches: [main]`). It starts only after CI has finished, so it never races it, and it deploys `github.event.workflow_run.head_sha`, the commit CI tested, not whatever `main`'s tip is by then. Tooling and target are that one checkout (no `target/`).
+- **Trigger filters** (job `if`, the same on both jobs; filters, not deploy rules): the CI run's `event` is `push` and its `head_repository` is this repository (`branches: [main]` would also match a fork's pull request from its own branch called `main`, and a `workflow_run` job runs with this repository's permissions); its `conclusion` isn't `cancelled` (CI cancels a superseded run on `main`, and the newer commit's CI deploys instead); and `vars.AWS_ROLE_DEPLOY_STAGING` is set.
+- **Facts, plan and summary:** as for the branch deploy below, with kind `main-to-staging`, `requested_by` and `actor` the person whose push started CI (`GITHUB_TRIGGERING_ACTOR`) and reason `push to main`. The plan **stops** when any required check didn't pass, with the reason `CI did not pass on main: <checks>`; `--summary` writes that to the run summary first, then the runner refuses the stopped plan and the run fails.
+- **Run:** `wedding-deploy-run plan.json` under `vars.AWS_ROLE_DEPLOY_STAGING`, tee'd into the summary, `pipefail` from `defaults.run.shell: bash`.
+- **Docs:** a second job, `publish-docs-staging`, still publishes the staging docs of the same commit, whatever CI's result (as before #105).
+- **Queue:** concurrency group `deploy-staging`, `cancel-in-progress: false`, shared with Deploy branch to staging.
+- **Trust:** a `workflow_run` job runs on the default branch, so its OIDC subject is `ref:refs/heads/main` with `deploy-staging.yml@refs/heads/main`, exactly `sub_staging_main` in `infra/bootstrap/locals.tf`. Renaming the file or moving the job into a reusable workflow breaks it.
+- **Permissions:** `contents: read`, `checks: read`, `id-token: write`.
+
+Tests: `api/tests/test_deploy_staging_workflow.py` (offline, YAML only): the `workflow_run` trigger names the CI workflow exactly, `completed`, `main`; both jobs carry the push, same-repository, not-cancelled and role-variable filters; both check out `workflow_run.head_sha`; the staging role and no other, no secrets; the jobs in this file; the shared queue; the scripts call only `wedding-deploy-checks`, `wedding-deploy-plan` (kind `main-to-staging`, `--summary` before the run) and `wedding-deploy-run`, with no rules or branching; pipes have `pipefail`; the docs job publishes staging. The stop on a red or missing check is tested in `test_deploy_plan.py`.
+
 ## Deploy branch to staging
 
 **What it does:** puts any branch, tag or commit on staging with the seed wedding reset (Spec 0.1, #104; ADR-020). `.github/workflows/deploy-branch-staging.yml`, `workflow_dispatch` only. How people start it: [RUNBOOK → Try a branch on staging](../../RUNBOOK.md#try-a-branch-on-staging) (by hand or an agent's `gh api` steps) and the Super Admin manual.
@@ -151,7 +166,7 @@ Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty 
 IMAGE_CHECK_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres api/image-check.sh
 ```
 
-It builds the image, checks it carries the adapter and no test, docs, `.git` or credential, then starts it on the host network against the given database (which it **resets**): the ops command answers `migrate` and `reset-and-seed` with the same reports as the `wedding-ops` CLI in the same image and fails an unknown command with 500, and the default command serves `/api/health` with `database: ok`, the seeded schema revision and the Release. Optional: `IMAGE_CHECK_PORT` (default 18080), `IMAGE_TAG`, `PYTHON_IMAGE`, `ADAPTER_IMAGE`. The `api-image` CI job runs it on every pull request and push against a PostgreSQL 16 service; it is **not** a required check yet (#105 decides).
+It builds the image, checks it carries the adapter and no test, docs, `.git` or credential, then starts it on the host network against the given database (which it **resets**): the ops command answers `migrate` and `reset-and-seed` with the same reports as the `wedding-ops` CLI in the same image and fails an unknown command with 500, and the default command serves `/api/health` with `database: ok`, the seeded schema revision and the Release. Optional: `IMAGE_CHECK_PORT` (default 18080), `IMAGE_TAG`, `PYTHON_IMAGE`, `ADAPTER_IMAGE`. The `api-image` CI job runs it on every pull request and push against a PostgreSQL 16 service; it is a required check since #105 (it had passed on every run before).
 
 In a cloud session the proxy blocks `public.ecr.aws` blob downloads, and a build can't reach PyPI because it doesn't trust the proxy's certificate (`CERTIFICATE_VERIFY_FAILED`), so build two local stand-ins first (never pushed anywhere):
 
@@ -186,7 +201,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 
 ## CI
 
-**What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into five jobs. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy.
+**What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into seven required jobs plus the `tofu-plan` comment. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy and the staging deploy from `main`.
 
 | Job (required check) | Runs |
 | :-- | :-- |
@@ -196,7 +211,10 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 | `e2e-tests` | `scripts/dev/setup.sh`, then the Playwright end-to-end tests (390 px) against the dev stack (API, web app and seed data) |
 | `tofu-validate` | OpenTofu installed, then `infra/check.sh` with `CI=1`: `tofu fmt -check`, `init -backend=false` and `validate` for each root, and the bootstrap IAM tests. With `CI=1` a missing `tofu` fails instead of skipping. |
 
-A `docs-build` job (both strict docs builds, [docs-site](docs-site.md)) is also not a required check, nor is `api-image` ([the API image](#the-api-image): builds it and checks it against PostgreSQL 16; #105 decides whether it becomes required). A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
+| `docs-build` | The docs site tests, both strict docs builds ([docs-site](docs-site.md)) and the docs edge function tests (required since #105) |
+| `api-image` | Builds the API image and checks it against PostgreSQL 16 ([the API image](#the-api-image); required since #105) |
+
+A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
 
 Later specs add checks (#6: scans and cross-Household access tests) by adding a job **and** its name to `REQUIRED_CHECKS` in the same change. `api/tests/test_ci_workflow.py` fails if the job names and `REQUIRED_CHECKS` differ, if CI stops running on pull requests or pushes, if it gains write permissions, or if the API and migration jobs stop using a PostgreSQL 16 service container.
 
@@ -323,7 +341,9 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 - The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 - Deploy branch to staging can only be started once `deploy-branch-staging.yml` is on the default branch: GitHub lists and dispatches `workflow_dispatch` workflows only from there (a dispatch answers 404 before). After that, the branch it runs on must also have the file (merge `main` into older branches).
-- The `main` and production workflows (and how they gather pending migrations with their phases, from the target code and the live `/api/health`) are later Spec 0.1 tickets; today `deploy-staging.yml` only publishes the docs.
+- The production workflow (and how it gathers pending migrations with their phases, from the target code and the live `/api/health`) is a later Spec 0.1 ticket (#107); today `deploy-production.yml` only publishes the docs.
+- Until the human setup is done (#96, #68, #80), every push to `main` starts a staging deploy that fails at its first AWS step (OIDC, or the database step without the Supabase credentials). That is expected; the docs job fails the same way until the role works.
+- A stopped `main-to-staging` plan shows as a failed run (the runner refuses a stopped plan), so a red CI on `main` gives a red staging deploy too, whose summary names the checks.
 - The stack's domain variables (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) aren't passed by the workflow yet: they arrive with the domain (#66), until then staging is served on its CloudFront address, which the runner prints at the end (`<url> is staging at Release <commit>`).
 - Concurrency queues at most one waiting run per group: a running staging deploy is never cancelled, but a third run started while a second waits cancels the waiting second (GitHub's behaviour with `cancel-in-progress: false`). Start it again afterwards.
 - `scripts/dev/screenshots.sh --base-url` can only take signed-out screens of a deployed stack (no dev outbox to read a code from).

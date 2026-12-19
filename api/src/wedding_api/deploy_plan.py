@@ -26,9 +26,17 @@ MAIN_TO_STAGING = "main-to-staging"
 BRANCH_TO_STAGING = "branch-to-staging"
 KINDS = (MAIN_TO_STAGING, BRANCH_TO_STAGING, PRODUCTION)
 
-# The named required checks (CI job names). #6 extends this list with scans and
-# cross-Household access tests.
-REQUIRED_CHECKS = ("api-tests", "web-tests", "e2e-tests", "migration-checks", "tofu-validate")
+# The named required checks (CI job names). docs-build and api-image joined in #105;
+# #6 extends this list with scans and cross-Household access tests.
+REQUIRED_CHECKS = (
+    "api-tests",
+    "web-tests",
+    "e2e-tests",
+    "migration-checks",
+    "tofu-validate",
+    "docs-build",
+    "api-image",
+)
 CHECK_RESULTS = ("pass", "fail", "missing")
 
 INVALID = 2

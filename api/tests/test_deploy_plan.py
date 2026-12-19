@@ -190,6 +190,23 @@ def test_main_to_staging_stops_when_ci_failed():
     assert result["steps"] == []
 
 
+def test_the_docs_build_and_the_api_image_are_required_checks():
+    # #105: a commit whose docs or image don't build must not reach staging or production.
+    for name in ("docs-build", "api-image"):
+        assert name in deploy_plan.REQUIRED_CHECKS
+        result = plan(staging("main-to-staging", checks={**ALL_PASS, name: "fail"}))
+        assert result["decision"] == "stop"
+        assert result["reasons"] == [f"CI did not pass on main: {name}"]
+
+
+def test_main_to_staging_names_a_check_ci_never_reported():
+    checks = dict(ALL_PASS)
+    del checks["docs-build"]
+    result = plan(staging("main-to-staging", checks=checks))
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["CI did not pass on main: docs-build"]
+
+
 def test_main_to_staging_ignores_force():
     result = plan(staging("main-to-staging", checks={**ALL_PASS, "web-tests": "fail"}, force=True))
     assert result["decision"] == "stop"

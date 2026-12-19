@@ -100,6 +100,15 @@ Do this when the key may have leaked, or on a schedule. Nobody is signed out of 
 
 **AWS → Billing → Cost Explorer**, grouped by service. A cost spike usually means a runaway schedule or a large media file being served repeatedly. Tell the builder before changing anything.
 
+## Staging after a push to main
+
+Every push to `main` deploys to staging by itself once CI has finished on that commit (**Deploy to staging** in Actions, titled `Deploy main <commit> to staging`). Nobody starts it. It resets staging to the seed wedding, like a branch deploy.
+
+- *The run failed and its summary says `CI did not pass on main: <checks>`*: CI was red, so nothing was deployed. Fix the named checks on a branch and merge; the next push deploys.
+- *A step failed* (`FAIL <step>: <why>` in the runner's output): read [Try a branch on staging](#try-a-branch-on-staging) below, the same steps run. Until the human setup (#96, #68, #80) is done every run fails at its first AWS step: expected.
+- *No run appeared*: a push whose CI was cancelled by a newer push deploys nothing (the newer one does). Pull requests never deploy. If the role variable `AWS_ROLE_DEPLOY_STAGING` isn't set, the jobs are skipped.
+- To put `main` on staging again without a push, run **Deploy branch to staging** on `main`.
+
 ## Try a branch on staging
 
 **Deploy branch to staging** resets staging's database to the invented seed wedding, migrates, reseeds and deploys one branch, so it can be tried on a phone at `staging.<domain>`. Staging never holds real data (ADR-020). It deploys even when the branch's tests fail: the run's summary lists every check as pass, **fail** or **missing**. Staging deploys wait for each other and are never cancelled mid-run; if a third is started while one is already waiting, GitHub replaces the waiting one with it.
@@ -157,7 +166,7 @@ Use this if the AWS account is lost or compromised, or the app must move to a ne
 1. **Bootstrap** the account from AWS CloudShell, in Mumbai: follow [getting-started → Bootstrap the AWS account](developer/getting-started.md#bootstrap-the-aws-account). It takes about 10 minutes.
 2. **Point GitHub at the new account:** set the repository variables `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION` and `TOFU_STATE_BUCKET` to the values the bootstrap printed.
 3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/`, from the family password manager. Never paste them into chat or the repo.
-4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then run **Deploy to staging** the same way.
+4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then put `main` on staging: run **Deploy branch to staging** on `main` (Deploy to staging itself runs only after CI on a push).
    On an empty account the first run does three things in order, by itself: it creates the container registry alone, builds and pushes the image into it, then creates everything else with that image. Expect it to take longer than a normal deploy (creating CloudFront takes a while). If it fails part-way, run it again: each step picks up what exists. If it fails at `reset-and-seed` or `migrate` with `not-configured`, the database secrets in step 3 are missing.
 5. **Check** the site on a phone, then tell the builder.
 
