@@ -28,7 +28,9 @@ def commands(job):
 # (#66); a stack that can't be planned yet must not stop a production deploy, so it
 # is not in REQUIRED_CHECKS (tofu-validate is).
 # docs-build: both strict docs builds (Spec 0.4, #89); not required yet.
-NOT_A_CHECK = {"tofu-plan", "docs-build"}
+# api-image: builds the API image and checks it against PostgreSQL (#100); #105 decides
+# whether it becomes required.
+NOT_A_CHECK = {"tofu-plan", "docs-build", "api-image"}
 
 
 def test_every_required_check_is_a_ci_job_and_nothing_else_is(ci):
@@ -126,3 +128,11 @@ def test_every_job_runs_on_a_pinned_runner_image(ci):
 
 def test_ci_runs_the_docs_edge_function_tests(ci):
     assert "node --test docs-site/edge/edge.test.mjs" in commands(ci["jobs"]["docs-build"])
+
+
+def test_the_api_image_job_builds_and_checks_the_image_against_postgres_16(ci):
+    job = ci["jobs"]["api-image"]
+
+    assert job["services"]["postgres"]["image"].startswith("postgres:16")
+    assert "api/image-check.sh" in commands(job)
+    assert "IMAGE_CHECK_DATABASE_URL" in str(job)

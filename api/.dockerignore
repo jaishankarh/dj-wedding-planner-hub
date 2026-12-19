@@ -1,0 +1,10 @@
+# The API image's build context is api/. An allow-list: everything is left out, then
+# only what the image needs is let back in, so tests, docs, .git, .env files, a local
+# .venv and caches never reach the image (api/tests/test_api_image.py checks this).
+*
+!pyproject.toml
+!uv.lock
+!src
+!docker-entrypoint.sh
+**/__pycache__
+**/*.pyc

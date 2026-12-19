@@ -20,6 +20,8 @@ const isScreenshots = process.env.WEDDING_SCREENSHOTS === "1";
 const webPort = Number(isScreenshots ? (process.env.WEB_PORT ?? 5173) : (process.env.E2E_WEB_PORT ?? 5179));
 const apiPort = Number(isScreenshots ? (process.env.API_PORT ?? 8000) : (process.env.E2E_API_PORT ?? 8079));
 process.env.E2E_RELEASE ??= "e2e-release";
+// `scripts/dev/screenshots.sh --base-url <url>` photographs a deployed stack (e.g. staging) instead.
+const remoteBaseURL = isScreenshots ? process.env.SCREENSHOT_BASE_URL : undefined;
 const rateLimits = { CODE_REQUESTS_PER_ADDRESS: "1000", CODE_REQUESTS_PER_CLIENT: "1000" };
 
 export default defineConfig({
@@ -30,14 +32,14 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     ...phone,
-    baseURL: `http://127.0.0.1:${webPort}`,
+    baseURL: remoteBaseURL ?? `http://127.0.0.1:${webPort}`,
     launchOptions: { executablePath: chromiumPath() },
   },
   projects: [
     { name: "e2e", testMatch: /.*\.e2e\.ts/ },
     { name: "screenshots", testMatch: /screenshots\.ts/ },
   ],
-  webServer: {
+  webServer: remoteBaseURL ? undefined : {
     command: "../scripts/dev/run.sh",
     url: `http://127.0.0.1:${webPort}/config.json`,
     reuseExistingServer: isScreenshots,

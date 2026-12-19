@@ -88,6 +88,28 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+  # Builds the API image (api/Dockerfile) and checks it against PostgreSQL 16: the ops
+  # command migrates and seeds, the default command serves /api/health (#100). Not a
+  # required check yet (#105 decides): REQUIRED_CHECKS names the five jobs of Spec 0.1.
+  api-image:
+    name: api-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image and check it
+        env:
+          IMAGE_CHECK_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+        run: api/image-check.sh
+
   # Both docs builds are strict (a broken link fails) and their tests check the staff
   # build's search index holds no restricted text (ADR-026, Spec 0.4 #89). Not a required
   # check yet: the Deploy Plan's REQUIRED_CHECKS names the five jobs of Spec 0.1.
@@ -137,8 +159,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: opentofu/setup-opentofu@v1
       - uses: astral-sh/setup-uv@v6
+      # The app distribution's edge function is tested offline with Node (#101).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       # CI=1: infra/check.sh fails instead of skipping when tofu is missing.
-      - name: tofu fmt and validate, bootstrap IAM tests
+      - name: tofu fmt and validate, bootstrap IAM and module tests, app edge function
         env:
           CI: "1"
         run: uv run --no-project --with-requirements infra/bootstrap/tests/requirements.txt bash infra/check.sh

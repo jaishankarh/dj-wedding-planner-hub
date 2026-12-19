@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "./api";
+import { apiFetch, type ApiInit } from "./api";
 import { NoPermission } from "./NoPermission";
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
@@ -114,7 +114,7 @@ export function RsvpAccessAdmin() {
     (async () => load())().catch(() => undefined);
   }, [load]);
 
-  async function send(path: string, init: RequestInit, done: string) {
+  async function send(path: string, init: ApiInit, done: string) {
     setNotice("");
     setProblem("");
     const response = await apiFetch(path, init);

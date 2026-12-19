@@ -2,7 +2,7 @@
 
 **What it does:** decides, for every deploy to staging or production, whether it may go and what it does. The rules live in one tested, pure function, the **Deploy Plan**; the deploy workflows only gather facts, ask for a plan and execute its steps. It covers the production gate, the Forced Deploy, the Change Freeze, rollbacks to an earlier Release and notifying the Tech Deputies.
 
-Spec 0.1 (issue #5), ticket #62 (the Deploy Plan). The workflows, the deploy log and the `forced-deploy` issue handling come with the later Spec 0.1 tickets and will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
+Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy runner), #104 (Deploy branch to staging). The `main` and production workflows, the deploy log and the `forced-deploy` issue handling come with the later Spec 0.1 tickets and will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
 
 ## The rules
 
@@ -32,7 +32,10 @@ The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deplo
 ```sh
 uv run --project api wedding-deploy-plan facts.json      # or pipe the JSON on stdin
 uv run --project api wedding-deploy-plan --required-checks
+uv run --project api wedding-deploy-plan --summary plan.json   # a printed plan as Markdown
 ```
+
+`--summary` turns a printed plan into the run summary the workflows write to `$GITHUB_STEP_SUMMARY`: the kind, commit and environment, **Go** or **Stop** with the reasons, FORCED when it is, "Goes anyway" with the failed checks on a branch deploy, a table of every check (pass, or **fail** / **missing** in bold) and the steps. A file that isn't a plan exits 2.
 
 It prints the plan as JSON and exits 0 whenever a plan is printed, go **or** stop, because a stopped production plan still has notifications to send; the workflow reads `decision`. Malformed input exits 2 with `{"error": "..."}`.
 
@@ -85,6 +88,37 @@ Output (a forced production deploy):
 
 A stop has `"decision": "stop"`, one line per broken rule in `reasons` (e.g. `"Change Freeze since 2027-01-08: contract migration 0004 can't ship"`), and `"steps": []`.
 
+## Check results
+
+**What it does:** gives the Deploy Plan its `checks` fact from the GitHub check runs of the commit being deployed (Spec 0.1, #104), so the workflow YAML maps nothing itself. `api/src/wedding_api/deploy_checks.py`:
+
+```sh
+gh api --paginate "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100" > runs.json
+uv run --project api wedding-deploy-checks runs.json        # or pipe it on stdin
+```
+
+- Reads one page, a list of pages (`gh api --slurp`) or pages back to back (`--paginate`).
+- For each name in `REQUIRED_CHECKS`: the **latest** run counts (the highest id, so a re-run that passed passes); `success` is `pass`; any other conclusion (`failure`, `cancelled`, `timed_out`, `skipped`, `neutral`, ...) is `fail`; still running or never reported is `missing`.
+- Prints `{"checks": {...}}` with the required checks only (the deploy's own job is a check run on the same commit, still running) and exits 0. Input that isn't the check-runs API exits 2 with `{"error": "..."}` on stderr.
+- The workflow's token needs `checks: read`.
+
+Tests: `api/tests/test_deploy_checks.py`.
+
+## Deploy branch to staging
+
+**What it does:** puts any branch, tag or commit on staging with the seed wedding reset (Spec 0.1, #104; ADR-020). `.github/workflows/deploy-branch-staging.yml`, `workflow_dispatch` only. How people start it: [RUNBOOK → Try a branch on staging](../../RUNBOOK.md#try-a-branch-on-staging) (by hand or an agent's `gh api` steps) and the Super Admin manual.
+
+- **Inputs:** `ref` (default empty: the commit the run was started on, i.e. the branch picked under "Use workflow from") and `reason` (for the record). The run is titled `Deploy <ref> to staging`.
+- **Two checkouts.** The workflow's own commit supplies the deploy tooling (plan, checks, runner); the requested ref is checked out in `target/` and is what gets built and applied (`--web-dir target/web --api-dir target/api --infra-dir target/infra`). With `ref` empty they are the same commit. So deploying an old branch from `main` uses `main`'s rules on the old branch's code.
+- **Facts:** the target's commit (`git -C target rev-parse HEAD`) and its check results (`wedding-deploy-checks` on the check-runs API). `jq` only assembles them into `{"request": {"kind": "branch-to-staging", "commit", "force": false, "requested_by", "reason", "actor"}, "facts": {"checks"}}`; `requested_by` and `actor` are `GITHUB_TRIGGERING_ACTOR`. No migration facts: `reset-and-seed` drops everything, so `wedding-deploy-facts` isn't needed here.
+- **Plan and summary:** `wedding-deploy-plan` prints the plan (also into the log); `--summary` writes it to the run summary **before** anything is deployed, so a failed run still shows the checks. A branch deploy always goes: failed and missing checks are listed, never a stop.
+- **Run:** after `configure-aws-credentials` with `vars.AWS_ROLE_DEPLOY_STAGING` (the only role it names), `wedding-deploy-run plan.json` with `TOFU_STATE_BUCKET` from the repository variable. Its output is tee'd and added to the summary even when it fails; the workflow's `defaults.run.shell: bash` adds `pipefail`, so a failed run still fails the step. `reset-and-seed` runs in AWS through the ops function, which refuses anything whose Environment Marker isn't staging.
+- **Queue:** concurrency group `deploy-staging`, `cancel-in-progress: false`, shared with `deploy-staging.yml`: staging deploys never overlap and none is cancelled mid-run (GitHub keeps one waiting run per group; a third replaces the second while it waits).
+- **Trust:** the staging role trusts `deploy-branch-staging.yml` on any `refs/heads/*` (`sub_staging_branch` in `infra/bootstrap/locals.tf`, tested in `infra/bootstrap/tests/test_bootstrap.py`). The job assuming it must stay in this file (no reusable workflow), or the OIDC subject changes. Running it from a tag or pull-request ref is refused; deploying a tag or commit through the `ref` input works.
+- **Permissions:** `contents: read`, `checks: read`, `id-token: write`.
+
+Tests: `api/tests/test_deploy_branch_staging_workflow.py` (offline, YAML only): `workflow_dispatch` only with an optional empty `ref`; the target checkout; the staging role and no other, no secrets; the job in this file; the shared queue, equal to `deploy-staging.yml`'s; every step that pipes runs with `pipefail`; every workflow file parses as YAML; its scripts call only `wedding-deploy-checks`, `wedding-deploy-plan` (kind `branch-to-staging`, `--summary` to the run summary) and `wedding-deploy-run`, with no `tofu`, `docker`, `aws`, `npm`, step names, `decision` or branching; the summary before the run. Real staging runs prove the rest.
+
 ## Migration facts
 
 **What it does:** gives the Deploy Plan its two migration facts, `pending_migrations` and `database_revision_known`, without a database credential on the runner (Spec 0.1, ticket #70; #72 and #74 use it too). `api/src/wedding_api/deploy_facts.py`:
@@ -100,6 +134,42 @@ uv run --project api wedding-deploy-facts --current-revision <schema_revision fr
 
 Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty database, unknown revision, no phase, the repo's real migrations, the command).
 
+## The API image
+
+**What it does:** packages the API as one container image per commit that both Lambda functions run (Spec 0.1, ticket #100). `api/Dockerfile`, build context `api/`:
+
+- **The default command, `serve`**, runs the API (`uvicorn wedding_api.app:app` on port 8080, no access log because request paths can carry link tokens) behind the **Lambda Web Adapter**, which is copied to `/opt/extensions/lambda-adapter` from `public.ecr.aws/awsguru/aws-lambda-adapter` (pinned version in the Dockerfile).
+- **A handler as the command** (`wedding_api.ops_lambda.handler`, the ops function's `image_config`, set in `infra/modules/app`) runs `wedding_api.lambda_events` instead: a small HTTP server on the same port. Lambda starts the adapter in every function made from the image, so the adapter is the ops function's runtime client too (a second client such as `awslambdaric` would fight it for invocations). The adapter POSTs each `{"command": ...}` event to its pass-through path `/events`; the handler's report comes back as the invocation's payload; any failure answers 500, which `AWS_LWA_ERROR_STATUS_CODES=500` turns into a failed invocation. That variable is set on the ops function only (its environment in `infra/modules/app`), never in the image: on the API function it would turn every API 500 into a Lambda error, which CloudFront shows as a 502.
+- **Anything else** as the command runs as given, e.g. `docker run ... wedding-api wedding-ops migrate` (`api/docker-entrypoint.sh`).
+- The adapter counts the app ready once its port accepts connections (`AWS_LWA_READINESS_CHECK_PROTOCOL=tcp`): `/api/health` answers 503 while the database is down, and that must not stop a cold start.
+- **Carries nothing it shouldn't.** `api/.dockerignore` is an allow-list (`pyproject.toml`, `uv.lock`, `src`, the entrypoint), so tests, docs, `.git`, `.env` files and a local `.venv` never reach it. Dependencies come from `uv.lock` (`uv sync --frozen --no-dev`). No secret, AWS credential or setting is baked in: settings come from the function's environment and SSM at cold start. The seed wedding is code in the package (`seed_data.py`), needed by staging's `reset-and-seed`. It runs as `nobody`.
+- Base images come from `public.ecr.aws` (no Docker Hub rate limit on runners). Build args `PYTHON_IMAGE` and `ADAPTER_IMAGE` swap them where that registry is unreachable.
+
+### Checking the image
+
+```sh
+IMAGE_CHECK_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres api/image-check.sh
+```
+
+It builds the image, checks it carries the adapter and no test, docs, `.git` or credential, then starts it on the host network against the given database (which it **resets**): the ops command answers `migrate` and `reset-and-seed` with the same reports as the `wedding-ops` CLI in the same image and fails an unknown command with 500, and the default command serves `/api/health` with `database: ok`, the seeded schema revision and the Release. Optional: `IMAGE_CHECK_PORT` (default 18080), `IMAGE_TAG`, `PYTHON_IMAGE`, `ADAPTER_IMAGE`. The `api-image` CI job runs it on every pull request and push against a PostgreSQL 16 service; it is **not** a required check yet (#105 decides).
+
+In a cloud session the proxy blocks `public.ecr.aws` blob downloads, and a build can't reach PyPI because it doesn't trust the proxy's certificate (`CERTIFICATE_VERIFY_FAILED`), so build two local stand-ins first (never pushed anywhere):
+
+```sh
+# a Python base that trusts the session proxy's CA, and a do-nothing adapter
+mkdir -p /tmp/pybase && cp /root/.ccr/ca-bundle.crt /tmp/pybase/
+printf 'FROM python:3.13-slim-bookworm\nCOPY ca-bundle.crt /etc/ssl/certs/proxy-ca.crt\nENV SSL_CERT_FILE=/etc/ssl/certs/proxy-ca.crt PIP_CERT=/etc/ssl/certs/proxy-ca.crt\n' > /tmp/pybase/Dockerfile
+docker build -t local/python-ca:3.13 /tmp/pybase
+printf 'FROM python:3.13-slim\nRUN printf "#!/bin/sh\\nexit 0\\n" > /lambda-adapter && chmod +x /lambda-adapter\n' | docker build -t local/lambda-adapter-stub -
+psql "$(scripts/dev/pg.sh url)" -c 'CREATE DATABASE image_check'
+PYTHON_IMAGE=local/python-ca:3.13 ADAPTER_IMAGE=local/lambda-adapter-stub \
+  IMAGE_CHECK_DATABASE_URL=postgresql://postgres@127.0.0.1:54316/image_check api/image-check.sh
+```
+
+The real adapter only runs inside Lambda, so neither run exercises it; the first staging deploy does.
+
+Tests: `api/tests/test_lambda_events.py` (the event server over real HTTP against PostgreSQL: a report, a failed command answers 500 with its report, an unexpected error answers 500 with only its type, the readiness answer, an unknown handler refused at start), `api/tests/test_api_image.py` (the allow-list `.dockerignore`, no secret in the Dockerfile's `ENV`/`ARG`, the adapter, and no error status in the image or entrypoint), `infra/modules/app/tests/test_app_module.py` (run by `infra/check.sh`: `AWS_LWA_ERROR_STATUS_CODES=500` on the ops function, not on the API) and `api/image-check.sh` (the built image, above).
+
 ## The ops function
 
 **What it does:** runs `migrate`, `seed`, `reset-and-seed`, `ensure-super-admin` and `sign-out-person` inside AWS with the migrator credential, so no database owner credential reaches a GitHub runner (ADR-020; Spec 0.1, ticket #70). `api/src/wedding_api/ops_lambda.py`; the function's image command is `wedding_api.ops_lambda.handler` (set in `infra/modules/app`).
@@ -110,7 +180,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 ```
 
 - Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`, or `{"command": "sign-out-person", "email": "<address>"}` (a missing or empty email fails with `result: "missing-email"`). Anything else fails with `result: "unknown-command"`.
-- Success returns the same one-line report `wedding-ops` prints. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
+- Success returns the same one-line report `wedding-ops` prints. In the image the handler runs behind the Web Adapter ([the API image](#the-api-image)), so a failed invocation's error message is `{"statusCode":500,"body":"<the JSON report>"}`. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
 - The CLI and the handler share `ops.run()`, so they refuse alike. The function reads its credential from `/wedding/<env>/ops/` only (see [infrastructure](infrastructure.md)).
 - Tests: `api/tests/test_ops_lambda.py` (reports, refusal, unknown command, missing credential, and that the API's SSM path never returns the migrator URL).
 
@@ -126,7 +196,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 | `e2e-tests` | `scripts/dev/setup.sh`, then the Playwright end-to-end tests (390 px) against the dev stack (API, web app and seed data) |
 | `tofu-validate` | OpenTofu installed, then `infra/check.sh` with `CI=1`: `tofu fmt -check`, `init -backend=false` and `validate` for each root, and the bootstrap IAM tests. With `CI=1` a missing `tofu` fails instead of skipping. |
 
-A `docs-build` job (both strict docs builds, [docs-site](docs-site.md)) is also not a required check. A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
+A `docs-build` job (both strict docs builds, [docs-site](docs-site.md)) is also not a required check, nor is `api-image` ([the API image](#the-api-image): builds it and checks it against PostgreSQL 16; #105 decides whether it becomes required). A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
 
 Later specs add checks (#6: scans and cross-Household access tests) by adding a job **and** its name to `REQUIRED_CHECKS` in the same change. `api/tests/test_ci_workflow.py` fails if the job names and `REQUIRED_CHECKS` differ, if CI stops running on pull requests or pushes, if it gains write permissions, or if the API and migration jobs stop using a PostgreSQL 16 service container.
 
@@ -153,6 +223,82 @@ uv run --project api wedding-smoke-check --base-url https://staging.<domain> --e
 
 It runs every check each time and prints one line per check (`ok   <check>` or `FAIL <check>: <why>`), then a summary. **Exit 0** when all pass, **1** when any fails (use it directly as a workflow step), **2** on a usage error. `--timeout` (default 10 seconds) applies to each request.
 
+## The deploy runner
+
+**What it does:** carries out a go plan's steps for one environment, in the plan's order, each by name. Spec 0.1; ticket #102 built the web half (`build-web`, `publish-web`), #103 the API half (`build-image`, `apply-infra`, the ops function steps, `switch-api`, `smoke`); the deploy workflows (#104) call it with the plan's JSON. `api/src/wedding_api/deploy_runner.py`, with its AWS adapter in `api/src/wedding_api/deploy_aws.py`:
+
+```sh
+uv run --project api wedding-deploy-plan facts.json > plan.json
+uv run --project api wedding-deploy-run plan.json --state-bucket "$TOFU_STATE_BUCKET" [--dry-run]
+# options: --only build-web,publish-web  --web-bucket B  --distribution-id D  --base-url URL
+#          --web-dir web  --api-dir api  --infra-dir infra
+```
+
+- **Run it from the repository root** with the environment's deploy role (OIDC) in `ap-south-1`. `--state-bucket` defaults to `$TOFU_STATE_BUCKET`; every API step needs it. Variables for the stack (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) pass through to `tofu` from the environment.
+- **Where things are:** the public bucket, the CloudFront distribution, the function names and the base URL come from the stack's outputs (`tofu -chdir=infra/<env> output -json`, output `stack`: `public_bucket`, `distribution_id`, `api_function`, `ops_function`, `url`), read after `apply-infra`. `--web-bucket`, `--distribution-id` and `--base-url` override them (e.g. `--base-url https://staging.<domain>` once the domain exists). The registry is `wedding-<env>-app`, looked up in ECR by name, so it is found even before the stack has outputs.
+- **Before anything runs** it checks the plan: the decision must be `go`, the environment `staging` or `production`, and `request.commit` (the Release) set. Every step to run must be implemented (it lists any that aren't) and have its settings (`--state-bucket` for the API steps; `publish-web` and `smoke` take theirs from flags or, with `--state-bucket`, the stack). Otherwise nothing runs and it exits **2**. `--only` runs a subset of the plan's steps, still in plan order; naming a step the plan doesn't have is also exit 2.
+- Each step prints `--- <step>`, then `ok   <step>`. A failing step prints `FAIL <step>: <why>` and `not run: <the rest>`, and the run exits **1**. Exit **0** when every step ran.
+- `--dry-run` prints, per step, what it would do and touches nothing: no commands, no files, no AWS client is even created.
+- **No database credential.** The runner never reads SSM or a database URL; everything that touches the database is an invocation of `wedding-<env>-ops` (ADR-020). A test sets owner and migrator URLs in the environment and checks they never reach a call, and that the runner's modules name no SSM path, database URL or driver.
+
+### build-image
+
+1. Looks up the registry `wedding-<env>-app`. **On an empty account** (no registry yet) it first runs `tofu init` and `tofu apply -target=module.stack.module.registry` in `infra/<env>`, then looks again.
+2. If `<registry>:<commit>` already exists it is not built again (tags are immutable, so redeploying the same commit to staging would otherwise fail on push).
+3. Otherwise logs Docker in with an ECR token (on stdin, never printed), then `docker build --platform linux/amd64 --provenance=false -t <registry>:<commit> api` and `docker push`. Lambda runs `x86_64` and refuses image indexes carrying build attestations, hence the two flags.
+
+Production plans leave the step out when the production image for the commit exists (`image: reuse`); the later steps use `<registry>:<commit>` either way.
+
+### apply-infra
+
+`tofu init -input=false -backend-config=bucket=<state bucket>` (once per run), then `tofu apply -input=false -auto-approve -var image_uri=<registry>:<commit>` in `infra/<env>`. The image only matters when the functions are first created: `image_uri` and `RELEASE` are in `ignore_changes`, so on every later run the steps below set them. A failing apply stops the run before the database is touched.
+
+### reset-and-seed, migrate, ensure-super-admin
+
+1. Points the ops function (`ops_function`) at `<registry>:<commit>` with `RELEASE=<commit>`, once per run, so the command runs the Release's code and migrations (`set_function_image`: update the image, wait, set `RELEASE` keeping the other variables, wait).
+2. Invokes it with `{"command": "<step>"}` and prints the report.
+
+A failed invocation (`FunctionError`) fails the run with the report: from `{"statusCode":500,"body":"<report>"}` (the ops handler behind the Web Adapter) it shows the body; from Lambda's own `{"errorMessage", "errorType"}` (a timeout) those. So `reset-and-seed` refused by a production Environment Marker reads `FAIL reset-and-seed: the ops function failed (Unhandled): {"command": "reset-and-seed", "result": "refused", ...}`, and nothing after it runs.
+
+`skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin`.
+
+### switch-api
+
+Points the ops function (if a database step didn't already) and then the API function at `<registry>:<commit>` with `RELEASE=<commit>`. From then on `/api/health` reports the new Release.
+
+### build-web
+
+Runs `npm ci` and `npm run build` in the web directory, then writes `dist/config.json`:
+
+```json
+{"environment": "staging", "release": "<commit>", "apiBase": "/api"}
+```
+
+The bundle is the same for every environment; only `config.json` differs. The web app reads it at start: `environment: "staging"` is what shows the TEST banner (`web/src/EnvBanner.tsx`, ADR-020), `production` shows none. In dev the same file is served by the Vite plugin in `web/vite.config.ts` from `APP_ENV` and `RELEASE`.
+
+### publish-web
+
+Uploads to the environment's public bucket (the one the CloudFront default behaviour serves), then invalidates CloudFront:
+
+| What | Cache-Control | Order |
+| :-- | :-- | :-- |
+| Hashed assets: `assets/<name>-<8-character hash>.<ext>`, as Vite writes them | `public, max-age=31536000, immutable` | first |
+| `config.json` | `no-cache` | after every asset |
+| `index.html` | `no-cache` | last |
+| Anything else in `dist/` | not uploaded; printed as `skipped <file>` | |
+
+- **Nothing is deleted.** The previous Release's hashed assets stay in the bucket, so a visitor still on the old `index.html` keeps loading a working page, and the new `index.html` only goes up once everything it loads is there. If an upload fails the step stops before `index.html`, so the old page keeps being served.
+- CloudFront is invalidated for `/index.html` and `/config.json` only (caller reference `publish-web-<release>`); hashed assets never need it.
+- The AWS seam is the `Cloud` protocol (`put_object` with content type and cache header, `invalidate`, and for the API half `registry_uri`, `image_exists`, `registry_credentials`, `set_function_image`, `invoke`): `deploy_aws.Boto3Cloud` uses the runner's OIDC credentials in `ap-south-1`; `FakeCloud` records calls for tests.
+
+### smoke
+
+Last. Calls `smoke_check.run` (the same checks as `wedding-smoke-check`) against the base URL for the environment and Release, up to 6 tries 10 seconds apart, because CloudFront takes a moment to drop the old `config.json` after the invalidation. Passes on the first try where every check passes; after the last failing try it fails the run with every failing check (`FAIL smoke: api/health: database is down (HTTP 503)`).
+
+### Extending it
+
+Add a `Step(needs=…, describe=…, execute=…)` to `STEPS` under the plan's step name: `needs` names the `Settings` fields it requires (checked before anything runs; one in `FROM_STACK` may come from the stack's outputs instead), `describe` returns the dry-run lines, `execute` does the work and raises `StepFailed` with a message safe to print (no secrets, no personal data). Commands go through `ctx.commands` (`stdin=`, `capture=`); AWS calls go on the `Cloud` protocol, `FakeCloud` and `deploy_aws.Boto3Cloud`. `deploy_runner.py` itself never imports an AWS SDK (`api/tests/test_provider_imports.py`).
+
 ## Permissions and access checks
 
 None in the app. Who can deploy is decided outside the plan: write access to the repo (the builder and the Tech Deputies) to run the workflows, and the AWS OIDC trust that lets only **Deploy production** on `main` assume the production role. Agents deploy to production only on the builder's own command in chat (AGENTS.md → Dev environment).
@@ -163,10 +309,28 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 `api/tests/test_smoke_check.py` (smoke check): a stub stack over real HTTP, one case per failure (mismatched Release, mismatched environment, unreachable database, missing `noindex` on staging but not elsewhere, missing page shell, `config.json` not JSON, unreachable stack, every failure reported, exit codes), and `web/e2e/smoke.e2e.ts` runs the real CLI against the dev stack (passes on a matching Release, fails on another).
 
-`api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (`ensure-super-admin` after the database step except on a rollback; production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The deploy workflow YAML is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it. For `ci.yml`, only the promises other code relies on are tested (above).
+`api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (`ensure-super-admin` after the database step except on a rollback; production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. Deploy workflow YAML is tested only for its promises (no rules in the YAML, the role, the queue: `api/tests/test_deploy_branch_staging_workflow.py`, above); real staging runs cover the rest. For `ci.yml`, only the promises other code relies on are tested (above). `--summary` has its own cases (a branch deploy with failing and missing checks, a stop with reasons, FORCED, the command).
+
+`api/tests/test_deploy_runner.py` (deploy runner): `config.json` values for staging and production; the npm commands; cache headers and content types; nothing else uploaded; `index.html` last and old assets kept; the invalidation paths; dry run touches nothing; a failing build and a failing upload stop the run (exit 1, `index.html` not uploaded); unimplemented steps listed and nothing run; `--only`; a stopped plan; missing settings; the command (dry run from a file, a plan that isn't JSON); and `Boto3Cloud` under moto (S3 headers, CloudFront invalidation paths).
+
+`api/tests/test_deploy_runner_api.py` (deploy runner, API half), with a fake cloud, a fake shell for tofu and docker and a fake smoke check writing one call log: a staging deploy's every call in order; production migrating with a reused image; a rollback invoking nothing and still switching both functions; a refused `reset-and-seed` failing the run with its report before anything later; the first run on an empty account (registry applied, image pushed, then the rest with `image_uri`); an image already pushed not rebuilt; a failing apply stopping before the database; the smoke check last, retried, and failing the run; no database credential read; flags over stack outputs; `--state-bucket` required; a full dry run; the shapes of an ops failure; and `deploy_aws.Boto3Cloud` (ECR under moto, Lambda switch, failed update and `FunctionError` under botocore's Stubber).
+
+
 
 ## Known issues
 
+- Old hashed web assets are never pruned from the public bucket. They are small and harmless; pruning (only assets older than the previous Release) can come later.
+
 - The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
-- The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
+- Deploy branch to staging can only be started once `deploy-branch-staging.yml` is on the default branch: GitHub lists and dispatches `workflow_dispatch` workflows only from there (a dispatch answers 404 before). After that, the branch it runs on must also have the file (merge `main` into older branches).
+- The `main` and production workflows (and how they gather pending migrations with their phases, from the target code and the live `/api/health`) are later Spec 0.1 tickets; today `deploy-staging.yml` only publishes the docs.
+- The stack's domain variables (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) aren't passed by the workflow yet: they arrive with the domain (#66), until then staging is served on its CloudFront address, which the runner prints at the end (`<url> is staging at Release <commit>`).
+- Concurrency queues at most one waiting run per group: a running staging deploy is never cancelled, but a third run started while a second waits cancels the waiting second (GitHub's behaviour with `cancel-in-progress: false`). Start it again afterwards.
+- `scripts/dev/screenshots.sh --base-url` can only take signed-out screens of a deployed stack (no dev outbox to read a code from).
+- The runner's AWS half has only run against fakes, moto and Stubber; the first staging deploy (#104) is its first real run.
+- A deploy that fails after `switch-api` (at `publish-web` or `smoke`) leaves the new API live with the previous web app, or a stack that failed the smoke check. Both Releases work with the database (expand then contract, ADR-020); fix forward, or roll back by redeploying the previous good commit.
+- The image is built for `x86_64` (the functions' architecture) and checked only outside Lambda: the real adapter is first exercised by a staging deploy. Lambda rejects image indexes with build attestations, so `build-image` builds with `--provenance=false`.
+- **Fixed: a failed deploy run showed green.** The "Run the plan" step pipes `wedding-deploy-run … | tee`, and GitHub's default shell (`bash -e {0}`) has no `pipefail`, so `tee`'s success hid a failed step, a stopped plan or a failed smoke check. The workflow now sets `defaults.run.shell: bash` (`bash --noprofile --norc -eo pipefail {0}`), and `test_deploy_branch_staging_workflow.py` fails if a step pipes without `pipefail`. See [troubleshooting](../troubleshooting.md#a-deploy-run-shows-green-but-its-log-says-fail).
+- **Fixed: an API 500 reached the viewer as a 502.** `AWS_LWA_ERROR_STATUS_CODES=500` was set in the image, so it applied to the API function too: the adapter turned every API 500 into a Lambda error and CloudFront answered 502 instead of the API's own 500. It is now set only in the ops function's environment (`infra/modules/app`); tests pin both sides. See [troubleshooting](../troubleshooting.md#the-api-answers-502-through-cloudfront).
+- **Fixed: `deploy-production.yml` didn't parse.** An unquoted input description containing `: ` made the file invalid YAML (GitHub refuses such a workflow). It is quoted now, and `test_deploy_branch_staging_workflow.py` parses every workflow file.
 - `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change (a test enforces it).

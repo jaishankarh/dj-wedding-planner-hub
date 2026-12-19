@@ -2,7 +2,8 @@
 # Offline checks for the OpenTofu code (ADR-027). No AWS credentials needed.
 #   bash infra/check.sh
 # Runs: tofu fmt -check, tofu init -backend=false + validate for each root, and
-# the bootstrap's IAM tests (python-hcl2). CI runs the same script.
+# the bootstrap's IAM tests and the modules' HCL tests (python-hcl2), and the app
+# distribution's edge function against its table of paths (Node). CI runs the same script.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 
@@ -21,3 +22,6 @@ fi
 
 python3 -m unittest discover -s "${here}/bootstrap/tests" -t "${here}/bootstrap/tests"
 python3 -m unittest discover -s "${here}/modules/docs/tests" -t "${here}/modules/docs/tests"
+python3 -m unittest discover -s "${here}/modules/cdn/tests" -t "${here}/modules/cdn/tests"
+python3 -m unittest discover -s "${here}/modules/app/tests" -t "${here}/modules/app/tests"
+node --test "${here}/modules/cdn/edge/app-routes.test.mjs"

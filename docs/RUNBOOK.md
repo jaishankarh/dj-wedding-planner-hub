@@ -100,6 +100,44 @@ Do this when the key may have leaked, or on a schedule. Nobody is signed out of 
 
 **AWS → Billing → Cost Explorer**, grouped by service. A cost spike usually means a runaway schedule or a large media file being served repeatedly. Tell the builder before changing anything.
 
+## Try a branch on staging
+
+**Deploy branch to staging** resets staging's database to the invented seed wedding, migrates, reseeds and deploys one branch, so it can be tried on a phone at `staging.<domain>`. Staging never holds real data (ADR-020). It deploys even when the branch's tests fail: the run's summary lists every check as pass, **fail** or **missing**. Staging deploys wait for each other and are never cancelled mid-run; if a third is started while one is already waiting, GitHub replaces the waiting one with it.
+
+**By hand (GitHub web or mobile):** Actions → **Deploy branch to staging** → **Run workflow** → pick the branch under "Use workflow from" (leave **ref** empty to deploy that branch, or type another branch, tag or commit) → Run. Open the run: the summary shows the plan and the checks; when it ends green, the last line of the runner's output names the staging address and the Release.
+
+**By an agent** (when asked; the agent never deploys production this way). From the repository root in a cloud session:
+
+```sh
+R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+BRANCH=$(git branch --show-current)          # must be pushed; the workflow file must be on it
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+gh api -X POST "repos/$R/actions/workflows/deploy-branch-staging.yml/dispatches" \
+  -f ref="$BRANCH" -f 'inputs[reason]=Try the RSVP screen'
+sleep 10                                      # the run takes a moment to appear
+ID=$(gh api "repos/$R/actions/workflows/deploy-branch-staging.yml/runs?branch=$BRANCH&event=workflow_dispatch&created=%3E%3D$SINCE" \
+  --jq '.workflow_runs[0].id')
+gh run watch "$ID" --exit-status --interval 30 # waits; queued behind another staging deploy is normal
+gh run view "$ID" --log | grep -E 'Deploy Plan|Run the plan' | cut -f3- | tail -80
+URL=$(gh run view "$ID" --log | grep -oE 'https://[^ ]+ is staging at Release' | cut -d' ' -f1)
+```
+
+- The **Deploy Plan** step prints the plan as JSON (its `checks` and `failed_checks`); **Run the plan** prints each step (`ok <step>` or `FAIL <step>: <why>`) and, at the end, `<url> is staging at Release <commit>`.
+- Then check it and take phone screenshots of the screens that changed (signed-out screens only: staging has no dev outbox to sign in with):
+
+```sh
+uv run --project api wedding-smoke-check --base-url "$URL" --environment staging --release "$(git rev-parse HEAD)"
+scripts/dev/screenshots.sh --base-url "$URL" .dev/staging-shots status sign-in
+```
+
+- Report back: the run's link, the check results, the smoke check and the screenshots.
+
+**If something goes wrong**
+
+- *The workflow isn't listed, or the dispatch answers 404*: GitHub only offers manual workflows that are on the default branch; until this one is merged to `main` it can't be started. A dispatch to a branch that doesn't have the file fails too: merge `main` into the branch first.
+- *The run fails at "Assume role"*: the repository variable `AWS_ROLE_DEPLOY_STAGING` is missing, or the bootstrap wasn't re-applied after a workflow rename ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)).
+- *A step fails*: the runner's line names it. `FAIL reset-and-seed ... refused` means staging's Environment Marker isn't `staging`: stop and tell the builder. A smoke failure: [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
+
 ## Roll back a bad release
 
 GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main`. Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
@@ -120,6 +158,7 @@ Use this if the AWS account is lost or compromised, or the app must move to a ne
 2. **Point GitHub at the new account:** set the repository variables `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION` and `TOFU_STATE_BUCKET` to the values the bootstrap printed.
 3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/`, from the family password manager. Never paste them into chat or the repo.
 4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then run **Deploy to staging** the same way.
+   On an empty account the first run does three things in order, by itself: it creates the container registry alone, builds and pushes the image into it, then creates everything else with that image. Expect it to take longer than a normal deploy (creating CloudFront takes a while). If it fails part-way, run it again: each step picks up what exists. If it fails at `reset-and-seed` or `migrate` with `not-configured`, the database secrets in step 3 are missing.
 5. **Check** the site on a phone, then tell the builder.
 
 **The account is fine but the bootstrap state is gone** (the script fails with "already exists"): don't delete anything. Bring each existing resource back into the state from CloudShell in `infra/bootstrap`, with `<id>` being the account number. Then run `bash cloudshell.sh` again. Its plan should show no changes except the GitHub subject claim.

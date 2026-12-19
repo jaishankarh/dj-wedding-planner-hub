@@ -2,6 +2,7 @@
 # default, and /api/* to the API function's Function URL through origin access
 # control, never cached. One address serves both, so there is no cross-origin setup.
 # HSTS everywhere; X-Robots-Tag noindex on staging. The CSP itself is #6.
+# A viewer-request function gives the web app its single-page-app fallback (#101).
 
 variable "prefix" {
   type = string
@@ -89,6 +90,17 @@ resource "aws_cloudfront_response_headers_policy" "this" {
   }
 }
 
+# The single-page-app fallback (#101): a screen's path (/people, a refresh on
+# /sign-in) is fetched as /index.html; files and /api keep their path and real status.
+# Tested offline: node --test infra/modules/cdn/edge/app-routes.test.mjs
+resource "aws_cloudfront_function" "app_routes" {
+  name    = "${var.prefix}app-routes"
+  runtime = "cloudfront-js-2.0"
+  comment = "Serves the app shell for the web app's screens"
+  publish = true
+  code    = file("${path.module}/edge/app-routes.js")
+}
+
 resource "aws_cloudfront_distribution" "this" {
   enabled             = true
   comment             = "${var.prefix}web and api"
@@ -124,6 +136,11 @@ resource "aws_cloudfront_distribution" "this" {
     compress                   = true
     cache_policy_id            = local.caching_optimized
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.app_routes.arn
+    }
   }
 
   ordered_cache_behavior {

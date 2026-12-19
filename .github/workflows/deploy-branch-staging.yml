@@ -1,0 +1,108 @@
+# Deploy branch to staging (Spec 0.1, #104; ADR-020). Started by hand, from GitHub (web or
+# mobile) or by an agent through the REST API, on any branch. Resets staging's seed database,
+# migrates, reseeds and deploys the chosen ref, even when its checks failed: the run summary
+# shows each check's result.
+#
+# The staging role trusts this file name on any branch (infra/bootstrap/locals.tf), and the
+# job that assumes it must live here. The YAML only gathers facts, asks for the Deploy Plan
+# (branch-to-staging) and runs it with the deploy runner: every rule is in
+# api/src/wedding_api/deploy_plan.py (docs/developer/features/deploys.md).
+# api/tests/test_deploy_branch_staging_workflow.py keeps it that way.
+name: Deploy branch to staging
+run-name: Deploy ${{ inputs.ref || github.ref_name }} to staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to deploy (default: the branch this is run on)"
+        required: false
+        default: ""
+      reason:
+        description: What you want to try (for the run summary)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  checks: read
+  id-token: write
+
+# Shared with deploy-staging.yml: staging deploys queue, never overlap, never cancel.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+# An explicit bash runs `bash --noprofile --norc -eo pipefail {0}`: GitHub's default has no
+# pipefail, so `wedding-deploy-run … | tee` would show green after a failed run.
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
+jobs:
+  deploy:
+    name: deploy-branch-to-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # The deploy tooling (plan, runner) is this run's own commit; what gets deployed is the
+      # requested ref, checked out beside it in target/.
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: target
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No wrapper: the runner parses `tofu output -json`.
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      - run: uv sync --frozen
+
+      - name: Gather facts (the commit and its check results)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          commit="$(git -C target rev-parse HEAD)"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
+          uv run --frozen wedding-deploy-checks "$RUNNER_TEMP/check-runs.json" > "$RUNNER_TEMP/facts.json"
+          jq -n --arg commit "$commit" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg reason "$REASON" \
+            --slurpfile facts "$RUNNER_TEMP/facts.json" \
+            '{request: {kind: "branch-to-staging", commit: $commit, force: false, requested_by: $actor, reason: $reason, actor: $actor}, facts: $facts[0]}' \
+            > "$RUNNER_TEMP/plan-input.json"
+
+      - name: Deploy Plan
+        run: |
+          uv run --frozen wedding-deploy-plan "$RUNNER_TEMP/plan-input.json" > "$RUNNER_TEMP/plan.json"
+          uv run --frozen wedding-deploy-plan --summary "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/plan.json"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_DEPLOY_STAGING }}
+          aws-region: ap-south-1
+
+      - name: Run the plan
+        env:
+          TOFU_STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+        run: |
+          uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" \
+            --web-dir target/web --api-dir target/api --infra-dir target/infra \
+            | tee "$RUNNER_TEMP/run.txt"
+
+      - name: Add the run to the summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy runner"
+            echo '```'
+            cat "$RUNNER_TEMP/run.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

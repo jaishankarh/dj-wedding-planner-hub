@@ -115,6 +115,26 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *A deploy stops at "ensure Super Admin" with "a Super Admin with a different email already exists"*: someone changed the configured email. This is deliberate protection, so the wedding can't be handed over by a typo. Put the original email back; moving the Super Admin is a separate, deliberate act the developers do with you.
 - *The app won't start after a deploy*: a sign-in setting is missing or too short; the error names which. Ask a Tech Deputy to fix the parameter and redeploy.
 
+## Trying a branch from your phone
+
+**What it's for:** seeing a change on a real phone before it goes anywhere near the real site. **Deploy branch to staging** puts one branch on staging (`staging.<domain>`), with the invented seed wedding put back fresh. Nothing real is ever on staging.
+
+**Who can do it:** you and the Tech Deputies (anyone with write access to the GitHub repository). You can also ask Claude in chat ("deploy this branch to staging and send me screenshots"); it starts the same workflow and reports back.
+
+**Steps**
+
+1. Open the GitHub app (or github.com) → the repository → **Actions** → **Deploy branch to staging** → **Run workflow**.
+2. Under "Use workflow from", pick the branch. Leave **ref** empty (or type another branch or commit), optionally say what you want to try, and press **Run workflow**.
+3. Open the run. Its summary says what will happen and lists each check of that branch as pass, **fail** or **missing**. The deploy goes ahead even if checks failed, so you can see a half-finished change; failed checks only stop production.
+4. When the run turns green (usually 10 to 20 minutes; longer if another staging deploy is ahead of it, as they wait their turn), open the staging site on your phone and sign in as one of the invented staff (below).
+
+**If something goes wrong**
+
+- *Deploy branch to staging isn't in the Actions list*: it only appears once the workflow is on `main`. Ask Claude to merge it first.
+- *The run waits as "Queued"*: another staging deploy is running; yours starts when it ends and the running one is never cancelled. If someone starts yet another while yours is waiting, GitHub cancels your waiting run in favour of the newer one: start yours again afterwards.
+- *The run is red*: open it; the failed step's line says why. Ask Claude to read the run and fix it (paste the run link). Staging may be half-updated until the next deploy; that's harmless, it holds only invented data.
+- *Your changes on staging vanish*: every branch deploy resets staging to the seed wedding.
+
 ## Trying the app on staging
 
 **What it's for:** practising with an invented wedding before real people use the app. Staging holds seed data only, never real people.

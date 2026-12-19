@@ -5,6 +5,8 @@ Deploy workflows only gather facts, ask for a plan and execute its steps:
     wedding-deploy-plan [FILE]            read {"request": …, "facts": …} as JSON from
                                           FILE (default stdin) and print the plan as JSON
     wedding-deploy-plan --required-checks print the named required-check list
+    wedding-deploy-plan --summary PLAN    print a printed plan as Markdown, for the
+                                          workflow's run summary
 
 Exit 0 whenever a plan is printed, whether its decision is go or stop (a stopped
 production plan still has notifications to send); exit 2 on malformed input, with
@@ -94,6 +96,26 @@ def plan(request: dict, facts: dict) -> dict:
     }
 
 
+def summary(result: dict) -> str:
+    """A printed plan as Markdown for $GITHUB_STEP_SUMMARY: decision, checks, steps."""
+    request = result["request"]
+    decision = "Go" if result["decision"] == "go" else "Stop"
+    lines = [
+        f"## Deploy Plan: {request['kind']} of `{request['commit']}` to {result['environment']}",
+        "",
+        f"**{decision}**" + (" (FORCED: required checks bypassed)" if result["forced"] else ""),
+    ]
+    lines += [f"- {reason}" for reason in result["reasons"]]
+    if result["decision"] == "go" and result["failed_checks"] and not result["forced"]:
+        lines += ["", f"Goes anyway; these checks did not pass: {', '.join(result['failed_checks'])}"]
+    lines += ["", "| Check | Result |", "| :-- | :-- |"]
+    for name, outcome in result["checks"].items():
+        lines.append(f"| `{name}` | {outcome if outcome == 'pass' else f'**{outcome}**'} |")
+    if result["steps"]:
+        lines += ["", "Steps: " + ", ".join(f"`{step}`" for step in result["steps"])]
+    return "\n".join(lines) + "\n"
+
+
 def _steps(kind: str, rollback: bool, reuse_image: bool) -> list[str]:
     if kind != PRODUCTION:
         database = "reset-and-seed"  # the ops function also checks the Environment Marker
@@ -154,8 +176,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wedding-deploy-plan", description=__doc__.split("\n")[0])
     parser.add_argument("file", nargs="?", help="JSON file with request and facts (default: stdin)")
     parser.add_argument("--required-checks", action="store_true", help="print the required-check list")
+    parser.add_argument("--summary", metavar="PLAN", help="print the plan in this file (the output of a run) as Markdown")
     args = parser.parse_args(argv)
 
+    if args.summary:
+        try:
+            print(summary(json.loads(open(args.summary).read())), end="")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            _print({"error": f"not a plan: {type(error).__name__}"})
+            return INVALID
+        return 0
     if args.required_checks:
         _print({"required_checks": list(REQUIRED_CHECKS)})
         return 0

@@ -13,7 +13,7 @@ echo "== API (api/tests)"
 echo "== Backup job (ops/db-backup)"
 (cd "$REPO/ops/db-backup" && TEST_PG_URL="$TEST_DATABASE_URL" "$UV" run --frozen pytest -q -p no:cacheprovider .)
 
-echo "== Infrastructure (infra/check.sh: tofu fmt/validate if installed, bootstrap IAM tests)"
+echo "== Infrastructure (infra/check.sh: tofu fmt/validate if installed, IAM and module tests, app edge function)"
 "$UV" run --no-project --with-requirements "$REPO/infra/bootstrap/tests/requirements.txt" \
   bash "$REPO/infra/check.sh"
 

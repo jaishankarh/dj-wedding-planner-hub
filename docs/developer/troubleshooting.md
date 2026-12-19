@@ -18,6 +18,14 @@ Usual causes:
 
 **If GitHub changes subject-claim customisation** (a changelog notice, or the format above changes), **re-check the production role's trust before the next production run.** Go to AWS console → IAM → Roles → `wedding-github-deploy-production` → Trust relationships. The `sub` condition must still name `deploy-production.yml` and `refs/heads/main` exactly, with `StringEquals` and no wildcards. Fix it in `infra/bootstrap/locals.tf` (and the tests) and re-apply the bootstrap. Never widen it to a wildcard to make a deploy pass.
 
+## Refreshing a screen shows a blank page or an XML error
+
+**Symptom:** on staging or production, opening a link such as `/people` or refreshing `/sign-in` shows a blank page, or an XML `AccessDenied` error from S3, instead of the app.
+
+**Cause:** the screen's path was sent to the bucket as a file. The `wedding-<env>-app-routes` CloudFront Function rewrites screen paths (no file extension) to `/index.html`; if it is missing, not published or not associated with the distribution's default behaviour, S3 answers 403 for a file that doesn't exist.
+
+**Fix:** check the stack applied the `cdn` module (`aws_cloudfront_function.app_routes` with `publish = true`, and the `function_association` on `default_cache_behavior`), then invalidate `/*`. Test the rules offline with `node --test infra/modules/cdn/edge/app-routes.test.mjs`. An XML error for a path *with* an extension (`/assets/x.js`) is the real answer for a missing file: the build or upload is incomplete. A 403 on a write (`POST /api/...`) with the app otherwise working is different: the request lacked `x-amz-content-sha256`; see the fetch wrapper in [web-shell](features/web-shell.md#api-calls-the-one-fetch-wrapper).
+
 ## A deploy fails at the smoke check
 
 **Symptom:** the last step of a deploy prints `FAIL <check>: <why>` lines and `smoke check FAILED`; the step exits 1. Every failing check is listed, so read all the lines before acting.
@@ -34,6 +42,30 @@ Usual causes:
 
 Re-running the smoke check by hand is always safe: it only reads.
 
+## Deploy branch to staging can't be started (not listed, or the dispatch answers 404)
+
+**Symptom:** the workflow is missing from Actions, or `gh api -X POST .../actions/workflows/deploy-branch-staging.yml/dispatches` answers `404 Not Found` (or `422 Workflow does not have 'workflow_dispatch' trigger`).
+
+**Why:** GitHub only lists and dispatches manual workflows that exist on the default branch, and runs the copy on the branch given as `ref`. Before #104 is merged to `main` it can't be started at all; afterwards, a branch cut before that merge doesn't have the file.
+
+**Fix:** merge the workflow to `main`; for an older branch, merge `main` into it and push, or dispatch on `main` with the `ref` input set to the branch (the deploy then uses `main`'s tooling on the branch's code). See [deploys](features/deploys.md#deploy-branch-to-staging).
+
+## A deploy run shows green but its log says FAIL
+
+**What you see:** a Deploy branch to staging run is green, but the "Deploy runner" section of its summary has a `FAIL <step>: …` line, `not run: …`, or a failed smoke check.
+
+**Why:** a step that pipes (`wedding-deploy-run … | tee`) takes the exit code of the last command in the pipe unless `pipefail` is on, and GitHub's default shell (`bash -e {0}`) doesn't set it.
+
+**Fixed:** the workflow sets `defaults.run.shell: bash`, which GitHub runs as `bash --noprofile --norc -eo pipefail {0}`; `api/tests/test_deploy_branch_staging_workflow.py` fails if a step pipes without `pipefail`. In a new workflow, set the same default, or `set -o pipefail` in the step.
+
+## The API answers 502 through CloudFront
+
+**What you see:** a request that makes the API answer 500 reaches the browser as CloudFront's 502 (an error page, not the API's JSON).
+
+**Why:** the Web Adapter's `AWS_LWA_ERROR_STATUS_CODES=500` turns a 500 into a failed Lambda invocation. The ops function needs that (a failed command must fail the deploy); on the API function it turns every 500 into a Lambda error, which CloudFront reports as 502.
+
+**Fixed:** the variable is set only in the ops function's environment (`infra/modules/app`), not in the image. If it reappears on the API function (console, image, module), remove it; `api/tests/test_api_image.py` and `infra/modules/app/tests/` pin both sides. A real 502 with this fixed means the function crashed or timed out: read its log group, `/aws/lambda/wedding-<env>-api`.
+
 ## CI: `tofu-validate` fails with `UnicodeDecodeError` in `test_no_secrets_in_code`
 
 **Symptom:** `infra/check.sh` passes `tofu validate`, then the bootstrap IAM tests error with `UnicodeDecodeError: 'utf-8' codec can't decode byte …` (#60).
@@ -49,6 +81,14 @@ Re-running the smoke check by hand is always safe: it only reads.
 **Why:** the runner's `pg_dump` was newer than the PostgreSQL 16 server it restored into, and newer dumps contain `SET transaction_timeout`. The runner image (`ubuntu-latest`) had also moved to a release with no `postgresql-16` package, which broke `scripts/dev/setup.sh` in `e2e-tests`.
 
 **Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The production backup job ships its own PostgreSQL 16 client in its image (`ops/db-backup/Dockerfile`).
+
+## `api/image-check.sh` fails in a cloud session with `CERTIFICATE_VERIFY_FAILED` or a blob download error
+
+**Symptom:** building the API image in a Claude Code cloud session stops at `pip install uv` with `self-signed certificate in certificate chain`, or at the base or adapter image with a refused blob download from `public.ecr.aws`.
+
+**Why:** the session's outbound proxy re-signs TLS with its own certificate, which a build container doesn't trust, and it blocks `public.ecr.aws` blobs. GitHub Actions has neither problem, so the `api-image` CI job is unaffected.
+
+**Fix:** build the two local stand-ins and pass them as `PYTHON_IMAGE` and `ADAPTER_IMAGE`, as in [Deploys → Checking the image](features/deploys.md#checking-the-image). Never push those images or bake the proxy certificate into a real build.
 
 ## Bootstrap: "no space left on device" in CloudShell
 
