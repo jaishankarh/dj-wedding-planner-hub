@@ -3,7 +3,7 @@
 Revision ID: 0003
 Revises: 0002
 
-One migration for the whole of Spec 1.1, so parallel tickets add no further revisions.
+The first migration of Spec 1.1 (0004 adds grant history, 0005 the Enter RSVPs tables).
 Additive only: a nullable column and a new table, so the previous API version still works.
 """
 

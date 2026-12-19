@@ -1,8 +1,7 @@
 """Which Roles hold a Permission by default, where the Super Admin can change it (ticket #86).
 
-For most Permissions this is the registry's `default_roles`. For the ones in `SETTING_DRIVEN` the
-registry's value is only the starting point: the stored setting decides (Enter RSVPs: none at
-first). The one access check, the grants service and My access all ask here, never the registry,
+For most Permissions this is the registry's `default_roles`. For Enter RSVPs the registry's value
+is ignored: the stored setting decides (none at first). The one access check, the grants service and My access all ask here, never the registry,
 so a change to the setting applies on the very next request.
 """
 
@@ -11,8 +10,6 @@ from __future__ import annotations
 import sqlalchemy as sa
 
 from .permissions import REGISTRY
-
-SETTING_DRIVEN = frozenset({"enter_rsvps"})
 
 
 def default_roles_map(conn: sa.Connection) -> dict[str, frozenset[str]]:

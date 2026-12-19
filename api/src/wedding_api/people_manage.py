@@ -20,23 +20,16 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .route_policy import require
+from .permissions import ASSIGNABLE_ROLES
+from .route_policy import parse_uuid, require
 
 log = logging.getLogger("wedding_api.people")
 
 COLUMNS = "id, name, email, role, active, reports_to"
-_ASSIGNABLE = ("admin", "inviter", "coordinator")
 
 
 def error(code: str, status: int) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
-
-
-def parse_id(value: str | None) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(str(value))
-    except (ValueError, AttributeError):
-        return None
 
 
 def check_reporting_admin(
@@ -50,7 +43,7 @@ def check_reporting_admin(
         if reports_to is not None:
             return None, error("reporting_admin_not_applicable", 400)
         return None, None
-    admin_id = parse_id(reports_to) if reports_to else None
+    admin_id = parse_uuid(reports_to) if reports_to else None
     if admin_id is None or admin_id == person_id:  # a person is never their own reporting Admin
         return None, error("reporting_admin_required", 400)
     found = conn.execute(
@@ -87,7 +80,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
 
     @router.patch("/api/people/{person_id}")
     def change_person(person_id: str, body: Change, request: Request, actor=require("manage_people")):
-        target_id = parse_id(person_id)
+        target_id = parse_uuid(person_id)
         fields = body.model_fields_set & {"role", "reports_to"}
         if target_id is None:
             return error("not_found", 404)
@@ -100,7 +93,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
             if row.role == "super_admin":
                 return error("super_admin_fixed", 409)
             role = body.role if "role" in fields else row.role
-            if role not in _ASSIGNABLE:
+            if role not in ASSIGNABLE_ROLES:
                 return error("role_not_assignable", 400)
             if "reports_to" in fields:
                 reports_to = body.reports_to
@@ -124,7 +117,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
 
     @router.post("/api/people/{person_id}/deactivate")
     def deactivate(person_id: str, request: Request, actor=require("manage_people")):
-        target_id = parse_id(person_id)
+        target_id = parse_uuid(person_id)
         if target_id is None:
             return error("not_found", 404)
         with engine.begin() as conn:
@@ -143,7 +136,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
 
     @router.post("/api/people/{person_id}/reactivate")
     def reactivate(person_id: str, actor=require("manage_people")):
-        target_id = parse_id(person_id)
+        target_id = parse_uuid(person_id)
         if target_id is None:
             return error("not_found", 404)
         with engine.begin() as conn:

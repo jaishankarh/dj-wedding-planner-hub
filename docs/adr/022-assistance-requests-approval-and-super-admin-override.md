@@ -14,3 +14,5 @@
   - *Only the Super Admin approves:* full control, but on the wedding days the groom would be the only person who could approve a stranded aunt's cab.
   - *Override as a grantable Permission:* rejected; there must be one final word.
 - **Consequences:** The Booking Gap Report and the Planning Digest list Requested Assistance Requests awaiting approval. RSVP answers before approval are wishes, not commitments, and the Household Link says so. Cab Pooling (ADR-014) drafts only from Approved requests.
+
+**Amendment, 2026-12-19 (Spec 1.1 review).** Who may grant or revoke a Permission depends on the Permission, so the grant and revoke routes (and the two Enter RSVPs asking routes, whose eligibility is the Super Admin's stored rule) are `SIGNED_IN_ONLY` in the route policy and decide by Role through the registry's `grantable_by`, which lives in one place (`grants.grantable_by`). Everything else, including the docs site's area, decides by effective Permissions. An unregistered or never-granted Permission name gets the same fixed `403` as any refusal unless the caller is the Super Admin, so naming Permissions reveals nothing.

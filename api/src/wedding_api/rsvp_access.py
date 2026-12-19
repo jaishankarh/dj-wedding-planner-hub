@@ -25,9 +25,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import grants
-from .auth import COOKIE, NotSignedIn
-from .permissions import ROLES, SUPER_ADMIN
-from .route_policy import FORBIDDEN_BODY, require
+from .permissions import ASSIGNABLE_ROLES, ROLES, SUPER_ADMIN
+from .route_policy import parse_uuid, refuse, require, signed_in_user
 
 log = logging.getLogger("wedding_api.rsvp_access")
 
@@ -35,7 +34,6 @@ PERMISSION = "enter_rsvps"
 REASON_MAX = grants.NOTE_MAX  # the reason becomes the grant's note, which has this limit
 STATUSES = ("requested", "approved", "declined")
 LABELS = {"requested": "Requested", "approved": "Approved", "declined": "Declined"}
-ASSIGNABLE_ROLES = tuple(r for r in ROLES if r != SUPER_ADMIN)  # the Super Admin holds everything already
 
 
 class Refusal(Exception):
@@ -219,23 +217,10 @@ def decide(conn: sa.Connection, request_id: uuid.UUID, approve: bool, by, note: 
 def rsvp_access_router(engine: sa.Engine) -> APIRouter:
     router = APIRouter()
 
-    def signed_in(request: Request):
-        user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
-        if user is None:
-            raise NotSignedIn
-        return user
-
     def refused(request: Request, user, error: Refusal) -> JSONResponse:
         if error.status == 403:
-            log.warning("permission refused user=%s permission=%s route=%s", user.id, PERMISSION, request.scope["route"].path)
-            return JSONResponse(FORBIDDEN_BODY, status_code=403)
+            return refuse(request, user, PERMISSION)
         return JSONResponse({"error": error.code}, status_code=error.status)
-
-    def as_uuid(value: str):
-        try:
-            return uuid.UUID(value)
-        except ValueError:
-            return None
 
     @router.get("/api/rsvp-access/rules")
     def get_rules(actor=require("manage_permissions")):
@@ -260,7 +245,7 @@ def rsvp_access_router(engine: sa.Engine) -> APIRouter:
             return {"requests": queue(conn, status)}
 
     def decision(request: Request, request_id: str, body: Decision | None, approve: bool, actor):
-        rid = as_uuid(request_id)
+        rid = parse_uuid(request_id)
         try:
             if rid is None:
                 raise Refusal("request_not_found", 404)
@@ -281,13 +266,13 @@ def rsvp_access_router(engine: sa.Engine) -> APIRouter:
 
     @router.get("/api/rsvp-access/mine")
     def mine(request: Request):
-        user = signed_in(request)
+        user = signed_in_user(request)
         with engine.connect() as conn:
             return standing(conn, user, request.app.state.access)
 
     @router.post("/api/rsvp-access/requests", status_code=201)
     def ask(body: NewRequest, request: Request):
-        user = signed_in(request)
+        user = signed_in_user(request)
         try:
             with engine.begin() as conn:
                 made = file_request(conn, user, body.reason, request.app.state.access)

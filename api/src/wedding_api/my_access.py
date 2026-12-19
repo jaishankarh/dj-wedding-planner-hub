@@ -5,7 +5,7 @@
     GET /api/role-bundles each Role's default bundle (manage_people, i.e. the Super Admin only)
 
 A Permission's `sources` lists `role` (the Role's default bundle, which is everything for the Super
-Admin), `granted` (a direct grant) and `via_request` (a grant that came from an Assistance Request).
+Admin), `granted` (a direct grant) and `via_request` (a grant that came from an approved Enter RSVPs request).
 The set of held Permissions comes from the one access check (`access.py`); this module only adds
 the explanation and never decides access. Nothing here is logged.
 """
@@ -16,9 +16,8 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 
 from . import role_defaults
-from .auth import COOKIE, NotSignedIn
 from .permissions import REGISTRY, ROLES, SUPER_ADMIN
-from .route_policy import require
+from .route_policy import require, signed_in_user
 
 ROLE_LABELS = {"super_admin": "Super Admin", "admin": "Admin", "inviter": "Inviter", "coordinator": "Coordinator"}
 SOURCE_OF_GRANT = {"direct": "granted", "request": "via_request"}
@@ -41,9 +40,7 @@ def my_access_router(engine: sa.Engine) -> APIRouter:
 
     @router.get("/api/my-access")
     def my_access(request: Request):
-        user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
-        if user is None:
-            raise NotSignedIn
+        user = signed_in_user(request)
         held_names = request.app.state.access.effective_permissions(user)
         with engine.connect() as conn:
             by_role = set(role_default_names(conn, user.role))

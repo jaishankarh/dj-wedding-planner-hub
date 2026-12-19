@@ -8,7 +8,7 @@ Each ticket of the spec appends its own section under **Sections added by later 
 
 ## How it works
 
-### Data (migration `0003`, phase `expand`, no downgrade; the only migration of Spec 1.1)
+### Data (migration `0003`, phase `expand`, no downgrade; the first of Spec 1.1's three: `0004` adds grant history, `0005` the Enter RSVPs tables)
 
 - `users.reports_to uuid` (nullable, references `users`): the Admin an Inviter reports to. Nothing writes it yet (ticket #83).
 - `grants`: `id`, `user_id`, `permission` (a registry name), `scope jsonb` (null, `"all"`, or a list of opaque identifiers such as hotel ids), `grantor_id`, `note`, `source` (`direct` or `request`), `granted_at`, `revoked_at`, `revoked_by`. A revoked grant keeps its row (history); the access check ignores rows with `revoked_at`.
@@ -18,7 +18,8 @@ Each ticket of the spec appends its own section under **Sections added by later 
 - `permissions.py`: the **registry**. `register(name, group, description, grantable_by, takes_scope, default_roles)`; `REGISTRY` maps names to `Permission`. A later slice registers its Permissions at import, in this file, beside its feature's description. `grantable_by=()` means never granted (only the Super Admin has it, e.g. `manage_people`). There is **no Super Admin Override entry**, and `register` refuses a name containing "override". No Role other than the Super Admin carries a cost Permission, Bulk Send, Approve Travel & Stay, View ID Proofs, View Health Notes, Manage Setup, View Developer Docs, Enter RSVPs or `manage_people` by default; Admin, Inviter and Coordinator carry only their everyday abilities (`manage_households`, `propose_households`, `view_day`, ...).
 - `access.py`: **the one staff access check**. `Access(engine).may(user, permission, scope=None)` and `.effective_permissions(user)`. Effective = Role default bundle + live grants; the Super Admin holds every registered Permission (including ones registered later) with no rows. It reads `users` and `grants` on every call: nothing is cached, so a grant, revocation, Role change or deactivation applies on the next request. A scoped Permission checked with a scope holds if a grant's scope is `"all"` or lists it; checked without a scope it holds if any live grant exists. The Magic Link check is separate (Spec 0.2).
 - `route_policy.py`: `require(permission, scope=None)` is the FastAPI dependency every staff route uses (`user=require("manage_people")`). Signed out: bare `401` (same as `/api/auth/me`). Signed in without it: `403` with the fixed body `{"error": "forbidden", "message": "You don't have permission to do this."}`, and a log line `permission refused user=<id> permission=<name> route=<template>` and nothing else. The lists `PUBLIC`, `MAGIC_LINK` and `SIGNED_IN_ONLY` name the routes that deliberately need no Permission. `undeclared_routes(app)` is the inventory: it must return `[]` (a test runs it on the real app).
-- `people.py`: the People endpoints, mounted in `app.py` with one `include_router` line. `ASSIGNABLE_ROLES` is the one list of Roles the app may give; `super_admin` is never in it.
+- `people.py`: the People endpoints, mounted in `app.py` with one `include_router` line. `permissions.ASSIGNABLE_ROLES` is the one list of Roles the app may give; `super_admin` is never in it.
+- Shared route helpers in `route_policy.py`: `signed_in_user(request)` (401 if nobody), `refuse(request, user, permission)` (the one logged fixed 403) and `parse_uuid`. `require`, the grant routes, `rsvp_access` and `my_access` all use them.
 
 `create_app` puts `sessions` and `access` on `app.state`; `require` reads them from there.
 
@@ -50,6 +51,16 @@ Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list
 - refused checks log user id, Permission and route only, and the known seed User's name and email (and a new person's) never appear in a log line.
 
 `test_migrations.py` proves `0003` upgrades from `0002` and is expand-only.
+
+## Why some routes are SIGNED_IN_ONLY
+
+Grant, revoke and the two Enter RSVPs asking routes need no one Permission: who may grant a Permission is per Permission, and the registry's `grantable_by` (read by `grants.grantable_by`) is the check, kept in that one place. Asking for Enter RSVPs depends on the Super Admin's stored rules. These handlers therefore decide by Role through the registry, still answer an unauthorised caller with the fixed `403` (and the same `403`, whatever name they send, for a Permission name that isn't registered: only the Super Admin is told `not_grantable`), and are listed in `SIGNED_IN_ONLY` so the inventory test stays honest. See the 2026-12-19 amendment to [ADR-022](../../adr/022-assistance-requests-approval-and-super-admin-override.md). The docs site's area, by contrast, is decided by effective Permissions alone (`docs_pass.docs_area`).
+
+## Decisions kept, on purpose
+
+- **A Role change ends all of the person's Sessions** (`role-changed`), so the new Role's screens and Permissions apply from a fresh sign-in. A reporting-Admin change doesn't.
+- **The Docs Pass lasts up to 15 minutes after View Developer Docs is revoked** (ADR-028): the signed cookie isn't re-checked until it expires.
+- A person is never their own reporting Admin (`check_reporting_admin` refuses it, e.g. an Admin with no Inviters changed to Inviter).
 
 ## Known issues
 
@@ -84,7 +95,7 @@ Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list
 
 The two POST routes are in `SIGNED_IN_ONLY` in `route_policy.py` because who may do which depends on the Permission (the registry), not on one Permission. Both log ids and the Permission name only. Every grant applies on the person's next request, with no re-login, because `Access` reads the database each time.
 
-**Docs site.** `docs_area(role, permissions)` (`docs_pass.py`) gives the `all` area to the Super Admin and to anyone whose effective Permissions include `view_developer_docs`; `auth.py` passes `Access.effective_permissions(user)`. The areas themselves did not change, so the edge function and its vectors are untouched.
+**Docs site.** `docs_area(role, permissions)` (`docs_pass.py`) gives the `all` area to anyone whose effective Permissions include `view_developer_docs` (the Super Admin holds every Permission); `auth.py` passes `Access.effective_permissions(user)`. The areas themselves did not change, so the edge function and its vectors are untouched.
 
 **Web.** `web/src/Access.tsx` (`AccessPanel`, under the staff list on `/people`): Who holds what lists the individually granted kind (no Role carries them by default); People (search, Role and Permission filters, tap a person to see what they hold and why, revoke with a note, grant with a note), Who holds what, History. Screenshot routes `access-person`, `access-holders`, `access-history`.
 
@@ -137,7 +148,7 @@ Enter RSVPs is the one Permission whose Role defaults and askers the Super Admin
 - `enter_rsvps_requests`: `requester_id`, `reason` (max 200 characters, becomes the grant's note), `status` (`requested`, `approved`, `declined`), `requested_at`, `decided_by`, `decided_at`, `decision_note`. A partial unique index allows one `requested` row per person, so a double tap or a race cannot create two. Nothing is deleted. `grants.request_id` now has a foreign key to this table (every existing row is null).
 
 **Modules**
-- `role_defaults.py`: `default_roles_map(conn)` is the one place that says which Roles hold a Permission by default: the registry's `default_roles`, except for the names in `SETTING_DRIVEN` (`enter_rsvps`), which come from `enter_rsvps_rules`. `access.py`, `grants.py` (already-held check, holders, history) and `my_access.py` all ask it, so a rule change applies on the next request and the registry's value for `enter_rsvps` is never consulted. A new setting-driven Permission is added to that set.
+- `role_defaults.py`: `default_roles_map(conn)` is the one place that says which Roles hold a Permission by default: the registry's `default_roles`, except `enter_rsvps`, which comes from `enter_rsvps_rules`. `access.py`, `grants.py` (already-held check, holders, history) and `my_access.py` all ask it, so a rule change applies on the next request and the registry's value for `enter_rsvps` is never consulted. A new setting-driven Permission gets its own branch in `default_roles_map`.
 - `rsvp_access.py`: the service and router (mounted in `app.py`).
 
 **Endpoints**

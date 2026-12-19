@@ -52,6 +52,10 @@ A family member who accepts proposals and manages guests, Invitations and bookin
 **Inviter**:
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
 
+**Reporting Admin**:
+The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.
+_Avoid_: Manager, supervisor
+
 **Circle**:
 The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony), and any Declined Assistance Requests of Households they are the Proposer of. They never see bookings, costs or ID Proofs, and see other travel, stay and transfer needs only if they hold Enter RSVPs.
 _Avoid_: My guests, my list
@@ -397,6 +401,3 @@ _Avoid_: Code freeze, lockdown, deploy freeze
 **Tech Deputy**:
 One of at least two trusted people besides the builder, one from each Side, who can run the runbook: deploy or roll back production, restore a backup, fix email sending. Every production deploy mentions them; they hold their own logins and are never named in the repo (their GitHub handles are the `TECH_DEPUTIES` repository variable) (ADR-017).
 _Avoid_: Backup admin, deputy admin, on-call, ops person
-
-**Reporting Admin**
-The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.

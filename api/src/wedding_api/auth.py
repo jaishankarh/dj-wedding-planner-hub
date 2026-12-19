@@ -188,7 +188,7 @@ def auth_router(
             expires = int(now().timestamp()) + docs_pass.PASS_LIFE_SECONDS
             token = docs_pass.sign(
                 str(user.id),
-                docs_pass.docs_area(user.role, request.app.state.access.effective_permissions(user)),
+                docs_pass.docs_area(request.app.state.access.effective_permissions(user)),
                 expires,
                 settings.docs_pass_key,
                 settings.app_env,

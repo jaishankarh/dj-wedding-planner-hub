@@ -19,15 +19,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .auth import normalise_email
+from .permissions import ASSIGNABLE_ROLES
 from .people_manage import check_reporting_admin, manage_router
 from .providers import EmailSender
 from .route_policy import require
 from .settings import Settings
 
 log = logging.getLogger("wedding_api.people")
-
-# Roles the app may assign. Never `super_admin`: that account comes from deployment configuration.
-ASSIGNABLE_ROLES = ("admin", "inviter", "coordinator")
 
 
 class NewPerson(BaseModel):

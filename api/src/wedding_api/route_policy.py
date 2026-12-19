@@ -16,6 +16,7 @@ the route-inventory test runs: it must return nothing.
 from __future__ import annotations
 
 import logging
+import uuid
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -57,19 +58,36 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
 )
 
 
+def signed_in_user(request: Request):
+    """The signed-in User, or 401. For the routes in `SIGNED_IN_ONLY`; staff routes use `require`."""
+    user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
+    if user is None:
+        raise NotSignedIn
+    return user
+
+
+def refuse(request: Request, user, permission: str) -> JSONResponse:
+    """The one 403: logs the User id, the Permission and the route template, and answers with the fixed body."""
+    route = request.scope.get("route")
+    log.warning("permission refused user=%s permission=%s route=%s", user.id, permission, getattr(route, "path", "unknown"))
+    return JSONResponse(FORBIDDEN_BODY, status_code=403)
+
+
+def parse_uuid(value) -> uuid.UUID | None:
+    """The UUID in a path or body value, or None if it isn't one."""
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, AttributeError):
+        return None
+
+
 def require(permission: str, scope: str | None = None):
     """A dependency: the signed-in User, or 401 / 403. Registers nothing; the Permission must be in the registry."""
 
     def check(request: Request):
-        user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
-        if user is None:
-            raise NotSignedIn
+        user = signed_in_user(request)
         if not request.app.state.access.may(user, permission, scope):
-            route = request.scope.get("route")
-            log.warning(
-                "permission refused user=%s permission=%s route=%s",
-                user.id, permission, getattr(route, "path", "unknown"),
-            )
+            refuse(request, user, permission)  # logs; the handler for Forbidden sends the same fixed body
             raise Forbidden
         return user
 

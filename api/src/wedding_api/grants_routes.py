@@ -9,14 +9,13 @@
     POST /api/access/grants/{id}/revoke        revoke (same rule)
 
 Grant and revoke are signed-in-only in the route policy because who may do which is per Permission
-(`grants.grantable_by`), not one Permission: the Super Admin for these, and an Admin for View ID
-Proofs once #85 registers that. Names, emails and notes are never logged (ADR-021).
+(`grants.grantable_by`), not one Permission: the Super Admin for most, and an Admin for View ID
+Proofs. Names, emails and notes are never logged (ADR-021).
 """
 
 from __future__ import annotations
 
 import logging
-import uuid
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Request
@@ -24,9 +23,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import grants, role_defaults
-from .auth import COOKIE, NotSignedIn
 from .permissions import REGISTRY, ROLES, SUPER_ADMIN
-from .route_policy import FORBIDDEN_BODY, require
+from .route_policy import parse_uuid, refuse, require, signed_in_user
 
 log = logging.getLogger("wedding_api.grants")
 
@@ -41,24 +39,9 @@ class Revocation(BaseModel):
     note: str | None = Field(default=None, max_length=grants.NOTE_MAX)
 
 
-def _uuid(value: str) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        return None
-
-
-def _signed_in(request: Request):
-    user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
-    if user is None:
-        raise NotSignedIn
-    return user
-
-
 def _refusal(request: Request, user, error: grants.GrantError, what: str) -> JSONResponse:
     if error.status == 403:
-        log.warning("permission refused user=%s permission=%s route=%s", user.id, what, request.scope["route"].path)
-        return JSONResponse(FORBIDDEN_BODY, status_code=403)
+        return refuse(request, user, what)
     return JSONResponse({"error": error.code}, status_code=error.status)
 
 
@@ -92,7 +75,7 @@ def grants_router(engine: sa.Engine) -> APIRouter:
     @router.get("/api/access/people/{person_id}")
     def one_person(person_id: str, actor=require("manage_permissions")):
         found = None
-        if (uid := _uuid(person_id)) is not None:
+        if (uid := parse_uuid(person_id)) is not None:
             with engine.connect() as conn:
                 found = grants.person_access(conn, uid)
         return found if found else JSONResponse({"error": "person_not_found"}, status_code=404)
@@ -106,7 +89,7 @@ def grants_router(engine: sa.Engine) -> APIRouter:
 
     @router.get("/api/access/history")
     def the_history(person: str | None = None, permission: str | None = None, actor=require("manage_permissions")):
-        person_id = _uuid(person) if person else None
+        person_id = parse_uuid(person) if person else None
         if (person and person_id is None) or (permission and permission not in REGISTRY):
             return JSONResponse({"error": "invalid_request"}, status_code=422)
         with engine.connect() as conn:
@@ -114,8 +97,8 @@ def grants_router(engine: sa.Engine) -> APIRouter:
 
     @router.post("/api/access/people/{person_id}/grants", status_code=201)
     def give(person_id: str, body: NewGrant, request: Request):
-        user = _signed_in(request)
-        uid = _uuid(person_id)
+        user = signed_in_user(request)
+        uid = parse_uuid(person_id)
         try:
             if uid is None:
                 raise grants.GrantError("person_not_found", 404)
@@ -128,8 +111,8 @@ def grants_router(engine: sa.Engine) -> APIRouter:
 
     @router.post("/api/access/grants/{grant_id}/revoke")
     def take_away(grant_id: str, request: Request, body: Revocation | None = None):
-        user = _signed_in(request)
-        gid = _uuid(grant_id)
+        user = signed_in_user(request)
+        gid = parse_uuid(grant_id)
         try:
             if gid is None:
                 raise grants.GrantError("grant_not_found", 404)

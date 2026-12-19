@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 SUPER_ADMIN = "super_admin"
 ROLES = ("super_admin", "admin", "inviter", "coordinator")
+ASSIGNABLE_ROLES = tuple(r for r in ROLES if r != SUPER_ADMIN)  # the Roles the app may give; the Super Admin comes from deployment configuration
 
 
 @dataclass(frozen=True)
