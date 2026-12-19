@@ -153,6 +153,49 @@ uv run --project api wedding-smoke-check --base-url https://staging.<domain> --e
 
 It runs every check each time and prints one line per check (`ok   <check>` or `FAIL <check>: <why>`), then a summary. **Exit 0** when all pass, **1** when any fails (use it directly as a workflow step), **2** on a usage error. `--timeout` (default 10 seconds) applies to each request.
 
+## The deploy runner
+
+**What it does:** carries out a go plan's steps for one environment, in the plan's order, each by name. Spec 0.1; ticket #102 built the web half (`build-web`, `publish-web`); #103 adds the API half (`apply-infra`, the image, the ops function, `switch-api`, `smoke`) to the same runner, and the deploy workflows (#104) call it with the plan's JSON. `api/src/wedding_api/deploy_runner.py`:
+
+```sh
+uv run --project api wedding-deploy-plan facts.json > plan.json
+uv run --project api wedding-deploy-run plan.json --only build-web,publish-web \
+  --web-bucket <stack output public_bucket> --distribution-id <stack output distribution_id> [--web-dir web] [--dry-run]
+```
+
+- **Before anything runs** it checks the plan: the decision must be `go`, the environment `staging` or `production`, and `request.commit` (the Release) set. Every step to run must be implemented (it lists the ones that aren't, e.g. `steps not implemented by this runner: build-image, apply-infra, …`) and have its settings (`publish-web` needs `--web-bucket` and `--distribution-id`). Otherwise nothing runs and it exits **2**. `--only` runs a subset of the plan's steps, still in plan order; naming a step the plan doesn't have is also exit 2.
+- Each step prints `--- <step>`, then `ok   <step>`. A failing step prints `FAIL <step>: <why>` and `not run: <the rest>`, and the run exits **1**. Exit **0** when every step ran.
+- `--dry-run` prints, per step, what it would do (the commands, the `config.json` it would write, each upload with its cache header when a built bundle is there, the invalidation) and touches nothing: no commands, no files, no AWS client is even created.
+
+### build-web
+
+Runs `npm ci` and `npm run build` in the web directory, then writes `dist/config.json`:
+
+```json
+{"environment": "staging", "release": "<commit>", "apiBase": "/api"}
+```
+
+The bundle is the same for every environment; only `config.json` differs. The web app reads it at start: `environment: "staging"` is what shows the TEST banner (`web/src/EnvBanner.tsx`, ADR-020), `production` shows none. In dev the same file is served by the Vite plugin in `web/vite.config.ts` from `APP_ENV` and `RELEASE`.
+
+### publish-web
+
+Uploads to the environment's public bucket (the one the CloudFront default behaviour serves), then invalidates CloudFront:
+
+| What | Cache-Control | Order |
+| :-- | :-- | :-- |
+| Hashed assets: `assets/<name>-<8-character hash>.<ext>`, as Vite writes them | `public, max-age=31536000, immutable` | first |
+| `config.json` | `no-cache` | after every asset |
+| `index.html` | `no-cache` | last |
+| Anything else in `dist/` | not uploaded; printed as `skipped <file>` | |
+
+- **Nothing is deleted.** The previous Release's hashed assets stay in the bucket, so a visitor still on the old `index.html` keeps loading a working page, and the new `index.html` only goes up once everything it loads is there. If an upload fails the step stops before `index.html`, so the old page keeps being served.
+- CloudFront is invalidated for `/index.html` and `/config.json` only (caller reference `publish-web-<release>`); hashed assets never need it.
+- The AWS seam is the `Cloud` protocol (`put_object` with content type and cache header, `invalidate`): `Boto3Cloud` uses the runner's OIDC credentials in `ap-south-1`; `FakeCloud` records calls for tests.
+
+### Extending it (#103)
+
+Add a `Step(needs=…, describe=…, execute=…)` to `STEPS` under the plan's step name: `needs` names the `Settings` fields it requires (checked before anything runs), `describe` returns the dry-run lines, `execute` does the work and raises `StepFailed` with a message safe to print (no secrets, no personal data). New AWS calls go on the `Cloud` protocol, its fake and `Boto3Cloud`.
+
 ## Permissions and access checks
 
 None in the app. Who can deploy is decided outside the plan: write access to the repo (the builder and the Tech Deputies) to run the workflows, and the AWS OIDC trust that lets only **Deploy production** on `main` assume the production role. Agents deploy to production only on the builder's own command in chat (AGENTS.md → Dev environment).
@@ -165,7 +208,11 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 `api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (`ensure-super-admin` after the database step except on a rollback; production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. The deploy workflow YAML is not tested by assertion (Spec 0.1 → Testing Decisions); real staging runs cover it. For `ci.yml`, only the promises other code relies on are tested (above).
 
+`api/tests/test_deploy_runner.py` (deploy runner): `config.json` values for staging and production; the npm commands; cache headers and content types; nothing else uploaded; `index.html` last and old assets kept; the invalidation paths; dry run touches nothing; a failing build and a failing upload stop the run (exit 1, `index.html` not uploaded); unimplemented steps listed and nothing run; `--only`; a stopped plan; missing settings; the command (dry run from a file, a plan that isn't JSON); and `Boto3Cloud` under moto (S3 headers, CloudFront invalidation paths).
+
 ## Known issues
+
+- Old hashed web assets are never pruned from the public bucket. They are small and harmless; pruning (only assets older than the previous Release) can come later.
 
 - The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 - The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
