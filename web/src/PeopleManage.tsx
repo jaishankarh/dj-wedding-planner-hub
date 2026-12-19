@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiFetch } from "./api";
+import { apiFetch, type ApiInit } from "./api";
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from "./roles";
 
 // Manage people (Super Admin, #83): add a person with a Role (and an Inviter's reporting Admin),
@@ -111,7 +111,7 @@ export function PersonActions({ person, people, onChanged }: { person: Person; p
   const admins = people.filter((p) => p.role === "admin" && p.active);
   if (person.role === "super_admin") return null;
 
-  async function call(path: string, init: RequestInit) {
+  async function call(path: string, init: ApiInit) {
     setBusy(true);
     setProblem("");
     try {

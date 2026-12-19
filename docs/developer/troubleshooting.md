@@ -18,6 +18,14 @@ Usual causes:
 
 **If GitHub changes subject-claim customisation** (a changelog notice, or the format above changes), **re-check the production role's trust before the next production run.** Go to AWS console → IAM → Roles → `wedding-github-deploy-production` → Trust relationships. The `sub` condition must still name `deploy-production.yml` and `refs/heads/main` exactly, with `StringEquals` and no wildcards. Fix it in `infra/bootstrap/locals.tf` (and the tests) and re-apply the bootstrap. Never widen it to a wildcard to make a deploy pass.
 
+## Refreshing a screen shows a blank page or an XML error
+
+**Symptom:** on staging or production, opening a link such as `/people` or refreshing `/sign-in` shows a blank page, or an XML `AccessDenied` error from S3, instead of the app.
+
+**Cause:** the screen's path was sent to the bucket as a file. The `wedding-<env>-app-routes` CloudFront Function rewrites screen paths (no file extension) to `/index.html`; if it is missing, not published or not associated with the distribution's default behaviour, S3 answers 403 for a file that doesn't exist.
+
+**Fix:** check the stack applied the `cdn` module (`aws_cloudfront_function.app_routes` with `publish = true`, and the `function_association` on `default_cache_behavior`), then invalidate `/*`. Test the rules offline with `node --test infra/modules/cdn/edge/app-routes.test.mjs`. An XML error for a path *with* an extension (`/assets/x.js`) is the real answer for a missing file: the build or upload is incomplete. A 403 on a write (`POST /api/...`) with the app otherwise working is different: the request lacked `x-amz-content-sha256`; see the fetch wrapper in [web-shell](features/web-shell.md#api-calls-the-one-fetch-wrapper).
+
 ## A deploy fails at the smoke check
 
 **Symptom:** the last step of a deploy prints `FAIL <check>: <why>` lines and `smoke check FAILED`; the step exits 1. Every failing check is listed, so read all the lines before acting.
