@@ -133,7 +133,7 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *Deploy branch to staging isn't in the Actions list*: it only appears once the workflow is on `main`. Ask Claude to merge it first.
 - *The run waits as "Queued"*: another staging deploy is running; yours starts when it ends and the running one is never cancelled. If someone starts yet another while yours is waiting, GitHub cancels your waiting run in favour of the newer one: start yours again afterwards.
 - *The run is red*: open it; the failed step's line says why. Ask Claude to read the run and fix it (paste the run link). Staging may be half-updated until the next deploy; that's harmless, it holds only invented data.
-- *Your changes on staging vanish*: every branch deploy resets staging to the seed wedding.
+- *Your changes on staging vanish*: every branch deploy resets staging to the seed wedding, and so does every merge to `main`: after its tests pass, `main` goes onto staging by itself (if the tests fail, staging is left as it was and the run in Actions says which test).
 
 ## Trying the app on staging
 

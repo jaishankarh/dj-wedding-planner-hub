@@ -2,7 +2,7 @@
 
 Planning and running one Indian wedding across both families: proposing and inviting Households, RSVPs, multi-city travel and stays, day-of field operations, and which Side carries which cost. One wedding per install; the builder (Jaishankar Hebballi, the groom) is the Super Admin.
 
-**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint, storage and email providers with fakes, Deploy Plan, the API container image (`api/Dockerfile`) and the deploy runner), the **Deploy branch to staging** workflow, the web app shell (`web/`), the OpenTofu bootstrap root (`infra/bootstrap/`), the cloud dev commands (`scripts/dev/`, `.devcontainer/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
+**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint, storage and email providers with fakes, Deploy Plan, the API container image (`api/Dockerfile`) and the deploy runner), the **Deploy branch to staging** and **Deploy to staging** (every push to `main`, after CI) workflows, the web app shell (`web/`), the OpenTofu bootstrap root (`infra/bootstrap/`), the cloud dev commands (`scripts/dev/`, `.devcontainer/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
 
 ## Read before you change anything
 
