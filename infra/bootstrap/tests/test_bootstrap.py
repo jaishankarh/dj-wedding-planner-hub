@@ -191,6 +191,20 @@ class StagingPermissions(unittest.TestCase):
         self.assertFalse(r.can("cloudfront:DeleteFunction",
                                f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-docs-pass"))
 
+    def test_manages_the_app_routes_edge_function(self):
+        """Ticket #101: the app distribution's single-page-app fallback is a CloudFront
+        function named wedding-staging-app-routes; the staging role may create, publish
+        and attach it, never production's."""
+        r = self.role
+        mine = f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-staging-app-routes"
+        theirs = f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-app-routes"
+        for action in ("cloudfront:CreateFunction", "cloudfront:UpdateFunction", "cloudfront:PublishFunction",
+                       "cloudfront:DescribeFunction", "cloudfront:DeleteFunction"):
+            self.assertTrue(r.can(action, mine), action)
+            self.assertFalse(r.can(action, theirs), action)
+        dist = f"arn:aws:cloudfront::{ACCOUNT_ID}:distribution/E1"
+        self.assertTrue(r.can("cloudfront:UpdateDistribution", dist, tagged("staging")))
+
     def test_staging_deploys_may_publish_to_the_docs_bucket_only_in_staging(self):
         self.assertTrue(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-staging-docs-1/index.html"))
         self.assertFalse(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-production-docs-1/index.html"))
@@ -217,6 +231,11 @@ class ProductionPermissions(unittest.TestCase):
         self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
         new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"
         self.assertTrue(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
+
+    def test_manages_the_app_routes_edge_function(self):
+        fn = f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-app-routes"
+        for action in ("cloudfront:CreateFunction", "cloudfront:UpdateFunction", "cloudfront:PublishFunction"):
+            self.assertTrue(self.role.can(action, fn), action)
 
     def test_publishes_docs_to_the_key_store_through_the_global_api(self):
         self.assertTrue(self.role.can("cloudfront-keyvaluestore:PutKey",
