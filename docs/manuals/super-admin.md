@@ -51,10 +51,10 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **Steps**
 
 1. On the home screen tap **People**. You see everyone on the staff, their Role, and who is deactivated.
-2. Under **Add an Admin**, type their name and email, and tap **Add Admin**. Capitals in the email don't matter.
+2. Under **Add a person**, type their name and email, choose **Admin** as the Role, and tap **Add person**. Capitals in the email don't matter.
 3. They get a welcome email saying to open the app and sign in with an email code. They sign in exactly as you do (see *Signing in and out*).
 
-Only the Admin Role can be given for now; Inviters and Coordinators arrive in a later update. Nobody can be made a Super Admin: your account comes from the deployment settings and there is only ever one.
+Choose the Role in the form (see *Managing people* for Inviters and Coordinators). Nobody can be made a Super Admin: your account comes from the deployment settings and there is only ever one.
 
 **If something goes wrong**
 
@@ -62,6 +62,26 @@ Only the Admin Role can be given for now; Inviters and Coordinators arrive in a 
 - *"Check the name and the email address"*: the name is blank or the email isn't an address.
 - *They say no welcome email arrived*: check spam, then ask them to try signing in anyway; the code email is the same route. If the screen said the welcome email couldn't be sent, tell a Tech Deputy.
 - *"You don't have permission to do this"*: your sign-in has ended or you opened People on another account. Sign in as the Super Admin.
+
+## Managing people
+
+**What it's for:** adding Inviters and Coordinators, changing someone's Role or the Admin an Inviter reports to, and switching a person off or on again.
+
+**Who can do it:** only you (the Super Admin).
+
+**Steps**
+
+1. Open **People**. To add someone, fill in **Add a person**, choose **Inviter** or **Coordinator**, and for an Inviter choose their **Reporting Admin** (an active Admin). Tap **Add person**.
+2. To change someone, tap **Edit <name>**, pick the new Role (and the Reporting Admin for an Inviter) and tap **Save**. Changing a Role signs them out on every device; they sign in again with a new Role. Anything you gave them individually stays.
+3. To switch someone off, tap **Deactivate <name>**: they are signed out everywhere at once and can't sign in. Their name stays on everything they did. **Reactivate** brings them back.
+
+You can't change or deactivate the Super Admin (you), make a second Super Admin, or delete anyone.
+
+**If something goes wrong**
+
+- *"An Inviter needs an active Admin to report to"*: choose an Admin who isn't deactivated.
+- *"This Admin still has Inviters"*: edit each of their Inviters and pick another Admin, then try again.
+- *"Their Admin is deactivated"* when reactivating an Inviter: reactivate the Admin first, or edit the Inviter and pick another Admin.
 
 ## Reading the manuals
 

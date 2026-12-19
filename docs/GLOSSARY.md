@@ -389,3 +389,6 @@ _Avoid_: Code freeze, lockdown, deploy freeze
 **Tech Deputy**:
 One of at least two trusted people besides the builder, one from each Side, who can run the runbook: deploy or roll back production, restore a backup, fix email sending. Every production deploy mentions them; they hold their own logins and are never named in the repo (their GitHub handles are the `TECH_DEPUTIES` repository variable) (ADR-017).
 _Avoid_: Backup admin, deputy admin, on-call, ops person
+
+**Reporting Admin**
+The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.

@@ -9,13 +9,38 @@ test("the Super Admin adds an Admin from the People screen and the Admin appears
   const email = `new.admin.${Date.now()}@example.test`;
   await page.getByLabel("Name").fill("Priya Newhire");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Add Admin" }).click();
+  await page.getByRole("button", { name: "Add person" }).click();
 
   await expect(page.getByRole("status")).toContainText("Priya Newhire was added as an Admin");
   await expect(page.getByTestId("person").filter({ hasText: email })).toContainText("Admin");
 
   await page.getByLabel("Name").fill("Someone Else");
   await page.getByLabel("Email").fill(email.toUpperCase());
-  await page.getByRole("button", { name: "Add Admin" }).click();
+  await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.getByRole("alert")).toContainText("already has that email");
+});
+
+test("the Super Admin adds an Inviter under an Admin, changes their Role and deactivates them", async ({ page }) => {
+  await signIn(page, "/people");
+  const email = `new.inviter.${Date.now()}@example.test`;
+  await page.getByLabel("Name").fill("Ishaan Newinviter");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Role").selectOption("inviter");
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.getByRole("alert")).toContainText("needs an active Admin");
+
+  await page.getByLabel("Reporting Admin").selectOption({ label: "Arvind Seedwell" });
+  await page.getByRole("button", { name: "Add person" }).click();
+  const row = page.getByTestId("person").filter({ hasText: email });
+  await expect(row).toContainText("Reports to Arvind Seedwell");
+
+  await row.getByRole("button", { name: "Edit Ishaan Newinviter" }).click();
+  await row.getByLabel("Role").selectOption("coordinator");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row).toContainText("Coordinator");
+
+  await row.getByRole("button", { name: "Deactivate Ishaan Newinviter" }).click();
+  await expect(row).toContainText("Deactivated");
+  await row.getByRole("button", { name: "Reactivate Ishaan Newinviter" }).click();
+  await expect(row).not.toContainText("Deactivated");
 });

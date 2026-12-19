@@ -30,7 +30,7 @@ Each ticket of the spec appends its own section under **Sections added by later 
 | `GET /api/people` | `manage_people` | `{people: [{id, name, email, role, active, reports_to}]}`. |
 | `GET /api/my-access` | signed in | `{role, permissions: [names]}`: what I hold now (the My access screen's data). |
 
-Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list and an **Add an Admin** form. Screenshot route `people` in `web/e2e/routes.ts`.
+Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list and an **Add a person** form. Screenshot route `people` in `web/e2e/routes.ts`.
 
 ### Adding a Permission or a route (for later slices)
 
@@ -59,3 +59,23 @@ Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list
 ## Sections added by later tickets
 
 (Role changes and the Inviter's reporting Admin, deactivation, grants and Enter RSVPs, My access and View Developer Docs are appended here by their tickets.)
+
+### Manage people (ticket #83)
+
+Code: `people_manage.py` (router, mounted from `people.py`), `check_reporting_admin` (also used by `POST /api/people`), seed step `reporting_step` in `seed.py`, web `web/src/PeopleManage.tsx`.
+
+| Method and path | Needs | Notes |
+| :-- | :-- | :-- |
+| `POST /api/people` | `manage_people` | Now also `inviter` (needs `reports_to`, an active Admin) and `coordinator` (no `reports_to`). |
+| `PATCH /api/people/{id}` | `manage_people` | `{role?, reports_to?}`, at least one. Returns the person. A Role change ends all of the person's Sessions (`Sessions.end_all`, reason `role-changed`); a reporting-Admin change doesn't. Moving away from Inviter clears `reports_to`. Individual grants are never touched. |
+| `POST /api/people/{id}/deactivate` | `manage_people` | Sets `active=false`, ends every Session (reason `deactivated`). Repeating is harmless. |
+| `POST /api/people/{id}/reactivate` | `manage_people` | An Inviter needs an active reporting Admin. |
+
+No delete route (405). Errors: `400 role_not_assignable` (Super Admin, Guest, unknown), `400 reporting_admin_required` (missing, unknown, not an Admin or inactive), `400 reporting_admin_not_applicable` (anyone but an Inviter), `409 admin_has_inviters` (an Admin with active Inviters changing Role or deactivating), `409 super_admin_fixed`, `409 reporting_admin_inactive` (reactivating an Inviter), `404 not_found`, `422 invalid_request` (empty PATCH). The target row and the Admin row are locked (`FOR UPDATE`) inside the transaction so two requests can't race past the Inviter check.
+
+Seed: `SEED_REPORTING` gives inviter-1 and inviter-2 to admin-1, inviter-3 and the deactivated Inviter to admin-2; the step only fills a blank `reports_to`, so a re-seed keeps a reassignment.
+
+Tests: `api/tests/test_manage_people.py` (every endpoint refused with 403 for Admin, Inviter and Coordinator and 401 signed out, with nothing changed); `web/e2e/people.e2e.ts`.
+
+Known issues: deactivated Inviters keep their `reports_to`, so reactivating them is refused while that Admin is inactive or no longer an Admin; reassign them with PATCH first.
+
