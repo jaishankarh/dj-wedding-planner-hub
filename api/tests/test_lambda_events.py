@@ -60,7 +60,7 @@ def test_an_event_runs_the_handler_and_answers_with_its_report(serve, dev_db):
 
 
 def test_a_failed_command_answers_500_with_the_report(serve, dev_db):
-    # The image sets AWS_LWA_ERROR_STATUS_CODES=500, so the adapter fails the
+    # The ops function sets AWS_LWA_ERROR_STATUS_CODES=500, so the adapter fails the
     # invocation (FunctionError) and the deploy step stops without parsing the payload.
     base = serve("wedding_api.ops_lambda.handler")
 

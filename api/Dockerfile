@@ -34,13 +34,13 @@ COPY --from=build /opt/venv /opt/venv
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # The adapter: the app listens on 8080; ready once the port accepts connections (the
 # API's /api/health answers 503 while the database is down, which must not block a
-# cold start); a 500 from the ops server fails the invocation (FunctionError).
+# cold start). AWS_LWA_ERROR_STATUS_CODES=500 is set on the ops function only
+# (infra/modules/app): here it would turn every API 500 into a CloudFront 502.
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     AWS_LWA_PORT=8080 \
-    AWS_LWA_READINESS_CHECK_PROTOCOL=tcp \
-    AWS_LWA_ERROR_STATUS_CODES=500
+    AWS_LWA_READINESS_CHECK_PROTOCOL=tcp
 USER nobody
 EXPOSE 8080
 ENTRYPOINT ["docker-entrypoint.sh"]

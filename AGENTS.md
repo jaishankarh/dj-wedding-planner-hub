@@ -2,7 +2,7 @@
 
 Planning and running one Indian wedding across both families: proposing and inviting Households, RSVPs, multi-city travel and stays, day-of field operations, and which Side carries which cost. One wedding per install; the builder (Jaishankar Hebballi, the groom) is the Super Admin.
 
-**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint, storage and email providers with fakes, Deploy Plan), the web app shell (`web/`), the OpenTofu bootstrap root (`infra/bootstrap/`), the cloud dev commands (`scripts/dev/`, `.devcontainer/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
+**Status:** design is settled; Slice 0 (Skeleton) is being built. So far: the API skeleton (`api/`: health endpoint, Alembic migrations, ops entrypoint, storage and email providers with fakes, Deploy Plan, the API container image (`api/Dockerfile`) and the deploy runner), the **Deploy branch to staging** workflow, the web app shell (`web/`), the OpenTofu bootstrap root (`infra/bootstrap/`), the cloud dev commands (`scripts/dev/`, `.devcontainer/`), plus `ops/db-backup/`. This file gains commands as Slice 0 lands.
 
 ## Read before you change anything
 
@@ -80,7 +80,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
   - `uv run --project api wedding-deploy-facts [--current-revision <rev>]`: the Deploy Plan's migration facts (pending migrations, revision known) from the live stack's schema revision.
   - `uv run --project api wedding-deploy-plan [facts.json]`: the Deploy Plan every deploy workflow calls; the deploy rules live there, not in workflow YAML (details in [`docs/developer/features/deploys.md`](docs/developer/features/deploys.md)).
   - `uv run --project api wedding-deploy-checks [check-runs.json]`: a commit's required-check results (pass, fail, missing) from the GitHub check-runs API, for the Deploy Plan's facts.
-  - `uv run --project api wedding-deploy-run plan.json [--only build-web,publish-web] [--dry-run] --web-bucket <b> --distribution-id <d>`: carries out the plan's steps (so far `build-web` and `publish-web`); see the same page.
+  - `uv run --project api wedding-deploy-run plan.json --state-bucket <bucket> [--only <step,...>] [--dry-run]`: carries out every step of the plan (`build-image`, `apply-infra`, the ops-function database steps, `switch-api`, `build-web`, `publish-web`, `smoke`). `--state-bucket` defaults to `$TOFU_STATE_BUCKET`; bucket, distribution, function names and base URL come from `tofu output` unless given as flags (`--web-bucket`, `--distribution-id`, `--base-url`; `--web-dir`, `--api-dir`, `--infra-dir` for a checkout elsewhere). See the same page.
 
 ## Next steps and handoffs
 

@@ -50,6 +50,22 @@ Re-running the smoke check by hand is always safe: it only reads.
 
 **Fix:** merge the workflow to `main`; for an older branch, merge `main` into it and push, or dispatch on `main` with the `ref` input set to the branch (the deploy then uses `main`'s tooling on the branch's code). See [deploys](features/deploys.md#deploy-branch-to-staging).
 
+## A deploy run shows green but its log says FAIL
+
+**What you see:** a Deploy branch to staging run is green, but the "Deploy runner" section of its summary has a `FAIL <step>: …` line, `not run: …`, or a failed smoke check.
+
+**Why:** a step that pipes (`wedding-deploy-run … | tee`) takes the exit code of the last command in the pipe unless `pipefail` is on, and GitHub's default shell (`bash -e {0}`) doesn't set it.
+
+**Fixed:** the workflow sets `defaults.run.shell: bash`, which GitHub runs as `bash --noprofile --norc -eo pipefail {0}`; `api/tests/test_deploy_branch_staging_workflow.py` fails if a step pipes without `pipefail`. In a new workflow, set the same default, or `set -o pipefail` in the step.
+
+## The API answers 502 through CloudFront
+
+**What you see:** a request that makes the API answer 500 reaches the browser as CloudFront's 502 (an error page, not the API's JSON).
+
+**Why:** the Web Adapter's `AWS_LWA_ERROR_STATUS_CODES=500` turns a 500 into a failed Lambda invocation. The ops function needs that (a failed command must fail the deploy); on the API function it turns every 500 into a Lambda error, which CloudFront reports as 502.
+
+**Fixed:** the variable is set only in the ops function's environment (`infra/modules/app`), not in the image. If it reappears on the API function (console, image, module), remove it; `api/tests/test_api_image.py` and `infra/modules/app/tests/` pin both sides. A real 502 with this fixed means the function crashed or timed out: read its log group, `/aws/lambda/wedding-<env>-api`.
+
 ## CI: `tofu-validate` fails with `UnicodeDecodeError` in `test_no_secrets_in_code`
 
 **Symptom:** `infra/check.sh` passes `tofu validate`, then the bootstrap IAM tests error with `UnicodeDecodeError: 'utf-8' codec can't decode byte …` (#60).

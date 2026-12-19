@@ -34,8 +34,12 @@ async function send(path: string, init: ApiInit): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  // The caller's headers, except a hash of its own (in any letter case): the body's hash wins.
+  for (const [name, value] of Object.entries(init.headers ?? {})) {
+    if (name.toLowerCase() !== "x-amz-content-sha256") headers[name] = value;
+  }
   if (WRITES.has(method)) headers["x-amz-content-sha256"] = await sha256Hex(init.body ?? "");
-  return fetch(`/api${path}`, { ...init, method, credentials: "same-origin", headers: { ...headers, ...init.headers } });
+  return fetch(`/api${path}`, { ...init, method, credentials: "same-origin", headers });
 }
 
 /** A call to the API; a 401 sends the person to sign in and brings them back here afterwards. */

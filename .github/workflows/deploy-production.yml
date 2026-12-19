@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Commit to deploy (default: the tip of main). Use an earlier commit to roll back.
+        description: "Commit to deploy (default: the tip of main). Use an earlier commit to roll back."
         required: false
         default: ""
 
