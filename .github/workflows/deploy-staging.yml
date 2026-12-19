@@ -40,9 +40,15 @@ env:
 jobs:
   deploy:
     name: deploy-main-to-staging
-    # Only CI runs for pushes to this repository: `branches: [main]` would also match a
-    # pull request from a fork's branch named main.
-    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    # Only CI runs for pushes to this repository (`branches: [main]` would also match a pull
+    # request from a fork's branch named main), not cancelled ones (a newer push replaced
+    # them; its run deploys), and only once the bootstrap has set the repository variable
+    # (docs/developer/getting-started.md).
+    if: >-
+      github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.conclusion != 'cancelled'
+      && vars.AWS_ROLE_DEPLOY_STAGING != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -103,8 +109,9 @@ jobs:
 
   docs:
     name: publish-docs-staging
-    # Skipped until the bootstrap has set the repository variable (docs/developer/getting-started.md).
-    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && vars.AWS_ROLE_DEPLOY_STAGING != ''
+    # Only after the plan deployed this commit: a failed docs-build, or an older commit whose
+    # CI finished late, never overwrites the staging docs. Skipped whenever deploy is.
+    needs: deploy
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

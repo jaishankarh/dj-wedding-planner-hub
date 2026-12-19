@@ -140,9 +140,9 @@ scripts/dev/screenshots.sh --base-url "$URL" .dev/staging-shots status sign-in
 
 ## A staging deploy after a push to main stopped or failed
 
-Every push to `main` deploys to staging by itself once CI has finished (**Deploy to staging**). If its run is red, open it: the summary's Deploy Plan says why.
+Every push to `main` deploys to staging by itself once CI has finished (**Deploy to staging**), then publishes the staging docs. If its run is red, open it: the summary's Deploy Plan says why. A push whose CI was cancelled by a newer push is skipped (no deploy run).
 
-- *`CI did not pass on main: <checks>`*: the named required check failed or never reported. Nothing was deployed; staging still runs the previous commit. Fix the check (open the CI run of that commit) and push again; if it was a flaky failure, re-run the failed CI jobs, then re-run this deploy (Actions → the run → **Re-run all jobs**).
+- *`CI did not pass on main: <checks>`*: the named required check failed or never reported. Nothing was deployed; staging still runs the previous commit. Fix the check (open the CI run of that commit) and push again. If it was a flaky failure, re-run the failed CI jobs only: when CI finishes, Deploy to staging starts again by itself (don't also re-run the deploy, or it runs twice).
 - *`<commit> is no longer the tip of main`*: a newer push landed while this one waited; that push's own run deploys staging. Nothing to do.
 - *A step failed*: as in [Try a branch on staging](#try-a-branch-on-staging) → If something goes wrong.
 

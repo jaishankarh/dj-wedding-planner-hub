@@ -40,12 +40,10 @@ def test_it_runs_when_ci_has_finished_on_main_rather_than_racing_it(workflow):
     assert triggers["workflow_run"] == {"workflows": [ci["name"]], "types": ["completed"], "branches": ["main"]}
 
 
-def test_only_ci_runs_for_pushes_to_this_repository_deploy(workflow):
+def test_only_ci_runs_for_pushes_to_this_repository_deploy(deploy):
     # `branches: [main]` also matches a pull request from a fork's branch named main.
-    for job in workflow["jobs"].values():
-        condition = job.get("if", "")
-        assert "github.event.workflow_run.event == 'push'" in condition
-        assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+    assert "github.event.workflow_run.event == 'push'" in deploy["if"]
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in deploy["if"]
 
 
 def test_every_checkout_is_the_commit_ci_ran_on(workflow):
@@ -107,6 +105,18 @@ def test_a_failed_command_in_a_pipe_fails_its_step(workflow, deploy):
     assert piped, "the runner's output is piped into tee"
     for step in piped:
         assert step.get("shell", default) == "bash", f"{step.get('name')!r} pipes without pipefail"
+
+
+def test_a_cancelled_ci_run_or_an_account_not_yet_bootstrapped_deploys_nothing(deploy):
+    # Rapid pushes cancel CI (ci.yml's concurrency); the newer push's run deploys instead.
+    assert "github.event.workflow_run.conclusion != 'cancelled'" in deploy["if"]
+    assert "vars.AWS_ROLE_DEPLOY_STAGING != ''" in deploy["if"]
+
+
+def test_the_docs_are_published_only_after_the_plan_deployed_the_same_commit(workflow):
+    # So a commit whose docs-build failed, or an older commit whose CI finished late,
+    # never overwrites the staging docs.
+    assert workflow["jobs"]["docs"]["needs"] == "deploy"
 
 
 def test_it_keeps_publishing_the_docs(workflow):

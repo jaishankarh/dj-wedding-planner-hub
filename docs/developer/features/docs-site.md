@@ -39,7 +39,7 @@ Hosts: production `docs.<domain>`, staging `docs.staging.<domain>` (inside the s
 
 `scripts/docs/publish.sh <staging|production> <dir>` (run by the workflows, with that environment's role) reads the three parameters above, copies `docs-pass-key` into the key-value store as `docs-pass-current` and `docs-pass-previous-key` as `docs-pass-previous` (removing the latter outside a rotation), runs `aws s3 sync --delete` of the assembled site and invalidates CloudFront. Keys are never printed (masked in the log) and never in code or state.
 
-- **Staging:** `.github/workflows/deploy-staging.yml` publishes the docs of every push to `main` once CI has finished on it (skipped until the repository variable `AWS_ROLE_DEPLOY_STAGING` exists). The staging build has the TEST banner (`DOCS_TEST_BANNER`, `docs-site/overrides/main.html`).
+- **Staging:** `.github/workflows/deploy-staging.yml` publishes the docs of every push to `main` after the app deploy of that commit succeeded (skipped until the repository variable `AWS_ROLE_DEPLOY_STAGING` exists). The staging build has the TEST banner (`DOCS_TEST_BANNER`, `docs-site/overrides/main.html`).
 - **Production:** only `.github/workflows/deploy-production.yml` (a manual run on `main`, optionally of an earlier commit, which is also how a rollback restores the old docs). A test fails if any other workflow runs the publish step for production.
 - The step is the composite action `.github/actions/publish-docs`, not a reusable workflow, because the deploy roles trust the *calling* workflow's file name in the OIDC token (`infra/bootstrap/locals.tf`).
 
