@@ -125,3 +125,23 @@ Known issues: deactivated Inviters keep their `reports_to`, so reactivating them
 Web: `web/src/MyAccess.tsx` at `/my-access` (linked from Home for everyone; Super Admin also gets the bundles, one collapsible per Role); `web/src/NoPermission.tsx` is the shared message for a 403 on a stale link (People uses it) with a link to My access. Screenshot route `my-access`.
 
 Tests: `api/tests/test_my_access.py` (every Role sees its own Role and described Permissions; granted / via request / scoped / revoked; bundles Super Admin only; the bundle test fails if any non-Super Admin Role carries a cost Permission, Bulk Send, Approve Travel & Stay, View ID Proofs, View Health Notes, Manage Setup, View Developer Docs, `manage_people` or Enter RSVPs; signed-out 401; one person never sees another's grants), `web/src/MyAccess.test.tsx`, `web/e2e/my-access.e2e.ts`.
+
+### Admins grant View ID Proofs (ticket #85)
+
+**What it does:** an Admin (or the Super Admin) grants and revokes View ID Proofs, for `"all"` hotels or a list of hotel identifiers (`takes_scope`; the ID Proofs slice enforces the scope per hotel). No migration and no new rule in `grants.py`: the `view_id_proofs` registry entry already has `grantable_by=(super_admin, admin)` and the shared routes (`POST /api/access/people/{id}/grants`, `POST /api/access/grants/{id}/revoke`) decide by it. So an Admin cannot grant it to themselves (`403`, the Super Admin alone may self-grant), cannot grant or revoke any other Permission (`403`), may revoke any View ID Proofs grant whoever made it, and every action lands in `history` (the Super Admin sees it under Access). Inviters and Coordinators get `403`. Holding it by grant doesn't let a holder grant it onwards. Admins never hold `manage_permissions`, so the Super Admin's `/api/access` reads stay `403` for them.
+
+**Admin reads (`directory_routes.py`, one `include_router` line in `app.py`).** Both need `view_staff_directory` (an Admin Role default; the Super Admin holds it too):
+
+| Method and path | Notes |
+| :-- | :-- |
+| `GET /api/directory/staff` | `{people: [{id, name, role, reports_to, reports_to_name}]}`, active people only. No email. |
+| `GET /api/directory/id-proof-holders` | `{permission: "view_id_proofs", holders: [{grant_id, person_id, name, role, scope, note, granted_by, granted_at}]}`: live grants of active people (the Super Admin holds it implicitly and isn't listed). `grant_id` is what the Admin revokes with. |
+
+Both are fixed queries that can only name `view_id_proofs`; a test puts notes on cost, Approve Travel & Stay, Health Notes and Bulk Send grants and checks they never appear in either body.
+
+**Web.** `web/src/IdProofs.tsx` at `/id-proofs` (linked from Home for Admin and Super Admin): holders with Revoke, a Give form (person, all or chosen hotels, note) that offers neither oneself, the Super Admin nor existing holders, and the directory; `NoPermission` on `403`. Screenshot route `id-proofs`.
+
+**Tests.** `api/tests/test_admin_id_proofs.py` (HTTP API, real PostgreSQL): Admin and Super Admin grant (all and chosen hotels, scope validation); self-grant refused; every other Permission refused for an Admin; Inviter and Coordinator refused to grant or revoke; revoking another's grant and the history entry; an Admin can't revoke other Permissions; the `/api/access` reads stay `403` for Admins; both directory views for Admin, with the leak test, `403` for Inviters and Coordinators, `401` signed out; route inventory. `web/e2e/id-proofs.e2e.ts`.
+
+**Known issues.** Hotel identifiers are free text until the Setup slice provides hotels; the API stores whatever non-empty strings it gets. Changing a scope is revoke then grant.
+

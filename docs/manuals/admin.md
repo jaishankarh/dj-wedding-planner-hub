@@ -93,3 +93,23 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 - *A screen says "You don't have permission to do this"*: you opened a link (a bookmark, an old message) to something your access doesn't include. Tap **See what you can do**, and ask the Super Admin if you think you should have it.
 - *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
+
+## Staff directory and View ID Proofs
+
+**What it's for:** to see who is on the team and who reports to whom, to see who may view ID Proofs (and for which hotels), and to give or take away that one ability. ID Proofs are only shown when a booking needs one, so give it to as few people as the work needs.
+
+**Who can do it:** you, an Admin, and the Super Admin. Giving it is the only Permission you may give; you can't give it to yourself. You can revoke any View ID Proofs grant, including one the Super Admin made. Inviters and Coordinators can't.
+
+**Steps**
+
+1. On the home screen tap **ID Proofs access**.
+2. **Who can see ID Proofs** lists each holder with their hotels, the note and who gave it. The Super Admin always can and isn't listed.
+3. To give it: under **Give View ID Proofs** choose the person, choose **All hotels** or **Chosen hotels** (then type the hotel identifiers, separated by commas), add a note if you like, tap **Give access**. It applies on their next tap.
+4. To take it away: tap **Revoke** under their name, then **Confirm revoke**. The record stays in the Super Admin's history.
+5. **Staff directory** lists everyone active with their Role and, for an Inviter, their reporting Admin.
+
+**If something goes wrong**
+
+- *"They already hold View ID Proofs"*: nothing to do. To change the hotels, revoke and give it again.
+- *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
+- *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.

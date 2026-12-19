@@ -137,7 +137,7 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 **What it's for:** giving one trusted person one specific ability on top of their Role (see the costs, Bulk Send, Approve Travel & Stay, Manage Setup, View Developer Docs, View Health Notes and so on), and taking it back. Grants don't depend on Role and survive a Role change.
 
-**Who can do it:** only you. Admins, Inviters and Coordinators can't grant these (an Admin can later grant View ID Proofs only).
+**Who can do it:** only you. Admins, Inviters and Coordinators can't grant these (an Admin can grant and revoke View ID Proofs only; see *Admins and View ID Proofs* below).
 
 **Steps**
 
@@ -154,6 +154,16 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *You can't grant or revoke anything for yourself*: you already hold every Permission, and it can't be taken away.
 - *A Tech Deputy still sees only the manuals right after you grant View Developer Docs*: their docs pass renews every 15 minutes; they reload the docs link and it opens. After a revocation the developer pages stay open for up to 15 minutes more.
 
+
+## Admins and View ID Proofs
+
+**What it's for:** View ID Proofs is the one Permission an Admin may give and take away, for all hotels or chosen hotels, so you don't have to be asked each time. An Admin sees only the staff directory and who holds View ID Proofs (never costs, Approve Travel & Stay, Health Notes or anyone's other grants), can't give it to themselves, and can revoke any View ID Proofs grant, including one you made.
+
+**Who can do it:** you (from People, **Access**, as for any Permission) and Admins (from **ID Proofs access** on their home screen; it's there for you too).
+
+**Steps:** to see who gave or took it away, open **Access**, **History**. A revocation by an Admin shows their name.
+
+**If something goes wrong:** to take it back from an Admin's own hands, revoke it as usual; they can't regrant themselves. Everything else an Admin might want stays with you.
 
 ## My access (what you can do in the app)
 

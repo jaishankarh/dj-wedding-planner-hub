@@ -102,6 +102,11 @@ export function Home() {
             People
           </a>
         )}
+        {(me?.role === "super_admin" || me?.role === "admin") && (
+          <a href="/id-proofs" onClick={(e) => { e.preventDefault(); navigate("/id-proofs"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            ID Proofs access
+          </a>
+        )}
         <a href="/my-access" onClick={(e) => { e.preventDefault(); navigate("/my-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           My access
         </a>
