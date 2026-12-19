@@ -39,7 +39,9 @@ def parse_id(value: str | None) -> uuid.UUID | None:
         return None
 
 
-def check_reporting_admin(conn: sa.Connection, role: str, reports_to: str | None) -> tuple[uuid.UUID | None, JSONResponse | None]:
+def check_reporting_admin(
+    conn: sa.Connection, role: str, reports_to: str | None, person_id: uuid.UUID | None = None
+) -> tuple[uuid.UUID | None, JSONResponse | None]:
     """The reporting Admin for a person about to hold `role`: (id or None, refusal or None).
 
     An Inviter needs exactly one active Admin; every other Role has none. The Admin row is locked
@@ -49,7 +51,7 @@ def check_reporting_admin(conn: sa.Connection, role: str, reports_to: str | None
             return None, error("reporting_admin_not_applicable", 400)
         return None, None
     admin_id = parse_id(reports_to) if reports_to else None
-    if admin_id is None:
+    if admin_id is None or admin_id == person_id:  # a person is never their own reporting Admin
         return None, error("reporting_admin_required", 400)
     found = conn.execute(
         sa.text("SELECT 1 FROM users WHERE id = :id AND role = 'admin' AND active FOR UPDATE"), {"id": admin_id}
@@ -107,7 +109,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
             role_changed = role != row.role
             if role_changed and row.role == "admin" and _active_inviters(conn, row.id):
                 return error("admin_has_inviters", 409)
-            admin_id, refusal = check_reporting_admin(conn, role, reports_to)
+            admin_id, refusal = check_reporting_admin(conn, role, reports_to, row.id)
             if refusal:
                 return refusal
             conn.execute(

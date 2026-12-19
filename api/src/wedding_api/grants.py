@@ -97,7 +97,9 @@ def grant(
 ) -> dict:
     entry = REGISTRY.get(permission)
     if entry is None or not entry.grantable_by or "override" in permission:
-        raise GrantError("not_grantable")
+        # Only the Super Admin is told a name is not grantable; everyone else gets the fixed 403,
+        # so naming Permissions never reveals which exist (story 62).
+        raise GrantError("not_grantable") if grantor.role == SUPER_ADMIN else GrantError("forbidden", 403)
     if grantor.role not in entry.grantable_by or (str(person_id) == str(grantor.id) and grantor.role != SUPER_ADMIN):
         raise GrantError("forbidden", 403)  # includes granting oneself, unless you are the Super Admin
     if source not in SOURCES or (source == "request") != (request_id is not None):

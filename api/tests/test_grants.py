@@ -108,6 +108,23 @@ def test_super_admin_override_cannot_be_granted_under_any_name(client):
     assert not [p for p in catalogue if "override" in p["name"]]
 
 
+def test_a_name_that_is_not_registered_reveals_nothing_to_someone_who_may_not_grant(client, make_client):
+    fixed = {"error": "forbidden", "message": "You don't have permission to do this."}
+    for key in ("inviter-1", "coordinator-1", "admin-1"):
+        person = signed_in(make_client, key)
+        for name in ("no_such_permission", "view_costs", "manage_people", "Super Admin Override", "super_admin_override"):
+            refused = grant(person, "admin-2", name)
+            assert refused.status_code == 403 and refused.json() == fixed, (key, name)
+
+
+def test_the_super_admin_asking_for_an_unregistered_name_is_told_it_is_not_grantable(client):
+    sign_in_as(client, "super-admin")
+
+    refused = grant(client, "admin-2", "no_such_permission")
+
+    assert refused.status_code == 400 and refused.json()["error"] == "not_grantable"
+
+
 def test_a_permission_that_is_never_granted_is_refused(client):
     sign_in_as(client, "super-admin")
 

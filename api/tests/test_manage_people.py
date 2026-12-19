@@ -113,6 +113,19 @@ def test_a_change_to_inviter_needs_a_reporting_admin_and_away_from_inviter_clear
     assert back.status_code == 200 and back.json()["reports_to"] is None
 
 
+def test_nobody_can_be_their_own_reporting_admin(boss):
+    admin = boss.post("/api/people", json=new("admin")).json()  # a new Admin has no Inviters, so the Role change itself is allowed
+
+    refused = boss.patch(f"/api/people/{admin['id']}", json={"role": "inviter", "reports_to": admin["id"]})
+
+    assert refused.status_code == 400 and refused.json() == {"error": "reporting_admin_required"}
+    assert person_by_id(boss, admin["id"])["role"] == "admin"
+
+
+def person_by_id(client, person_id):
+    return next(p for p in client.get("/api/people").json()["people"] if p["id"] == person_id)
+
+
 def test_change_the_reporting_admin_without_ending_sessions(boss, make_client):
     inviter = make_client()
     sign_in_as(inviter, "inviter-1")
