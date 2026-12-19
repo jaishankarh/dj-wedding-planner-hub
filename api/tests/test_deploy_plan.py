@@ -344,3 +344,41 @@ def test_a_rollback_skips_migrations_and_the_super_admin_step():
     steps = plan(production(database_revision_known=False, production_image_exists=True))["steps"]
     assert "skip-migrations-rollback" in steps
     assert "ensure-super-admin" not in steps
+
+
+# The run summary (#104): the deploy workflows write `wedding-deploy-plan --summary plan.json`
+# to $GITHUB_STEP_SUMMARY, so what a plan decided is readable on a phone.
+
+
+def test_the_summary_of_a_branch_deploy_shows_every_check_and_that_it_goes_anyway():
+    case = staging("branch-to-staging", checks={**ALL_PASS, "web-tests": "fail", "e2e-tests": "missing"})
+    text = deploy_plan.summary(plan(case))
+
+    assert "branch-to-staging" in text and "def5678" in text and "staging" in text
+    assert "| `api-tests` | pass |" in text
+    assert "| `web-tests` | **fail** |" in text
+    assert "| `e2e-tests` | **missing** |" in text
+    assert "Goes anyway" in text and "web-tests, e2e-tests" in text
+    assert "`reset-and-seed`" in text  # the steps, in order
+
+
+def test_the_summary_of_a_stopped_plan_gives_its_reasons_and_no_steps():
+    text = deploy_plan.summary(plan(production(commit_on_main=False)))
+
+    assert "**Stop**" in text
+    assert "production deploys only from a commit on main" in text
+    assert "`smoke`" not in text
+
+
+def test_the_summary_marks_a_forced_deploy():
+    text = deploy_plan.summary(plan(production(force=True, checks={**ALL_PASS, "api-tests": "fail"})))
+
+    assert "FORCED" in text
+
+
+def test_cli_prints_the_summary_of_a_plan_file(monkeypatch, capsys, tmp_path):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan(staging("branch-to-staging"))))
+
+    assert deploy_plan.main(["--summary", str(path)]) == 0
+    assert "| `tofu-validate` | pass |" in capsys.readouterr().out
