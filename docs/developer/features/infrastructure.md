@@ -50,7 +50,7 @@ Every resource carries the tag `wedding-env = <environment>` (provider `default_
 ## Known issues and gaps
 
 - **Not yet run against AWS.** `tofu` is not installable in cloud sessions, so this code was checked for syntax and formatting only (`hclfmt`). Read the first `tofu-validate` result and the first plan comment before trusting it.
-- **First apply needs an image.** Lambda can't be created without one, and ECR must exist first. `image_uri` defaults to `unset`; the first deploy applies the registry, pushes the image, then applies the rest with `-var image_uri=<registry>:<sha>` (#70).
+- **First apply needs an image.** Lambda can't be created without one, and ECR must exist first. `image_uri` defaults to `unset`; the first deploy applies the registry, pushes the image, then applies the rest with `-var image_uri=<registry>:<sha>`: the deploy runner's `build-image` and `apply-infra` steps do this by themselves ([deploys](deploys.md#build-image), #103).
 - **Reserved concurrency can be refused.** A new AWS account's Lambda quota (10) leaves no room to reserve any. If an apply fails on `ReservedConcurrentExecutions`, request a quota increase, or set the variable to `null` for that stack.
 - **A write from outside the web app needs the hash too.** Any client calling `/api` through CloudFront with a body (a script, `curl`, a future Android build that doesn't use the web wrapper) must send `x-amz-content-sha256` itself, or Lambda answers 403. Calls straight to the Function URL are refused anyway (AWS_IAM auth).
 - **A screen path with a dot** (say `/people/a.b`) is not rewritten and gets the bucket's 403. No screen uses one; keep it that way, or change `app-routes.js` and its table.

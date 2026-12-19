@@ -2,7 +2,7 @@
 
 **What it does:** decides, for every deploy to staging or production, whether it may go and what it does. The rules live in one tested, pure function, the **Deploy Plan**; the deploy workflows only gather facts, ask for a plan and execute its steps. It covers the production gate, the Forced Deploy, the Change Freeze, rollbacks to an earlier Release and notifying the Tech Deputies.
 
-Spec 0.1 (issue #5), ticket #62 (the Deploy Plan). The workflows, the deploy log and the `forced-deploy` issue handling come with the later Spec 0.1 tickets and will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
+Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy runner). The workflows, the deploy log and the `forced-deploy` issue handling come with the later Spec 0.1 tickets and will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
 
 ## The rules
 
@@ -191,17 +191,46 @@ It runs every check each time and prints one line per check (`ok   <check>` or `
 
 ## The deploy runner
 
-**What it does:** carries out a go plan's steps for one environment, in the plan's order, each by name. Spec 0.1; ticket #102 built the web half (`build-web`, `publish-web`); #103 adds the API half (`apply-infra`, the image, the ops function, `switch-api`, `smoke`) to the same runner, and the deploy workflows (#104) call it with the plan's JSON. `api/src/wedding_api/deploy_runner.py`:
+**What it does:** carries out a go plan's steps for one environment, in the plan's order, each by name. Spec 0.1; ticket #102 built the web half (`build-web`, `publish-web`), #103 the API half (`build-image`, `apply-infra`, the ops function steps, `switch-api`, `smoke`); the deploy workflows (#104) call it with the plan's JSON. `api/src/wedding_api/deploy_runner.py`, with its AWS adapter in `api/src/wedding_api/deploy_aws.py`:
 
 ```sh
 uv run --project api wedding-deploy-plan facts.json > plan.json
-uv run --project api wedding-deploy-run plan.json --only build-web,publish-web \
-  --web-bucket <stack output public_bucket> --distribution-id <stack output distribution_id> [--web-dir web] [--dry-run]
+uv run --project api wedding-deploy-run plan.json --state-bucket "$TOFU_STATE_BUCKET" [--dry-run]
+# options: --only build-web,publish-web  --web-bucket B  --distribution-id D  --base-url URL
+#          --web-dir web  --api-dir api  --infra-dir infra
 ```
 
-- **Before anything runs** it checks the plan: the decision must be `go`, the environment `staging` or `production`, and `request.commit` (the Release) set. Every step to run must be implemented (it lists the ones that aren't, e.g. `steps not implemented by this runner: build-image, apply-infra, …`) and have its settings (`publish-web` needs `--web-bucket` and `--distribution-id`). Otherwise nothing runs and it exits **2**. `--only` runs a subset of the plan's steps, still in plan order; naming a step the plan doesn't have is also exit 2.
+- **Run it from the repository root** with the environment's deploy role (OIDC) in `ap-south-1`. `--state-bucket` defaults to `$TOFU_STATE_BUCKET`; every API step needs it. Variables for the stack (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) pass through to `tofu` from the environment.
+- **Where things are:** the public bucket, the CloudFront distribution, the function names and the base URL come from the stack's outputs (`tofu -chdir=infra/<env> output -json`, output `stack`: `public_bucket`, `distribution_id`, `api_function`, `ops_function`, `url`), read after `apply-infra`. `--web-bucket`, `--distribution-id` and `--base-url` override them (e.g. `--base-url https://staging.<domain>` once the domain exists). The registry is `wedding-<env>-app`, looked up in ECR by name, so it is found even before the stack has outputs.
+- **Before anything runs** it checks the plan: the decision must be `go`, the environment `staging` or `production`, and `request.commit` (the Release) set. Every step to run must be implemented (it lists any that aren't) and have its settings (`--state-bucket` for the API steps; `publish-web` and `smoke` take theirs from flags or, with `--state-bucket`, the stack). Otherwise nothing runs and it exits **2**. `--only` runs a subset of the plan's steps, still in plan order; naming a step the plan doesn't have is also exit 2.
 - Each step prints `--- <step>`, then `ok   <step>`. A failing step prints `FAIL <step>: <why>` and `not run: <the rest>`, and the run exits **1**. Exit **0** when every step ran.
-- `--dry-run` prints, per step, what it would do (the commands, the `config.json` it would write, each upload with its cache header when a built bundle is there, the invalidation) and touches nothing: no commands, no files, no AWS client is even created.
+- `--dry-run` prints, per step, what it would do and touches nothing: no commands, no files, no AWS client is even created.
+- **No database credential.** The runner never reads SSM or a database URL; everything that touches the database is an invocation of `wedding-<env>-ops` (ADR-020). A test sets owner and migrator URLs in the environment and checks they never reach a call, and that the runner's modules name no SSM path, database URL or driver.
+
+### build-image
+
+1. Looks up the registry `wedding-<env>-app`. **On an empty account** (no registry yet) it first runs `tofu init` and `tofu apply -target=module.stack.module.registry` in `infra/<env>`, then looks again.
+2. If `<registry>:<commit>` already exists it is not built again (tags are immutable, so redeploying the same commit to staging would otherwise fail on push).
+3. Otherwise logs Docker in with an ECR token (on stdin, never printed), then `docker build --platform linux/amd64 --provenance=false -t <registry>:<commit> api` and `docker push`. Lambda runs `x86_64` and refuses image indexes carrying build attestations, hence the two flags.
+
+Production plans leave the step out when the production image for the commit exists (`image: reuse`); the later steps use `<registry>:<commit>` either way.
+
+### apply-infra
+
+`tofu init -input=false -backend-config=bucket=<state bucket>` (once per run), then `tofu apply -input=false -auto-approve -var image_uri=<registry>:<commit>` in `infra/<env>`. The image only matters when the functions are first created: `image_uri` and `RELEASE` are in `ignore_changes`, so on every later run the steps below set them. A failing apply stops the run before the database is touched.
+
+### reset-and-seed, migrate, ensure-super-admin
+
+1. Points the ops function (`ops_function`) at `<registry>:<commit>` with `RELEASE=<commit>`, once per run, so the command runs the Release's code and migrations (`set_function_image`: update the image, wait, set `RELEASE` keeping the other variables, wait).
+2. Invokes it with `{"command": "<step>"}` and prints the report.
+
+A failed invocation (`FunctionError`) fails the run with the report: from `{"statusCode":500,"body":"<report>"}` (the ops handler behind the Web Adapter) it shows the body; from Lambda's own `{"errorMessage", "errorType"}` (a timeout) those. So `reset-and-seed` refused by a production Environment Marker reads `FAIL reset-and-seed: the ops function failed (Unhandled): {"command": "reset-and-seed", "result": "refused", ...}`, and nothing after it runs.
+
+`skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin`.
+
+### switch-api
+
+Points the ops function (if a database step didn't already) and then the API function at `<registry>:<commit>` with `RELEASE=<commit>`. From then on `/api/health` reports the new Release.
 
 ### build-web
 
@@ -226,11 +255,15 @@ Uploads to the environment's public bucket (the one the CloudFront default behav
 
 - **Nothing is deleted.** The previous Release's hashed assets stay in the bucket, so a visitor still on the old `index.html` keeps loading a working page, and the new `index.html` only goes up once everything it loads is there. If an upload fails the step stops before `index.html`, so the old page keeps being served.
 - CloudFront is invalidated for `/index.html` and `/config.json` only (caller reference `publish-web-<release>`); hashed assets never need it.
-- The AWS seam is the `Cloud` protocol (`put_object` with content type and cache header, `invalidate`): `Boto3Cloud` uses the runner's OIDC credentials in `ap-south-1`; `FakeCloud` records calls for tests.
+- The AWS seam is the `Cloud` protocol (`put_object` with content type and cache header, `invalidate`, and for the API half `registry_uri`, `image_exists`, `registry_credentials`, `set_function_image`, `invoke`): `deploy_aws.Boto3Cloud` uses the runner's OIDC credentials in `ap-south-1`; `FakeCloud` records calls for tests.
 
-### Extending it (#103)
+### smoke
 
-Add a `Step(needs=…, describe=…, execute=…)` to `STEPS` under the plan's step name: `needs` names the `Settings` fields it requires (checked before anything runs), `describe` returns the dry-run lines, `execute` does the work and raises `StepFailed` with a message safe to print (no secrets, no personal data). New AWS calls go on the `Cloud` protocol, its fake and `Boto3Cloud`.
+Last. Calls `smoke_check.run` (the same checks as `wedding-smoke-check`) against the base URL for the environment and Release, up to 6 tries 10 seconds apart, because CloudFront takes a moment to drop the old `config.json` after the invalidation. Passes on the first try where every check passes; after the last failing try it fails the run with every failing check (`FAIL smoke: api/health: database is down (HTTP 503)`).
+
+### Extending it
+
+Add a `Step(needs=…, describe=…, execute=…)` to `STEPS` under the plan's step name: `needs` names the `Settings` fields it requires (checked before anything runs; one in `FROM_STACK` may come from the stack's outputs instead), `describe` returns the dry-run lines, `execute` does the work and raises `StepFailed` with a message safe to print (no secrets, no personal data). Commands go through `ctx.commands` (`stdin=`, `capture=`); AWS calls go on the `Cloud` protocol, `FakeCloud` and `deploy_aws.Boto3Cloud`. `deploy_runner.py` itself never imports an AWS SDK (`api/tests/test_provider_imports.py`).
 
 ## Permissions and access checks
 
@@ -246,11 +279,17 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 `api/tests/test_deploy_runner.py` (deploy runner): `config.json` values for staging and production; the npm commands; cache headers and content types; nothing else uploaded; `index.html` last and old assets kept; the invalidation paths; dry run touches nothing; a failing build and a failing upload stop the run (exit 1, `index.html` not uploaded); unimplemented steps listed and nothing run; `--only`; a stopped plan; missing settings; the command (dry run from a file, a plan that isn't JSON); and `Boto3Cloud` under moto (S3 headers, CloudFront invalidation paths).
 
+`api/tests/test_deploy_runner_api.py` (deploy runner, API half), with a fake cloud, a fake shell for tofu and docker and a fake smoke check writing one call log: a staging deploy's every call in order; production migrating with a reused image; a rollback invoking nothing and still switching both functions; a refused `reset-and-seed` failing the run with its report before anything later; the first run on an empty account (registry applied, image pushed, then the rest with `image_uri`); an image already pushed not rebuilt; a failing apply stopping before the database; the smoke check last, retried, and failing the run; no database credential read; flags over stack outputs; `--state-bucket` required; a full dry run; the shapes of an ops failure; and `deploy_aws.Boto3Cloud` (ECR under moto, Lambda switch, failed update and `FunctionError` under botocore's Stubber).
+
+
+
 ## Known issues
 
 - Old hashed web assets are never pruned from the public bucket. They are small and harmless; pruning (only assets older than the previous Release) can come later.
 
 - The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
-- The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
-- The image is built for `x86_64` (the functions' architecture) and checked only outside Lambda: the real adapter is first exercised by a staging deploy. Lambda rejects image indexes with build attestations, so the deploy workflows should push with `--provenance=false` (a later Spec 0.1 ticket).
+- The workflows that call the plan and the runner, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with #104.
+- The runner's AWS half has only run against fakes, moto and Stubber; the first staging deploy (#104) is its first real run.
+- A deploy that fails after `switch-api` (at `publish-web` or `smoke`) leaves the new API live with the previous web app, or a stack that failed the smoke check. Both Releases work with the database (expand then contract, ADR-020); fix forward, or roll back by redeploying the previous good commit.
+- The image is built for `x86_64` (the functions' architecture) and checked only outside Lambda: the real adapter is first exercised by a staging deploy. Lambda rejects image indexes with build attestations, so `build-image` builds with `--provenance=false`.
 - `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change (a test enforces it).

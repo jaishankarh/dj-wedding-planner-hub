@@ -1,5 +1,6 @@
 """ADR-012: domain code never imports a provider SDK. Only the AWS adapter
-module (and settings, which reads SSM at cold start) may."""
+module (and settings, which reads SSM at cold start) may, plus the deploy
+runner's AWS adapter, which the app never imports."""
 
 import ast
 from pathlib import Path
@@ -8,7 +9,11 @@ import wedding_api
 
 PACKAGE = Path(wedding_api.__file__).parent
 PROVIDER_SDKS = {"boto3", "botocore", "aiobotocore", "google", "googleapiclient", "anthropic", "openai", "sendgrid"}
-ALLOWED = {"providers/aws.py", "settings.py"}
+ALLOWED = {
+    "providers/aws.py",
+    "settings.py",
+    "deploy_aws.py",  # deploy tooling's AWS adapter (wedding-deploy-run), never imported by the app
+}
 
 
 def sdk_imports(path: Path) -> set[str]:
