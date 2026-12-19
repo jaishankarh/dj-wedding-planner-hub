@@ -42,6 +42,14 @@ Usual causes:
 
 Re-running the smoke check by hand is always safe: it only reads.
 
+## Deploy branch to staging can't be started (not listed, or the dispatch answers 404)
+
+**Symptom:** the workflow is missing from Actions, or `gh api -X POST .../actions/workflows/deploy-branch-staging.yml/dispatches` answers `404 Not Found` (or `422 Workflow does not have 'workflow_dispatch' trigger`).
+
+**Why:** GitHub only lists and dispatches manual workflows that exist on the default branch, and runs the copy on the branch given as `ref`. Before #104 is merged to `main` it can't be started at all; afterwards, a branch cut before that merge doesn't have the file.
+
+**Fix:** merge the workflow to `main`; for an older branch, merge `main` into it and push, or dispatch on `main` with the `ref` input set to the branch (the deploy then uses `main`'s tooling on the branch's code). See [deploys](features/deploys.md#deploy-branch-to-staging).
+
 ## CI: `tofu-validate` fails with `UnicodeDecodeError` in `test_no_secrets_in_code`
 
 **Symptom:** `infra/check.sh` passes `tofu validate`, then the bootstrap IAM tests error with `UnicodeDecodeError: 'utf-8' codec can't decode byte …` (#60).
