@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { AddPerson, PersonActions, ROLE_LABELS, type Person } from "./PeopleManage";
+import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
 
 // People (Super Admin): who is on the staff; add, change and deactivate people (PeopleManage.tsx).
@@ -32,9 +33,7 @@ export function People() {
       </header>
 
       {refused ? (
-        <p role="alert" className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-800">
-          You don't have permission to do this. Ask the Super Admin.
-        </p>
+        <NoPermission />
       ) : (
         <>
           <AddPerson people={people ?? []} onAdded={() => load()} />
