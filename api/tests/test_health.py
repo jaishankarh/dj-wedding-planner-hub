@@ -17,7 +17,7 @@ def test_health_reports_environment_release_and_schema_revision(empty_db, app_en
     assert response.json() == {
         "environment": "dev",
         "release": "abc1234",
-        "schema_revision": "0004",
+        "schema_revision": "0005",
         "database": "ok",
     }
 

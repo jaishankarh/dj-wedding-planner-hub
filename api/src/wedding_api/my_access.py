@@ -15,6 +15,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from fastapi import APIRouter, Request
 
+from . import role_defaults
 from .auth import COOKIE, NotSignedIn
 from .permissions import REGISTRY, ROLES, SUPER_ADMIN
 from .route_policy import require
@@ -23,10 +24,11 @@ ROLE_LABELS = {"super_admin": "Super Admin", "admin": "Admin", "inviter": "Invit
 SOURCE_OF_GRANT = {"direct": "granted", "request": "via_request"}
 
 
-def role_default_names(role: str) -> list[str]:
+def role_default_names(conn: sa.Connection, role: str) -> list[str]:
     if role == SUPER_ADMIN:
         return list(REGISTRY)
-    return [name for name, p in REGISTRY.items() if role in p.default_roles]
+    defaults = role_defaults.default_roles_map(conn)
+    return [name for name in REGISTRY if role in defaults[name]]
 
 
 def described(name: str) -> dict:
@@ -43,8 +45,8 @@ def my_access_router(engine: sa.Engine) -> APIRouter:
         if user is None:
             raise NotSignedIn
         held_names = request.app.state.access.effective_permissions(user)
-        by_role = set(role_default_names(user.role))
         with engine.connect() as conn:
+            by_role = set(role_default_names(conn, user.role))
             rows = conn.execute(
                 sa.text("SELECT permission, scope, source FROM grants WHERE user_id = :id AND revoked_at IS NULL ORDER BY granted_at, id"),
                 {"id": user.id},
@@ -74,11 +76,12 @@ def my_access_router(engine: sa.Engine) -> APIRouter:
 
     @router.get("/api/role-bundles")
     def role_bundles(actor=require("manage_people")):
-        return {
-            "roles": [
-                {"role": role, "label": ROLE_LABELS[role], "permissions": [described(n) for n in role_default_names(role)]}
-                for role in ROLES
-            ]
-        }
+        with engine.connect() as conn:
+            return {
+                "roles": [
+                    {"role": role, "label": ROLE_LABELS[role], "permissions": [described(n) for n in role_default_names(conn, role)]}
+                    for role in ROLES
+                ]
+            }
 
     return router

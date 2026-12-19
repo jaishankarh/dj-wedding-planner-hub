@@ -126,6 +126,40 @@ Web: `web/src/MyAccess.tsx` at `/my-access` (linked from Home for everyone; Supe
 
 Tests: `api/tests/test_my_access.py` (every Role sees its own Role and described Permissions; granted / via request / scoped / revoked; bundles Super Admin only; the bundle test fails if any non-Super Admin Role carries a cost Permission, Bulk Send, Approve Travel & Stay, View ID Proofs, View Health Notes, Manage Setup, View Developer Docs, `manage_people` or Enter RSVPs; signed-out 401; one person never sees another's grants), `web/src/MyAccess.test.tsx`, `web/e2e/my-access.e2e.ts`.
 
+
+### Enter RSVPs rules and requests (ticket #86)
+
+Enter RSVPs is the one Permission whose Role defaults and askers the Super Admin configures, so it has stored rules and a request flow instead of a registry default. Migration `0005` (expand, no downgrade) adds the tables; the previous API version ignores them.
+
+**Data**
+- `enter_rsvps_rules`: one row (`id = 1`): `default_roles text[]` (initially empty: nobody holds it by default), `requester_roles text[]` (initially `admin`, `inviter`), `updated_at`, `updated_by`.
+- `enter_rsvps_requester_people`: named people who may ask whatever their Role.
+- `enter_rsvps_requests`: `requester_id`, `reason` (max 200 characters, becomes the grant's note), `status` (`requested`, `approved`, `declined`), `requested_at`, `decided_by`, `decided_at`, `decision_note`. A partial unique index allows one `requested` row per person, so a double tap or a race cannot create two. Nothing is deleted. `grants.request_id` now has a foreign key to this table (every existing row is null).
+
+**Modules**
+- `role_defaults.py`: `default_roles_map(conn)` is the one place that says which Roles hold a Permission by default: the registry's `default_roles`, except for the names in `SETTING_DRIVEN` (`enter_rsvps`), which come from `enter_rsvps_rules`. `access.py`, `grants.py` (already-held check, holders, history) and `my_access.py` all ask it, so a rule change applies on the next request and the registry's value for `enter_rsvps` is never consulted. A new setting-driven Permission is added to that set.
+- `rsvp_access.py`: the service and router (mounted in `app.py`).
+
+**Endpoints**
+
+| Method and path | Needs | Notes |
+| :-- | :-- | :-- |
+| `GET /api/rsvp-access/rules` | `manage_permissions` | `{default_roles, requester_roles, requester_people: [{id, name, role}]}` |
+| `PUT /api/rsvp-access/rules` | `manage_permissions` | Any of the three keys; a key not sent is unchanged. `422` for a Role that is not admin, inviter or coordinator, or a person who is unknown, deactivated or the Super Admin. |
+| `GET /api/rsvp-access/requests[?status=]` | `manage_permissions` | The queue, waiting first then newest: each with `person {id, name, role}`, `reason`, `status`, `decision_note`, `decided_by`. |
+| `POST /api/rsvp-access/requests/{id}/approve` | `manage_permissions` | Optional `{note}`. In one transaction: `grants.grant(..., source="request", request_id=id, note=<the reason>)`, then the request becomes `approved`. A refusal from the grant (the person was deactivated or now holds it by Role: `409`) rolls the decision back. `409 already_decided`, `404 request_not_found`. |
+| `POST /api/rsvp-access/requests/{id}/decline` | `manage_permissions` | Optional `{note}` (max 200) the requester sees. Grants nothing. |
+| `GET /api/rsvp-access/mine` | signed in (`SIGNED_IN_ONLY`) | The caller only: `{may_ask, in_rules, holds, request}` where `request` is their latest. `may_ask` is false while they hold it or a request waits. |
+| `POST /api/rsvp-access/requests` | signed in (`SIGNED_IN_ONLY`) | `{reason}`. Eligibility is the rules, checked in the handler: outside them `403`; already holds it `409 already_holds`; one waiting `409 request_pending`; blank reason `422`. A declined person, or one whose approved grant was later revoked, may ask again. |
+
+**Revoking.** A granted or approved-by-request holder is revoked with the existing `POST /api/access/grants/{id}/revoke` (same note, same history; the request stays `approved` as the record of the decision, and the person may ask again). A Role-default holder has no grant to revoke, and the spec says a Role default cannot be removed from one person, so the mechanism is the rule: the Super Admin takes the Role out of `default_roles` (`PUT /api/rsvp-access/rules`), which removes it from everyone with that Role on their next request. To let one person of that Role keep it, grant it to them directly after taking the Role out (a direct grant is allowed once the Role no longer holds it).
+
+**Web:** `web/src/RsvpAccess.tsx`: `RsvpRequestCard` on My access (`/my-access`; the ask form and Requested / Approved / Declined status with the decline note; hidden from people outside the rules) and `RsvpAccessAdmin` at `/rsvp-access` (Super Admin, linked from Home): the queue with Approve and Decline, the two rules, and who holds it with Revoke. Screenshot route `rsvp-access`.
+
+**Tests:** `api/tests/test_rsvp_access.py` (rules read and change and apply at once, validation, ask / pending / outside the rules / already holds / signed out, approve grants once with source and reason in the history, decline grants nothing and shows the note, ask again, a failed grant rolls the decision back, revoke for default, granted and approved-by-request holders, and that no one but the Super Admin reads the queue or decides, and `mine` never shows another person's request); `web/src/RsvpAccess.test.tsx`; `web/e2e/rsvp-access.e2e.ts`.
+
+**Known issues:** rule changes are not listed in the grant history (only grants and revocations are); a request already waiting stays in the queue if its person later falls outside the rules, and can still be approved. Nobody is emailed about a decision: the requester sees it on My access.
+
 ### Admins grant View ID Proofs (ticket #85)
 
 **What it does:** an Admin (or the Super Admin) grants and revokes View ID Proofs, for `"all"` hotels or a list of hotel identifiers (`takes_scope`; the ID Proofs slice enforces the scope per hotel). No migration and no new rule in `grants.py`: the `view_id_proofs` registry entry already has `grantable_by=(super_admin, admin)` and the shared routes (`POST /api/access/people/{id}/grants`, `POST /api/access/grants/{id}/revoke`) decide by it. So an Admin cannot grant it to themselves (`403`, the Super Admin alone may self-grant), cannot grant or revoke any other Permission (`403`), may revoke any View ID Proofs grant whoever made it, and every action lands in `history` (the Super Admin sees it under Access). Inviters and Coordinators get `403`. Holding it by grant doesn't let a holder grant it onwards. Admins never hold `manage_permissions`, so the Super Admin's `/api/access` reads stay `403` for them.

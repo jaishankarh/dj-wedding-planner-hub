@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 
-from . import permissions
+from . import permissions, role_defaults
 from .permissions import REGISTRY, SUPER_ADMIN
 
 
@@ -31,7 +31,8 @@ class Access:
                 return {}
             if person.role == SUPER_ADMIN:
                 return {name: ["all"] for name in REGISTRY}
-            held: dict[str, list] = {name: ["all"] for name, p in REGISTRY.items() if person.role in p.default_roles}
+            defaults = role_defaults.default_roles_map(conn)
+            held: dict[str, list] = {name: ["all"] for name in REGISTRY if person.role in defaults[name]}
             rows = conn.execute(
                 sa.text("SELECT permission, scope FROM grants WHERE user_id = :id AND revoked_at IS NULL"), {"id": user.id}
             ).all()

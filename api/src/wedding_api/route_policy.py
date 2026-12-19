@@ -50,6 +50,9 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
         # Who may grant or revoke depends on the Permission (the registry's grantable_by), so the handler decides:
         ("POST", "/api/access/people/{person_id}/grants"),
         ("POST", "/api/access/grants/{grant_id}/revoke"),
+        # Asking for Enter RSVPs: eligibility is the Super Admin's rule, and they only touch the caller's own request.
+        ("GET", "/api/rsvp-access/mine"),
+        ("POST", "/api/rsvp-access/requests"),
     }
 )
 

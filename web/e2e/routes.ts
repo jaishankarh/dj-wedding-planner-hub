@@ -22,6 +22,7 @@ export const routes: Record<string, Route> = {
   "access-history": { path: "/people", signedIn: true, click: ["History"] },
   "id-proofs": { path: "/id-proofs", signedIn: true },
   "my-access": { path: "/my-access", signedIn: true },
+  "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
 };
 

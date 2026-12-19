@@ -227,8 +227,10 @@ def test_a_persons_view_says_what_they_hold_and_why(client, make_client, dev_db)
     grant(client, "admin-2", "view_costs", note="Budget keeper")
     query(
         dev_db,
-        "INSERT INTO grants (id, user_id, permission, grantor_id, note, source, request_id) VALUES"
-        f" (gen_random_uuid(), '{pid('admin-2')}', 'enter_rsvps', '{pid('super-admin')}', 'Phones the elders', 'request', gen_random_uuid())",
+        "INSERT INTO enter_rsvps_requests (id, requester_id, reason, status) VALUES"
+        f" ('00000000-0000-0000-0000-0000000000a1', '{pid('admin-2')}', 'Phones the elders', 'approved');"
+        " INSERT INTO grants (id, user_id, permission, grantor_id, note, source, request_id) VALUES"
+        f" (gen_random_uuid(), '{pid('admin-2')}', 'enter_rsvps', '{pid('super-admin')}', 'Phones the elders', 'request', '00000000-0000-0000-0000-0000000000a1')",
     )
 
     person = client.get(f"/api/access/people/{pid('admin-2')}").json()
@@ -348,8 +350,10 @@ def test_the_history_shows_where_a_grant_came_from(client, dev_db):
     sign_in_as(client, "super-admin")
     query(
         dev_db,
-        "INSERT INTO grants (id, user_id, permission, grantor_id, note, source, request_id) VALUES"
-        f" (gen_random_uuid(), '{pid('inviter-1')}', 'enter_rsvps', '{pid('super-admin')}', 'Phones elders', 'request', gen_random_uuid())",
+        "INSERT INTO enter_rsvps_requests (id, requester_id, reason, status) VALUES"
+        f" ('00000000-0000-0000-0000-0000000000a1', '{pid('inviter-1')}', 'Phones elders', 'approved');"
+        " INSERT INTO grants (id, user_id, permission, grantor_id, note, source, request_id) VALUES"
+        f" (gen_random_uuid(), '{pid('inviter-1')}', 'enter_rsvps', '{pid('super-admin')}', 'Phones elders', 'request', '00000000-0000-0000-0000-0000000000a1')",
     )
 
     event = client.get("/api/access/history").json()["events"][0]
