@@ -100,6 +100,42 @@ uv run --project api wedding-deploy-facts --current-revision <schema_revision fr
 
 Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty database, unknown revision, no phase, the repo's real migrations, the command).
 
+## The API image
+
+**What it does:** packages the API as one container image per commit that both Lambda functions run (Spec 0.1, ticket #100). `api/Dockerfile`, build context `api/`:
+
+- **The default command, `serve`**, runs the API (`uvicorn wedding_api.app:app` on port 8080, no access log because request paths can carry link tokens) behind the **Lambda Web Adapter**, which is copied to `/opt/extensions/lambda-adapter` from `public.ecr.aws/awsguru/aws-lambda-adapter` (pinned version in the Dockerfile).
+- **A handler as the command** (`wedding_api.ops_lambda.handler`, the ops function's `image_config`, set in `infra/modules/app`) runs `wedding_api.lambda_events` instead: a small HTTP server on the same port. Lambda starts the adapter in every function made from the image, so the adapter is the ops function's runtime client too (a second client such as `awslambdaric` would fight it for invocations). The adapter POSTs each `{"command": ...}` event to its pass-through path `/events`; the handler's report comes back as the invocation's payload; any failure answers 500, which `AWS_LWA_ERROR_STATUS_CODES=500` turns into a failed invocation.
+- **Anything else** as the command runs as given, e.g. `docker run ... wedding-api wedding-ops migrate` (`api/docker-entrypoint.sh`).
+- The adapter counts the app ready once its port accepts connections (`AWS_LWA_READINESS_CHECK_PROTOCOL=tcp`): `/api/health` answers 503 while the database is down, and that must not stop a cold start.
+- **Carries nothing it shouldn't.** `api/.dockerignore` is an allow-list (`pyproject.toml`, `uv.lock`, `src`, the entrypoint), so tests, docs, `.git`, `.env` files and a local `.venv` never reach it. Dependencies come from `uv.lock` (`uv sync --frozen --no-dev`). No secret, AWS credential or setting is baked in: settings come from the function's environment and SSM at cold start. The seed wedding is code in the package (`seed_data.py`), needed by staging's `reset-and-seed`. It runs as `nobody`.
+- Base images come from `public.ecr.aws` (no Docker Hub rate limit on runners). Build args `PYTHON_IMAGE` and `ADAPTER_IMAGE` swap them where that registry is unreachable.
+
+### Checking the image
+
+```sh
+IMAGE_CHECK_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres api/image-check.sh
+```
+
+It builds the image, checks it carries the adapter and no test, docs, `.git` or credential, then starts it on the host network against the given database (which it **resets**): the ops command answers `migrate` and `reset-and-seed` with the same reports as the `wedding-ops` CLI in the same image and fails an unknown command with 500, and the default command serves `/api/health` with `database: ok`, the seeded schema revision and the Release. Optional: `IMAGE_CHECK_PORT` (default 18080), `IMAGE_TAG`, `PYTHON_IMAGE`, `ADAPTER_IMAGE`. The `api-image` CI job runs it on every pull request and push against a PostgreSQL 16 service; it is **not** a required check yet (#105 decides).
+
+In a cloud session the proxy blocks `public.ecr.aws` blob downloads, and a build can't reach PyPI because it doesn't trust the proxy's certificate (`CERTIFICATE_VERIFY_FAILED`), so build two local stand-ins first (never pushed anywhere):
+
+```sh
+# a Python base that trusts the session proxy's CA, and a do-nothing adapter
+mkdir -p /tmp/pybase && cp /root/.ccr/ca-bundle.crt /tmp/pybase/
+printf 'FROM python:3.13-slim-bookworm\nCOPY ca-bundle.crt /etc/ssl/certs/proxy-ca.crt\nENV SSL_CERT_FILE=/etc/ssl/certs/proxy-ca.crt PIP_CERT=/etc/ssl/certs/proxy-ca.crt\n' > /tmp/pybase/Dockerfile
+docker build -t local/python-ca:3.13 /tmp/pybase
+printf 'FROM python:3.13-slim\nRUN printf "#!/bin/sh\\nexit 0\\n" > /lambda-adapter && chmod +x /lambda-adapter\n' | docker build -t local/lambda-adapter-stub -
+psql "$(scripts/dev/pg.sh url)" -c 'CREATE DATABASE image_check'
+PYTHON_IMAGE=local/python-ca:3.13 ADAPTER_IMAGE=local/lambda-adapter-stub \
+  IMAGE_CHECK_DATABASE_URL=postgresql://postgres@127.0.0.1:54316/image_check api/image-check.sh
+```
+
+The real adapter only runs inside Lambda, so neither run exercises it; the first staging deploy does.
+
+Tests: `api/tests/test_lambda_events.py` (the event server over real HTTP against PostgreSQL: a report, a failed command answers 500 with its report, an unexpected error answers 500 with only its type, the readiness answer, an unknown handler refused at start), `api/tests/test_api_image.py` (the allow-list `.dockerignore`, no secret in the Dockerfile's `ENV`/`ARG`, the adapter and its error status) and `api/image-check.sh` (the built image, above).
+
 ## The ops function
 
 **What it does:** runs `migrate`, `seed`, `reset-and-seed`, `ensure-super-admin` and `sign-out-person` inside AWS with the migrator credential, so no database owner credential reaches a GitHub runner (ADR-020; Spec 0.1, ticket #70). `api/src/wedding_api/ops_lambda.py`; the function's image command is `wedding_api.ops_lambda.handler` (set in `infra/modules/app`).
@@ -110,7 +146,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 ```
 
 - Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`, or `{"command": "sign-out-person", "email": "<address>"}` (a missing or empty email fails with `result: "missing-email"`). Anything else fails with `result: "unknown-command"`.
-- Success returns the same one-line report `wedding-ops` prints. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
+- Success returns the same one-line report `wedding-ops` prints. In the image the handler runs behind the Web Adapter ([the API image](#the-api-image)), so a failed invocation's error message is `{"statusCode":500,"body":"<the JSON report>"}`. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
 - The CLI and the handler share `ops.run()`, so they refuse alike. The function reads its credential from `/wedding/<env>/ops/` only (see [infrastructure](infrastructure.md)).
 - Tests: `api/tests/test_ops_lambda.py` (reports, refusal, unknown command, missing credential, and that the API's SSM path never returns the migrator URL).
 
@@ -126,7 +162,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 | `e2e-tests` | `scripts/dev/setup.sh`, then the Playwright end-to-end tests (390 px) against the dev stack (API, web app and seed data) |
 | `tofu-validate` | OpenTofu installed, then `infra/check.sh` with `CI=1`: `tofu fmt -check`, `init -backend=false` and `validate` for each root, and the bootstrap IAM tests. With `CI=1` a missing `tofu` fails instead of skipping. |
 
-A `docs-build` job (both strict docs builds, [docs-site](docs-site.md)) is also not a required check. A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
+A `docs-build` job (both strict docs builds, [docs-site](docs-site.md)) is also not a required check, nor is `api-image` ([the API image](#the-api-image): builds it and checks it against PostgreSQL 16; #105 decides whether it becomes required). A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
 
 Later specs add checks (#6: scans and cross-Household access tests) by adding a job **and** its name to `REQUIRED_CHECKS` in the same change. `api/tests/test_ci_workflow.py` fails if the job names and `REQUIRED_CHECKS` differ, if CI stops running on pull requests or pushes, if it gains write permissions, or if the API and migration jobs stop using a PostgreSQL 16 service container.
 
@@ -169,4 +205,5 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 - The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 - The workflows that call the plan, and how they gather each fact (in particular pending migrations with their phases, which needs the target code and the database revision), arrive with the later Spec 0.1 tickets.
+- The image is built for `x86_64` (the functions' architecture) and checked only outside Lambda: the real adapter is first exercised by a staging deploy. Lambda rejects image indexes with build attestations, so the deploy workflows should push with `--provenance=false` (a later Spec 0.1 ticket).
 - `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change (a test enforces it).

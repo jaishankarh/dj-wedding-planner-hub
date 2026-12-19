@@ -33,11 +33,12 @@ From the repo root:
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
+| `IMAGE_CHECK_DATABASE_URL=<throwaway db url> api/image-check.sh` | Build the API container image and check it: the ops command migrates and seeds that database, the default command serves `/api/health` (the `api-image` CI job). In a cloud session, pass local base images (see [deploys](features/deploys.md#the-api-image)) |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
 
-**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five required jobs (plus `docs-build`, the two strict docs builds, which is not yet required): `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
+**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five required jobs (plus `docs-build`, the two strict docs builds, and `api-image`, the API container image check, which are not yet required): `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
 
 ## On a computer (Codespaces)
 

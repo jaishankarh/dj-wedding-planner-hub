@@ -50,6 +50,14 @@ Re-running the smoke check by hand is always safe: it only reads.
 
 **Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The production backup job ships its own PostgreSQL 16 client in its image (`ops/db-backup/Dockerfile`).
 
+## `api/image-check.sh` fails in a cloud session with `CERTIFICATE_VERIFY_FAILED` or a blob download error
+
+**Symptom:** building the API image in a Claude Code cloud session stops at `pip install uv` with `self-signed certificate in certificate chain`, or at the base or adapter image with a refused blob download from `public.ecr.aws`.
+
+**Why:** the session's outbound proxy re-signs TLS with its own certificate, which a build container doesn't trust, and it blocks `public.ecr.aws` blobs. GitHub Actions has neither problem, so the `api-image` CI job is unaffected.
+
+**Fix:** build the two local stand-ins and pass them as `PYTHON_IMAGE` and `ADAPTER_IMAGE`, as in [Deploys → Checking the image](features/deploys.md#checking-the-image). Never push those images or bake the proxy certificate into a real build.
+
 ## Bootstrap: "no space left on device" in CloudShell
 
 **Symptom:** `bash cloudshell.sh` stops at `tofu init` with `Error while installing hashicorp/aws …: no space left on device`.
