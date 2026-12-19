@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch, SIGN_IN_PATH } from "./api";
+import { ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
 
 // The signed-in home: who you are, sign out, and the system status.
@@ -12,12 +13,6 @@ function when(iso: string): string {
 
 type Me = { id: string; name: string; email: string; role: string };
 
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: "Super Admin",
-  admin: "Admin",
-  inviter: "Inviter",
-  coordinator: "Coordinator",
-};
 
 export function Home() {
   const [me, setMe] = useState<Me | null>(null);
@@ -97,6 +92,24 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
+        {me?.role === "super_admin" && (
+          <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            People
+          </a>
+        )}
+        {(me?.role === "super_admin" || me?.role === "admin") && (
+          <a href="/id-proofs" onClick={(e) => { e.preventDefault(); navigate("/id-proofs"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            ID Proofs access
+          </a>
+        )}
+        {me?.role === "super_admin" && (
+          <a href="/rsvp-access" onClick={(e) => { e.preventDefault(); navigate("/rsvp-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Enter RSVPs requests
+          </a>
+        )}
+        <a href="/my-access" onClick={(e) => { e.preventDefault(); navigate("/my-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+          My access
+        </a>
         <a href="/status" onClick={(e) => { e.preventDefault(); navigate("/status"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           System status
         </a>

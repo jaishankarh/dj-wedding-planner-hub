@@ -1,0 +1,89 @@
+"""The Permission registry: the one code-level catalogue of what staff may be allowed to do.
+
+Each entry has a name, a group, a plain-English description, who may grant it, whether it takes a
+scope, and which Roles carry it by default. A later slice registers its own Permissions here with
+`register(...)` and never touches the access check (`access.py`). There is deliberately no entry
+for Super Admin Override: it is not a Permission and can't be held or granted (ADR-001, ADR-022).
+
+`grantable_by` lists the Roles that may grant it; empty means it is never granted (only the Super
+Admin has it, implicitly). `default_roles` are the Roles that carry it with no grant. The Super
+Admin holds every registered Permission without being listed anywhere.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+SUPER_ADMIN = "super_admin"
+ROLES = ("super_admin", "admin", "inviter", "coordinator")
+ASSIGNABLE_ROLES = tuple(r for r in ROLES if r != SUPER_ADMIN)  # the Roles the app may give; the Super Admin comes from deployment configuration
+
+
+@dataclass(frozen=True)
+class Permission:
+    name: str
+    group: str
+    description: str
+    grantable_by: tuple[str, ...] = (SUPER_ADMIN,)
+    takes_scope: bool = False
+    default_roles: frozenset[str] = frozenset()
+
+
+REGISTRY: dict[str, Permission] = {}
+
+
+def register(
+    name: str,
+    group: str,
+    description: str,
+    grantable_by: tuple[str, ...] = (SUPER_ADMIN,),
+    takes_scope: bool = False,
+    default_roles: tuple[str, ...] = (),
+) -> Permission:
+    if name in REGISTRY:
+        raise ValueError(f"permission {name!r} is already registered")
+    if "override" in name:
+        raise ValueError("Super Admin Override is not a Permission and cannot be registered")
+    bad = [r for r in (*grantable_by, *default_roles) if r not in ROLES]
+    if bad or SUPER_ADMIN in default_roles:
+        raise ValueError(f"unknown Role(s) for {name!r}: {bad or [SUPER_ADMIN]}")
+    entry = Permission(name, group, description, tuple(grantable_by), takes_scope, frozenset(default_roles))
+    REGISTRY[name] = entry
+    return entry
+
+
+# People
+register("manage_people", "People", "Add people, set their Role and reporting Admin, deactivate and reactivate them.", grantable_by=())
+
+register("manage_permissions", "People", "Grant and revoke Permissions, and see who holds what and the history.", grantable_by=())
+
+# Costs: never in any Role's default bundle
+register("view_costs", "Costs", "See what the wedding costs.")
+register("record_expenses", "Costs", "Record Expenses.")
+register("set_bearing_side", "Costs", "Choose which Side bears a cost.")
+register("view_settlement", "Costs", "See the Settlement between the Sides.")
+
+# Sensitive access, granted one person at a time
+register("bulk_send", "Messages", "Email Households in bulk from the wedding address.")
+register("approve_travel_stay", "Travel & Stay", "Approve or decline Assistance Requests.")
+register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Schedule Changes are only proposed.")
+register("view_developer_docs", "Docs", "Read the developer manual, runbook and decision records on the docs site.")
+register("view_health_notes", "Guests", "See Health Notes (every view is logged).")
+register(
+    "view_id_proofs", "Guests", "See ID Proofs for a booking, for all hotels or chosen hotels.",
+    grantable_by=(SUPER_ADMIN, "admin"), takes_scope=True,
+)
+register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf.")
+
+# Role-default abilities (stories 40-42); each later slice registers the ones it introduces.
+register("view_staff_directory", "People", "See the staff directory (name, Role, who reports to whom).", default_roles=("admin",))
+register("manage_households", "Households", "Create and edit Households and Guests.", default_roles=("admin",))
+register("manage_invitations", "Invitations", "Prepare and send Invitations.", default_roles=("admin",))
+register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
+register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
+register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter",))
+register("send_to_circle", "Invitations", "Send Invitations to the Households in your Circle.", default_roles=("inviter",))
+register("fix_contacts", "Households", "Correct a Household's Contact details.", default_roles=("inviter",))
+register("view_day", "Operations", "See the day view for your Posts.", default_roles=("coordinator",))
+register("record_ops_events", "Operations", "Record Ops Events.", default_roles=("coordinator",))
+register("view_driver_details", "Operations", "See driver details.", default_roles=("coordinator",))

@@ -77,3 +77,59 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *No code arrives*: check the family mailbox and spam, and ask the Super Admin.
 - *The page says TEST*: that is staging, and it is meant to. Real people and the real wedding are on the site without that bar.
 - *The code's subject starts with [TEST]*: staging marks every email that way, and it only ever mails the family mailbox, so nobody real is emailed.
+
+## My access (what you can do in the app)
+
+**What it's for:** to see your Role and every Permission you hold, in plain English, and where each one came from: **Your Role** (it comes with the Role), **Given to you** (the Super Admin or an Admin granted it) or **From a request** (it came from an approved request). The app hides screens and buttons you can't use; the server still refuses anything you try anyway.
+
+**Who can do it:** every signed-in person, an Admin. It only ever shows your own access.
+
+**Steps**
+
+1. Sign in and tap **My access** on the home screen.
+2. Read the list under **What you can do**. A Permission for chosen hotels shows which ones.
+
+**If something goes wrong**
+
+- *A screen says "You don't have permission to do this"*: you opened a link (a bookmark, an old message) to something your access doesn't include. Tap **See what you can do**, and ask the Super Admin if you think you should have it.
+- *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
+
+
+## Asking for Enter RSVPs
+
+**What it's for:** Enter RSVPs lets you fill in a whole RSVP on a Household's behalf, for example for an elderly relative on the phone. You don't have it automatically; you ask the Super Admin, with a short reason.
+
+**Who can do it:** an Admin, unless the Super Admin has changed who may ask. If you don't see the section below on My access, you can't ask.
+
+**Steps**
+
+1. Tap **My access** on the home screen and find **Enter RSVPs**.
+2. Type why you need it, in a line, and tap **Ask for Enter RSVPs**. The status shows **Requested**.
+3. Come back to My access later. **Approved** means you can enter RSVPs now (it also appears under **What you can do**, marked *From a request*). **Declined** shows the Super Admin's note if they left one, and you may ask again.
+
+**If something goes wrong**
+
+- *"You already have a request waiting"*: one at a time; wait for the Super Admin.
+- *"You can already enter RSVPs"*: you hold it already, from your Role or an earlier approval.
+- *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
+- *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
+
+## Staff directory and View ID Proofs
+
+**What it's for:** to see who is on the team and who reports to whom, to see who may view ID Proofs (and for which hotels), and to give or take away that one ability. ID Proofs are only shown when a booking needs one, so give it to as few people as the work needs.
+
+**Who can do it:** you, an Admin, and the Super Admin. Giving it is the only Permission you may give; you can't give it to yourself. You can revoke any View ID Proofs grant, including one the Super Admin made. Inviters and Coordinators can't.
+
+**Steps**
+
+1. On the home screen tap **ID Proofs access**.
+2. **Who can see ID Proofs** lists each holder with their hotels, the note and who gave it. The Super Admin always can and isn't listed.
+3. To give it: under **Give View ID Proofs** choose the person, choose **All hotels** or **Chosen hotels** (then type the hotel identifiers, separated by commas), add a note if you like, tap **Give access**. It applies on their next tap.
+4. To take it away: tap **Revoke** under their name, then **Confirm revoke**. The record stays in the Super Admin's history.
+5. **Staff directory** lists everyone active with their Role and, for an Inviter, their reporting Admin.
+
+**If something goes wrong**
+
+- *"They already hold View ID Proofs"*: nothing to do. To change the hotels, revoke and give it again.
+- *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
+- *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.

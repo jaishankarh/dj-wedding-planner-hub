@@ -42,6 +42,47 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
 - *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
 
+## Adding an Admin
+
+**What it's for:** giving a family member their own account, so they can start working without you creating anything elsewhere.
+
+**Who can do it:** only you (the Super Admin).
+
+**Steps**
+
+1. On the home screen tap **People**. You see everyone on the staff, their Role, and who is deactivated.
+2. Under **Add a person**, type their name and email, choose **Admin** as the Role, and tap **Add person**. Capitals in the email don't matter.
+3. They get a welcome email saying to open the app and sign in with an email code. They sign in exactly as you do (see *Signing in and out*).
+
+Choose the Role in the form (see *Managing people* for Inviters and Coordinators). Nobody can be made a Super Admin: your account comes from the deployment settings and there is only ever one.
+
+**If something goes wrong**
+
+- *"Someone already has that email address"*: that person is already on the staff (a deactivated person counts). Use the other address.
+- *"Check the name and the email address"*: the name is blank or the email isn't an address.
+- *They say no welcome email arrived*: check spam, then ask them to try signing in anyway; the code email is the same route. If the screen said the welcome email couldn't be sent, tell a Tech Deputy.
+- *"You don't have permission to do this"*: your sign-in has ended or you opened People on another account. Sign in as the Super Admin.
+
+## Managing people
+
+**What it's for:** adding Inviters and Coordinators, changing someone's Role or the Admin an Inviter reports to, and switching a person off or on again.
+
+**Who can do it:** only you (the Super Admin).
+
+**Steps**
+
+1. Open **People**. To add someone, fill in **Add a person**, choose **Inviter** or **Coordinator**, and for an Inviter choose their **Reporting Admin** (an active Admin). Tap **Add person**.
+2. To change someone, tap **Edit <name>**, pick the new Role (and the Reporting Admin for an Inviter) and tap **Save**. Changing a Role signs them out on every device; they sign in again with a new Role. Anything you gave them individually stays.
+3. To switch someone off, tap **Deactivate <name>**: they are signed out everywhere at once and can't sign in. Their name stays on everything they did. **Reactivate** brings them back.
+
+You can't change or deactivate the Super Admin (you), make a second Super Admin, or delete anyone.
+
+**If something goes wrong**
+
+- *"An Inviter needs an active Admin to report to"*: choose an Admin who isn't deactivated.
+- *"This Admin still has Inviters"*: edit each of their Inviters and pick another Admin, then try again.
+- *"Their Admin is deactivated"* when reactivating an Inviter: reactivate the Admin first, or edit the Inviter and pick another Admin.
+
 ## Reading the manuals
 
 **What it's for:** reading these manuals on the docs site.
@@ -91,3 +132,74 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed. Staging mails only addresses on its allow-list (the family mailbox, with any `+tag`) and quietly sends nothing to anyone else, exactly as for an unknown address; if the family mailbox itself gets nothing, ask a Tech Deputy to check `email-allow-list` in staging's settings.
 - *Every page says TEST, and email subjects start [TEST]*: that is how you know it is staging. Production has neither, and no allow-list.
 - *Your changes vanish*: each branch deploy resets staging to the same invented people, so nothing added there is kept.
+
+## Granting and revoking Permissions
+
+**What it's for:** giving one trusted person one specific ability on top of their Role (see the costs, Bulk Send, Approve Travel & Stay, Manage Setup, View Developer Docs, View Health Notes and so on), and taking it back. Grants don't depend on Role and survive a Role change.
+
+**Who can do it:** only you. Admins, Inviters and Coordinators can't grant these (an Admin can grant and revoke View ID Proofs only; see *Admins and View ID Proofs* below).
+
+**Steps**
+
+1. Open **People** and scroll to **Access**. The **People** tab searches by name or email and filters by Role and by Permission held.
+2. Tap a person. You see what they hold and why: *Role default*, *Granted* (by whom, with the note) or *Via request*.
+3. To give one: choose it under **Give a Permission**, add a note if you like ("Bride's Side approver, wedding week"), tap **Grant**. It applies on their next tap; they don't sign in again.
+4. To take one back: tap **Revoke** under it, add a note if you like, tap **Confirm revoke**. The grant ends; the record stays.
+5. **Who holds what** lists, for each Permission, everyone who has it and why. **History** lists every grant and revocation: who, what, when, note.
+
+**If something goes wrong**
+
+- *"They already hold that Permission by a grant" or "Their Role already has it"*: nothing to do; to change a grant, revoke it and grant again.
+- *"That person is deactivated"*: reactivate them first; deactivated people hold nothing.
+- *You can't grant or revoke anything for yourself*: you already hold every Permission, and it can't be taken away.
+- *A Tech Deputy still sees only the manuals right after you grant View Developer Docs*: their docs pass renews every 15 minutes; they reload the docs link and it opens. After a revocation the developer pages stay open for up to 15 minutes more.
+
+
+## Admins and View ID Proofs
+
+**What it's for:** View ID Proofs is the one Permission an Admin may give and take away, for all hotels or chosen hotels, so you don't have to be asked each time. An Admin sees only the staff directory and who holds View ID Proofs (never costs, Approve Travel & Stay, Health Notes or anyone's other grants), can't give it to themselves, and can revoke any View ID Proofs grant, including one you made.
+
+**Who can do it:** you (from People, **Access**, as for any Permission) and Admins (from **ID Proofs access** on their home screen; it's there for you too).
+
+**Steps:** to see who gave or took it away, open **Access**, **History**. A revocation by an Admin shows their name.
+
+**If something goes wrong:** to take it back from an Admin's own hands, revoke it as usual; they can't regrant themselves. Everything else an Admin might want stays with you.
+
+## My access (what you can do in the app)
+
+**What it's for:** to see your Role and every Permission you hold, in plain English, and where each one came from: **Your Role** (it comes with the Role), **Given to you** (the Super Admin or an Admin granted it) or **From a request** (it came from an approved request). The app hides screens and buttons you can't use; the server still refuses anything you try anyway.
+
+**Who can do it:** every signed-in person, the Super Admin (you hold every Permission). It only ever shows your own access.
+
+**Steps**
+
+1. Sign in and tap **My access** on the home screen.
+2. Read the list under **What you can do**. A Permission for chosen hotels shows which ones.
+3. Under **Each Role's default bundle**, tap a Role (Super Admin, Admin, Inviter, Coordinator) to see what it carries with no extra grant. Costs, Bulk Send, Approve Travel & Stay, ID Proofs, Health Notes, Manage Setup and developer docs are never in another Role's bundle: you give them to one person at a time.
+
+**If something goes wrong**
+
+- *A screen says "You don't have permission to do this"*: you opened a link (a bookmark, an old message) to something your access doesn't include. Tap **See what you can do**, and ask the Super Admin if you think you should have it.
+- *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
+
+
+## Enter RSVPs: rules and requests
+
+**What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). By default nobody holds it; Admins and Inviters may ask, with a short reason, and you approve or decline. You can also make a whole Role hold it, and take it away again.
+
+**Who can do it:** only you, the Super Admin.
+
+**Steps**
+
+1. On the home screen tap **Enter RSVPs requests**.
+2. **A request:** under **Requests** you see who asked, their Role and why. Tap **Approve**: they can enter RSVPs on their next tap, and My access and the grant history say it came from a request, with their reason. Or add a note (optional) and tap **Decline**: nothing is granted and they see your note and may ask again later. Decided requests are under **Decided**.
+3. **Who may ask:** under **Rules**, tick the Roles that may ask (Admin and Inviter at first) and add named people from other Roles. Untick or remove to stop new requests; a request already waiting stays in the queue.
+4. **Holds it by default:** tick a Role to give Enter RSVPs to everyone with that Role at once. Unticking removes it from every one of them. A Role default can't be taken from one person alone: untick the Role, then grant it to the people who should keep it from the People screen.
+5. **Taking it away from one person:** under **Who holds it**, tap **Revoke** on someone who was granted it or approved by request, add a note if you like and tap **Confirm revoke**. They can ask again.
+
+**If something goes wrong**
+
+- *"That request was already decided"*: you or another tab decided it. Reload.
+- *Approve says "Their Role already has it"*: you made their Role a default holder after they asked. Nothing was granted and the request is still waiting; decline it with a note, or ignore it.
+- *Approve says "That person is deactivated"*: reactivate them first, or decline.
+- *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.

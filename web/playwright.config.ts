@@ -24,6 +24,7 @@ const rateLimits = { CODE_REQUESTS_PER_ADDRESS: "1000", CODE_REQUESTS_PER_CLIENT
 
 export default defineConfig({
   testDir: "e2e",
+  workers: 1, // every test signs in as the same seeded person; a new code replaces the last, so parallel workers race
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],

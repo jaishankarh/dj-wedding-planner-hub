@@ -60,7 +60,7 @@ In staging the email sender is wrapped by the allow-list guard ([staging-safety.
 
 ## Permissions and access checks
 
-None yet beyond "signed in": Spec 0.2 adds the single staff access check and Spec 1.1 the Permissions. The Super Admin is found by the `super_admin` Role (the database allows one); nothing else in this feature reads the Role, except `docs_area(role)`, which chooses the docs area ([docs-pass.md](docs-pass.md)).
+Spec 1.1 adds the single staff access check: every staff route declares the Permission it needs (`require(...)`), or is listed as public, Magic Link or signed-in-only, and the Super Admin holds every registered Permission. See [people-and-permissions.md](people-and-permissions.md). The Super Admin account is still found by the `super_admin` Role (the database allows one) and created from configuration, never through the API. `docs_area(role)` still chooses the docs area ([docs-pass.md](docs-pass.md)); View Developer Docs extends it later.
 
 ## For Spec 1.1 (#10)
 

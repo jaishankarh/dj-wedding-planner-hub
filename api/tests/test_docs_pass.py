@@ -31,10 +31,10 @@ def get_pass(client, next_="/manuals/admin/"):
     return client.get("/api/auth/docs-pass", params={"next": next_}, follow_redirects=False)
 
 
-def test_docs_area_is_all_for_the_super_admin_and_manuals_for_every_other_role():
-    assert docs_pass.docs_area("super_admin") == "all"
-    for role in ("admin", "inviter", "coordinator"):
-        assert docs_pass.docs_area(role) == "manuals"
+def test_docs_area_follows_the_effective_permissions_alone():
+    assert docs_pass.docs_area({"view_developer_docs", "view_day"}) == "all"
+    assert docs_pass.docs_area({"view_day", "manage_households"}) == "manuals"
+    assert docs_pass.docs_area(set()) == "manuals"
 
 
 def test_without_a_session_it_goes_to_sign_in_and_then_back(client):

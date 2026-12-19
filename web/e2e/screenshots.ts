@@ -14,7 +14,7 @@ for (const name of wanted) {
   test(`screenshot: ${name}`, async ({ page, browser }) => {
     const route = routes[name];
     expect(route, `unknown route name "${name}"; add it to web/e2e/routes.ts`).toBeDefined();
-    const { path, signedIn, otherDevices = 0, environment } = typeof route === "string" ? { path: route, signedIn: false, otherDevices: 0, environment: undefined } : route;
+    const { path, signedIn, otherDevices = 0, environment, click = [] } = typeof route === "string" ? { path: route, signedIn: false, otherDevices: 0, environment: undefined, click: [] } : route;
     mkdirSync(outDir, { recursive: true });
     for (let n = 0; n < otherDevices; n++) {
       const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
@@ -25,6 +25,7 @@ for (const name of wanted) {
     if (environment)
       await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "screenshot", apiBase: "/api" } }));
     await page.goto(path);
+    for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
     await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
   });

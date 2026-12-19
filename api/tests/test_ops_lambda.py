@@ -28,7 +28,7 @@ def staging_ops(empty_db, app_env, ssm):
 def test_migrate_runs_and_returns_the_report(staging_ops):
     report = ops_lambda.handler({"command": "migrate"}, None)
 
-    assert report == {"command": "migrate", "result": "upgraded", "from": None, "to": "0002"}
+    assert report == {"command": "migrate", "result": "upgraded", "from": None, "to": "0005"}
     assert query(staging_ops, "SELECT environment FROM environment_marker") == [("staging",)]
 
 

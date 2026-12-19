@@ -10,8 +10,8 @@ tested against the same vectors, `docs-site/edge/vectors.json`):
 
 where the HMAC is over the text before the last dot and keyed by the Docs Pass key.
 
-`docs_area` is the one place the area is decided. Spec 1.1 extends it to give
-`all` to holders of View Developer Docs.
+`docs_area` is the one place the area is decided: `all` for holders of
+View Developer Docs (the Super Admin among them) (Spec 1.1, #84), else `manuals`.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import base64
 import hashlib
 import hmac
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -28,9 +29,11 @@ VERSION = "v1"
 AREAS = ("manuals", "all")
 
 
-def docs_area(role: str) -> str:
-    """The docs a User may read: the Super Admin everything, everyone else the manuals."""
-    return "all" if role == "super_admin" else "manuals"
+def docs_area(permissions: Iterable[str]) -> str:
+    """The docs a User may read: `all` for anyone who holds View Developer Docs, else the manuals.
+    Pass the User's effective Permissions (`Access.effective_permissions`); the Super Admin holds every
+    Permission, so needs no special case here."""
+    return "all" if "view_developer_docs" in permissions else "manuals"
 
 
 def cookie_name(environment: str) -> str:

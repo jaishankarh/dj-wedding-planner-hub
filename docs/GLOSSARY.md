@@ -41,7 +41,7 @@ Which family a Guest belongs to: the Bride's or the Groom's.
 ## Planning & Roles
 
 **Role**:
-A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. Apart from the Super Admin, no Role carries cost access or ID Proof access by itself.
+A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. Apart from the Super Admin, no Role carries cost access or ID Proof access by itself. Each Role's bundle is its **Role default bundle**: the everyday abilities registered for it in the Permission registry.
 
 **Super Admin**:
 The one person who sets the planning rules (Invitation Quotas, the Household Size Cap, who holds which Role and Permission) and who can do everything: they hold every Permission without being granted it.
@@ -51,6 +51,10 @@ A family member who accepts proposals and manages guests, Invitations and bookin
 
 **Inviter**:
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
+
+**Reporting Admin**:
+The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.
+_Avoid_: Manager, supervisor
 
 **Circle**:
 The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony), and any Declined Assistance Requests of Households they are the Proposer of. They never see bookings, costs or ID Proofs, and see other travel, stay and transfer needs only if they hold Enter RSVPs.
@@ -64,16 +68,24 @@ A Coordinator's assignment to one Place for a time window, e.g. Chennai Central 
 _Avoid_: Shift, station, duty
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) and **View Developer Docs** (the developer manual, runbook and decision records on the docs site) are granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) and **View Developer Docs** (the developer manual, runbook and decision records on the docs site) are granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all. Every Permission is listed once in the **Permission registry** (name, group, description, who may grant it, scope, Role defaults); Super Admin Override is not in it.
 
 **View Health Notes**:
 The Permission to see Health Notes, granted only by the Super Admin; every view is logged.
+
+**Grant**:
+One Permission given to one person by someone allowed to give it, with an optional short note. It ends by **revocation**, never deletion, so the **Grant history** (who, what, when, note, and whether it was direct or came via an approved request) is permanent. Granting a Permission the person's Role already carries, or one they already hold, is refused.
+_Avoid_: Assignment, role upgrade
 
 **Super Admin Override**:
 The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it.
 
 **Enter RSVPs**:
 The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
+
+**Enter RSVPs Request**:
+An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
+_Avoid_: access request, permission request
 
 **Approve Travel & Stay**:
 The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
