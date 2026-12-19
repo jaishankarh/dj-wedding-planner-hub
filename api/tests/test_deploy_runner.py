@@ -165,13 +165,13 @@ def test_a_failing_upload_stops_before_the_new_page_goes_live(tmp_path):
 
 
 def test_steps_this_runner_lacks_are_listed_and_nothing_runs(tmp_path):
-    plan = a_plan(steps=["build-image", "build-web", "apply-infra", "migrate", "switch-api", "publish-web", "smoke"])
+    plan = a_plan(steps=["build-web", "launch-fireworks", "publish-web", "send-sweets"])
     commands = FakeCommands()
 
     code, out, _, _ = run(tmp_path, plan, commands=commands)
 
     assert code == 2
-    assert "steps not implemented by this runner: build-image, apply-infra, migrate, switch-api, smoke" in out
+    assert "steps not implemented by this runner: launch-fireworks, send-sweets" in out
     assert commands.ran == []
 
 
@@ -222,7 +222,9 @@ def test_the_boto3_adapter_sets_cache_headers_and_invalidates_under_moto(monkeyp
             }
         )["Distribution"]["Id"]
 
-        cloud = deploy_runner.Boto3Cloud()
+        from wedding_api.deploy_aws import Boto3Cloud
+
+        cloud = Boto3Cloud()
         cloud.put_object("web", "index.html", b"<html>", "text/html; charset=utf-8", "no-cache")
         cloud.invalidate(distribution, ["/index.html", "/config.json"], "publish-web-abc")
 
