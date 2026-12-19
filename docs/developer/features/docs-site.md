@@ -39,11 +39,11 @@ Hosts: production `docs.<domain>`, staging `docs.staging.<domain>` (inside the s
 
 `scripts/docs/publish.sh <staging|production> <dir>` (run by the workflows, with that environment's role) reads the three parameters above, copies `docs-pass-key` into the key-value store as `docs-pass-current` and `docs-pass-previous-key` as `docs-pass-previous` (removing the latter outside a rotation), runs `aws s3 sync --delete` of the assembled site and invalidates CloudFront. Keys are never printed (masked in the log) and never in code or state.
 
-- **Staging:** `.github/workflows/deploy-staging.yml` runs on every push to `main` (skipped until the repository variable `AWS_ROLE_DEPLOY_STAGING` exists). The staging build has the TEST banner (`DOCS_TEST_BANNER`, `docs-site/overrides/main.html`).
+- **Staging:** `.github/workflows/deploy-staging.yml` publishes the docs of every push to `main` once CI has finished on it (skipped until the repository variable `AWS_ROLE_DEPLOY_STAGING` exists). The staging build has the TEST banner (`DOCS_TEST_BANNER`, `docs-site/overrides/main.html`).
 - **Production:** only `.github/workflows/deploy-production.yml` (a manual run on `main`, optionally of an earlier commit, which is also how a rollback restores the old docs). A test fails if any other workflow runs the publish step for production.
 - The step is the composite action `.github/actions/publish-docs`, not a reusable workflow, because the deploy roles trust the *calling* workflow's file name in the OIDC token (`infra/bootstrap/locals.tf`).
 
-The two workflow files today contain only the docs job; the API/web deploy, the Deploy Plan and the smoke check join them with Spec 0.1's deploy tickets, and `tofu apply` of the stacks must have run once (creating the bucket, distribution and parameters) before the first publish.
+`deploy-staging.yml` also deploys the app ([deploys](deploys.md#deploy-to-staging)); `deploy-production.yml` today contains only the docs job, and the API/web deploy joins it with a later Spec 0.1 ticket, and `tofu apply` of the stacks must have run once (creating the bucket, distribution and parameters) before the first publish.
 
 ## Tests
 
@@ -71,4 +71,4 @@ The two workflow files today contain only the docs job; the API/web deploy, the 
 
 - Mermaid diagrams render in the browser; the build only checks the block is emitted, so a syntax error in a diagram shows up when you preview, not in the build.
 - The theme loads Roboto from Google Fonts in the browser. Add `font: false` to the theme in `mkdocs-base.yml` if that must stop (the site is for staff in India; text only, no personal data is sent).
-- `docs-build` is not yet one of the Deploy Plan's required checks (`REQUIRED_CHECKS`); the five from Spec 0.1 are.
+- `docs-build` is one of the Deploy Plan's required checks (`REQUIRED_CHECKS`, since #105): a broken docs build stops the staging and production deploys.

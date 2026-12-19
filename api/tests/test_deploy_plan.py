@@ -190,6 +190,44 @@ def test_main_to_staging_stops_when_ci_failed():
     assert result["steps"] == []
 
 
+def test_the_required_checks_are_the_ci_jobs_that_gate_every_deploy():
+    # docs-build and api-image joined with #105: Deploy production waits on them too.
+    assert deploy_plan.REQUIRED_CHECKS == (
+        "api-tests",
+        "web-tests",
+        "e2e-tests",
+        "migration-checks",
+        "tofu-validate",
+        "docs-build",
+        "api-image",
+    )
+
+
+@pytest.mark.parametrize("check", ["docs-build", "api-image"])
+def test_a_failed_docs_build_or_api_image_stops_main_to_staging_and_production(check):
+    for case in (staging("main-to-staging", checks={**ALL_PASS, check: "fail"}), production(checks={**ALL_PASS, check: "fail"})):
+        result = plan(case)
+        assert result["decision"] == "stop"
+        assert check in result["reasons"][0]
+
+
+def test_main_to_staging_stops_when_a_newer_commit_is_on_main():
+    # CI runs of two pushes can finish out of order; the older one must not overwrite staging.
+    result = plan(staging("main-to-staging", main_head="fff9999"))
+
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["def5678 is no longer the tip of main (fff9999 is): that commit's own run deploys it"]
+    assert result["steps"] == []
+
+
+def test_main_to_staging_goes_when_its_commit_is_the_tip_of_main():
+    assert plan(staging("main-to-staging", main_head="def5678"))["decision"] == "go"
+
+
+def test_a_branch_deploy_goes_whatever_the_tip_of_main_is():
+    assert plan(staging("branch-to-staging", main_head="fff9999"))["decision"] == "go"
+
+
 def test_main_to_staging_ignores_force():
     result = plan(staging("main-to-staging", checks={**ALL_PASS, "web-tests": "fail"}, force=True))
     assert result["decision"] == "stop"
@@ -315,6 +353,7 @@ def test_cli_lists_the_required_checks(monkeypatch, capsys):
     [
         ("not json", "input is not JSON"),
         (json.dumps(production(kind="prod")), "request.kind must be one of main-to-staging, branch-to-staging, production"),
+        (json.dumps(staging("main-to-staging", main_head="")), "facts.main_head must be a commit"),
         (json.dumps(production(commit="")), "request.commit is required"),
         (json.dumps(production(checks={"api-tests": "ok"})), "facts.checks.api-tests must be pass, fail or missing"),
         (json.dumps(production(today="10/01/2027")), "facts.today must be a date (YYYY-MM-DD)"),
@@ -322,7 +361,7 @@ def test_cli_lists_the_required_checks(monkeypatch, capsys):
         (json.dumps(production(database_revision_known="yes")), "facts.database_revision_known must be true or false"),
         (json.dumps(production(pending_migrations=[{"phase": "expand"}])), "facts.pending_migrations[0].revision is required"),
     ],
-    ids=["not-json", "kind", "commit", "check-status", "today", "commit-on-main", "revision-known", "migration"],
+    ids=["not-json", "kind", "main-head", "commit", "check-status", "today", "commit-on-main", "revision-known", "migration"],
 )
 def test_cli_rejects_malformed_input(monkeypatch, capsys, stdin, error):
     code, out = run_cli(monkeypatch, capsys, stdin)

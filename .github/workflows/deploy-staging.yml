@@ -1,30 +1,116 @@
-# Deploy to staging: runs on every push to main (ADR-020). The OIDC role trusts this file
-# on main only (infra/bootstrap/locals.tf), so the file name is part of the security model.
-# Today it only publishes the docs (Spec 0.4 #95); the API and web deploy steps, the Deploy
-# Plan and the smoke check join it with Spec 0.1's deploy tickets.
+# Deploy to staging: every push to main, once CI has finished on that commit (Spec 0.1,
+# #105; ADR-020). It runs when the CI workflow completes for a push to main, so it waits for
+# CI instead of racing it, then deploys the commit CI ran on through the Deploy Plan
+# (main-to-staging) and the deploy runner. The plan stops it when a required check failed
+# (it names the check in the run summary) or when a newer commit is already on main.
+#
+# The OIDC role trusts this file on main only (infra/bootstrap/locals.tf); a workflow_run
+# run is always main's file at refs/heads/main, so the file name is part of the security
+# model and the job that assumes the role must live here. Every rule is in
+# api/src/wedding_api/deploy_plan.py (docs/developer/features/deploys.md);
+# api/tests/test_deploy_staging_workflow.py keeps it that way.
 name: Deploy to staging
+run-name: Deploy ${{ github.event.workflow_run.head_sha }} to staging
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
 
 permissions:
   contents: read
+  checks: read
   id-token: write
 
+# Shared with deploy-branch-staging.yml: staging deploys queue, never overlap, never cancel.
 concurrency:
   group: deploy-staging
   cancel-in-progress: false
 
+# An explicit bash runs `bash --noprofile --norc -eo pipefail {0}`: GitHub's default has no
+# pipefail, so `wedding-deploy-run … | tee` would show green after a failed run.
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
 jobs:
+  deploy:
+    name: deploy-main-to-staging
+    # Only CI runs for pushes to this repository: `branches: [main]` would also match a
+    # pull request from a fork's branch named main.
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No wrapper: the runner parses `tofu output -json`.
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      - run: uv sync --frozen
+
+      - name: Gather facts (the commit, its check results and the tip of main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
+          uv run --frozen wedding-deploy-checks "$RUNNER_TEMP/check-runs.json" > "$RUNNER_TEMP/facts.json"
+          main_head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          jq -n --arg commit "$COMMIT" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg main_head "$main_head" \
+            --slurpfile facts "$RUNNER_TEMP/facts.json" \
+            '{request: {kind: "main-to-staging", commit: $commit, force: false, requested_by: $actor, reason: "push to main", actor: $actor}, facts: ($facts[0] + {main_head: $main_head})}' \
+            > "$RUNNER_TEMP/plan-input.json"
+
+      - name: Deploy Plan
+        run: |
+          uv run --frozen wedding-deploy-plan "$RUNNER_TEMP/plan-input.json" > "$RUNNER_TEMP/plan.json"
+          uv run --frozen wedding-deploy-plan --summary "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/plan.json"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_DEPLOY_STAGING }}
+          aws-region: ap-south-1
+
+      # A stopped plan makes the runner exit 2 before it touches anything, so the run fails
+      # with the reasons (e.g. the failed check) in the summary above.
+      - name: Run the plan
+        env:
+          TOFU_STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+        run: |
+          uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/run.txt"
+
+      - name: Add the run to the summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy runner"
+            echo '```'
+            cat "$RUNNER_TEMP/run.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   docs:
     name: publish-docs-staging
     # Skipped until the bootstrap has set the repository variable (docs/developer/getting-started.md).
-    if: vars.AWS_ROLE_DEPLOY_STAGING != ''
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && vars.AWS_ROLE_DEPLOY_STAGING != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: ./.github/actions/publish-docs
         with:
           environment: staging

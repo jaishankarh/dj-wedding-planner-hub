@@ -27,10 +27,9 @@ def commands(job):
 # Jobs that are not required checks. The plan job posts `tofu plan` on pull requests
 # (#66); a stack that can't be planned yet must not stop a production deploy, so it
 # is not in REQUIRED_CHECKS (tofu-validate is).
-# docs-build: both strict docs builds (Spec 0.4, #89); not required yet.
-# api-image: builds the API image and checks it against PostgreSQL (#100); #105 decides
-# whether it becomes required.
-NOT_A_CHECK = {"tofu-plan", "docs-build", "api-image"}
+# docs-build (both strict docs builds) and api-image (the API image checked against
+# PostgreSQL) became required checks with #105.
+NOT_A_CHECK = {"tofu-plan"}
 
 
 def test_every_required_check_is_a_ci_job_and_nothing_else_is(ci):

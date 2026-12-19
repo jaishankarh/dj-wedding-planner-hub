@@ -12,7 +12,7 @@ repo:jaishankarh/dj-wedding-planner-hub:ref:refs/heads/main:job_workflow_ref:jai
 
 Usual causes:
 
-- **The workflow ran from the wrong branch.** Production runs only from `main`; Deploy to staging only from `main`.
+- **The workflow ran from the wrong branch.** Production runs only from `main`; Deploy to staging only from `main` (it runs on CI's completion, always as `main`'s copy of the file).
 - **A workflow file was renamed,** or the AWS sign-in moved into a reusable workflow. `job_workflow_ref` then names a different file. Update `infra/bootstrap/locals.tf` and its tests, and re-run the bootstrap ([getting-started](getting-started.md#bootstrap-the-aws-account)).
 - **The repo's subject claim template changed.** Someone reset it, or GitHub changed how subject-claim customisation works. Check it with the `curl` in getting-started, step 8: it must show `"use_default": false` and `["repo", "ref", "job_workflow_ref"]`. Re-running the bootstrap sets it back.
 
@@ -137,3 +137,9 @@ Re-running the smoke check by hand is always safe: it only reads.
 **Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the wedding domain; the browser drops it). (2) **Clock skew:** the app stamps the pass's expiry and CloudFront judges it, so a skew of a few minutes between the two shortens or lengthens a pass, and a larger one makes every pass look expired the moment it arrives, which loops. AWS keeps both clocks right; suspect it only after the key and cookie domain are ruled out, and compare the app's and the edge's view of the time in `docs-site/edge/edge.test.mjs` (expiry is judged to the second). A reader's own phone clock does not matter. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
 
 **Fix:** check the key-value store holds the key the app signs with ([rotation](features/docs-pass.md#rotating-the-key)), the cookie domain, and `docs-origin`. Work out which side is wrong with `node --test docs-site/edge/edge.test.mjs` and the vectors, which prove the two agree.
+
+## Deploy to staging stopped after a push to main
+
+**Symptom:** the **Deploy to staging** run for a push to `main` is red and its summary says **Stop**.
+
+**Cause and fix:** the Deploy Plan stopped it before anything was deployed ([deploys](features/deploys.md#deploy-to-staging)). `CI did not pass on main: docs-build` names the required check that failed or is missing: fix it and push, or re-run the failed CI jobs and then this run. `... is no longer the tip of main` means a newer push's run deploys staging instead: nothing to fix. If a check is listed as **missing** although CI was green, a CI job was renamed without changing `REQUIRED_CHECKS` (a test should have caught it).

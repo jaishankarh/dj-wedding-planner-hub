@@ -138,6 +138,14 @@ scripts/dev/screenshots.sh --base-url "$URL" .dev/staging-shots status sign-in
 - *The run fails at "Assume role"*: the repository variable `AWS_ROLE_DEPLOY_STAGING` is missing, or the bootstrap wasn't re-applied after a workflow rename ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)).
 - *A step fails*: the runner's line names it. `FAIL reset-and-seed ... refused` means staging's Environment Marker isn't `staging`: stop and tell the builder. A smoke failure: [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 
+## A staging deploy after a push to main stopped or failed
+
+Every push to `main` deploys to staging by itself once CI has finished (**Deploy to staging**). If its run is red, open it: the summary's Deploy Plan says why.
+
+- *`CI did not pass on main: <checks>`*: the named required check failed or never reported. Nothing was deployed; staging still runs the previous commit. Fix the check (open the CI run of that commit) and push again; if it was a flaky failure, re-run the failed CI jobs, then re-run this deploy (Actions → the run → **Re-run all jobs**).
+- *`<commit> is no longer the tip of main`*: a newer push landed while this one waited; that push's own run deploys staging. Nothing to do.
+- *A step failed*: as in [Try a branch on staging](#try-a-branch-on-staging) → If something goes wrong.
+
 ## Roll back a bad release
 
 GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main`. Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
@@ -157,7 +165,7 @@ Use this if the AWS account is lost or compromised, or the app must move to a ne
 1. **Bootstrap** the account from AWS CloudShell, in Mumbai: follow [getting-started → Bootstrap the AWS account](developer/getting-started.md#bootstrap-the-aws-account). It takes about 10 minutes.
 2. **Point GitHub at the new account:** set the repository variables `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION` and `TOFU_STATE_BUCKET` to the values the bootstrap printed.
 3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/`, from the family password manager. Never paste them into chat or the repo.
-4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then run **Deploy to staging** the same way.
+4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then run **Deploy branch to staging** on `main` (Deploy to staging has no Run button: it starts by itself after CI on every push to `main`).
    On an empty account the first run does three things in order, by itself: it creates the container registry alone, builds and pushes the image into it, then creates everything else with that image. Expect it to take longer than a normal deploy (creating CloudFront takes a while). If it fails part-way, run it again: each step picks up what exists. If it fails at `reset-and-seed` or `migrate` with `not-configured`, the database secrets in step 3 are missing.
 5. **Check** the site on a phone, then tell the builder.
 

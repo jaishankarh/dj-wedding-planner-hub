@@ -26,9 +26,17 @@ MAIN_TO_STAGING = "main-to-staging"
 BRANCH_TO_STAGING = "branch-to-staging"
 KINDS = (MAIN_TO_STAGING, BRANCH_TO_STAGING, PRODUCTION)
 
-# The named required checks (CI job names). #6 extends this list with scans and
-# cross-Household access tests.
-REQUIRED_CHECKS = ("api-tests", "web-tests", "e2e-tests", "migration-checks", "tofu-validate")
+# The named required checks (CI job names). docs-build and api-image joined with #105;
+# #6 extends this list with scans and cross-Household access tests.
+REQUIRED_CHECKS = (
+    "api-tests",
+    "web-tests",
+    "e2e-tests",
+    "migration-checks",
+    "tofu-validate",
+    "docs-build",
+    "api-image",
+)
 CHECK_RESULTS = ("pass", "fail", "missing")
 
 INVALID = 2
@@ -70,8 +78,16 @@ def plan(request: dict, facts: dict) -> dict:
                     reasons.append(
                         f"Change Freeze since {freeze_from}: contract migration {migration['revision']} can't ship"
                     )
-    elif kind == MAIN_TO_STAGING and failed:
-        reasons.append(f"CI did not pass on main: {', '.join(failed)}")
+    elif kind == MAIN_TO_STAGING:
+        if failed:
+            reasons.append(f"CI did not pass on main: {', '.join(failed)}")
+        # CI runs of two pushes can finish out of order: an older commit must not
+        # overwrite staging after a newer one, whose own run deploys it.
+        main_head = facts.get("main_head")
+        if main_head and main_head != request["commit"]:
+            reasons.append(
+                f"{request['commit']} is no longer the tip of main ({main_head} is): that commit's own run deploys it"
+            )
     # branch-to-staging goes regardless and reports `checks` and `failed_checks`.
 
     go = not reasons
@@ -152,6 +168,9 @@ def _validate(request: dict, facts: dict) -> None:
     for name, result in checks.items():
         if result not in CHECK_RESULTS:
             raise PlanInputError(f"facts.checks.{name} must be pass, fail or missing")
+
+    if "main_head" in facts and (not isinstance(facts["main_head"], str) or not facts["main_head"]):
+        raise PlanInputError("facts.main_head must be a commit")
 
     production = request["kind"] == PRODUCTION
     for key in ("commit_on_main", "database_revision_known", "production_image_exists"):
