@@ -234,6 +234,10 @@ resource "aws_lambda_function" "ops" {
       APP_ENV    = var.environment
       RELEASE    = "unreleased"
       SSM_PREFIX = "${var.ops_parameter_path}/"
+      # The Web Adapter turns the ops server's 500 into a failed invocation (FunctionError),
+      # so a failed command stops the deploy. Ops only: on the API it would turn every
+      # 500 into a Lambda error, which CloudFront shows as a 502.
+      AWS_LWA_ERROR_STATUS_CODES = "500"
     }
   }
 

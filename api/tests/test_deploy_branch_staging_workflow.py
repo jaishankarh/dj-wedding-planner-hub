@@ -89,3 +89,22 @@ def test_the_checks_are_in_the_summary_before_anything_is_deployed(job):
     names = [step.get("name", "") for step in job["steps"]]
     assert names.index("Deploy Plan") < names.index("Run the plan")
     assert "--summary" in job["steps"][names.index("Deploy Plan")]["run"]
+
+
+def test_a_failed_command_in_a_pipe_fails_its_step(workflow, job):
+    # GitHub's default shell is `bash -e {0}` without pipefail: `wedding-deploy-run … | tee`
+    # would show green after a failed step, a stopped plan or a failed smoke check. An
+    # explicit `shell: bash` runs `bash --noprofile --norc -eo pipefail {0}`.
+    default = workflow.get("defaults", {}).get("run", {}).get("shell") or job.get("defaults", {}).get("run", {}).get("shell")
+    piped = [step for step in job["steps"] if re.search(r"(?<!\|)\|(?!\|)", step.get("run", ""))]
+
+    assert piped, "the runner's output is piped into tee"
+    for step in piped:
+        shell = step.get("shell", default)
+        assert shell == "bash" or "set -o pipefail" in step["run"], f"{step.get('name')!r} pipes without pipefail"
+
+
+def test_every_workflow_file_is_valid_yaml():
+    # GitHub refuses a workflow it can't parse, e.g. an unquoted `description: a (b: c)`.
+    for path in WORKFLOWS.glob("*.yml"):
+        assert isinstance(yaml.safe_load(path.read_text()), dict), path.name

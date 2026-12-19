@@ -33,6 +33,12 @@ concurrency:
   group: deploy-staging
   cancel-in-progress: false
 
+# An explicit bash runs `bash --noprofile --norc -eo pipefail {0}`: GitHub's default has no
+# pipefail, so `wedding-deploy-run … | tee` would show green after a failed run.
+defaults:
+  run:
+    shell: bash
+
 env:
   UV_PROJECT: ${{ github.workspace }}/api
 

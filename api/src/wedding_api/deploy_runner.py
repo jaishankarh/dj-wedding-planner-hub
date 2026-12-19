@@ -41,7 +41,6 @@ from . import smoke_check
 
 FAILED = 1
 INVALID = 2
-REGION = "ap-south-1"
 
 API_BASE = "/api"
 # Vite writes every bundled file to assets/ as <name>-<8-character hash>.<ext>.
@@ -258,6 +257,15 @@ class Context:
         """The Release's image: tagged with the commit, tags immutable."""
         return f"{self.registry()}:{self.release}"
 
+    def switch(self, which: str) -> None:
+        """Point the api or ops function at the Release's image, with RELEASE set; once per run."""
+        if which in self._switched:
+            return
+        function = self.stack(f"{which}_function")
+        _aws(self, f"switching {function}", self.cloud.set_function_image, function, self.image, self.release)
+        self._switched.add(which)
+        self.say(f"{function} now runs {self.image}")
+
 
 @dataclass(frozen=True)
 class Step:
@@ -342,14 +350,9 @@ def publish_web(ctx: Context) -> None:
     bucket = ctx.setting("web_bucket")
     distribution = ctx.setting("distribution_id")
     for key, cache in uploads:
-        try:
-            ctx.cloud.put_object(bucket, key, (ctx.dist / key).read_bytes(), _content_type(key), cache)
-        except Exception as error:  # boto3's errors carry the AWS code, never a credential
-            raise StepFailed(f"uploading {key} to s3://{bucket} failed: {error}") from error
-    try:
-        ctx.cloud.invalidate(distribution, INVALIDATE, f"publish-web-{ctx.release}")
-    except Exception as error:
-        raise StepFailed(f"invalidating CloudFront {distribution} failed: {error}") from error
+        _aws(ctx, f"uploading {key} to s3://{bucket}",
+             lambda: ctx.cloud.put_object(bucket, key, (ctx.dist / key).read_bytes(), _content_type(key), cache))
+    _aws(ctx, f"invalidating CloudFront {distribution}", ctx.cloud.invalidate, distribution, INVALIDATE, f"publish-web-{ctx.release}")
     ctx.say(f"published {len(uploads)} files to s3://{bucket} and invalidated {' '.join(INVALIDATE)}")
 
 
@@ -436,18 +439,8 @@ def ops_failure_message(function_error: str, payload: str) -> str:
     return f"the ops function failed ({function_error}): {report[:2000]}"
 
 
-def _switch(ctx: Context, which: str) -> None:
-    """Point the api or ops function at the Release's image, with RELEASE set."""
-    if which in ctx._switched:
-        return
-    function = ctx.stack(f"{which}_function")
-    _aws(ctx, f"switching {function}", ctx.cloud.set_function_image, function, ctx.image, ctx.release)
-    ctx._switched.add(which)
-    ctx.say(f"{function} now runs {ctx.image}")
-
-
 def _run_ops(ctx: Context, command: str) -> None:
-    _switch(ctx, "ops")  # the command must run the Release's code (its migrations)
+    ctx.switch("ops")  # the command must run the Release's code (its migrations)
     function = ctx.stack("ops_function")
     error, payload = _aws(ctx, f"invoking {function}", ctx.cloud.invoke, function, {"command": command})
     if error:
@@ -485,8 +478,8 @@ def describe_switch_api(ctx: Context) -> list[str]:
 
 
 def switch_api(ctx: Context) -> None:
-    _switch(ctx, "ops")
-    _switch(ctx, "api")
+    ctx.switch("ops")
+    ctx.switch("api")
 
 
 # --- smoke --------------------------------------------------------------------------

@@ -37,8 +37,13 @@ def test_the_dockerfile_declares_no_secret():
             assert not secretish.search(line), f"no secret in the image: {line.strip()}"
 
 
-def test_the_image_runs_the_web_adapter_and_fails_ops_invocations_on_500():
+def test_the_image_runs_the_web_adapter_and_leaves_500s_to_each_function():
     text = DOCKERFILE.read_text()
 
     assert "/opt/extensions/lambda-adapter" in text, "Lambda starts the adapter as an extension"
-    assert "AWS_LWA_ERROR_STATUS_CODES=500" in text, "a failed ops command must fail the invocation"
+    # Only the ops function turns a 500 into a failed invocation (its environment, in
+    # infra/modules/app, pinned by infra/modules/app/tests). Set in the image, it would
+    # also turn every API 500 into a Lambda error, which CloudFront shows as a 502.
+    for path in (DOCKERFILE, DOCKERFILE.parent / "docker-entrypoint.sh"):
+        code = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
+        assert not any("AWS_LWA_ERROR_STATUS_CODES" in line for line in code), path.name

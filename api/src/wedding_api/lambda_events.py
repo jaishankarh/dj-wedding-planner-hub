@@ -11,8 +11,8 @@ entrypoint runs this server instead of the API:
 
 The adapter POSTs each non-HTTP event (`{"command": "migrate"}`) to its pass-through
 path, `/events`. The handler's return value comes back as 200 JSON, which Lambda
-returns as the invocation's payload. Any exception answers 500, which the image's
-`AWS_LWA_ERROR_STATUS_CODES=500` turns into a failed invocation (FunctionError):
+returns as the invocation's payload. Any exception answers 500, which the ops function's
+`AWS_LWA_ERROR_STATUS_CODES=500` (infra/modules/app) turns into a failed invocation (FunctionError):
 `OpsFailed` carries its JSON report, anything else only its type, because its message
 could hold a connection URL. Any GET answers 200, for the adapter's readiness check.
 """

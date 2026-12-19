@@ -40,6 +40,15 @@ describe("the fetch wrapper", () => {
     expect(sent().headers.get("x-amz-content-sha256")).toBe(EMPTY);
   });
 
+  it("keeps the body's hash even when the caller passes its own", async () => {
+    const sent = capture();
+    await apiFetch("/people", { method: "POST", body: BODY, headers: { "X-Amz-Content-Sha256": EMPTY, "x-amz-content-sha256": EMPTY, "X-Other": "kept" } });
+    const { init, headers } = sent();
+    expect(headers.get("x-amz-content-sha256")).toBe(BODY_HASH);
+    expect(Object.keys(init.headers ?? {}).filter((name) => name.toLowerCase() === "x-amz-content-sha256")).toHaveLength(1);
+    expect(headers.get("x-other")).toBe("kept");
+  });
+
   it("leaves reads alone", async () => {
     const sent = capture();
     await apiFetch("/people");
