@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch, SIGN_IN_PATH } from "./api";
+import { ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
 
 // The signed-in home: who you are, sign out, and the system status.
@@ -12,12 +13,6 @@ function when(iso: string): string {
 
 type Me = { id: string; name: string; email: string; role: string };
 
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: "Super Admin",
-  admin: "Admin",
-  inviter: "Inviter",
-  coordinator: "Coordinator",
-};
 
 export function Home() {
   const [me, setMe] = useState<Me | null>(null);

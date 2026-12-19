@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { ROLE_LABELS } from "./roles";
 
 // Access (Super Admin, on the People screen): who holds which Permission and why, grant and revoke
 // with a short note, and the history. Everything is decided by the API; this only shows it.
@@ -18,7 +19,6 @@ type Holder = { id: string; name: string; role: string; source: Held["source"] }
 type HolderGroup = { permission: string; group: string; description: string; grantable: boolean; holders: Holder[] };
 type Event = { at: string; event: "granted" | "revoked"; permission: string; person: { id: string; name: string }; by: string; note: string | null; source: string };
 
-const ROLES: Record<string, string> = { super_admin: "Super Admin", admin: "Admin", inviter: "Inviter", coordinator: "Coordinator" };
 const SOURCES: Record<Held["source"], string> = {
   super_admin: "Super Admin holds every Permission",
   role_default: "Role default",
@@ -97,7 +97,7 @@ function PeopleAccess({ catalogue }: { catalogue: Catalogue[] }) {
       <div className="grid grid-cols-2 gap-2">
         <select aria-label="Show only" value={role} onChange={(e) => setRole(e.target.value)} className={input}>
           <option value="">Any Role</option>
-          {Object.entries(ROLES).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          {Object.entries(ROLE_LABELS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
         <select aria-label="Holding" value={permission} onChange={(e) => setPermission(e.target.value)} className={input}>
           <option value="">Any Permission</option>
@@ -109,7 +109,7 @@ function PeopleAccess({ catalogue }: { catalogue: Catalogue[] }) {
           <li key={p.id} data-testid="access-person" className="px-4 py-3">
             <button className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
               <span className="text-base font-medium text-stone-900">{p.name}</span>
-              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">{ROLES[p.role] ?? p.role}</span>
+              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">{ROLE_LABELS[p.role] ?? p.role}</span>
             </button>
             {open === p.id && <PersonAccess id={p.id} catalogue={catalogue} />}
           </li>

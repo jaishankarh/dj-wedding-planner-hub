@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { NoPermission } from "./NoPermission";
+import { ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
 
 // ID Proofs access (Admin and Super Admin): the staff directory, who holds View ID Proofs, and
@@ -11,7 +12,6 @@ type Person = { id: string; name: string; role: string; reports_to_name: string 
 type Holder = { grant_id: string; person_id: string; name: string; role: string; scope: "all" | string[] | null; note: string | null; granted_by: string };
 type Me = { id: string };
 
-const ROLES: Record<string, string> = { super_admin: "Super Admin", admin: "Admin", inviter: "Inviter", coordinator: "Coordinator" };
 const PROBLEMS: Record<string, string> = {
   already_granted: "They already hold View ID Proofs.",
   person_not_active: "That person is deactivated.",
@@ -102,7 +102,7 @@ export function IdProofs() {
         <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
           {(holders ?? []).map((h) => (
             <li key={h.grant_id} data-testid="id-proof-holder" className="flex flex-col gap-1 px-4 py-3">
-              <p className="text-base font-medium text-stone-900">{h.name} <span className="text-sm font-normal text-stone-500">{ROLES[h.role] ?? h.role}</span></p>
+              <p className="text-base font-medium text-stone-900">{h.name} <span className="text-sm font-normal text-stone-500">{ROLE_LABELS[h.role] ?? h.role}</span></p>
               <p className="text-sm text-stone-600">{scopeText(h.scope)}</p>
               {h.note && <p className="text-sm text-stone-500">{h.note}</p>}
               <p className="text-xs text-stone-500">Given by {h.granted_by}</p>
@@ -126,7 +126,7 @@ export function IdProofs() {
           <label className="flex flex-col gap-1 text-sm text-stone-600">Person
             <select required value={person} onChange={(e) => setPerson(e.target.value)} className={input}>
               <option value="">Choose a person</option>
-              {choices.map((p) => <option key={p.id} value={p.id}>{p.name} ({ROLES[p.role] ?? p.role})</option>)}
+              {choices.map((p) => <option key={p.id} value={p.id}>{p.name} ({ROLE_LABELS[p.role] ?? p.role})</option>)}
             </select>
           </label>
           <fieldset className="flex flex-col gap-1 text-base text-stone-800">
@@ -152,7 +152,7 @@ export function IdProofs() {
           {(people ?? []).map((p) => (
             <li key={p.id} data-testid="directory-person" className="px-4 py-3">
               <p className="text-base font-medium text-stone-900">{p.name}</p>
-              <p className="text-sm text-stone-500">{ROLES[p.role] ?? p.role}{p.reports_to_name ? ` · reports to ${p.reports_to_name}` : ""}</p>
+              <p className="text-sm text-stone-500">{ROLE_LABELS[p.role] ?? p.role}{p.reports_to_name ? ` · reports to ${p.reports_to_name}` : ""}</p>
             </li>
           ))}
         </ul>

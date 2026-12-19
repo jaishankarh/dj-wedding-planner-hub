@@ -47,7 +47,7 @@ describe("My access", () => {
   it("shows the Super Admin each Role's default bundle", async () => {
     serve({
       ...config,
-      "/api/my-access": { body: { role: "super_admin", role_label: "Super Admin", permissions: ["view_day"], held: [held("view_day", "See the day view.", ["role"])] } },
+      "/api/my-access": { body: { role: "super_admin", role_label: "Super Admin", permissions: ["view_day", "manage_people"], held: [held("view_day", "See the day view.", ["role"])] } },
       "/api/role-bundles": {
         body: {
           roles: [

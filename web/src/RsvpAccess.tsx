@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { NoPermission } from "./NoPermission";
+import { ASSIGNABLE_ROLES, ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
 
 // Enter RSVPs: asking for it (any allowed person, on My access) and the Super Admin's rules, queue and
@@ -12,8 +14,7 @@ type QueueItem = Request & { person: { id: string; name: string; role: string };
 type Holder = { id: string; name: string; role: string; source: string; grant_id?: string };
 type Person = { id: string; name: string; role: string; active: boolean };
 
-const ROLE_LABELS: Record<string, string> = { admin: "Admin", inviter: "Inviter", coordinator: "Coordinator" };
-const ROLE_KEYS = Object.keys(ROLE_LABELS);
+const ROLE_KEYS = ASSIGNABLE_ROLES;
 const WHERE: Record<string, string> = { super_admin: "Super Admin", role_default: "Role default", granted: "Granted", via_request: "Via request" };
 const PROBLEMS: Record<string, string> = {
   request_pending: "You already have a request waiting.",
@@ -96,12 +97,14 @@ export function RsvpAccessAdmin() {
   const [people, setPeople] = useState<Person[]>([]);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
+  const [denied, setDenied] = useState(false);
 
   const load = useCallback(async () => {
     const [r, q, h, p] = await Promise.all([
       apiFetch("/rsvp-access/rules"), apiFetch("/rsvp-access/requests"),
       apiFetch("/access/holders?permission=enter_rsvps"), apiFetch("/access/people"),
     ]);
+    if (r.status === 403 || q.status === 403) return setDenied(true);
     if (r.ok) setRules(await r.json());
     if (q.ok) setQueue((await q.json()).requests);
     if (h.ok) setHolders((await h.json()).permissions[0]?.holders ?? []);
@@ -123,6 +126,8 @@ export function RsvpAccessAdmin() {
   const save = (change: { default_roles?: string[]; requester_roles?: string[]; requester_people?: string[] }, done: string) =>
     send("/rsvp-access/rules", { method: "PUT", body: JSON.stringify(change) }, done);
   const toggle = (list: string[], role: string) => (list.includes(role) ? list.filter((r) => r !== role) : [...list, role]);
+
+  if (denied) return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
 
   const waiting = queue.filter((i) => i.status === "requested");
   const decided = queue.filter((i) => i.status !== "requested");

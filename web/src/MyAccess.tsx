@@ -7,7 +7,7 @@ import { navigate } from "./router";
 // sees each Role's default bundle. Descriptions come from the API's Permission registry.
 
 type Held = { name: string; group: string; description: string; sources: string[]; scopes?: unknown[] };
-type Mine = { role: string; role_label: string; held: Held[] };
+type Mine = { role: string; role_label: string; permissions: string[]; held: Held[] };
 type Bundle = { role: string; label: string; permissions: { name: string; group: string; description: string }[] };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -27,7 +27,7 @@ export function MyAccess() {
       if (!live || !response.ok) return;
       const body: Mine = await response.json();
       setMine(body);
-      if (body.role !== "super_admin") return;
+      if (!body.permissions?.includes("manage_people")) return; // the Role bundles are for whoever manages people
       const bundleResponse = await apiFetch("/role-bundles");
       if (live && bundleResponse.ok) setBundles((await bundleResponse.json()).roles);
     })().catch(() => undefined);

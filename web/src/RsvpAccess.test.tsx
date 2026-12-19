@@ -60,3 +60,21 @@ describe("asking for Enter RSVPs on My access", () => {
     expect(screen.queryByTestId("rsvp-request")).not.toBeInTheDocument();
   });
 });
+
+describe("the Super Admin screen reached by a stale link", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/rsvp-access"));
+
+  it("shows the shared no-permission message, not an inline error, when the API answers 403", async () => {
+    const forbidden = { status: 403, body: { error: "forbidden", message: "You don't have permission to do this." } };
+    serve({
+      ...config,
+      "/api/rsvp-access/rules": forbidden, "/api/rsvp-access/requests": forbidden,
+      "/api/access/holders?permission=enter_rsvps": forbidden, "/api/access/people": forbidden,
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/You don't have permission to do this\. If you think you should/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See what you can do" })).toBeInTheDocument();
+    expect(screen.queryByText("Requests (0)")).not.toBeInTheDocument();
+  });
+});

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { AccessPanel } from "./Access";
-import { AddPerson, PersonActions, ROLE_LABELS, type Person } from "./PeopleManage";
+import { AddPerson, PersonActions, type Person } from "./PeopleManage";
+import { ROLE_LABELS } from "./roles";
 import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "./api";
+import { ASSIGNABLE_ROLES, ROLE_LABELS } from "./roles";
 
 // Manage people (Super Admin, #83): add a person with a Role (and an Inviter's reporting Admin),
 // change Role or reporting Admin, deactivate or reactivate. The API enforces every rule; this
@@ -7,13 +8,7 @@ import { apiFetch } from "./api";
 
 export type Person = { id: string; name: string; email: string; role: string; active: boolean; reports_to: string | null };
 
-export const ROLE_LABELS: Record<string, string> = {
-  super_admin: "Super Admin",
-  admin: "Admin",
-  inviter: "Inviter",
-  coordinator: "Coordinator",
-};
-const ASSIGNABLE = ["admin", "inviter", "coordinator"];
+const ASSIGNABLE = ASSIGNABLE_ROLES;
 
 const MESSAGES: Record<string, string> = {
   email_taken: "Someone already has that email address.",
