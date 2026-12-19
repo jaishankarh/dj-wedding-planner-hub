@@ -97,6 +97,11 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
+        {me?.role === "super_admin" && (
+          <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            People
+          </a>
+        )}
         <a href="/status" onClick={(e) => { e.preventDefault(); navigate("/status"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           System status
         </a>

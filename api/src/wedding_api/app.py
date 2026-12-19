@@ -14,10 +14,13 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .access import Access
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import create_engine, current_revision
 from .one_time_codes import OneTimeCodes
+from .people import people_router
 from .providers.registry import build_providers
+from .route_policy import Forbidden, forbidden_response
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 
@@ -31,8 +34,12 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.state.settings = settings
     api.state.providers = providers
     api.state.engine = engine
+    sessions = Sessions(engine, clock) if engine is not None else None
+    api.state.sessions = sessions
+    api.state.access = Access(engine) if engine is not None else None
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
+    api.add_exception_handler(Forbidden, forbidden_response)
 
     @api.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -59,12 +66,15 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
                     settings.code_requests_per_address,
                     settings.code_requests_per_client,
                 ),
-                Sessions(engine, clock),
+                sessions,
                 providers.email,
                 settings,
                 clock,
             )
         )
+
+    if engine is not None:
+        api.include_router(people_router(engine, providers.email, settings))
 
     @api.get("/api/health")
     def health():

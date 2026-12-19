@@ -65,7 +65,7 @@ def test_upgrade_from_empty_reaches_head_and_writes_the_environment_marker(empty
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0002",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0003",)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
 
 
@@ -81,10 +81,31 @@ def test_the_staff_sign_in_revision_is_an_expand_that_upgrades_from_the_previous
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0002",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0003",)]
     assert query(empty_db, "SELECT count(*) FROM users") == [(0,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0002")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_people_and_permissions_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), "0002")
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0003",)]
+    assert query(empty_db, "SELECT count(*) FROM users WHERE reports_to IS NULL") == [(1,)]  # existing rows keep working
+    assert query(empty_db, "SELECT count(*) FROM grants") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0003")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()

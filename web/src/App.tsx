@@ -1,16 +1,17 @@
 import { EnvBanner } from "./EnvBanner";
 import { Home } from "./Home";
+import { People } from "./People";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { usePath } from "./router";
 
-/** Screens: `/` signed-in home, `/sign-in`, `/status` (the system status page). Every one sits under the environment banner. */
+/** Screens: `/` signed-in home, `/sign-in`, `/status` (the system status page), `/people` (Super Admin). Every one sits under the environment banner. */
 export function App() {
   const path = usePath();
   return (
     <>
       <EnvBanner />
-      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : <Home />}
+      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : path === "/people" ? <People /> : <Home />}
     </>
   );
 }

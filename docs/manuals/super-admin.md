@@ -42,6 +42,27 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
 - *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
 
+## Adding an Admin
+
+**What it's for:** giving a family member their own account, so they can start working without you creating anything elsewhere.
+
+**Who can do it:** only you (the Super Admin).
+
+**Steps**
+
+1. On the home screen tap **People**. You see everyone on the staff, their Role, and who is deactivated.
+2. Under **Add an Admin**, type their name and email, and tap **Add Admin**. Capitals in the email don't matter.
+3. They get a welcome email saying to open the app and sign in with an email code. They sign in exactly as you do (see *Signing in and out*).
+
+Only the Admin Role can be given for now; Inviters and Coordinators arrive in a later update. Nobody can be made a Super Admin: your account comes from the deployment settings and there is only ever one.
+
+**If something goes wrong**
+
+- *"Someone already has that email address"*: that person is already on the staff (a deactivated person counts). Use the other address.
+- *"Check the name and the email address"*: the name is blank or the email isn't an address.
+- *They say no welcome email arrived*: check spam, then ask them to try signing in anyway; the code email is the same route. If the screen said the welcome email couldn't be sent, tell a Tech Deputy.
+- *"You don't have permission to do this"*: your sign-in has ended or you opened People on another account. Sign in as the Super Admin.
+
 ## Reading the manuals
 
 **What it's for:** reading these manuals on the docs site.

@@ -41,7 +41,7 @@ Which family a Guest belongs to: the Bride's or the Groom's.
 ## Planning & Roles
 
 **Role**:
-A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. Apart from the Super Admin, no Role carries cost access or ID Proof access by itself.
+A named bundle of default Permissions: Super Admin, Admin, Inviter, Coordinator or Guest. Apart from the Super Admin, no Role carries cost access or ID Proof access by itself. Each Role's bundle is its **Role default bundle**: the everyday abilities registered for it in the Permission registry.
 
 **Super Admin**:
 The one person who sets the planning rules (Invitation Quotas, the Household Size Cap, who holds which Role and Permission) and who can do everything: they hold every Permission without being granted it.
@@ -64,7 +64,7 @@ A Coordinator's assignment to one Place for a time window, e.g. Chennai Central 
 _Avoid_: Shift, station, duty
 
 **Permission**:
-One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) and **View Developer Docs** (the developer manual, runbook and decision records on the docs site) are granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all.
+One specific thing a person may do. Cost Permissions (view costs, record Expenses, set Bearing Side, view Settlement), Bulk Send and **Approve Travel & Stay** are granted to individuals by the Super Admin; **Enter RSVPs** is held or requested as the Super Admin configures; **View ID Proofs** is granted by an Admin, for chosen hotels or for all; **Manage Setup** (the Setup Panel) and **View Developer Docs** (the developer manual, runbook and decision records on the docs site) are granted by the Super Admin. All are given one person at a time, independent of Role. The Super Admin holds them all. Every Permission is listed once in the **Permission registry** (name, group, description, who may grant it, scope, Role defaults); Super Admin Override is not in it.
 
 **View Health Notes**:
 The Permission to see Health Notes, granted only by the Super Admin; every view is logged.
