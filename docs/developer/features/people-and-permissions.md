@@ -59,3 +59,37 @@ Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list
 ## Sections added by later tickets
 
 (Role changes and the Inviter's reporting Admin, deactivation, grants and Enter RSVPs, My access and View Developer Docs are appended here by their tickets.)
+
+### Grants: granting and revoking Permissions (ticket #84)
+
+**What it does:** the Super Admin gives and takes away the Permissions only they may give (`grantable_by` in the registry) to any active staff person, whatever their Role, with an optional note of up to 200 characters. Admins, Inviters and Coordinators can't. Ticket #85 (Admin grants View ID Proofs) and #86 (an approved Enter RSVPs request grants) reuse the same service.
+
+**Data (migration `0004`, phase `expand`).** `grants.revoke_note text` (why it was revoked), `grants.request_id uuid` (the Enter RSVPs request an approval granted from; null for direct grants; #86 creates that table and may add the foreign key), and a unique index `grants_one_live` on `(user_id, permission) WHERE revoked_at IS NULL`: one live grant of a Permission per person (scoped ones too: to change a scope, revoke and grant again). A revoked row stays forever (history); nothing deletes grants.
+
+**Modules.**
+
+- `grants.py` is the one place a Permission is given or taken away. `grant(conn, person_id=, permission=, grantor=, scope=None, note=None, source="direct", request_id=None)` and `revoke(conn, grant_id=, revoker=, note=None)` take an open connection and never commit, so #86 can approve a request and grant in the same transaction (`source="request"` requires `request_id`, `"direct"` forbids it; the request's reason goes in `note`). They raise `GrantError(code, status)` and write nothing on refusal. `grantable_by(permission, role)` is the check, read from the registry. Refusals: `not_grantable` (unknown name, anything containing "override", or `grantable_by=()` such as `manage_people`), `forbidden` 403 (the grantor's Role is not in `grantable_by`, or anyone but the Super Admin granting to themselves), `scope_not_allowed` / `invalid_scope` (a scope only for Permissions that take one: `"all"` or a non-empty list of ids; default `"all"`), `person_not_found` 404, `person_not_active` 409, `holds_everything` (the Super Admin), `already_held_by_role` 409, `already_granted` 409; revoking: `grant_not_found` 404, `already_revoked` 409, `super_admin_permissions_fixed` (the Super Admin's Permissions can't be revoked), `forbidden` 403.
+- Reading, in the same file: `person_access` / `people_access` (what each active person holds and why: `super_admin`, `role_default`, `granted`, `via_request`), `holders` (per Permission) and `history` (a grant event and, if revoked, a revoke event, newest first). These mirror `Access`; a test checks each person's view equals what `/api/my-access` says they hold.
+- `grants_routes.py`: the endpoints, mounted in `app.py` with one line. New registry entry `manage_permissions` (never granted): needed to read the views.
+
+| Method and path | Needs | Notes |
+| :-- | :-- | :-- |
+| `GET /api/access/permissions` | `manage_permissions` | The Permissions the Super Admin may grant: name, group, description, scope, Role defaults. Never contains Super Admin Override. |
+| `GET /api/access/people?q=&role=&permission=` | `manage_permissions` | Search by name or email, filter by Role and by Permission held; each person with the names they hold. `422` for an unknown Role or Permission. |
+| `GET /api/access/people/{id}` | `manage_permissions` | One person's holdings with source, note, grantor and `grant_id` (to revoke). `404` unknown. |
+| `GET /api/access/holders?permission=` | `manage_permissions` | Per Permission: who holds it and why. |
+| `GET /api/access/history?person=&permission=` | `manage_permissions` | Every grant and revocation: who, what, when, note, source, `request_id`. |
+| `POST /api/access/people/{id}/grants` | signed in; `grantable_by` decides | `{permission, scope?, note?}` → `201` the grant. |
+| `POST /api/access/grants/{id}/revoke` | signed in; `grantable_by` decides | `{note?}` → `200` the revoked grant. |
+
+The two POST routes are in `SIGNED_IN_ONLY` in `route_policy.py` because who may do which depends on the Permission (the registry), not on one Permission. Both log ids and the Permission name only. Every grant applies on the person's next request, with no re-login, because `Access` reads the database each time.
+
+**Docs site.** `docs_area(role, permissions)` (`docs_pass.py`) gives the `all` area to the Super Admin and to anyone whose effective Permissions include `view_developer_docs`; `auth.py` passes `Access.effective_permissions(user)`. The areas themselves did not change, so the edge function and its vectors are untouched.
+
+**Web.** `web/src/Access.tsx` (`AccessPanel`, under the staff list on `/people`): People (search, Role and Permission filters, tap a person to see what they hold and why, revoke with a note, grant with a note), Who holds what, History. Screenshot routes `access-person`, `access-holders`, `access-history`.
+
+**Seed.** `seed_grants.py` adds four invented example grants ([seed-data.md](seed-data.md)).
+
+**Tests.** `api/tests/test_grants.py` (HTTP API, real PostgreSQL): grant applies on the next request; every Super Admin-only Permission to every Role and revoked; revoked rows kept and re-grant allowed; duplicates, unknown, deactivated, Super Admin, never-granted, Override names refused; scope rules; note rules; Admin, Inviter and Coordinator get `403` on every grant and revoke route and `403` with no data on every view, signed-out `401`; an Admin-grantable test Permission can be granted to others but never to oneself; views agree with `/api/my-access`; search and filters; history; View Developer Docs gives the `all` pass and revocation takes it away; the seed examples; logs carry no names or notes. `test_migrations.py` covers `0004`.
+
+**Known issues.** A person's open Docs Pass keeps its area for up to 15 minutes after a revocation. Changing a scoped grant's scope is revoke-then-grant. The People tab's staff list (from #81) and the Access list are separate lists.

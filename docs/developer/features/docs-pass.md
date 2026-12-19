@@ -20,7 +20,7 @@ reader opens docs.<domain>/manuals/admin/
 
 ### The app side (`api/src/wedding_api/docs_pass.py`, `auth.py`)
 
-- `docs_area(role)` is the one decision: Super Admin `all`, everyone else `manuals`. Spec 1.1 extends it for View Developer Docs.
+- `docs_area(role, permissions)` is the one decision: `all` for the Super Admin and for anyone whose effective Permissions (`Access.effective_permissions`, read on this request) include View Developer Docs; everyone else `manuals`. A grant or revocation applies to the next pass issued; a pass already issued keeps its area for its 15 minutes (see Known issues).
 - `GET /api/auth/docs-pass?next=…` resolves the Session (the User must be active, checked on this request). With none it redirects to `/sign-in?next=<this endpoint with the wanted page>`. Otherwise it signs a pass and redirects to the wanted page.
 - `next` is accepted only as a path on the docs host, or a full URL whose scheme and host are exactly the docs origin (`DOCS_ORIGIN`). Anything else (another host, `//host`, userinfo, a relative path, control characters or backslashes) goes to the docs root `/`; the edge sends `manuals` users on to `/manuals/`. Fragments are dropped.
 - The route is mounted only when `DOCS_PASS_KEY` and `DOCS_ORIGIN` are set. Dev has fake values (`http://127.0.0.1:8002`, the docs preview) and never calls SSM. In staging and production they come from SSM (`docs-pass-key`, `docs-origin`, `docs-cookie-domain`; names in [getting-started](../getting-started.md)); staging and production refuse to start without `DOCS_PASS_KEY` (at least 32 characters), checked by `check_sign_in_secrets` ([staff-sign-in](staff-sign-in.md#the-super-admin-from-configuration-and-startup-checks-91)). In dev a missing `DOCS_ORIGIN` only leaves the endpoint unmounted (dev has a fixed value anyway); in staging and production a missing `DOCS_ORIGIN` stops the app starting, like a missing key. `DOCS_COOKIE_DOMAIN` is not checked: without it the pass is a host-only cookie on the app host and never reaches the docs host, which shows up as a redirect loop (see [troubleshooting](../troubleshooting.md#docs-site-redirect-loop-or-not-open-to-you-for-someone-who-should-get-in)).
@@ -65,7 +65,7 @@ None beyond "signed in": the docs area is the only decision, in `docs_area`. The
 
 ## Known issues
 
-- `docs_area` decides the area by testing `role == 'super_admin'` (as do `ops.py` and `seed.py`) as an interim; Spec 1.1 (#10) replaces it with the View Developer Docs Permission.
+- A revoked View Developer Docs grant keeps working on the docs site until the holder's current pass expires (at most 15 minutes); the next pass is `manuals`. Accepted, as for sign-out.
 - The hosting (#95) is code only so far: nothing has been applied, so the CloudFront Functions runtime has not run the function yet.
 - The CloudFront Functions runtime itself (`require("crypto")`, `base64url`, `kvs`) is covered only by Node's equivalents in tests; check it on first deploy.
 - A skew between the app's and the edge's clocks shortens or lengthens a pass slightly. The expiry is a point in time set by the app and judged by CloudFront, so a reader's own device clock doesn't matter. See [troubleshooting](../troubleshooting.md#docs-site-redirect-loop-or-not-open-to-you-for-someone-who-should-get-in).

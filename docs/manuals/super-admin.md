@@ -112,3 +112,25 @@ Only the Admin Role can be given for now; Inviters and Coordinators arrive in a 
 - *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed. Staging mails only addresses on its allow-list (the family mailbox, with any `+tag`) and quietly sends nothing to anyone else, exactly as for an unknown address; if the family mailbox itself gets nothing, ask a Tech Deputy to check `email-allow-list` in staging's settings.
 - *Every page says TEST, and email subjects start [TEST]*: that is how you know it is staging. Production has neither, and no allow-list.
 - *Your changes vanish*: each branch deploy resets staging to the same invented people, so nothing added there is kept.
+
+## Granting and revoking Permissions
+
+**What it's for:** giving one trusted person one specific ability on top of their Role (see the costs, Bulk Send, Approve Travel & Stay, Manage Setup, View Developer Docs, View Health Notes and so on), and taking it back. Grants don't depend on Role and survive a Role change.
+
+**Who can do it:** only you. Admins, Inviters and Coordinators can't grant these (an Admin can later grant View ID Proofs only).
+
+**Steps**
+
+1. Open **People** and scroll to **Access**. The **People** tab searches by name or email and filters by Role and by Permission held.
+2. Tap a person. You see what they hold and why: *Role default*, *Granted* (by whom, with the note) or *Via request*.
+3. To give one: choose it under **Give a Permission**, add a note if you like ("Bride's Side approver, wedding week"), tap **Grant**. It applies on their next tap; they don't sign in again.
+4. To take one back: tap **Revoke** under it, add a note if you like, tap **Confirm revoke**. The grant ends; the record stays.
+5. **Who holds what** lists, for each Permission, everyone who has it and why. **History** lists every grant and revocation: who, what, when, note.
+
+**If something goes wrong**
+
+- *"They already hold that Permission by a grant" or "Their Role already has it"*: nothing to do; to change a grant, revoke it and grant again.
+- *"That person is deactivated"*: reactivate them first; deactivated people hold nothing.
+- *You can't grant or revoke anything for yourself*: you already hold every Permission, and it can't be taken away.
+- *A Tech Deputy still sees only the manuals right after you grant View Developer Docs*: their docs pass renews every 15 minutes; they reload the docs link and it opens. After a revocation the developer pages stay open for up to 15 minutes more.
+

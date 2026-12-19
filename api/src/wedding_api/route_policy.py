@@ -47,6 +47,9 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/auth/sessions"),
         ("POST", "/api/auth/sign-out-others"),
         ("GET", "/api/my-access"),
+        # Who may grant or revoke depends on the Permission (the registry's grantable_by), so the handler decides:
+        ("POST", "/api/access/people/{person_id}/grants"),
+        ("POST", "/api/access/grants/{grant_id}/revoke"),
     }
 )
 

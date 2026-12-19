@@ -191,7 +191,7 @@ def test_the_super_admin_holds_a_permission_registered_later_with_no_grant_row(d
     sign_in_as(boss, "super-admin")
     sign_in_as(admin, "admin-1")
 
-    assert query(dev_db, "SELECT count(*) FROM grants") == [(0,)]
+    assert query(dev_db, f"SELECT count(*) FROM grants WHERE user_id = '{staff_id('super-admin')}'") == [(0,)]
     assert boss.get("/api/test-only/thing").status_code == 200
     assert admin.get("/api/test-only/thing").status_code == 403
     assert "test_only_thing" in my_access(boss)["permissions"]

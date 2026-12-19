@@ -54,6 +54,8 @@ def register(
 # People
 register("manage_people", "People", "Add people, set their Role and reporting Admin, deactivate and reactivate them.", grantable_by=())
 
+register("manage_permissions", "People", "Grant and revoke Permissions, and see who holds what and the history.", grantable_by=())
+
 # Costs: never in any Role's default bundle
 register("view_costs", "Costs", "See what the wedding costs.")
 register("record_expenses", "Costs", "Record Expenses.")

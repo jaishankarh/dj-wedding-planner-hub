@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { AccessPanel } from "./Access";
 import { navigate } from "./router";
 
 // People (Super Admin): who is on the staff, and add an Admin. Roles other than Admin arrive with
@@ -108,6 +109,8 @@ export function People() {
               </li>
             ))}
           </ul>
+
+          <AccessPanel />
         </>
       )}
     </main>

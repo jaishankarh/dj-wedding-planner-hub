@@ -187,7 +187,11 @@ def auth_router(
                 return RedirectResponse("/sign-in?next=" + quote(here, safe=""), status_code=302)
             expires = int(now().timestamp()) + docs_pass.PASS_LIFE_SECONDS
             token = docs_pass.sign(
-                str(user.id), docs_pass.docs_area(user.role), expires, settings.docs_pass_key, settings.app_env
+                str(user.id),
+                docs_pass.docs_area(user.role, request.app.state.access.effective_permissions(user)),
+                expires,
+                settings.docs_pass_key,
+                settings.app_env,
             )
             response = RedirectResponse(wanted, status_code=302)
             response.set_cookie(

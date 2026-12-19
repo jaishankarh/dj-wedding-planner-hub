@@ -69,6 +69,10 @@ One specific thing a person may do. Cost Permissions (view costs, record Expense
 **View Health Notes**:
 The Permission to see Health Notes, granted only by the Super Admin; every view is logged.
 
+**Grant**:
+One Permission given to one person by someone allowed to give it, with an optional short note. It ends by **revocation**, never deletion, so the **Grant history** (who, what, when, note, and whether it was direct or came via an approved request) is permanent. Granting a Permission the person's Role already carries, or one they already hold, is refused.
+_Avoid_: Assignment, role upgrade
+
 **Super Admin Override**:
 The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it.
 

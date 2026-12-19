@@ -16,6 +16,7 @@ import sqlalchemy as sa
 
 from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_roster
+from .seed_grants import grants_step
 from .settings import Settings
 
 
@@ -56,7 +57,7 @@ def staff_step(conn: sa.Connection, ctx: SeedContext) -> None:
         )
 
 
-SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [staff_step]
+SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [staff_step, grants_step]
 
 
 def run_steps(conn: sa.Connection, ctx: SeedContext) -> None:
