@@ -16,6 +16,7 @@ export const routes: Record<string, Route> = {
   "sign-in": "/sign-in",
   home: { path: "/", signedIn: true },
   people: { path: "/people", signedIn: true },
+  "my-access": { path: "/my-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
 };
 

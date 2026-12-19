@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
 
 // People (Super Admin): who is on the staff, and add an Admin. Roles other than Admin arrive with
@@ -74,9 +75,7 @@ export function People() {
       </header>
 
       {refused ? (
-        <p role="alert" className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-800">
-          You don't have permission to do this. Ask the Super Admin.
-        </p>
+        <NoPermission />
       ) : (
         <>
           <form onSubmit={add} aria-label="Add an Admin" className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">

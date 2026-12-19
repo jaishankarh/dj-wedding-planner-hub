@@ -2,7 +2,7 @@
 
     POST /api/people      add a person (manage_people); sends the welcome email
     GET  /api/people      list staff (manage_people)
-    GET  /api/my-access   my Role and every Permission I hold (any signed-in person)
+    (GET /api/my-access moved to my_access.py)
 
 Ticket-by-ticket additions (Role change, deactivation, grants, My access screen details) extend this
 file's neighbours, not the access check. Emails and names are never logged (ADR-021).
@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .auth import COOKIE, NotSignedIn, normalise_email
+from .auth import normalise_email
 from .providers import EmailSender
 from .route_policy import require
 from .settings import Settings
@@ -99,13 +99,5 @@ def people_router(engine: sa.Engine, email: EmailSender, settings: Settings) -> 
                 sa.text("SELECT id, name, email, role, active, reports_to FROM users ORDER BY lower(name), id")
             ).all()
         return {"people": [person_json(row) for row in rows]}
-
-    @router.get("/api/my-access")
-    def my_access(request: Request):
-        user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
-        if user is None:
-            raise NotSignedIn
-        held = request.app.state.access.effective_permissions(user)
-        return {"role": user.role, "permissions": sorted(held)}
 
     return router

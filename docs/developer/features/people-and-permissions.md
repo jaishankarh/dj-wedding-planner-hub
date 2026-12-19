@@ -59,3 +59,16 @@ Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list
 ## Sections added by later tickets
 
 (Role changes and the Inviter's reporting Admin, deactivation, grants and Enter RSVPs, My access and View Developer Docs are appended here by their tickets.)
+
+### My access (ticket #82)
+
+`my_access.py` (router mounted in `app.py`; `GET /api/my-access` moved here from `people.py`). It only explains: *who holds what* still comes from `Access.effective_permissions`.
+
+| Method and path | Needs | Notes |
+| :-- | :-- | :-- |
+| `GET /api/my-access` | signed in | `{role, role_label, permissions: [names], held: [{name, group, description, sources, scopes?}]}`. `sources` is any of `role` (Role default bundle, or everything for the Super Admin), `granted` (`grants.source = direct`), `via_request` (`grants.source = request`). `scopes` appears only when a live grant carries one (`"all"` or a list). Only ever the caller. |
+| `GET /api/role-bundles` | `manage_people` (Super Admin) | `{roles: [{role, label, permissions: [{name, group, description}]}]}` for `super_admin` (every registered Permission), `admin`, `inviter`, `coordinator`. |
+
+Web: `web/src/MyAccess.tsx` at `/my-access` (linked from Home for everyone; Super Admin also gets the bundles, one collapsible per Role); `web/src/NoPermission.tsx` is the shared message for a 403 on a stale link (People uses it) with a link to My access. Screenshot route `my-access`.
+
+Tests: `api/tests/test_my_access.py` (every Role sees its own Role and described Permissions; granted / via request / scoped / revoked; bundles Super Admin only; the bundle test fails if any non-Super Admin Role carries a cost Permission, Bulk Send, Approve Travel & Stay, View ID Proofs, View Health Notes, Manage Setup, View Developer Docs, `manage_people` or Enter RSVPs; signed-out 401; one person never sees another's grants), `web/src/MyAccess.test.tsx`, `web/e2e/my-access.e2e.ts`.

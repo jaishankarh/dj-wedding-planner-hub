@@ -112,3 +112,20 @@ Only the Admin Role can be given for now; Inviters and Coordinators arrive in a 
 - *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed. Staging mails only addresses on its allow-list (the family mailbox, with any `+tag`) and quietly sends nothing to anyone else, exactly as for an unknown address; if the family mailbox itself gets nothing, ask a Tech Deputy to check `email-allow-list` in staging's settings.
 - *Every page says TEST, and email subjects start [TEST]*: that is how you know it is staging. Production has neither, and no allow-list.
 - *Your changes vanish*: each branch deploy resets staging to the same invented people, so nothing added there is kept.
+
+## My access (what you can do in the app)
+
+**What it's for:** to see your Role and every Permission you hold, in plain English, and where each one came from: **Your Role** (it comes with the Role), **Given to you** (the Super Admin or an Admin granted it) or **From a request** (it came from an approved request). The app hides screens and buttons you can't use; the server still refuses anything you try anyway.
+
+**Who can do it:** every signed-in person, the Super Admin (you hold every Permission). It only ever shows your own access.
+
+**Steps**
+
+1. Sign in and tap **My access** on the home screen.
+2. Read the list under **What you can do**. A Permission for chosen hotels shows which ones.
+3. Under **Each Role's default bundle**, tap a Role (Super Admin, Admin, Inviter, Coordinator) to see what it carries with no extra grant. Costs, Bulk Send, Approve Travel & Stay, ID Proofs, Health Notes, Manage Setup and developer docs are never in another Role's bundle: you give them to one person at a time.
+
+**If something goes wrong**
+
+- *A screen says "You don't have permission to do this"*: you opened a link (a bookmark, an old message) to something your access doesn't include. Tap **See what you can do**, and ask the Super Admin if you think you should have it.
+- *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.

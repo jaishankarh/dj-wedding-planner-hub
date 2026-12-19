@@ -1,5 +1,6 @@
 import { EnvBanner } from "./EnvBanner";
 import { Home } from "./Home";
+import { MyAccess } from "./MyAccess";
 import { People } from "./People";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -11,7 +12,7 @@ export function App() {
   return (
     <>
       <EnvBanner />
-      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : path === "/people" ? <People /> : <Home />}
+      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : path === "/people" ? <People /> : path === "/my-access" ? <MyAccess /> : <Home />}
     </>
   );
 }
