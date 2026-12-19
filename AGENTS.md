@@ -79,6 +79,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
   - `uv run --project api wedding-ops migrate|seed|reset-and-seed|ensure-super-admin|sign-out-person --email <address>`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
   - `uv run --project api wedding-deploy-facts [--current-revision <rev>]`: the Deploy Plan's migration facts (pending migrations, revision known) from the live stack's schema revision.
   - `uv run --project api wedding-deploy-plan [facts.json]`: the Deploy Plan every deploy workflow calls; the deploy rules live there, not in workflow YAML (details in [`docs/developer/features/deploys.md`](docs/developer/features/deploys.md)).
+  - `uv run --project api wedding-deploy-run plan.json [--only build-web,publish-web] [--dry-run] --web-bucket <b> --distribution-id <d>`: carries out the plan's steps (so far `build-web` and `publish-web`); see the same page.
 
 ## Next steps and handoffs
 

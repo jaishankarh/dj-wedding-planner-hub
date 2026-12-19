@@ -159,8 +159,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: opentofu/setup-opentofu@v1
       - uses: astral-sh/setup-uv@v6
+      # The app distribution's edge function is tested offline with Node (#101).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       # CI=1: infra/check.sh fails instead of skipping when tofu is missing.
-      - name: tofu fmt and validate, bootstrap IAM tests
+      - name: tofu fmt and validate, bootstrap IAM and module tests, app edge function
         env:
           CI: "1"
         run: uv run --no-project --with-requirements infra/bootstrap/tests/requirements.txt bash infra/check.sh

@@ -42,6 +42,12 @@ The shell calls `<apiBase>/health` (`GET /api/health`, see [dev-environment.md](
 
 The API is always on the web app's own origin under `/api`, as CloudFront will serve it (`/api/*` to the API function unchanged, everything else from S3). In dev the Vite server proxies `/api` to the API on `API_PORT` (default 8000), so there is no cross-origin setup anywhere.
 
+### API calls: the one fetch wrapper
+
+Every call to the API goes through `web/src/api.ts`: `apiFetch(path, init)` (a 401 sends the person to sign in and back) and `postJson(path, body)` (the sign-in calls, which handle their own 401). Both use one private `send()`, which prefixes `/api`, sends the session cookie (`credentials: "same-origin"`), sets `Content-Type: application/json` when there is a body, and on every POST, PUT, PATCH and DELETE adds `x-amz-content-sha256`: the hex SHA-256 of the body (of the empty string when there is none), computed with `crypto.subtle`. CloudFront's origin access control needs it to sign writes to the Lambda Function URL ([infrastructure](infrastructure.md#how-it-works)); without it a write works in dev but fails with 403 on staging and production. Bodies are strings (`ApiInit`), so they can always be hashed. Reads carry no hash.
+
+Never call `fetch` with a method or body anywhere else: a test fails if you do (below). Plain reads of static files (`/config.json`) may use `fetch` directly.
+
 ### Dev commands
 
 | Command | What it does |
@@ -65,6 +71,9 @@ The status page needs no sign-in and holds no personal data. The signed-in home 
 - `web/src/Shell.test.tsx` (Vitest + Testing Library, `fetch` stubbed at the network boundary): the shell shows the app name, Environment and Release from `/config.json` and the API as OK; Down with "database unreachable" on a 503; Down with "no response" when the API can't be reached; the health call uses the `apiBase` from `/config.json`; an alert when `/config.json` can't be loaded.
 - `web/e2e/shell.e2e.ts` (Playwright at 390 px against the dev stack): `/config.json` holds `dev`, the test Release and `/api`; the page shows them and the API as OK; `/api/health` answers on the web app's own origin. Playwright starts `scripts/dev/run.sh` itself on ports 5179 (web) and 8079 (API) with `RELEASE=e2e-release` (`E2E_WEB_PORT`, `E2E_API_PORT`, `E2E_RELEASE` to change), so a running dev stack isn't disturbed.
 
+- `web/src/api.test.ts` (Vitest, `fetch` stubbed): a POST, PUT, PATCH, DELETE (any letter case) and `postJson` carry the body's SHA-256 (expected values from `sha256sum`), a write without a body carries the empty string's hash, a read carries none. It also reads every app source file (except tests and `api.ts`) and fails if any `fetch(` call there has a `method` or `body`, or if a file uses `XMLHttpRequest`, `sendBeacon`, `new Request(` or a form that posts: a write that bypasses the wrapper fails the build.
+
 ## Known issues
 
 - Playwright's own Chromium can't be downloaded in some cloud sessions; see Chromium above.
+- `crypto.subtle` exists only in secure contexts (HTTPS, `localhost`, `127.0.0.1`). Opening the dev server by a LAN address over plain HTTP makes every write fail in the browser before it is sent.

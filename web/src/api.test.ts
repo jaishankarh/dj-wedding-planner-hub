@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import { apiFetch, postJson } from "./api";
+
+// Behind CloudFront, /api/* reaches the Lambda Function URL through origin access control,
+// which signs the request and needs the body's SHA-256 from the viewer on every write (#101).
+// Expected hashes are from `printf '%s' <body> | sha256sum`.
+const EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const BODY = '{"email":"meera.seedwell@seed.invalid"}';
+const BODY_HASH = "b4bffe654fdc6ca9e290257a0d6843430939f1f3b6d721aea49e5cf9732378f6";
+
+function capture() {
+  const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => new Response("{}", { status: 200 }));
+  vi.stubGlobal("fetch", fetchMock);
+  return () => {
+    const [url, init] = fetchMock.mock.calls[0];
+    return { url: String(url), init: init ?? {}, headers: new Headers(init?.headers) };
+  };
+}
+
+describe("the fetch wrapper", () => {
+  it("sends the body's SHA-256 with a POST", async () => {
+    const sent = capture();
+    await apiFetch("/people", { method: "POST", body: BODY });
+    const { url, init, headers } = sent();
+    expect(url).toBe("/api/people");
+    expect(init.body).toBe(BODY);
+    expect(headers.get("x-amz-content-sha256")).toBe(BODY_HASH);
+    expect(headers.get("content-type")).toBe("application/json");
+  });
+
+  it.each(["PUT", "PATCH", "DELETE", "post"])("sends it with %s too", async (method) => {
+    const sent = capture();
+    await apiFetch("/people/1", { method, body: BODY });
+    expect(sent().headers.get("x-amz-content-sha256")).toBe(BODY_HASH);
+  });
+
+  it("sends the empty body's hash with a write that has no body", async () => {
+    const sent = capture();
+    await apiFetch("/auth/sign-out", { method: "POST" });
+    expect(sent().headers.get("x-amz-content-sha256")).toBe(EMPTY);
+  });
+
+  it("leaves reads alone", async () => {
+    const sent = capture();
+    await apiFetch("/people");
+    expect(sent().headers.has("x-amz-content-sha256")).toBe(false);
+  });
+
+  it("hashes the sign-in calls (postJson) the same way", async () => {
+    const sent = capture();
+    await postJson("/auth/code", { email: "meera.seedwell@seed.invalid" });
+    const { init, headers } = sent();
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(BODY);
+    expect(headers.get("x-amz-content-sha256")).toBe(BODY_HASH);
+  });
+});
+
+// A write that skips the wrapper would reach CloudFront without the hash and fail in
+// staging only. So outside api.ts, the web app may only read: any raw fetch( must carry
+// neither a method nor a body, and no other way of sending is allowed.
+describe("no write bypasses the wrapper", () => {
+  // Every source file of the app as text, tests and the wrapper itself left out.
+  const all = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./api.ts"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  });
+
+  /** The text of each fetch(...) call, brackets balanced. */
+  function fetchCalls(source: string): string[] {
+    const calls: string[] = [];
+    for (const match of source.matchAll(/\bfetch\s*\(/g)) {
+      let depth = 0;
+      let end = match.index!;
+      for (; end < source.length; end++) {
+        if (source[end] === "(") depth++;
+        else if (source[end] === ")" && --depth === 0) break;
+      }
+      calls.push(source.slice(match.index, end + 1));
+    }
+    return calls;
+  }
+
+  const sources = Object.entries(all);
+
+  it("finds the app's source files", () => {
+    expect(sources.map(([name]) => name)).toContain("./SignIn.tsx");
+  });
+
+  it.each(sources)("%s only reads", (_name, source) => {
+    for (const call of fetchCalls(source)) {
+      expect(call, "a write must go through apiFetch or postJson (api.ts)").not.toMatch(/\b(method|body)\b/);
+    }
+    expect(source).not.toMatch(/XMLHttpRequest|sendBeacon|new Request\(/);
+    expect(source).not.toMatch(/<form[^>]*\b(method|action)=/i);
+  });
+
+  it("would catch a write that bypassed it", () => {
+    const bad = `await fetch("/api/people", {\n  method: "POST",\n  body: JSON.stringify(x),\n});`;
+    expect(fetchCalls(bad).some((c) => /\b(method|body)\b/.test(c))).toBe(true);
+  });
+});
