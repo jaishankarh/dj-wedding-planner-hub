@@ -25,7 +25,7 @@ for (const name of wanted) {
     if (environment)
       await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "screenshot", apiBase: "/api" } }));
     await page.goto(path);
-    for (const text of click) await page.locator("button", { hasText: text }).first().click();
+    for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
     await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
   });

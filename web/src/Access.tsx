@@ -95,7 +95,7 @@ function PeopleAccess({ catalogue }: { catalogue: Catalogue[] }) {
     <div className="flex flex-col gap-3">
       <input aria-label="Search people" type="search" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} className={input} />
       <div className="grid grid-cols-2 gap-2">
-        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className={input}>
+        <select aria-label="Show only" value={role} onChange={(e) => setRole(e.target.value)} className={input}>
           <option value="">Any Role</option>
           {Object.entries(ROLES).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
@@ -226,7 +226,7 @@ function Holders() {
   const [groups, setGroups] = useState<HolderGroup[]>([]);
   useEffect(() => {
     let live = true;
-    getJson<{ permissions: HolderGroup[] }>("/access/holders").then((b) => live && b && setGroups(b.permissions.filter((g) => g.grantable))).catch(() => undefined);
+    getJson<{ permissions: HolderGroup[] }>("/access/holders").then((b) => live && b && setGroups(b.permissions.filter((g) => g.grantable && !g.holders.some((h) => h.source === "role_default")))).catch(() => undefined);
     return () => {
       live = false;
     };

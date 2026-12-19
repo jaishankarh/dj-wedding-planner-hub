@@ -9,7 +9,7 @@
 export type Route =
   | string
   | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[] };
-// `click` presses each button whose text contains the given text, in order, before the screenshot.
+// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const routes: Record<string, Route> = {
@@ -17,9 +17,10 @@ export const routes: Record<string, Route> = {
   "sign-in": "/sign-in",
   home: { path: "/", signedIn: true },
   people: { path: "/people", signedIn: true },
-  "access-person": { path: "/people", signedIn: true, click: ["Lakshmi Testrao"] },
+  "access-person": { path: "/people", signedIn: true, click: ["Lakshmi Testrao Admin"] },
   "access-holders": { path: "/people", signedIn: true, click: ["Who holds what"] },
   "access-history": { path: "/people", signedIn: true, click: ["History"] },
+  "my-access": { path: "/my-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
 };
 

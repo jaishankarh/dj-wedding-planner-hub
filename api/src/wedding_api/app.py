@@ -19,6 +19,7 @@ from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allow
 from .db import create_engine, current_revision
 from .grants_routes import grants_router
 from .one_time_codes import OneTimeCodes
+from .my_access import my_access_router
 from .people import people_router
 from .providers.registry import build_providers
 from .route_policy import Forbidden, forbidden_response
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if engine is not None:
         api.include_router(people_router(engine, providers.email, settings))
         api.include_router(grants_router(engine))
+        api.include_router(my_access_router(engine))
 
     @api.get("/api/health")
     def health():

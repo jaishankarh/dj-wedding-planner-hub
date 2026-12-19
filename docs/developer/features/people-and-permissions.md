@@ -30,7 +30,7 @@ Each ticket of the spec appends its own section under **Sections added by later 
 | `GET /api/people` | `manage_people` | `{people: [{id, name, email, role, active, reports_to}]}`. |
 | `GET /api/my-access` | signed in | `{role, permissions: [names]}`: what I hold now (the My access screen's data). |
 
-Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list and an **Add an Admin** form. Screenshot route `people` in `web/e2e/routes.ts`.
+Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list and an **Add a person** form. Screenshot route `people` in `web/e2e/routes.ts`.
 
 ### Adding a Permission or a route (for later slices)
 
@@ -86,10 +86,42 @@ The two POST routes are in `SIGNED_IN_ONLY` in `route_policy.py` because who may
 
 **Docs site.** `docs_area(role, permissions)` (`docs_pass.py`) gives the `all` area to the Super Admin and to anyone whose effective Permissions include `view_developer_docs`; `auth.py` passes `Access.effective_permissions(user)`. The areas themselves did not change, so the edge function and its vectors are untouched.
 
-**Web.** `web/src/Access.tsx` (`AccessPanel`, under the staff list on `/people`): People (search, Role and Permission filters, tap a person to see what they hold and why, revoke with a note, grant with a note), Who holds what, History. Screenshot routes `access-person`, `access-holders`, `access-history`.
+**Web.** `web/src/Access.tsx` (`AccessPanel`, under the staff list on `/people`): Who holds what lists the individually granted kind (no Role carries them by default); People (search, Role and Permission filters, tap a person to see what they hold and why, revoke with a note, grant with a note), Who holds what, History. Screenshot routes `access-person`, `access-holders`, `access-history`.
 
 **Seed.** `seed_grants.py` adds four invented example grants ([seed-data.md](seed-data.md)).
 
 **Tests.** `api/tests/test_grants.py` (HTTP API, real PostgreSQL): grant applies on the next request; every Super Admin-only Permission to every Role and revoked; revoked rows kept and re-grant allowed; duplicates, unknown, deactivated, Super Admin, never-granted, Override names refused; scope rules; note rules; Admin, Inviter and Coordinator get `403` on every grant and revoke route and `403` with no data on every view, signed-out `401`; an Admin-grantable test Permission can be granted to others but never to oneself; views agree with `/api/my-access`; search and filters; history; View Developer Docs gives the `all` pass and revocation takes it away; the seed examples; logs carry no names or notes. `test_migrations.py` covers `0004`.
 
 **Known issues.** A person's open Docs Pass keeps its area for up to 15 minutes after a revocation. Changing a scoped grant's scope is revoke-then-grant. The People tab's staff list (from #81) and the Access list are separate lists.
+
+### Manage people (ticket #83)
+
+Code: `people_manage.py` (router, mounted from `people.py`), `check_reporting_admin` (also used by `POST /api/people`), seed step `reporting_step` in `seed.py`, web `web/src/PeopleManage.tsx`.
+
+| Method and path | Needs | Notes |
+| :-- | :-- | :-- |
+| `POST /api/people` | `manage_people` | Now also `inviter` (needs `reports_to`, an active Admin) and `coordinator` (no `reports_to`). |
+| `PATCH /api/people/{id}` | `manage_people` | `{role?, reports_to?}`, at least one. Returns the person. A Role change ends all of the person's Sessions (`Sessions.end_all`, reason `role-changed`); a reporting-Admin change doesn't. Moving away from Inviter clears `reports_to`. Individual grants are never touched. |
+| `POST /api/people/{id}/deactivate` | `manage_people` | Sets `active=false`, ends every Session (reason `deactivated`). Repeating is harmless. |
+| `POST /api/people/{id}/reactivate` | `manage_people` | An Inviter needs an active reporting Admin. |
+
+No delete route (405). Errors: `400 role_not_assignable` (Super Admin, Guest, unknown), `400 reporting_admin_required` (missing, unknown, not an Admin or inactive), `400 reporting_admin_not_applicable` (anyone but an Inviter), `409 admin_has_inviters` (an Admin with active Inviters changing Role or deactivating), `409 super_admin_fixed`, `409 reporting_admin_inactive` (reactivating an Inviter), `404 not_found`, `422 invalid_request` (empty PATCH). The target row and the Admin row are locked (`FOR UPDATE`) inside the transaction so two requests can't race past the Inviter check.
+
+Seed: `SEED_REPORTING` gives inviter-1 and inviter-2 to admin-1, inviter-3 and the deactivated Inviter to admin-2; the step only fills a blank `reports_to`, so a re-seed keeps a reassignment.
+
+Tests: `api/tests/test_manage_people.py` (every endpoint refused with 403 for Admin, Inviter and Coordinator and 401 signed out, with nothing changed); `web/e2e/people.e2e.ts`.
+
+Known issues: deactivated Inviters keep their `reports_to`, so reactivating them is refused while that Admin is inactive or no longer an Admin; reassign them with PATCH first.
+
+### My access (ticket #82)
+
+`my_access.py` (router mounted in `app.py`; `GET /api/my-access` moved here from `people.py`). It only explains: *who holds what* still comes from `Access.effective_permissions`.
+
+| Method and path | Needs | Notes |
+| :-- | :-- | :-- |
+| `GET /api/my-access` | signed in | `{role, role_label, permissions: [names], held: [{name, group, description, sources, scopes?}]}`. `sources` is any of `role` (Role default bundle, or everything for the Super Admin), `granted` (`grants.source = direct`), `via_request` (`grants.source = request`). `scopes` appears only when a live grant carries one (`"all"` or a list). Only ever the caller. |
+| `GET /api/role-bundles` | `manage_people` (Super Admin) | `{roles: [{role, label, permissions: [{name, group, description}]}]}` for `super_admin` (every registered Permission), `admin`, `inviter`, `coordinator`. |
+
+Web: `web/src/MyAccess.tsx` at `/my-access` (linked from Home for everyone; Super Admin also gets the bundles, one collapsible per Role); `web/src/NoPermission.tsx` is the shared message for a 403 on a stale link (People uses it) with a link to My access. Screenshot route `my-access`.
+
+Tests: `api/tests/test_my_access.py` (every Role sees its own Role and described Permissions; granted / via request / scoped / revoked; bundles Super Admin only; the bundle test fails if any non-Super Admin Role carries a cost Permission, Bulk Send, Approve Travel & Stay, View ID Proofs, View Health Notes, Manage Setup, View Developer Docs, `manage_people` or Enter RSVPs; signed-out 401; one person never sees another's grants), `web/src/MyAccess.test.tsx`, `web/e2e/my-access.e2e.ts`.

@@ -2,7 +2,7 @@
 
     POST /api/people      add a person (manage_people); sends the welcome email
     GET  /api/people      list staff (manage_people)
-    GET  /api/my-access   my Role and every Permission I hold (any signed-in person)
+    (GET /api/my-access moved to my_access.py)
 
 Ticket-by-ticket additions (Role change, deactivation, grants, My access screen details) extend this
 file's neighbours, not the access check. Emails and names are never logged (ADR-021).
@@ -18,7 +18,8 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .auth import COOKIE, NotSignedIn, normalise_email
+from .auth import normalise_email
+from .people_manage import check_reporting_admin, manage_router
 from .providers import EmailSender
 from .route_policy import require
 from .settings import Settings
@@ -26,14 +27,14 @@ from .settings import Settings
 log = logging.getLogger("wedding_api.people")
 
 # Roles the app may assign. Never `super_admin`: that account comes from deployment configuration.
-# Later tickets add "inviter" and "coordinator" here.
-ASSIGNABLE_ROLES = ("admin",)
+ASSIGNABLE_ROLES = ("admin", "inviter", "coordinator")
 
 
 class NewPerson(BaseModel):
     name: str = Field(max_length=200)
     email: str = Field(max_length=320)
     role: str = Field(max_length=32)
+    reports_to: str | None = Field(default=None, max_length=64)  # an Inviter's Admin (people_manage.py)
 
 
 def looks_like_an_address(email: str) -> bool:
@@ -75,12 +76,15 @@ def people_router(engine: sa.Engine, email: EmailSender, settings: Settings) -> 
         person_id = uuid.uuid4()
         try:
             with engine.begin() as conn:
+                admin_id, refusal = check_reporting_admin(conn, body.role, body.reports_to)
+                if refusal:
+                    return refusal
                 row = conn.execute(
                     sa.text(
-                        "INSERT INTO users (id, name, email, role) VALUES (:id, :name, :email, :role)"
+                        "INSERT INTO users (id, name, email, role, reports_to) VALUES (:id, :name, :email, :role, :admin)"
                         " RETURNING id, name, email, role, active, reports_to"
                     ),
-                    {"id": person_id, "name": name, "email": address, "role": body.role},
+                    {"id": person_id, "name": name, "email": address, "role": body.role, "admin": admin_id},
                 ).one()
         except sa.exc.IntegrityError:  # the unique index on lower(email)
             return JSONResponse({"error": "email_taken"}, status_code=409)
@@ -100,12 +104,5 @@ def people_router(engine: sa.Engine, email: EmailSender, settings: Settings) -> 
             ).all()
         return {"people": [person_json(row) for row in rows]}
 
-    @router.get("/api/my-access")
-    def my_access(request: Request):
-        user = request.app.state.sessions.resolve(request.cookies.get(COOKIE))
-        if user is None:
-            raise NotSignedIn
-        held = request.app.state.access.effective_permissions(user)
-        return {"role": user.role, "permissions": sorted(held)}
-
+    router.include_router(manage_router(engine))
     return router

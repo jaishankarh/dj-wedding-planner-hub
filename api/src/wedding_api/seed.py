@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import sqlalchemy as sa
 
 from .providers.staging_guard import allowed_mailboxes, mailbox_of
-from .seed_data import staff_roster
+from .seed_data import staff_id, staff_roster
 from .seed_grants import grants_step
 from .settings import Settings
 
@@ -57,7 +57,20 @@ def staff_step(conn: sa.Connection, ctx: SeedContext) -> None:
         )
 
 
-SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [staff_step, grants_step]
+# Which Admin each seeded Inviter reports to (Spec 1.1, #83).
+SEED_REPORTING = {"inviter-1": "admin-1", "inviter-2": "admin-1", "inviter-3": "admin-2", "inviter-deactivated": "admin-2"}
+
+
+def reporting_step(conn: sa.Connection, ctx: SeedContext) -> None:
+    """Seeded Inviters report to a seeded Admin. Only fills a blank, so a reassignment survives a re-seed."""
+    for inviter, admin in SEED_REPORTING.items():
+        conn.execute(
+            sa.text("UPDATE users SET reports_to = :admin WHERE id = :id AND reports_to IS NULL"),
+            {"admin": staff_id(admin), "id": staff_id(inviter)},
+        )
+
+
+SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [staff_step, reporting_step, grants_step]
 
 
 def run_steps(conn: sa.Connection, ctx: SeedContext) -> None:

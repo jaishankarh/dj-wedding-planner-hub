@@ -447,8 +447,8 @@ def test_the_seed_wedding_has_example_grants_live_and_revoked_and_seeding_twice_
     assert query(dev_db, "SELECT id FROM grants ORDER BY id") == before
 
     sign_in_as(client, "super-admin")
-    costs = next(p for p in client.get("/api/access/holders").json()["permissions"] if p["permission"] == "view_costs")
-    assert "Lakshmi Testrao" in {h["name"] for h in costs["holders"] if h["source"] == "granted"}
+    setup = next(p for p in client.get("/api/access/holders").json()["permissions"] if p["permission"] == "manage_setup")
+    assert "Lakshmi Testrao" in {h["name"] for h in setup["holders"] if h["source"] == "granted"}
     events = client.get("/api/access/history").json()["events"]
     assert {"granted", "revoked"} == {e["event"] for e in events}
     assert all(e["note"] and e["note"].startswith("Seed example") for e in events)

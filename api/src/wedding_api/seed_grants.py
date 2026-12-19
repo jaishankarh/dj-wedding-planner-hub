@@ -1,7 +1,7 @@
 """Seed step: example Permission grants for the seed wedding (Spec 1.1, #84).
 
 Invented grants to seeded staff, so the People screen has something to show on a fresh seed:
-three live (a cost viewer, a Travel & Stay approver, a Tech Deputy) and one granted then revoked
+three live (a Setup maintainer, a Travel & Stay approver, a Tech Deputy) and one granted then revoked
 (so the history shows both). Ids are fixed (UUIDv5) so a second run adds nothing. The grantor is
 the Super Admin found by Role; where there is none yet (staging before `ensure-super-admin`), the
 step writes nothing. Never commits.
@@ -18,7 +18,7 @@ from .seed_data import SEED_NAMESPACE, staff_id
 
 # (key of the example, person, Permission, note, revoked?)
 EXAMPLES = [
-    ("costs", "admin-2", "view_costs", "Seed example: keeps the budget", False),
+    ("setup", "admin-2", "manage_setup", "Seed example: maintains Places and Hotels", False),
     ("travel", "inviter-2", "approve_travel_stay", "Seed example: Bride's Side approver, wedding week", False),
     ("docs", "coordinator-2", "view_developer_docs", "Seed example: Tech Deputy", False),
     ("bulk", "inviter-3", "bulk_send", "Seed example: sent the save-the-dates", True),
