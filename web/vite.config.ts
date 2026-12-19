@@ -27,7 +27,9 @@ function devConfigJson(): Plugin {
 }
 
 // Same origin as the API, as CloudFront serves it: /api/* goes to the API unchanged.
-const api = `http://127.0.0.1:${process.env.API_PORT ?? "8000"}`;
+// The Host header is kept as the browser sent it (changeOrigin: false), so the API's
+// Origin check sees the app's own host, as it does behind CloudFront.
+const api = { target: `http://127.0.0.1:${process.env.API_PORT ?? "8000"}`, changeOrigin: false };
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), devConfigJson()],

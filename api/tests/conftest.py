@@ -43,6 +43,8 @@ def app_env(monkeypatch):
     for key in (
         "APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX",
         "STORAGE_PROVIDER", "EMAIL_PROVIDER", "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
+        "CODE_HASH_KEY", "DOCS_PASS_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
+        "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -72,17 +74,19 @@ def ssm(monkeypatch):
         yield boto3.client("ssm", region_name="ap-south-1")
 
 
-@pytest.fixture(params=["fake", "aws"])
+@pytest.fixture(params=["fake", "aws", "fake+staging-guard", "aws+staging-guard"])
 def provider_harness(request, tmp_path, monkeypatch, app_env):
-    """Each provider implementation in turn, for the contract suites."""
-    from providers_harness import aws_harness, fake_harness
+    """Each provider implementation in turn, for the contract suites, and each again behind
+    staging's email allow-list guard (#94)."""
+    from providers_harness import aws_harness, fake_harness, guarded
 
-    if request.param == "fake":
-        yield fake_harness(tmp_path)
+    wrap = guarded if request.param.endswith("+staging-guard") else (lambda harness: harness)
+    if request.param.startswith("fake"):
+        yield wrap(fake_harness(tmp_path))
     else:
         harness, mock = aws_harness(monkeypatch)
         try:
-            yield harness
+            yield wrap(harness)
         finally:
             mock.stop()
 

@@ -11,7 +11,7 @@ def test_sending_from_a_stream_delivers_the_message(provider_harness, stream):
 
     [message] = provider_harness.sent()
     assert message["to"] == ["guest@example.test"]
-    assert message["subject"] == "Your invitation"
+    assert message["subject"] == provider_harness.subject_prefix + "Your invitation"
     assert "Hello from the wedding" in message["text"]
     assert message["from"] == f"{stream}@wedding.test"
 

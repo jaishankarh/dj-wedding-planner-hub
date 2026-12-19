@@ -140,7 +140,19 @@ A printed card sent by post or courier to a Household's postal address, with car
 The QR code printed identically on every card. It leads to a phone-number or email entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
 
 **One-Time Code**:
-A short code sent to a Contact's email address, proving the person typing it in actually controls that Contact.
+A 6-digit code sent to an email address, proving the person typing it in controls that address. Valid 10 minutes, usable once, dead after 5 wrong tries, and replaced when a new one is asked for. Used for staff sign-in and, later, Contacts on the Card QR.
+
+**User**:
+A staff person who can sign in: the Super Admin, an Admin, an Inviter or a Coordinator, stored with one Role and an active flag. Guests are never Users. Email addresses are unique whatever their capitals, and at most one User is the Super Admin.
+_Avoid_: Account holder, member, login
+
+**Session**:
+One signed-in device of a User. Starts when they enter a One-Time Code, lasts exactly 30 days from sign-in (never extended by use), and ends sooner when they sign out or are deactivated. Only a hash of its token is stored, and the User is read from the database on every request.
+_Avoid_: Login, token, cookie
+
+**Docs Pass**:
+The 15-minute signed cookie that lets a signed-in staff person read the docs site, for the manuals or for everything. It is renewed from the live Session, so signing out reaches the docs within 15 minutes.
+_Avoid_: Docs login, docs token
 
 **Vendor**:
 A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
@@ -341,6 +353,14 @@ _Avoid_: Stage, tier, instance
 **Environment Marker**:
 A one-row table in each database naming the Environment it belongs to, written when the database is first migrated and never changed. The ops entrypoint checks it before seeding or resetting, so a staging command can't wipe a production database.
 _Avoid_: Env flag, database label
+
+**Seed Wedding**:
+The invented wedding that `seed` and `reset-and-seed` write in dev and staging: staff in every Role plus the Seed Cast. Identical every time (same names, ids and emails). Never real people; dev emails end `@seed.invalid`, staging emails are `+tag` addresses of the family mailbox. Never in production.
+_Avoid_: Demo data, fixtures, test data
+
+**Seed Cast**:
+The invented Households and Guests of the Seed Wedding (families, Sides, cities, a Preferred Language mix), in two sizes: standard (50 Households, the dev default) and large (400, a staging setting). It includes one **Known Seed Guest** (and the roster one **Known Seed Staff** person) with fixed, obviously invented details that tests look for, such as the log-scrubbing test. Data only until Epic 2 adds the tables.
+_Avoid_: Dummy guests, sample users
 
 **Provider**:
 An external service behind a small provider-neutral interface (object storage, email sender; later Bedrock, Google place search, Google Translation), chosen per kind by configuration: a **fake** in dev, the real one (e.g. S3, SES) in staging and production. Domain code never imports its SDK.

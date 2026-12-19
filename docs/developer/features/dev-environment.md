@@ -10,14 +10,14 @@ All from the repo root. Each is safe to run again.
 
 | Command | What it does |
 | :-- | :-- |
-| `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the web app's Node dependencies (`web/`) and Playwright with Chromium. The cloud environment runs and caches it; so does the `.devcontainer`. |
+| `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the docs site tooling (`docs-site/`), the web app's Node dependencies (`web/`) and Playwright with Chromium. The cloud environment runs and caches it; so does the `.devcontainer`. |
 | `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`) and seeds. A second run reports `up-to-date` and `already-seeded`. |
-| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests, `infra/check.sh` (OpenTofu fmt/validate when `tofu` is installed, and the bootstrap IAM tests) and `npm run test:all` in `web/` (type-check, lint, unit tests, Playwright at 390 px). Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
+| `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests, `infra/check.sh` (OpenTofu fmt/validate when `tofu` is installed, and the bootstrap IAM tests) the docs site tests and strict builds ([docs-site.md](docs-site.md)) and `npm run test:all` in `web/` (type-check, lint, unit tests, Playwright at 390 px). Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
 | `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
 | `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). See [web-shell.md](web-shell.md). |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
-| `uv run wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). |
+| `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
 
 ## How it works
 
@@ -41,7 +41,7 @@ All from the repo root. Each is safe to run again.
 - `APP_ENV` must be `dev`, `staging` or `production`; anything else stops startup.
 - In staging and production, the parameters under `/wedding/<APP_ENV>/` (or `SSM_PREFIX`) are read once at cold start. A parameter's last segment names the setting: `/wedding/staging/database-url` → `DATABASE_URL`. Environment variables win over SSM.
 - Dev never calls SSM. Sessions hold no AWS credentials.
-- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
+- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Sign-in settings: `CODE_HASH_KEY` (dev has an obviously fake one), `APP_ORIGIN`, `CODE_REQUESTS_PER_ADDRESS`, `CODE_REQUESTS_PER_CLIENT` (see [staff-sign-in.md](staff-sign-in.md)). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
 - Settings never print connection URLs.
 
 ### Health endpoint
@@ -70,14 +70,18 @@ Runs as the ops function in deployed stacks, holding the migrator credential (th
 | Command | Does | Refuses when |
 | :-- | :-- | :-- |
 | `migrate` | Upgrades to head. Reports `upgraded` or `up-to-date`. | Never refuses. On a revision this code doesn't know (a rollback to an older Release) it reports `skipped-unknown-revision` and changes nothing; it never downgrades. |
-| `seed` | Writes seed data. Idempotent: `seeded`, then `already-seeded`. In this spec it only sets the marker's `seeded_at`; #8 adds the seed wedding. | `APP_ENV` is production; there is no marker; the marker names another Environment. |
-| `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`. |
+| `seed` | Writes the Seed Wedding by running the ordered seed steps ([seed-data.md](seed-data.md)). Idempotent: `seeded`, then `already-seeded`. Sets the marker's `seeded_at`. | `APP_ENV` is production; there is no marker; the marker names another Environment; in staging, `FAMILY_MAILBOX` is missing or not on `EMAIL_ALLOW_LIST`. |
+| `reset-and-seed` | Drops and recreates schema `public`, migrates, seeds. | `APP_ENV` isn't dev or staging; the marker is missing, isn't dev or staging, or differs from `APP_ENV`; staging's seed configuration is refused (checked before anything is dropped). |
+
+**Seed sizes and settings.** `SEED_SIZE` is `standard` (default; 50 Households, used in dev) or `large` (400 Households, for staging volume checks). `FAMILY_MAILBOX` and `EMAIL_ALLOW_LIST` (comma-separated mailboxes) are needed only in staging, from SSM like any setting; the same ops command serves both. Dev needs none of them. Inspect a cast: `uv run --project api python -c "from wedding_api.seed_data import build_cast; print(len(build_cast('large').households))"`.
+
+| `ensure-super-admin` | Creates the Super Admin from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME`; a no-op if it exists. Dev needs no configuration (the fixed invented Super Admin). | A Super Admin with a different email exists; the configured email belongs to another account; the settings are missing or not an address. |
 
 `reset-and-seed` locks the marker row and drops the schema in the same transaction, so the check and the drop can't be separated.
 
 ## Permissions and access checks
 
-None yet: the health endpoint is public by design and returns no personal data. Staff login and the single access checks arrive with #8 and #6.
+The health endpoint is public by design and returns no personal data. Staff sign-in is in [staff-sign-in.md](staff-sign-in.md); the single access checks arrive with #6.
 
 ## Tests
 
@@ -87,6 +91,8 @@ Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABAS
 - `api/tests/test_settings.py`: `APP_ENV` values; staging and production read their SSM path; dev never reads SSM; URLs never shown.
 - `api/tests/test_migrations.py`: every revision in the repo follows the rules; a revision with `downgrade()` or without a phase is reported; upgrade from empty reaches head and writes the marker.
 - `api/tests/test_ops.py`: `migrate` at head and on an unknown revision; `seed` idempotent and refusing production and a mismatched marker; `reset-and-seed` rebuilding dev and staging and refusing production `APP_ENV`, a production marker and a missing marker.
+- `api/tests/test_seed.py`: the roster, the cast, the known identities, reset reproducing identical rows, sign-in for every seeded person, staging's `+tag` emails and refusals; see [seed-data.md](seed-data.md#tests).
+- `api/tests/test_staff_sign_in.py`: staff sign-in end to end; see [staff-sign-in.md](staff-sign-in.md#tests).
 - `ops/db-backup/test_handler.py`: the backup job, unchanged.
 - `web/`: type-check, lint, unit and Playwright tests; see [web-shell.md](web-shell.md#tests).
 

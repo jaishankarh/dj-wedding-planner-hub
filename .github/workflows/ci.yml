@@ -88,6 +88,28 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+  # Both docs builds are strict (a broken link fails) and their tests check the staff
+  # build's search index holds no restricted text (ADR-026, Spec 0.4 #89). Not a required
+  # check yet: the Deploy Plan's REQUIRED_CHECKS names the five jobs of Spec 0.1.
+  docs-build:
+    name: docs-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project docs-site --frozen
+      - name: Docs site tests
+        run: uv run --frozen --project docs-site pytest -q docs-site/tests
+      - name: Strict builds, staff and full
+        run: scripts/dev/docs.sh build
+      # The edge function as a pure function, against passes signed by the Python signer (#93).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Docs edge function tests
+        run: node --test docs-site/edge/edge.test.mjs
+
   e2e-tests:
     name: e2e-tests
     runs-on: ubuntu-24.04

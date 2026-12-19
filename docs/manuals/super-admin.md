@@ -1,3 +1,93 @@
 # Super Admin manual
 
-_No features are built yet. Each feature adds its tasks here as it ships (see the Docs rule in AGENTS.md)._
+## Signing in and out
+
+**What it's for:** getting into the app on your phone. There is no password.
+
+**Who can do it:** anyone with an active account (the one Super Admin).
+
+**Steps**
+
+1. Open the app and type your email. Capitals and stray spaces don't matter.
+2. Tap **Send code**. A 6-digit code arrives from `codes@` and works once, for 10 minutes. The email has no link; just type the digits (your phone may offer them above the keypad).
+3. Type the code and tap **Sign in**. You stay signed in on this device for 30 days, then ask for a new code.
+4. To leave a device clean (a shared phone, say), tap **Sign out** on the home screen.
+
+If you open a page while signed out, you are sent to sign in and then back to that page.
+
+**If something goes wrong**
+
+- *"That code isn't right"*: check the digits. After 5 wrong tries the code stops working; tap **Send a new code**.
+- *"That code has expired"*, *"already used"* or *"a newer code was sent"*: tap **Send a new code** and use the latest email only.
+- *"Too many requests"*: wait an hour, then try again.
+- *No email arrives*: check spam, check you typed the address the families have for you, and tell the Super Admin. For safety the app gives the same answer for every address, so it can't say whether yours is known.
+- *You were deactivated*: you are signed out on your next tap. Ask the Super Admin.
+
+## Your devices
+
+**What it's for:** seeing where you're signed in, and signing out of a phone you've lost or no longer trust.
+
+**Who can do it:** anyone with an active account (the Super Admin), for their own devices.
+
+**Steps**
+
+1. Open the home screen. **My devices** lists each device as a plain label (for example "Chrome on Android"), when you signed in and when it was last used. The one in your hand says **This device**.
+2. If you see one you don't recognise, or you lost a phone, tap **Sign out other devices**. Every other device is signed out on its very next tap; this one stays signed in. Tap **Sign out** to sign out of this device too.
+3. To get back in on a new device, sign in with a new code as usual.
+
+"Last used" is rounded to about 15 minutes.
+
+**If something goes wrong**
+
+- *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
+- *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
+
+## Reading the manuals
+
+**What it's for:** reading these manuals on the docs site.
+
+**Who can do it:** anyone signed in as the Super Admin.
+
+**Steps**
+
+1. Open the docs link you were given. If you aren't signed in to the app, you are taken to sign in (email, then the 6-digit code) and then straight back to the page you wanted. You never sign in a second time.
+2. You land on the manuals. You also see the developer docs, runbook and decision records, which no other Role sees until you give them **View Developer Docs**.
+3. The docs remember you for 15 minutes at a time and renew themselves quietly while you are signed in.
+
+**If something goes wrong**
+
+- *You keep going round to the sign-in page*: tap **Sign out** on the app's home screen, sign in again and open the docs link once more. If it still loops, ask a Tech Deputy: the fault is on the server side (the docs and the app disagree about the signing key).
+- *"This part of the docs isn't open to you"*: you tried a page outside the manuals. As the Super Admin you can read everything, so this appears only if your sign-in has ended; sign in again.
+- *A "TEST" banner at the top*: you are on the practice (staging) docs, which hold no real data. Use the real docs link you were given for the wedding.
+- *You were signed out of the app but the docs still open*: that is expected for up to 15 minutes; after that the docs ask you to sign in again.
+
+## Your account and who can hold it
+
+**What it's for:** your account is created from the deployment settings (your email and name), never through the app, so nobody can claim it. There is only ever one Super Admin.
+
+**Who can do it:** the builder or a Tech Deputy, by entering the settings; it isn't an app screen.
+
+**Steps:** the two settings are `super-admin-email` and `super-admin-name` (see the developer getting-started page). Every deploy checks your account exists and creates it if the environment was rebuilt.
+
+**If something goes wrong**
+
+- *A deploy stops at "ensure Super Admin" with "a Super Admin with a different email already exists"*: someone changed the configured email. This is deliberate protection, so the wedding can't be handed over by a typo. Put the original email back; moving the Super Admin is a separate, deliberate act the developers do with you.
+- *The app won't start after a deploy*: a sign-in setting is missing or too short; the error names which. Ask a Tech Deputy to fix the parameter and redeploy.
+
+## Trying the app on staging
+
+**What it's for:** practising with an invented wedding before real people use the app. Staging holds seed data only, never real people.
+
+**Who can do it:** the Super Admin.
+
+**Steps**
+
+1. Open the staging site. Every page has an amber TEST bar at the top (in a developer session a small grey DEV strip instead; the real site has neither).
+2. Sign in as one of the invented staff: two Admins, three Inviters, two Coordinators. Their emails are `+tag` versions of the family mailbox (for example `family+inviter-1@...`), so every code lands in that one inbox.
+3. One invented Inviter is deactivated: signing in as them is refused, which is how you see deactivation.
+
+**If something goes wrong**
+
+- *No code arrives*: check the family mailbox and spam; the code is addressed to the `+tag` address you typed. Staging mails only addresses on its allow-list (the family mailbox, with any `+tag`) and quietly sends nothing to anyone else, exactly as for an unknown address; if the family mailbox itself gets nothing, ask a Tech Deputy to check `email-allow-list` in staging's settings.
+- *Every page says TEST, and email subjects start [TEST]*: that is how you know it is staging. Production has neither, and no allow-list.
+- *Your changes vanish*: each branch deploy resets staging to the same invented people, so nothing added there is kept.

@@ -28,11 +28,13 @@ def staging_ops(empty_db, app_env, ssm):
 def test_migrate_runs_and_returns_the_report(staging_ops):
     report = ops_lambda.handler({"command": "migrate"}, None)
 
-    assert report == {"command": "migrate", "result": "upgraded", "from": None, "to": "0001"}
+    assert report == {"command": "migrate", "result": "upgraded", "from": None, "to": "0002"}
     assert query(staging_ops, "SELECT environment FROM environment_marker") == [("staging",)]
 
 
-def test_reset_and_seed_rebuilds_staging(staging_ops):
+def test_reset_and_seed_rebuilds_staging(staging_ops, monkeypatch):
+    monkeypatch.setenv("FAMILY_MAILBOX", "family@example.org")
+    monkeypatch.setenv("EMAIL_ALLOW_LIST", "family@example.org")
     ops_lambda.handler({"command": "migrate"}, None)
     query(staging_ops, "CREATE TABLE leftover (id int)")
 

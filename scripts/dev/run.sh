@@ -9,6 +9,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 export API_PORT="${API_PORT:-8000}" WEB_PORT="${WEB_PORT:-5173}"
 export RELEASE="${RELEASE:-dev-$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo local)}"
 
+# Dev sessions and Playwright sign in far more than 5 times an hour: raise the code
+# request limits here (the app's defaults, 5 per address and 30 per client, stay in force elsewhere).
+export CODE_REQUESTS_PER_ADDRESS="${CODE_REQUESTS_PER_ADDRESS:-1000}" CODE_REQUESTS_PER_CLIENT="${CODE_REQUESTS_PER_CLIENT:-1000}"
+
 # Postgres up, dev database migrated and seeded (does nothing extra if already done).
 "$REPO/scripts/dev/session-start.sh" >/dev/null
 [ -d "$REPO/web/node_modules" ] || npm --prefix "$REPO/web" ci --silent

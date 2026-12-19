@@ -17,9 +17,9 @@ flowchart LR
   subgraph AWS["AWS Mumbai (ap-south-1)"]
     CF["CloudFront<br/>web app + Ceremony Assets"]
     S3P[("S3 public bucket<br/>static app, cards, videos")]
-    DOCS["Docs site<br/>docs.domain, behind staff login"]
-    API["API Lambda<br/>FastAPI container, one access check<br/>settings from SSM at cold start"]
-    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed<br/>holds the migrator credential"]
+    DOCS["Docs site<br/>docs.domain: private S3 + CloudFront,<br/>edge function checks the Docs Pass"]
+    API["API Lambda<br/>FastAPI container, one access check<br/>staff sign-in: server-side Sessions, issues the Docs Pass<br/>settings from SSM at cold start"]
+    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump"]
@@ -34,7 +34,7 @@ flowchart LR
   end
 
   subgraph Data["Real personal data (Mumbai)"]
-    DB[("Supabase Postgres<br/>production records")]
+    DB[("Supabase Postgres<br/>production records, staff Users and Sessions")]
     S3X[("S3 private bucket + KMS<br/>ID Proofs, tickets, vouchers, invoices")]
     S3B[("S3 backup bucket<br/>30 days, Object Lock")]
   end
@@ -49,6 +49,8 @@ flowchart LR
   S --> CF
   CF --> S3P
   S --> DOCS
+  DOCS -. "no valid Docs Pass: back to sign in" .-> API
+  API -. "15-minute Docs Pass from the live Session" .-> DOCS
   CF --> API
   API --> DB
   OPS -->|migrations| DB
@@ -74,7 +76,7 @@ flowchart LR
   ROLES --> TFS
   GA --> STG
   GA -->|Deploy production| AWS
-  GA -->|build docs| DOCS
+  GA -->|"build + publish docs<br/>(staging on push, production with Deploy production)"| DOCS
 ```
 
 ## Documentation

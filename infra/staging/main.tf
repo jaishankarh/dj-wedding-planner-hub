@@ -61,6 +61,24 @@ variable "image_uri" {
   default     = "unset"
 }
 
+variable "domain" {
+  description = "The wedding domain; null until it is registered."
+  type        = string
+  default     = null
+}
+
+variable "docs_certificate_arn" {
+  description = "ACM certificate (us-east-1) for the docs host; null until the domain exists."
+  type        = string
+  default     = null
+}
+
+variable "zone_id" {
+  description = "Route 53 hosted zone of the wedding domain; null leaves DNS to be added by hand."
+  type        = string
+  default     = null
+}
+
 module "stack" {
   source                   = "../modules/stack"
   environment              = "staging"
@@ -69,6 +87,9 @@ module "stack" {
   api_reserved_concurrency = 5
   ops_reserved_concurrency = 1
   image_uri                = var.image_uri
+  domain                   = var.domain
+  docs_certificate_arn     = var.docs_certificate_arn
+  zone_id                  = var.zone_id
 }
 
 output "stack" {
@@ -79,6 +100,9 @@ output "stack" {
     ops_function               = module.stack.ops_function
     public_bucket              = module.stack.public_bucket
     distribution_id            = module.stack.distribution_id
+    docs_url                   = module.stack.docs_url
+    docs_bucket                = module.stack.docs_bucket
+    docs_distribution_id       = module.stack.docs_distribution_id
     parameters_entered_by_hand = module.stack.parameters_entered_by_hand
   }
 }

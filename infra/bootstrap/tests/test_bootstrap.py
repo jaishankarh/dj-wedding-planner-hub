@@ -174,6 +174,27 @@ class StagingPermissions(unittest.TestCase):
                                       arn("lambda", "function:wedding-staging-api", "us-east-1"),
                                       {"aws:RequestedRegion": "us-east-1"}))
 
+    def test_manages_the_docs_edge_function_and_key_store(self):
+        """Spec 0.4 #95: CloudFront functions and key-value stores carry no tags, so they are
+        allowed by name (functions) or id (stores); the stores' data API is global."""
+        r = self.role
+        us = {"aws:RequestedRegion": "us-east-1"}
+        fn = f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-staging-docs-pass"
+        kvs = f"arn:aws:cloudfront::{ACCOUNT_ID}:key-value-store/abc-123"
+        self.assertTrue(r.can("cloudfront:CreateFunction", fn))
+        self.assertTrue(r.can("cloudfront:PublishFunction", fn))
+        self.assertTrue(r.can("cloudfront:CreateKeyValueStore", kvs))
+        self.assertTrue(r.can("cloudfront-keyvaluestore:PutKey", kvs, us))
+        self.assertTrue(r.can("cloudfront-keyvaluestore:DeleteKey", kvs, us))
+        self.assertFalse(r.can("cloudfront:UpdateFunction",
+                               f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-docs-pass"))
+        self.assertFalse(r.can("cloudfront:DeleteFunction",
+                               f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-docs-pass"))
+
+    def test_staging_deploys_may_publish_to_the_docs_bucket_only_in_staging(self):
+        self.assertTrue(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-staging-docs-1/index.html"))
+        self.assertFalse(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-production-docs-1/index.html"))
+
     def test_staging_dns_records_only(self):
         zone = "arn:aws:route53:::hostedzone/Z1"
         records = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
@@ -196,6 +217,11 @@ class ProductionPermissions(unittest.TestCase):
         self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
         new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"
         self.assertTrue(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
+
+    def test_publishes_docs_to_the_key_store_through_the_global_api(self):
+        self.assertTrue(self.role.can("cloudfront-keyvaluestore:PutKey",
+                                      f"arn:aws:cloudfront::{ACCOUNT_ID}:key-value-store/abc-123",
+                                      {"aws:RequestedRegion": "us-east-1"}))
 
     def test_stays_in_mumbai(self):
         self.assertFalse(self.role.can("lambda:CreateFunction", arn("lambda", "function:x", "us-east-1"),

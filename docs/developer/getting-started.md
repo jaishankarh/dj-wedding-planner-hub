@@ -15,7 +15,7 @@ Once, in the Claude Code cloud environment's settings, set the setup script to:
 scripts/dev/setup.sh
 ```
 
-It installs PostgreSQL 16, uv, the API's Python dependencies, the web app's Node dependencies (`web/`) and Playwright with Chromium, and is cached between sessions. If Playwright's download host is blocked by the environment's network settings, it warns and carries on; Playwright then uses an installed Chrome or Chromium (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Allow `cdn.playwright.dev` to get Playwright's own Chromium.
+It installs PostgreSQL 16, uv, the API's Python dependencies, the docs site tooling (`docs-site/`, pinned MkDocs Material from PyPI), the web app's Node dependencies (`web/`) and Playwright with Chromium, and is cached between sessions. If Playwright's download host is blocked by the environment's network settings, it warns and carries on; Playwright then uses an installed Chrome or Chromium (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Allow `cdn.playwright.dev` to get Playwright's own Chromium.
 
 Each session then starts itself: the SessionStart hook in `.claude/settings.json` runs `scripts/dev/session-start.sh`, which starts Postgres, creates the `wedding_dev` database, migrates (writing the Environment Marker `dev`) and seeds. Running it again does nothing extra.
 
@@ -25,18 +25,19 @@ From the repo root:
 
 | Command | What it does |
 | :-- | :-- |
-| `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, and the web app's type-check, lint, unit and Playwright tests |
+| `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, the strict docs builds, and the web app's type-check, lint, unit and Playwright tests |
 | `scripts/dev/run.sh` | The API and web app together against the seed data: open `http://127.0.0.1:5173`; the API is under `/api` |
 | `scripts/dev/screenshots.sh [out-dir] [route ...]` | 390 px phone screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`) |
+| `scripts/dev/docs.sh preview` | Build the docs site and serve it at `http://127.0.0.1:8002` (manuals at `/manuals/`); `docs.sh build` only builds. See [features/docs-site.md](features/docs-site.md) |
 | `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
-| `uv run --project api wedding-ops migrate\|seed\|reset-and-seed` | The ops entrypoint |
+| `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
 
-**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five jobs: `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
+**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five required jobs (plus `docs-build`, the two strict docs builds, which is not yet required): `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
 
 ## On a computer (Codespaces)
 
@@ -109,7 +110,8 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 - The job that signs in to AWS must be written in the trusted workflow file itself, not in a reusable workflow. `job_workflow_ref` names the file that defines the job. Renaming a workflow file means changing `infra/bootstrap/locals.tf` and its tests, then re-running the bootstrap first.
 - Staging resources are named `wedding-staging-…` and tagged `wedding-env = staging`. Production resources are named `wedding-production-…` and tagged `wedding-env = production`. SSM parameters go under `/wedding/staging/` and `/wedding/production/`.
 - Secret values are never managed by OpenTofu: it doesn't create `SecureString` parameters, so values never reach state.
-- **Known gap:** CloudFront origin access controls, cache policies and response-headers policies have neither names nor tags that IAM can match, so the staging role can edit any of them. The production stack's `tofu plan` shows drift if one changes.
+- **Docs hosting (#95):** after pulling this change, **re-apply the bootstrap** (the staging role gains edge-function and key-value-store permissions, and `cloudfront-keyvaluestore` joins the region-free services). Also set the repository variables the deploy workflows read (`AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`).
+- **Known gap:** CloudFront key-value stores are named by id, so the staging role can edit any of them. CloudFront origin access controls, cache policies and response-headers policies have neither names nor tags that IAM can match, so the staging role can edit any of them. The production stack's `tofu plan` shows drift if one changes.
 
 ### Stacks and the SSM parameters you enter by hand
 
@@ -119,5 +121,20 @@ The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/sta
 | :-- | :-- | :-- |
 | `/wedding/<env>/database-url` | the API function | Supabase **transaction pooler** URL for the app role |
 | `/wedding/<env>/ops/migrator-database-url` | the ops function only | Supabase **session pooler** URL for the migrator role |
+
+Staff sign-in needs more parameters, and the app **refuses to start** in staging and production without them (the message names the setting and what is wrong, never a value). Under `/wedding/<env>/` (the API reads them):
+
+| Parameter | Value |
+| :-- | :-- |
+| `/wedding/<env>/code-hash-key` | SecureString, at least 32 random characters, never reused: hashes One-Time Codes |
+| `/wedding/<env>/docs-pass-key` | SecureString, at least 32 random characters, a different value: signs Docs Passes |
+| `/wedding/<env>/app-origin` | the public origin, `https://staging.<domain>` or `https://<domain>`, so the cross-origin check compares against it, not the function's Host |
+| `/wedding/<env>/super-admin-email` and `/wedding/<env>/super-admin-name` | the Super Admin's address and name |
+
+**Staging only:** `/wedding/staging/email-allow-list` (the mailboxes staging may email, comma-separated, e.g. the family mailbox) and `/wedding/staging/family-mailbox` (the one real inbox every staging seed address is a `+tag` of). The API **refuses to start in staging** without `email-allow-list`; staging sends to those mailboxes (any `+tag`) and refuses everyone else, with `[TEST]` on every subject ([staging-safety.md](features/staging-safety.md)). Enter both again under `/wedding/staging/ops/` for the ops function (the seed reads them). Production has no allow-list.
+
+Enter `super-admin-email` and `super-admin-name` again under `/wedding/<env>/ops/` too: the ops function reads only that path, and its `ensure-super-admin` command (run by every deploy right after the database step) creates the account from them. If a Super Admin with a different email already exists the command refuses, so changing the value never hands the wedding over by accident; moving the Super Admin is a deliberate act. Dev needs none of this: it uses fixed invented values and never calls SSM.
+
+The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at least 32 random characters, different in each environment), `/wedding/<env>/docs-origin` (the docs host's origin, e.g. `https://docs.<domain>`) and, so the pass reaches the docs host, `/wedding/<env>/docs-cookie-domain` (the wedding domain, e.g. `<domain>`). In staging and production the API refuses to start without the key and the origin (in dev they have fixed values); `docs-cookie-domain` is not checked, but without it the pass never reaches the docs host. Once the stack has a `domain`, it writes `docs-origin` and `docs-cookie-domain` itself; only `docs-pass-key` (and `docs-pass-previous-key` during a rotation) is entered by hand. Pushing to `main` (staging) or running **Deploy production** copies the key into the docs site's key-value store ([hosting](features/docs-site.md#hosting)). See [Docs Pass](features/docs-pass.md), including key rotation.
 
 The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).

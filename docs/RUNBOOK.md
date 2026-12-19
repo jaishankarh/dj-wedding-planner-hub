@@ -28,7 +28,7 @@ In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end
 
 ## Restore the latest backup into a new database
 
-Full details: [`ops/db-backup/README.md`](../ops/db-backup/README.md).
+Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md).
 
 1. Create an empty PostgreSQL, e.g. a new Supabase project in Mumbai, or AWS RDS in `ap-south-1` with *Publicly accessible* on.
 2. Fetch and restore the newest backup:
@@ -41,6 +41,32 @@ Full details: [`ops/db-backup/README.md`](../ops/db-backup/README.md).
 4. Open the app and check the Household count.
 
 You lose at most the changes since the last hourly backup.
+
+## A staff person lost a device
+
+Use this when a phone is lost or stolen, or someone can't reach their own devices. Sessions are server-side, so signing out takes effect on the very next request from that device. (The docs site may keep working for up to 15 minutes more, because of the Docs Pass.)
+
+1. If the person can still sign in on another device, they open the home screen and tap **Sign out other devices** (manual: *Your devices*). Done.
+2. Otherwise a Tech Deputy runs the ops command for that person's email: `uv run --project api wedding-ops sign-out-person --email <address>` in a cloud session against dev, or for staging and production invoke the ops function with `{"command": "sign-out-person", "email": "<address>"}` (GitHub Actions' ops invoke step or the Lambda console). Never paste the address into chat or issues.
+3. The report is `{"command": "sign-out-person", "result": "signed-out", "sessions_ended": N}`: a count only. `0` means they had no live session (or the address has no account). It is safe to run again.
+4. Ask the person to sign in again with a new code. If the phone was stolen and the email app on it is unlocked, they should also secure their email account. If they are no longer to have access, the Super Admin deactivates them (Spec 1.1's People screen); the command also works on deactivated people.
+
+## A staff person can't sign in
+
+1. Ask what the screen says. *"That code isn't right"*, *"expired"*, *"already used"* or *"a newer code was sent"* mean they need one **Send a new code** and must use only the latest email. After 5 wrong tries a code is dead. *"Too many requests"* clears within an hour (5 requests per address and 30 per network address per hour).
+2. No email at all: follow [Sign-in codes aren't arriving](#sign-in-codes-arent-arriving).
+3. The app gives the same answer for every address, so it never says whether someone is known. Check the person is active (Spec 1.1's People screen; until then, ask a developer) and that they are using the address the families gave. Deactivated people are refused on purpose.
+4. Their phone was lost: [A staff person lost a device](#a-staff-person-lost-a-device).
+5. The Super Admin's address is fixed by the deployment settings (`super-admin-email`). There is no break-glass sign-in that skips email: if the Super Admin can't read that mailbox, recover the mailbox first.
+
+## Sign-in codes aren't arriving
+
+People already signed in are **not** affected: a Session lasts 30 days and keeps working even if email is down. Only new sign-ins fail.
+
+1. Check the logs for `sign-in code sent` (mail handed to SES) or `sign-in code not sent` (the send failed; the caller never sees this). Lines carry a user id, never an address. Nothing at all means the request never got past the rate limit or the address is unknown or deactivated.
+2. If sends fail, follow [Email isn't going out](#email-isnt-going-out): SES out of the sandbox, not paused, `codes@` sending from the verified domain, bounce and complaint rates.
+3. In **staging** only the family mailbox (any `+tag`) is mailed; everything else is refused and logged as `staging email refused` with no address. Check `email-allow-list` in SSM, and look for `[TEST]` in the subject.
+4. Tell the person to ask for one new code and wait: asking again voids the earlier code, so the newest email is the only one that works.
 
 ## Email isn't going out
 
@@ -61,6 +87,14 @@ You lose at most the changes since the last hourly backup.
 1. Rotate it at the provider (AWS access key, Supabase password, Google Maps key).
 2. Update the value in **SSM Parameter Store**. Never paste it into chat or the repo.
 3. Redeploy the API so it reads the new value.
+
+## Rotate the Docs Pass key
+
+Do this when the key may have leaked, or on a schedule. Nobody is signed out of the app; docs readers may be sent back through the app once (a second).
+
+1. Set `/wedding/<env>/docs-pass-previous-key` to the **current** key's value, then set `/wedding/<env>/docs-pass-key` to a new random key of 32+ characters (SSM Parameter Store, SecureString).
+2. Redeploy that environment (staging: push to `main`; production: run **Deploy production**; either one also copies both keys into the docs site's key-value store): the API reads the new key and the edge function's key-value store is filled with both.
+3. After 15 minutes (every old pass has expired) delete `docs-pass-previous-key` and redeploy (this removes it from the key-value store too). Details and the reasons for the order: [Docs Pass](developer/features/docs-pass.md#rotating-the-key).
 
 ## Budget alert email arrived
 
