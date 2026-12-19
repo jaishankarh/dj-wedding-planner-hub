@@ -8,6 +8,9 @@ import { routes } from "./routes";
 const ANDROID_PHONE =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 const outDir = resolve(process.env.SCREENSHOT_DIR ?? "screenshots");
+// Set by `scripts/dev/screenshots.sh --base-url`: a deployed stack has no dev outbox to sign in
+// with, and must be shown as it is, so only signed-out routes without a faked config are taken.
+const remote = !!process.env.SCREENSHOT_BASE_URL;
 const wanted = process.env.ROUTES ? process.env.ROUTES.split(",").map((r) => r.trim()) : Object.keys(routes);
 
 for (const name of wanted) {
@@ -15,6 +18,7 @@ for (const name of wanted) {
     const route = routes[name];
     expect(route, `unknown route name "${name}"; add it to web/e2e/routes.ts`).toBeDefined();
     const { path, signedIn, otherDevices = 0, environment, click = [] } = typeof route === "string" ? { path: route, signedIn: false, otherDevices: 0, environment: undefined, click: [] } : route;
+    test.skip(remote && (!!signedIn || otherDevices > 0 || !!environment), `"${name}" needs the dev stack (signs in or fakes config.json)`);
     mkdirSync(outDir, { recursive: true });
     for (let n = 0; n < otherDevices; n++) {
       const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
