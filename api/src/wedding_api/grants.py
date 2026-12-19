@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 import sqlalchemy as sa
 
-from . import permissions
+from . import permissions, role_defaults
 from .permissions import REGISTRY, SUPER_ADMIN
 
 NOTE_MAX = 200
@@ -112,7 +112,7 @@ def grant(
         raise GrantError("person_not_active", 409)
     if person.role == SUPER_ADMIN:
         raise GrantError("holds_everything")
-    if person.role in entry.default_roles:
+    if person.role in role_defaults.default_roles(conn, permission):
         raise GrantError("already_held_by_role", 409)
     live = conn.execute(
         sa.text("SELECT 1 FROM grants WHERE user_id = :u AND permission = :p AND revoked_at IS NULL"),
@@ -169,6 +169,7 @@ def _holdings(conn: sa.Connection, person_id: uuid.UUID | None = None) -> list[d
     `source` is `super_admin` (holds every Permission), `role_default`, `granted` or `via_request`.
     A Permission held two ways appears twice. Deactivated people hold nothing, as in `Access`.
     """
+    defaults = role_defaults.default_roles_map(conn)
     where = "WHERE u.id = :id" if person_id else ""
     people = conn.execute(
         sa.text(f"SELECT u.id, u.name, u.email, u.role, u.active, u.reports_to FROM users u {where} ORDER BY lower(u.name), u.id"),
@@ -192,7 +193,7 @@ def _holdings(conn: sa.Connection, person_id: uuid.UUID | None = None) -> list[d
             if p.role == SUPER_ADMIN:
                 held = [{"permission": name, "source": "super_admin"} for name in sorted(REGISTRY)]
             else:
-                held = [{"permission": name, "source": "role_default"} for name, e in sorted(REGISTRY.items()) if p.role in e.default_roles]
+                held = [{"permission": name, "source": "role_default"} for name in sorted(REGISTRY) if p.role in defaults[name]]
                 for g in by_user.get(p.id, []):
                     held.append({
                         "permission": g.permission,

@@ -171,3 +171,25 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 - *A screen says "You don't have permission to do this"*: you opened a link (a bookmark, an old message) to something your access doesn't include. Tap **See what you can do**, and ask the Super Admin if you think you should have it.
 - *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
+
+
+## Enter RSVPs: rules and requests
+
+**What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). By default nobody holds it; Admins and Inviters may ask, with a short reason, and you approve or decline. You can also make a whole Role hold it, and take it away again.
+
+**Who can do it:** only you, the Super Admin.
+
+**Steps**
+
+1. On the home screen tap **Enter RSVPs requests**.
+2. **A request:** under **Requests** you see who asked, their Role and why. Tap **Approve**: they can enter RSVPs on their next tap, and My access and the grant history say it came from a request, with their reason. Or add a note (optional) and tap **Decline**: nothing is granted and they see your note and may ask again later. Decided requests are under **Decided**.
+3. **Who may ask:** under **Rules**, tick the Roles that may ask (Admin and Inviter at first) and add named people from other Roles. Untick or remove to stop new requests; a request already waiting stays in the queue.
+4. **Holds it by default:** tick a Role to give Enter RSVPs to everyone with that Role at once. Unticking removes it from every one of them. A Role default can't be taken from one person alone: untick the Role, then grant it to the people who should keep it from the People screen.
+5. **Taking it away from one person:** under **Who holds it**, tap **Revoke** on someone who was granted it or approved by request, add a note if you like and tap **Confirm revoke**. They can ask again.
+
+**If something goes wrong**
+
+- *"That request was already decided"*: you or another tab decided it. Reload.
+- *Approve says "Their Role already has it"*: you made their Role a default holder after they asked. Nothing was granted and the request is still waiting; decline it with a note, or ignore it.
+- *Approve says "That person is deactivated"*: reactivate them first, or decline.
+- *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.

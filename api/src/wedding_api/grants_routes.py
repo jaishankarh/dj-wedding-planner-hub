@@ -23,7 +23,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import grants
+from . import grants, role_defaults
 from .auth import COOKIE, NotSignedIn
 from .permissions import REGISTRY, ROLES, SUPER_ADMIN
 from .route_policy import FORBIDDEN_BODY, require
@@ -67,11 +67,13 @@ def grants_router(engine: sa.Engine) -> APIRouter:
 
     @router.get("/api/access/permissions")
     def catalogue(actor=require("manage_permissions")):
+        with engine.connect() as conn:
+            defaults = role_defaults.default_roles_map(conn)
         return {
             "permissions": [
                 {
                     "name": p.name, "group": p.group, "description": p.description, "takes_scope": p.takes_scope,
-                    "grantable_by": list(p.grantable_by), "default_roles": sorted(p.default_roles),
+                    "grantable_by": list(p.grantable_by), "default_roles": sorted(defaults[p.name]),
                 }
                 for p in sorted(grants.grantable_permissions(SUPER_ADMIN), key=lambda p: (p.group, p.name))
             ]

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { RsvpRequestCard } from "./RsvpAccess";
 import { navigate } from "./router";
 
 // My access: my Role and every Permission I hold, with where each came from. The Super Admin also
@@ -63,6 +64,8 @@ export function MyAccess() {
         </ul>
         {mine && mine.held.length === 0 && <p className="text-base text-stone-600">You don't hold any Permissions yet.</p>}
       </section>
+
+      <RsvpRequestCard />
 
       {bundles && (
         <section aria-labelledby="bundles-heading" className="flex flex-col gap-3">

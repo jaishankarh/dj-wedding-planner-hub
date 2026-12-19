@@ -79,6 +79,10 @@ The Super Admin changing a value anyone else set. The value becomes read-only to
 **Enter RSVPs**:
 The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
 
+**Enter RSVPs Request**:
+An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
+_Avoid_: access request, permission request
+
 **Approve Travel & Stay**:
 The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
 
