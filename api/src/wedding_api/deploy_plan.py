@@ -22,6 +22,7 @@ import sys
 from datetime import date
 
 PRODUCTION = "production"
+MAIN_REF = "refs/heads/main"
 MAIN_TO_STAGING = "main-to-staging"
 BRANCH_TO_STAGING = "branch-to-staging"
 KINDS = (MAIN_TO_STAGING, BRANCH_TO_STAGING, PRODUCTION)
@@ -63,6 +64,8 @@ def plan(request: dict, facts: dict) -> dict:
     reasons: list[str] = []
     forced = False
     if kind == PRODUCTION:
+        if facts["workflow_ref"] != MAIN_REF:
+            reasons.append(f"Deploy production runs only from main, not {facts['workflow_ref']}")
         if facts["commit_on_main"] is not True:
             reasons.append("production deploys only from a commit on main")
         if failed:
@@ -100,6 +103,7 @@ def plan(request: dict, facts: dict) -> dict:
         "image": "reuse" if reuse_image else "build",
         "steps": _steps(kind, rollback, reuse_image) if go else [],
         "notifications": notifications,
+        "previous_release": facts.get("previous_release") or None,
         "request": request,
     }
 
@@ -162,6 +166,8 @@ def _validate(request: dict, facts: dict) -> None:
             raise PlanInputError(f"facts.checks.{name} must be pass, fail or missing")
 
     production = request["kind"] == PRODUCTION
+    if production and (not isinstance(facts.get("workflow_ref"), str) or not facts["workflow_ref"]):
+        raise PlanInputError("facts.workflow_ref (the ref Deploy production ran from) is required for production")
     for key in ("commit_on_main", "database_revision_known", "production_image_exists"):
         if (production or key in facts) and not isinstance(facts.get(key), bool):
             raise PlanInputError(f"facts.{key} must be true or false")

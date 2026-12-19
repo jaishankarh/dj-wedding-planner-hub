@@ -147,13 +147,44 @@ scripts/dev/screenshots.sh --base-url "$URL" .dev/staging-shots status sign-in
 - *The run fails at "Assume role"*: the repository variable `AWS_ROLE_DEPLOY_STAGING` is missing, or the bootstrap wasn't re-applied after a workflow rename ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)).
 - *A step fails*: the runner's line names it. `FAIL reset-and-seed ... refused` means staging's Environment Marker isn't `staging`: stop and tell the builder. A smoke failure: [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 
+## Deploy production
+
+**Deploy production** puts a commit on `main` on the real site. Only the builder and the Tech Deputies (write access) can run it, and an agent only on the builder's own command in chat naming production (ADR-020). Production deploys wait for each other and are never cancelled mid-run.
+
+**By hand (GitHub web or mobile):** Actions → **Deploy production** → **Run workflow** → leave "Use workflow from" on `main` → leave **commit** empty for the tip of `main` (or a commit on `main`), fill in **requested_by** and **reason** → Run. The run summary shows the Deploy Plan (Go or Stop, with reasons and every check), then the runner's steps; the last line names the address and Release. Every run, whatever its result, comments on the pinned **Production deploy log** issue and mentions the Tech Deputies.
+
+**By an agent** (only on the builder's command; first post one line in chat: what changes and which commit):
+
+```sh
+R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+gh api -X POST "repos/$R/actions/workflows/deploy-production.yml/dispatches" -f ref=main \
+  -f 'inputs[commit]=<full sha on main, or leave out for the tip>' \
+  -f 'inputs[requested_by]=Jaishankar in chat via Claude' -f 'inputs[reason]=<what the builder asked for>'
+sleep 10
+ID=$(gh api "repos/$R/actions/workflows/deploy-production.yml/runs?branch=main&event=workflow_dispatch&created=%3E%3D$SINCE" --jq '.workflow_runs[0].id')
+gh run watch "$ID" --exit-status --interval 30
+gh run view "$ID" --log | grep -E 'Deploy Plan|Run the plan' | cut -f3- | tail -80
+```
+
+Report back with the run link, the plan's decision and the deploy-log comment.
+
+**If something goes wrong**
+
+- *Stopped: "production deploys only from a commit on main"*: the commit isn't on `main`. Merge it first, then deploy the commit on `main`.
+- *Stopped: "required checks did not pass: …"*: fix those checks on `main` first (forcing arrives with #108).
+- *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
+- *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable. Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
+- *A step fails* (`FAIL <step>: <why>`): the old Release keeps running unless the failure came after `switch-api`; fix forward, or roll back (below).
+- *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
+
 ## Roll back a bad release
 
-GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main`. Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
+GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main` (the Production deploy log shows which Release was live before). Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
 
 ## Forced deploy (checks failing, fix is urgent)
 
-GitHub → Actions → **Deploy production** → **Run workflow** with **force** ticked, or tell Claude "force prod". It deploys even if tests or security scans fail, marks the run FORCED, notifies the Tech Deputies and opens a `forced-deploy` issue. Use it only when guests are blocked and the failure is unrelated to the fix; fix the checks the same day.
+Not yet built (#108): today Deploy production has no **force** input and a failed check always stops it. Once built: GitHub → Actions → **Deploy production** → **Run workflow** with **force** ticked, or tell Claude "force prod". It deploys even if tests or security scans fail, marks the run FORCED, notifies the Tech Deputies and opens a `forced-deploy` issue. Use it only when guests are blocked and the failure is unrelated to the fix; fix the checks the same day.
 
 ## Infrastructure changes
 

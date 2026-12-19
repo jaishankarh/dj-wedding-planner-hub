@@ -2,7 +2,7 @@
 
 **What it does:** decides, for every deploy to staging or production, whether it may go and what it does. The rules live in one tested, pure function, the **Deploy Plan**; the deploy workflows only gather facts, ask for a plan and execute its steps. It covers the production gate, the Forced Deploy, the Change Freeze, rollbacks to an earlier Release and notifying the Tech Deputies.
 
-Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy runner), #104 (Deploy branch to staging). The `main` and production workflows, the deploy log and the `forced-deploy` issue handling come with the later Spec 0.1 tickets and will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
+Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy runner), #104 (Deploy branch to staging), #105 (Deploy to staging from `main`), #107 (Deploy production and the Production deploy log). Forcing, the Change Freeze in the workflow and rollback (#108, #109) will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
 
 ## The rules
 
@@ -10,6 +10,7 @@ The three kinds of deploy are `main-to-staging` (every push to `main`, once CI h
 
 | Rule | Production | `main-to-staging` | `branch-to-staging` |
 | :-- | :-- | :-- | :-- |
+| The run must be from `main` (`workflow_ref`) | Stops otherwise (the OIDC trust refuses the role there anyway) | (always is) | No |
 | The commit must be on `main` | Stops otherwise | (always is) | No |
 | Every required check must pass (missing counts as failed) | Stops otherwise, unless `force`: then it goes as a **Forced Deploy**, marked FORCED with the failed checks listed | Stops otherwise (CI must have passed); `force` is ignored | Goes anyway and reports the check results |
 | Change Freeze: from `CHANGE_FREEZE_FROM` (inclusive), no pending contract migration | Stops, **even when forced**. A migration without `phase = "expand"` counts as contract. Expand migrations and rollbacks go. | Not frozen | Not frozen |
@@ -52,20 +53,23 @@ Input:
     "actor": "<github login that started the run>"
   },
   "facts": {
+    "workflow_ref": "refs/heads/main",
     "commit_on_main": true,
     "checks": {"api-tests": "pass", "web-tests": "fail", "e2e-tests": "missing"},
     "change_freeze_from": "2027-01-08",
     "today": "2027-01-10",
     "pending_migrations": [{"revision": "0003", "phase": "expand"}],
     "database_revision_known": true,
-    "production_image_exists": false
+    "production_image_exists": false,
+    "previous_release": "<sha live before this deploy>"
   }
 }
 ```
 
 - `checks` values are `pass`, `fail` or `missing`; a required check left out is missing; extra checks are reported but never stop a deploy.
 - `change_freeze_from` is the `CHANGE_FREEZE_FROM` repository variable; empty or `null` means no freeze. `today` is required for production when it is set.
-- For production, `commit_on_main`, `database_revision_known` and `production_image_exists` are required booleans. Staging kinds may leave out every fact except `checks` (the staging role can't see production's ECR anyway).
+- For production, `workflow_ref` (the ref Deploy production ran from, `GITHUB_REF`) is a required string, and `commit_on_main`, `database_revision_known` and `production_image_exists` are required booleans.
+- `previous_release` (optional; the Release live before this deploy, from production's `/api/health`) isn't a rule: the plan echoes it as `previous_release` (else `null`) for the deploy log's compare link. Staging kinds may leave out every fact except `checks` (the staging role can't see production's ECR anyway).
 - `requested_by`, `reason` and `actor` are a record for the deploy log, not a control: the controls are write access, the OIDC trust and the checks.
 
 Output (a forced production deploy):
@@ -82,6 +86,7 @@ Output (a forced production deploy):
   "image": "build",
   "steps": ["build-image", "build-web", "apply-infra", "migrate", "switch-api", "publish-web", "smoke"],
   "notifications": ["deploy-log-comment", "mention-tech-deputies", "open-forced-deploy-issue"],
+  "previous_release": "<sha>",
   "request": {"kind": "production", "commit": "<sha>", "...": "echoed as given"}
 }
 ```
@@ -134,6 +139,64 @@ Tests: `api/tests/test_deploy_staging_workflow.py` (offline, YAML only): the `wo
 
 Tests: `api/tests/test_deploy_branch_staging_workflow.py` (offline, YAML only): `workflow_dispatch` only with an optional empty `ref`; the target checkout; the staging role and no other, no secrets; the job in this file; the shared queue, equal to `deploy-staging.yml`'s; every step that pipes runs with `pipefail`; every workflow file parses as YAML; its scripts call only `wedding-deploy-checks`, `wedding-deploy-plan` (kind `branch-to-staging`, `--summary` to the run summary) and `wedding-deploy-run`, with no `tofu`, `docker`, `aws`, `npm`, step names, `decision` or branching; the summary before the run. Real staging runs prove the rest.
 
+## Deploy production
+
+**What it does:** puts a commit on `main` on production (Spec 0.1, #107; ADR-017, ADR-020). `.github/workflows/deploy-production.yml`, `workflow_dispatch` only: the builder or a Tech Deputy in GitHub (web or mobile), or an agent on the builder's own command in chat (AGENTS.md). How people start it: [RUNBOOK → Deploy production](../../RUNBOOK.md#deploy-production) and the Super Admin manual. Forcing (#108) and rollback (#109) come later; today `force` is always `false`.
+
+- **Inputs:** `commit` (default empty: the tip of `main`, the commit the run started on), `requested_by` (default: whoever started the run), `reason`. The run is titled `Deploy <commit or main> to production`.
+- **Four jobs**, so that code not on `main` never runs where the production role can be had (any step of a job with `id-token: write` could ask for it):
+
+| Job | AWS role | Does |
+| :-- | :-- | :-- |
+| `production-facts` (`facts`) | none (`contents: read`, `checks: read`) | Checks out the tooling (this run's commit) and the target in `target/`. Gathers `commit_on_main` (`gh api compare/main...<commit>` → `wedding-deploy-production-facts on-main`), the check results (`wedding-deploy-checks`), the target's migration chain (`wedding-deploy-facts --chain --script-location target/api/src/wedding_api/migrations`: the target's Python runs here), `workflow_ref` (`GITHUB_REF`), `change_freeze_from` (`vars.CHANGE_FREEZE_FROM`) and `today` (in India). Outputs the full commit, the facts and the chain. |
+| `deploy-production` (`deploy`) | production | Starts the runner log, assumes `vars.AWS_ROLE_DEPLOY_PRODUCTION`, then with this checkout's (main's) tooling and `infra/production` only: `wedding-deploy-production-facts live` ([production facts](#production-facts)), the plan (`production`) into the run summary, then `wedding-deploy-run` with `--web-dir target/web --api-dir target/api --infra-dir target/infra`. Only the runner touches the target, and it refuses a stopped plan, so a stop fails this job. Outputs the plan. |
+| `production-deploy-log` (`log`) | none (`contents: read`, `issues: write`) | `if: always()`: renders the comment with `wedding-deploy-log` ([the deploy log](#the-production-deploy-log)), adds it to the run summary and posts it on issue `vars.DEPLOY_LOG_ISSUE`. An unset variable fails the step by name (`${DEPLOY_LOG_ISSUE:?…}`). |
+| `publish-docs-production` (`docs`) | production | After a deploy that went out only (`needs: deploy`): publishes the docs of the deployed commit. |
+
+- **Its own image and bundle:** the runner builds `wedding-production-app:<commit>` and the web bundle from `target/`; nothing a staging run built is used. An existing production image for the commit is reused (the plan's `image: reuse`).
+- **Queue:** concurrency group `deploy-production`, `cancel-in-progress: false`: production runs never overlap and none is cancelled mid-run.
+- **Trust:** the production role trusts this file on `refs/heads/main` only (`sub_production` in `infra/bootstrap/locals.tf`), so the `deploy` and `docs` jobs must stay in this file. Started from another branch, the role is refused at "Assume role" and the log says the run failed before a plan; the plan's own `workflow_ref` rule is the second lock.
+- **Permissions:** the workflow default is `contents: read`; each job adds only what it needs (above).
+
+Tests: `api/tests/test_deploy_production_workflow.py` (offline, YAML only): `workflow_dispatch` with `commit`, `requested_by`, `reason`; its own never-cancelled queue; the production role and no other, no secrets; the jobs in this file; `id-token: write` exactly on the jobs that assume the role; the facts job has no role and gathers `on-main`, checks, the chain from `target/api` and `GITHUB_REF`; the deploy job touches nothing in `target/` before "Run the plan"; scripts call only the deploy commands, with no `tofu`, `docker`, `aws`, `npm`, `migrate`, `decision`, `refs/heads/main` or branching; the plan in the summary before the run; the log job on `always()`, with the variables, inputs and job results, and failing loudly without `DEPLOY_LOG_ISSUE`; docs only after the deploy; `pipefail`; the runner log started first.
+
+## Production facts
+
+**What it does:** gives a production plan the facts only GitHub and the live stack know (#107). `api/src/wedding_api/deploy_production_facts.py`, two subcommands for the two jobs above:
+
+```sh
+gh api "repos/<owner>/<repo>/compare/main...<commit>" > compare.json
+uv run --project api wedding-deploy-production-facts on-main compare.json
+#  {"commit_on_main": true}: the compare status is identical or behind (main's tip contains it)
+
+uv run --project api wedding-deploy-facts --chain --script-location target/api/src/wedding_api/migrations > chain.json
+uv run --project api wedding-deploy-production-facts live --migrations chain.json --commit <sha> [--state-bucket B] [--infra-dir infra]
+#  {"production_image_exists", "pending_migrations", "database_revision_known", "previous_release"}
+```
+
+- `live` needs the production role. It runs `tofu init` and `tofu output -json` in this checkout's `infra/production` (never the target's), reads the stack's `url`, GETs `<url>/api/health` and asks ECR whether `wedding-production-app:<commit>` exists (no registry: no image). With no stack yet (the first deploy) the database counts as empty: every migration pending, no previous Release.
+- Pending migrations and the rollback flag come from `deploy_facts.facts_from_chain(chain, schema_revision)`, which gives the same answers as `migration_facts` from the scripts (a test compares them).
+- **A live stack that can't say its schema revision stops the deploy** (exit 2, `{"error": …}`): `/api/health` not 200, not JSON or without `schema_revision` (the database is down). Guessing could skip a migration or miss a contract migration in the Change Freeze.
+- JSON goes to stdout; tofu's output goes to stderr. `--state-bucket` defaults to `$TOFU_STATE_BUCKET`; without either it exits 2.
+
+Tests: `api/tests/test_deploy_production_facts.py` (compare statuses; the command and its refusal of other JSON; first deploy; a live stack's revision and Release; an unknown revision is a rollback; an existing production image; only the production registry is asked; database down, no answer, not JSON; the tofu commands; an empty state; the state bucket required) and `api/tests/test_deploy_facts.py` (`--chain`, `facts_from_chain`).
+
+## The Production deploy log
+
+**What it does:** one comment per Deploy production run on the pinned **Production deploy log** issue (#77; its number is `vars.DEPLOY_LOG_ISSUE`, set in #71), so the builder and the Tech Deputies see every production change and its result (ADR-017). `api/src/wedding_api/deploy_log.py`:
+
+```sh
+uv run --project api wedding-deploy-log --plan plan.json --commit <sha> --actor <login> \
+  --facts-result success --deploy-result failure --run-url <url> --repo-url <url> \
+  [--requested-by TEXT] [--reason TEXT] [--tech-deputies "alice, @bob"]
+```
+
+- Says: the commit (linked), who asked (`requested_by`, else the person who started the run) and who started the run, the reason (else "(none given)"), the changes (a compare link from `previous_release`; "first Release" when nothing was live; "already live" when it is the same commit), the result and the run link.
+- Results: **Deployed to production** (with the steps); **Stopped by the Deploy Plan** (with its reasons); **Failed while deploying** or **Cancelled while deploying** (a go plan whose job didn't succeed); **Failed / Cancelled before a Deploy Plan was made** (no plan: the facts job, the role or the plan step failed; the plan file is missing, empty or not JSON).
+- Mentions every handle in `TECH_DEPUTIES` once (commas or spaces, with or without `@`) whenever the plan's notifications include `mention-tech-deputies` (every production plan) or there is no plan; an empty variable is said in the comment, not hidden.
+
+Tests: `api/tests/test_deploy_log.py`.
+
 ## Migration facts
 
 **What it does:** gives the Deploy Plan its two migration facts, `pending_migrations` and `database_revision_known`, without a database credential on the runner (Spec 0.1, ticket #70; #72 and #74 use it too). `api/src/wedding_api/deploy_facts.py`:
@@ -145,6 +208,7 @@ uv run --project api wedding-deploy-facts --current-revision <schema_revision fr
 - The runner reads `schema_revision` from the deployed stack's `/api/health` (no personal data, no credential), then asks the code it is about to deploy. Leave `--current-revision` out (or pass `none`) for an empty database: every migration is pending.
 - `pending_migrations`: the revisions after the stack's, oldest first, each with its `phase` (`null` when a revision declares none; the Deploy Plan counts that as contract).
 - `database_revision_known` is `false` when the stack's revision isn't in this code's migration chain. That is a rollback to an earlier Release: nothing is pending, and the Deploy Plan picks `skip-migrations-rollback`.
+- `--chain` prints every migration instead, oldest first with its phase (`{"migrations": [...]}`), and `--script-location` reads another checkout's migrations: Deploy production reads the target's chain where no AWS role can be had and works out the facts later with `facts_from_chain` (see [production facts](#production-facts)).
 - Prints JSON and exits 0. A broken migration chain exits 2 with `{"error": "..."}` on stderr, which must stop the deploy.
 
 Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty database, unknown revision, no phase, the repo's real migrations, the command).
@@ -329,6 +393,8 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 `api/tests/test_deploy_plan.py`: table tests through `plan()`, one case per rule (`ensure-super-admin` after the database step except on a rollback; production off `main`; failed, missing and absent checks; `force` and FORCED; contract and expand migrations in and out of the Change Freeze; `reset-and-seed` only for staging; `main-to-staging` versus `branch-to-staging` on failing CI; rollback skipping migrations; production image reuse and never for staging; notifications and the `forced-deploy` issue), plus the CLI through `main()` (stdin, file, `--required-checks`, malformed input). They need no database. Deploy workflow YAML is tested only for its promises (no rules in the YAML, the role, the queue: `api/tests/test_deploy_branch_staging_workflow.py`, above); real staging runs cover the rest. For `ci.yml`, only the promises other code relies on are tested (above). `--summary` has its own cases (a branch deploy with failing and missing checks, a stop with reasons, FORCED, the command).
 
+`api/tests/test_deploy_plan.py` also covers production's `workflow_ref` (a run from another branch stops; the fact is required) and the `previous_release` echo. Deploy production's own tests are listed under [Deploy production](#deploy-production), [Production facts](#production-facts) and [the deploy log](#the-production-deploy-log).
+
 `api/tests/test_deploy_runner.py` (deploy runner): `config.json` values for staging and production; the npm commands; cache headers and content types; nothing else uploaded; `index.html` last and old assets kept; the invalidation paths; dry run touches nothing; a failing build and a failing upload stop the run (exit 1, `index.html` not uploaded); unimplemented steps listed and nothing run; `--only`; a stopped plan; missing settings; the command (dry run from a file, a plan that isn't JSON); and `Boto3Cloud` under moto (S3 headers, CloudFront invalidation paths).
 
 `api/tests/test_deploy_runner_api.py` (deploy runner, API half), with a fake cloud, a fake shell for tofu and docker and a fake smoke check writing one call log: a staging deploy's every call in order; production migrating with a reused image; a rollback invoking nothing and still switching both functions; a refused `reset-and-seed` failing the run with its report before anything later; the first run on an empty account (registry applied, image pushed, then the rest with `image_uri`); an image already pushed not rebuilt; a failing apply stopping before the database; the smoke check last, retried, and failing the run; no database credential read; flags over stack outputs; `--state-bucket` required; a full dry run; the shapes of an ops failure; and `deploy_aws.Boto3Cloud` (ECR under moto, Lambda switch, failed update and `FunctionError` under botocore's Stubber).
@@ -341,7 +407,10 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 - The `noindex` header on staging is set by the CloudFront stack (a later Spec 0.1 ticket); until then the smoke check fails on staging by design. Reading a failed smoke check: [troubleshooting](../troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 - Deploy branch to staging can only be started once `deploy-branch-staging.yml` is on the default branch: GitHub lists and dispatches `workflow_dispatch` workflows only from there (a dispatch answers 404 before). After that, the branch it runs on must also have the file (merge `main` into older branches).
-- The production workflow (and how it gathers pending migrations with their phases, from the target code and the live `/api/health`) is a later Spec 0.1 ticket (#107); today `deploy-production.yml` only publishes the docs.
+- Deploy production has never run against AWS: until #96, #68, #80 and #71 are done it fails at its first AWS step, and its log comment fails until `DEPLOY_LOG_ISSUE` is set (#71). `force` and rollback arrive with #108 and #109.
+- A Deploy production run started from a branch other than `main` fails at "Assume role" (the OIDC trust), before the plan, so its log comment says it failed before a plan was made rather than giving the plan's `workflow_ref` reason.
+- When production's `/api/health` can't report its schema revision (database down), Deploy production stops at the live facts: bring the database back first. There is no override yet.
+- **Fixed: "Add the run to the summary" failed when the runner never ran.** The step runs on `always()` and `cat`s `run.txt`, which only "Run the plan" wrote; a run that failed earlier (an OIDC error, a stopped plan's input error) also failed the summary step with `No such file or directory`, burying the real failure. Every deploy job now starts with "Start the runner log" (`: > "$RUNNER_TEMP/run.txt"`), and `test_deploy_production_workflow.py` checks it in all three deploy workflows. See [troubleshooting](../troubleshooting.md#a-deploy-run-also-fails-at-add-the-run-to-the-summary).
 - Until the human setup is done (#96, #68, #80), every push to `main` starts a staging deploy that fails at its first AWS step (OIDC, or the database step without the Supabase credentials). That is expected; the docs job fails the same way until the role works.
 - A stopped `main-to-staging` plan shows as a failed run (the runner refuses a stopped plan), so a red CI on `main` gives a red staging deploy too, whose summary names the checks.
 - The stack's domain variables (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) aren't passed by the workflow yet: they arrive with the domain (#66), until then staging is served on its CloudFront address, which the runner prints at the end (`<url> is staging at Release <commit>`).

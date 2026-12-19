@@ -10,6 +10,10 @@ the code it is about to deploy:
 
     wedding-deploy-facts --current-revision 0001      # prints the facts as JSON
     wedding-deploy-facts                              # empty database: all pending
+    wedding-deploy-facts --chain                      # every migration, oldest first (#107)
+
+Deploy production reads the target's chain with --chain in a job that holds no AWS
+role, and works out the facts with `facts_from_chain` beside the live revision.
 """
 
 from __future__ import annotations
@@ -50,13 +54,39 @@ def migration_facts(current_revision: str | None, script_location: Path = MIGRAT
     }
 
 
+def migration_chain(script_location: Path = MIGRATIONS_DIR) -> list[dict]:
+    """Every migration, oldest first, with its phase (None when it declares none)."""
+    cfg = Config()
+    cfg.set_main_option("script_location", str(script_location))
+    revisions = reversed(list(ScriptDirectory.from_config(cfg).walk_revisions()))
+    return [{"revision": rev.revision, "phase": getattr(rev.module, "phase", None)} for rev in revisions]
+
+
+def facts_from_chain(chain: list[dict], current_revision: str | None) -> dict:
+    """The same facts as migration_facts, from a chain migration_chain printed."""
+    revisions = [migration["revision"] for migration in chain]
+    if current_revision in EMPTY_DATABASE:
+        start = 0
+    elif current_revision in revisions:
+        start = revisions.index(current_revision) + 1
+    else:
+        return {"pending_migrations": [], "database_revision_known": False}
+    return {"pending_migrations": [dict(m) for m in chain[start:]], "database_revision_known": True}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wedding-deploy-facts", description=__doc__.split("\n\n")[0])
     parser.add_argument("--current-revision", help="schema_revision from the live /api/health; leave out for an empty database")
-    parser.add_argument("--script-location", type=Path, default=MIGRATIONS_DIR, help=argparse.SUPPRESS)
+    parser.add_argument("--chain", action="store_true", help="print every migration, oldest first, instead")
+    parser.add_argument(
+        "--script-location", type=Path, default=MIGRATIONS_DIR, help="the migrations to read (default: this package's)"
+    )
     args = parser.parse_args(argv)
     try:
-        facts = migration_facts(args.current_revision, args.script_location)
+        if args.chain:
+            facts = {"migrations": migration_chain(args.script_location)}
+        else:
+            facts = migration_facts(args.current_revision, args.script_location)
     except Exception as err:  # a broken migration chain must stop the deploy, loudly
         print(json.dumps({"error": str(err)}), file=sys.stderr)
         return 2

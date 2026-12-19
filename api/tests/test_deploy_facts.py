@@ -101,3 +101,38 @@ def test_the_command_treats_a_missing_revision_as_an_empty_database(tmp_path, ca
 
     assert deploy_facts.main(["--script-location", str(chain)]) == 0
     assert json.loads(capsys.readouterr().out)["pending_migrations"] == [{"revision": "0001", "phase": "expand"}]
+
+
+# #107: Deploy production reads the target's chain in a job that holds no AWS role, then
+# works out the facts beside the live revision in the job that does.
+
+
+def test_the_chain_lists_every_migration_oldest_first_with_its_phase(tmp_path, capsys):
+    chain = scripts(tmp_path, "expand", None, "contract")
+
+    assert deploy_facts.main(["--chain", "--script-location", str(chain)]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "migrations": [
+            {"revision": "0001", "phase": "expand"},
+            {"revision": "0002", "phase": None},
+            {"revision": "0003", "phase": "contract"},
+        ]
+    }
+
+
+def test_facts_from_a_chain_match_the_facts_from_the_scripts(tmp_path):
+    location = scripts(tmp_path, "expand", "expand", "contract")
+    chain = deploy_facts.migration_chain(location)
+
+    for current in (None, "", "none", "base", "0001", "0003", "0007"):
+        assert deploy_facts.facts_from_chain(chain, current) == deploy_facts.migration_facts(current, location), current
+
+
+def test_facts_from_a_chain_name_the_pending_ones():
+    chain = [{"revision": "0001", "phase": "expand"}, {"revision": "0002", "phase": "contract"}]
+
+    assert deploy_facts.facts_from_chain(chain, "0001") == {
+        "pending_migrations": [{"revision": "0002", "phase": "contract"}],
+        "database_revision_known": True,
+    }
+    assert deploy_facts.facts_from_chain(chain, "0009") == {"pending_migrations": [], "database_revision_known": False}

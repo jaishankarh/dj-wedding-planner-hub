@@ -24,6 +24,7 @@ def production(**changes):
             "actor": "jaishankarh",
         },
         "facts": {
+            "workflow_ref": "refs/heads/main",
             "commit_on_main": True,
             "checks": dict(ALL_PASS),
             "change_freeze_from": None,
@@ -69,6 +70,27 @@ def test_production_from_a_commit_on_main_with_passing_checks_goes():
     assert result["decision"] == "go"
     assert result["reasons"] == []
     assert result["forced"] is False
+
+
+def test_production_run_from_another_branch_stops_even_on_a_commit_on_main():
+    # #107: the OIDC trust already refuses the production role there; the plan says why.
+    result = plan(production(workflow_ref="refs/heads/try-something"))
+
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["Deploy production runs only from main, not refs/heads/try-something"]
+
+
+def test_production_needs_the_ref_the_workflow_ran_from():
+    case = production()
+    del case["facts"]["workflow_ref"]
+
+    with pytest.raises(deploy_plan.PlanInputError, match="workflow_ref"):
+        plan(case)
+
+
+def test_the_plan_echoes_the_previous_release_for_the_deploy_log():
+    assert plan(production(previous_release="0ld0001"))["previous_release"] == "0ld0001"
+    assert plan(production())["previous_release"] is None
 
 
 def test_production_from_a_commit_not_on_main_stops():

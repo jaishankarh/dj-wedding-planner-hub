@@ -48,6 +48,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      # First, so "Add the run to the summary" never fails when the runner never ran.
+      - name: Start the runner log
+        run: |
+          : > "$RUNNER_TEMP/run.txt"
       # The deploy tooling (plan, runner) is this run's own commit; what gets deployed is the
       # requested ref, checked out beside it in target/.
       - uses: actions/checkout@v4

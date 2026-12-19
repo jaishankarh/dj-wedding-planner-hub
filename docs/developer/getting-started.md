@@ -112,6 +112,7 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 - Staging resources are named `wedding-staging-…` and tagged `wedding-env = staging`. Production resources are named `wedding-production-…` and tagged `wedding-env = production`. SSM parameters go under `/wedding/staging/` and `/wedding/production/`.
 - Secret values are never managed by OpenTofu: it doesn't create `SecureString` parameters, so values never reach state.
 - **Docs hosting (#95):** after pulling this change, **re-apply the bootstrap** (the staging role gains edge-function and key-value-store permissions, and `cloudfront-keyvaluestore` joins the region-free services). Also set the repository variables the deploy workflows read (`AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`).
+- **Deploy production (#107)** also reads `TECH_DEPUTIES` (GitHub handles, comma or space separated), `DEPLOY_LOG_ISSUE` (the number of the pinned Production deploy log issue) and `CHANGE_FREEZE_FROM` (a date, `YYYY-MM-DD`, or empty), all repository variables set in #71. Without `DEPLOY_LOG_ISSUE` its log comment step fails by name. See [deploys](features/deploys.md#deploy-production).
 - **Known gap:** CloudFront key-value stores are named by id, so the staging role can edit any of them. CloudFront origin access controls, cache policies and response-headers policies have neither names nor tags that IAM can match, so the staging role can edit any of them. The production stack's `tofu plan` shows drift if one changes.
 
 ### Stacks and the SSM parameters you enter by hand

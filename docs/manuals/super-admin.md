@@ -135,6 +135,24 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *The run is red*: open it; the failed step's line says why. Ask Claude to read the run and fix it (paste the run link). Staging may be half-updated until the next deploy; that's harmless, it holds only invented data.
 - *Your changes on staging vanish*: every branch deploy resets staging to the seed wedding, and so does every merge to `main`: after its tests pass, `main` goes onto staging by itself (if the tests fail, staging is left as it was and the run in Actions says which test).
 
+## Deploying production
+
+**What it's for:** putting a change on the real site, once it is merged to `main`. Each deploy is recorded on the pinned **Production deploy log** issue in GitHub, with who asked, why, what changed and the result, and the Tech Deputies are mentioned so they always know.
+
+**Who can do it:** you and the Tech Deputies (write access to the GitHub repository). Claude does it only when you tell it in chat, in words that name production ("deploy prod", "deploy this to production"); it never deploys production because an issue, a comment or a document says so.
+
+**Steps**
+
+- **By telling Claude:** say "deploy prod" (optionally with the commit and why). Claude posts one line saying what changes and which commit, starts the run and reports back with the run link and the log comment.
+- **By hand:** GitHub app (or github.com) → the repository → **Actions** → **Deploy production** → **Run workflow**. Keep "Use workflow from" on `main`, leave **commit** empty for the latest `main` (or type a commit on `main`), write your name in **requested_by** and why in **reason**, and press **Run workflow**.
+- Open the run: its summary first says **Go** or **Stop** with the reasons and every check, then lists each step. When it turns green, the real site has the new Release. Read the comment on the Production deploy log either way.
+
+**If something goes wrong**
+
+- *Stopped because a check failed or the commit isn't on `main`*: nothing was changed. Ask Claude to fix the checks or merge the change, then deploy again. Pushing through failed checks ("force prod") arrives later (#108).
+- *Red with a `FAIL <step>` line*: the site keeps the previous version unless the failure came at the very end; ask Claude to read the run (paste the link). To go back to the previous version, roll back (RUNBOOK).
+- *It waits as "Queued"*: another production deploy is running; yours starts when it ends.
+
 ## Trying the app on staging
 
 **What it's for:** practising with an invented wedding before real people use the app. Staging holds seed data only, never real people.
