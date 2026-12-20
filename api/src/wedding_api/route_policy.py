@@ -40,6 +40,9 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/code"),
         ("POST", "/api/auth/verify"),
         ("GET", "/api/auth/docs-pass"),  # reads the session itself and redirects to sign-in
+        # Warm pings and other jobs' events from EventBridge, through the Web Adapter's pass-through
+        # path: only AWS can reach it (events.py); a ping reads no Household data.
+        ("POST", "/events"),
         ("POST", "/api/client-errors"),  # browser error reports from any screen; reads nothing back (#149)
         # The Guest text bundle (Spec 4.2): catalogue text only, which holds no Guest data by construction.
         ("GET", "/api/translations/{language}"),

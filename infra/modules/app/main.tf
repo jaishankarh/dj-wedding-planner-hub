@@ -81,6 +81,21 @@ variable "backup_parameter_path" {
   type        = string
 }
 
+variable "schedule_group" {
+  description = "The stack's schedule group (modules/scheduler): the API manages Hot Period schedules in it, named hot-period-*, and no others."
+  type        = string
+}
+
+variable "scheduler_role_arn" {
+  description = "The scheduler role the API passes to each Hot Period schedule."
+  type        = string
+}
+
+variable "scheduler_role_name" {
+  description = "The scheduler role's name: it is granted invoke on the API function only."
+  type        = string
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30
@@ -190,6 +205,24 @@ data "aws_iam_policy_document" "api" {
   }
 
   statement {
+    sid       = "ManageHotPeriodSchedules"
+    actions   = ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"]
+    resources = ["arn:aws:scheduler:${local.region}:${local.account_id}:schedule/${var.schedule_group}/hot-period-*"]
+  }
+
+  # The role Scheduler assumes to invoke the API function, and only handed to Scheduler.
+  statement {
+    sid       = "PassTheSchedulerRole"
+    actions   = ["iam:PassRole"]
+    resources = [var.scheduler_role_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["scheduler.amazonaws.com"]
+    }
+  }
+
+  statement {
     sid       = "SendMail"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
     resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
@@ -270,6 +303,8 @@ resource "aws_lambda_function" "api" {
       APP_ENV    = var.environment
       RELEASE    = "unreleased"
       SSM_PREFIX = "${var.api_parameter_path}/"
+      # Warm pings (Spec 4.5) arrive as non-HTTP events; the Web Adapter forwards them here (api/src/wedding_api/events.py).
+      AWS_LWA_PASS_THROUGH_PATH = "/events"
     }
   }
 
@@ -329,6 +364,26 @@ resource "aws_lambda_function" "ops" {
 resource "aws_lambda_function_url" "api" {
   function_name      = aws_lambda_function.api.function_name
   authorization_type = "AWS_IAM"
+}
+
+# The scheduler role may invoke the API function and nothing else here (the backup function has its own, modules/backup).
+data "aws_iam_policy_document" "scheduler_invoke" {
+  statement {
+    sid       = "InvokeTheApiForWarmPings"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.api.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "scheduler_invoke" {
+  name   = "invoke-api"
+  role   = var.scheduler_role_name
+  policy = data.aws_iam_policy_document.scheduler_invoke.json
+}
+
+output "api_function_arn" {
+  description = "The API function's ARN: what the Hot Periods' warm-ping schedules invoke."
+  value       = aws_lambda_function.api.arn
 }
 
 output "api_function_name" {

@@ -1,9 +1,7 @@
 """The Email Queue (Spec 4.5, #189): a queued email holds a message reference, never a body.
 
 Revision ID: 0019
-Revises: 0017
-
-(Re-parented onto 0018 when Hot Periods merges.)
+Revises: 0018
 
 Additive only (two nullable columns and two partial indexes), so the previous API version still works:
 it never queues, and a queued row is one it ignores.
@@ -19,7 +17,7 @@ it never queues, and a queued row is one it ignores.
 from alembic import op
 
 revision = "0019"
-down_revision = "0017"
+down_revision = "0018"
 branch_labels = None
 depends_on = None
 

@@ -35,6 +35,12 @@ export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
+/** A time `days` from now at `hour`:00 in India, as a datetime-local value (Hot Periods are always in the future). */
+export const hotPeriodTime = (days: number, hour: number): string => {
+  const india = new Date(Date.now() + 330 * 60_000 + days * 86_400_000);
+  return `${india.toISOString().slice(0, 10)}T${String(hour).padStart(2, "0")}:00`;
+};
+
 export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
@@ -91,6 +97,17 @@ export const routes: Record<string, Route> = {
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
+  // Spec 4.5 (#185): Hot Periods. `hot-periods-add` adds one through the form (admin-1 holds Manage Hot Periods
+  // by Role), so list it before the screens that need one; the others show the list and the edit form.
+  "hot-periods-add": {
+    path: "/hot-periods", signedIn: true, as: "admin-1",
+    fillFirst: [["Name", "Bulk send evening"], ["Starts", hotPeriodTime(2, 18)], ["Ends", hotPeriodTime(2, 23)]],
+    click: ["Add Hot Period"],
+  },
+  "hot-periods": { path: "/hot-periods", signedIn: true, as: "admin-1" },
+  "hot-periods-edit": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Edit Bulk send evening"] },
+  "hot-periods-delete": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Delete Bulk send evening"] },
+  "hot-periods-coordinator": { path: "/hot-periods", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",
   "guest-text-kn": "/dev/guest-text?lang=kn",

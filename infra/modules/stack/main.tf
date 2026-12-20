@@ -230,6 +230,9 @@ module "parameters" {
   email_from_domain    = local.email_from_domain
   id_proofs_key_arn    = module.keys.id_proofs_key_arn
   health_notes_key_arn = module.keys.health_notes_key_arn
+  schedule_group       = module.scheduler.schedule_group
+  scheduler_role_arn   = module.scheduler.role_arn
+  warm_ping_target_arn = module.app.api_function_arn
 }
 
 module "app" {
@@ -249,6 +252,9 @@ module "app" {
   api_parameter_path        = module.parameters.api_path
   ops_parameter_path        = module.parameters.ops_path
   backup_parameter_path     = module.parameters.backup_path
+  schedule_group            = module.scheduler.schedule_group
+  scheduler_role_arn        = module.scheduler.role_arn
+  scheduler_role_name       = module.scheduler.role_name
 }
 
 # Error Alarms: metric filters, alarms and saved queries (#151), publishing to the alerts topic.

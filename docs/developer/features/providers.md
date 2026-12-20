@@ -1,6 +1,6 @@
-# Providers: object storage, email and sealed data
+# Providers: object storage, email, sealed data, translation and the scheduler
 
-**What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177.
+**What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177. The scheduler: Spec 4.5 (#26), ticket #185.
 
 ## How it works
 
@@ -8,17 +8,17 @@ Code lives in `api/src/wedding_api/providers/`:
 
 | File | Holds |
 | :-- | :-- |
-| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender` and `SealedData`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
+| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender`, `SealedData`, `Translator` and `Scheduler`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
 | `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
-| `fake.py` | `FakeStorage`, `FakeEmailSender` and `FakeSealedData`: everything on local disk |
-| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API) and `KmsSealedData`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
+| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator` and `FakeScheduler`: everything on local disk |
+| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API), `KmsSealedData` and `EventBridgeScheduler`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
 | `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError`. `Providers.email` is the Wedding domain's sender; `Providers.gmail_email` is the Gmail account's sender (the `fake-gmail` fake in dev, `None` elsewhere until the Gmail adapter lands) |
 
 `api/src/wedding_api/dev_routes.py` holds the dev-only routes for the fakes.
 
 ### Interfaces
 
-Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.gmail_email`, `.sealed_data` and `.translation`) and uses only these methods. **Email is the exception: no domain code touches `.email` or `.gmail_email`.** Everything the app emails goes through the Sending Account module's `submit` ([sending-account.md](sending-account.md)), which picks the sender for the chosen account; a test fails if any module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender` or calls one.
+Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.gmail_email`, `.sealed_data`, `.translation` and `.scheduler`) and uses only these methods. **Email is the exception: no domain code touches `.email` or `.gmail_email`.** Everything the app emails goes through the Sending Account module's `submit` ([sending-account.md](sending-account.md)), which picks the sender for the chosen account; a test fails if any module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender` or calls one.
 
 - **Object storage** (`ObjectStorage`), for the `private` and the `public` bucket:
   - `put(bucket, key, data, content_type=..., purpose=None)`: with `purpose="id_proofs"` (private bucket only) the file is encrypted with the ID Proofs KMS key (**storage purpose**, below); any other purpose, or `id_proofs` in the public bucket, raises `ProviderError` and stores nothing. Without a purpose the bucket's own encryption applies, also when the same key was stored for a purpose before.
@@ -40,6 +40,11 @@ Domain code receives the providers from `app.state.providers` (a `Providers` wit
 - **Sealed data** (`SealedData`), see below:
   - `seal(purpose, context, plaintext) -> bytes`
   - `open(purpose, context, sealed) -> bytes`; raises `SealRefused` (a `ProviderError`) for another purpose or context, tampered bytes or bytes never sealed.
+
+- **Scheduler** (`Scheduler`, Spec 4.5), called **only by the Hot Periods module** (`hot_periods.py`):
+  - `put(name, starts_at, ends_at, payload)`: create the schedule `name`, or update it if it exists. It runs `rate(5 minutes)` in `Asia/Kolkata` between the two timezone-aware instants and delivers `payload` to the API function. `name` is 1–64 letters, digits, `-`, `_` or `.`; a naive time or an end before the start raises `ProviderError`.
+  - `delete(name)`: deleting a missing schedule is not an error.
+  - A refusal or an unreachable service raises `ProviderError` naming only the AWS error code, never the request. The caller records *not in place* ([hot-periods.md](hot-periods.md)).
 
 ### Sealed data
 
@@ -71,9 +76,12 @@ outbox/<seq>-<id>.json      one file per email "sent"
 link-secret                 signs time-limited links, made on first use
 sealed-keys/<purpose>       the fake sealed data's key per purpose, made on first use
 translator/calls.jsonl      one line per translate() call: the language and the texts sent
+scheduler/schedules.json    the schedules the fake scheduler holds, by name
 ```
 
 - **Translator:** `FakeTranslator` prefixes each text with the target script's first letter in brackets (`[ಕ] Attending`, `[த] …`, `[ह] …`) and leaves placeholders alone, so dev screenshots show which strings went through the layer without calling Google. `calls()` reads the call log; the privacy guard test checks that no seed person appears in it.
+
+- **Scheduler:** `FakeScheduler` keeps each schedule (`expression`, `timezone`, `starts_at`, `ends_at`, `payload`) in `scheduler/schedules.json`; `schedules()` reads them. Set `failing = True` on `app.state.providers.scheduler` to make every call raise `ProviderError`, to try the *not in place* paths in tests or a dev session.
 
 - **Storage links** look like `/api/dev/files/<bucket>/<key>?expires=<unix time>&signature=<hmac>`. The route serves the file until `expires`, then answers `403`; a changed signature or key also gets `403`, a deleted file `404`.
 - **Direct uploads** post to `/api/dev/uploads/<bucket>`. The form's fields are `key`, `Content-Type`, `Content-Disposition`, `x-fake-expires`, `x-fake-size-range` and `x-fake-signature` (an HMAC over all of them with `link-secret`), so a changed key, type or disposition, or an expired form, answers `403`, and a file outside the size range `400`; a good upload answers `204`, like S3.
@@ -91,6 +99,10 @@ translator/calls.jsonl      one line per translate() call: the language and the 
 - Public addresses are `APP_ORIGIN` plus the URL-quoted key; `public_address` raises `ProviderError` if `APP_ORIGIN` is missing (staging and production refuse to start without it anyway).
 - `SesEmailSender` calls SES v2 `SendEmail` from `<stream>@<EMAIL_FROM_DOMAIN>`, tagging each message `stream=<stream>`. The domain must be a verified SES identity (infrastructure, #64).
 - Credentials come from the Lambda's role; nothing is configured in code.
+
+### EventBridge Scheduler adapter (staging and production)
+
+`EventBridgeScheduler(client, group, target_arn, role_arn)` (`SCHEDULER_PROVIDER=aws`, the default outside dev) makes one schedule per call to `put`: name `hot-period-<id>` in the stack's schedule group (`SCHEDULE_GROUP`), `ScheduleExpression=rate(5 minutes)`, `ScheduleExpressionTimezone=Asia/Kolkata`, `StartDate` and `EndDate` as given, `FlexibleTimeWindow` `OFF`, `ActionAfterCompletion=DELETE`, and a target of the API function (`WARM_PING_TARGET_ARN`) through the scheduler role (`SCHEDULER_ROLE_ARN`) with the payload as `Input` and no retries (the next ping is five minutes away). A `ConflictException` on create becomes an update. `delete` treats `ResourceNotFoundException` as done. The API's IAM allows this only for `hot-period-*` schedules in that group ([hot-periods.md](hot-periods.md#infrastructure)).
 
 ### Google Cloud Translation adapter (staging and production)
 
@@ -118,6 +130,10 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `TRANSLATION_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
 | `GOOGLE_TRANSLATION_KEY` | the service account's JSON key (SecureString) | required once `GOOGLE_PROJECT_ID` is a real project |
+| `SCHEDULER_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
+| `SCHEDULE_GROUP` | the stack's EventBridge Scheduler group; the stack writes `/wedding/<env>/schedule-group` | required when `SCHEDULER_PROVIDER=aws` |
+| `SCHEDULER_ROLE_ARN` | the role Scheduler assumes to invoke the API; the stack writes `scheduler-role-arn` | required when `SCHEDULER_PROVIDER=aws` |
+| `WARM_PING_TARGET_ARN` | the API function's ARN; the stack writes `warm-ping-target-arn` | required when `SCHEDULER_PROVIDER=aws` |
 | `FAKE_PROVIDER_DIR` | a directory | `/tmp/wedding-fakes` |
 
 `create_app` calls `build_providers(settings)` before anything else, so a bad mix stops the API at cold start with `ProviderConfigError` naming every problem:

@@ -115,7 +115,19 @@ Add `-f 'inputs[request_id]=<id>'`, `-f 'inputs[text]=<text>'` or `-f 'inputs[jo
 
 ## Turn a Hot Period on or off
 
-In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.
+In the app, as an Admin (or the Super Admin): **Hot Periods** on the home screen. **Add** a name, a start and an end (India time); the app keeps itself ready during that window, with a warm ping every 5 minutes. **Switch off** or **Delete** one to turn it off; shorten it by editing its end. Ceremony days will be offered by default (Spec 4.5, #193). The Admin manual's *Hot Periods* section has the steps.
+
+### Before a Bulk send evening
+
+A few hours before, open **Hot Periods** and check the evening's Hot Period says **Active now** or **Upcoming** and **Schedule in place**. If it says **Schedule not in place**, tap **Retry**; if that fails twice, look at the logs below.
+
+### Check a Hot Period's warm pings
+
+1. In the app, the Hot Period must say **Schedule in place**. (Under the hood: an EventBridge Scheduler schedule named `hot-period-<id>` in the group `wedding-<env>-schedules`, `rate(5 minutes)`.)
+2. Run **Read logs** ([above](#read-the-logs)) for the Environment with `-f 'inputs[preset]=job' -f 'inputs[job]=warm ping' -f 'inputs[minutes]=15'` (the warm ping is a scheduled job) and look for `warm ping` lines (`result` `ok`) about every 5 minutes inside the window. The line has no other fields.
+3. **No lines inside an active window:** the schedule may exist but not reach the API. Check in order: the API's SSM parameters `warm-ping-target-arn`, `scheduler-role-arn` and `schedule-group` exist (`/wedding/<env>/`); the scheduler role has `lambda:InvokeFunction` on the API function (`infra/modules/app`, `invoke-api`); the API function has `AWS_LWA_PASS_THROUGH_PATH=/events`. All of these are code in `infra/`: fix them there, not in the console.
+4. **`warm ping` with `database-unreachable`:** the API can't reach the database: the same problem as a failing `/api/health`.
+5. **`hot period schedule failed` warnings (`code scheduler_refused`):** the API's role was refused by Scheduler or IAM (`scheduler:CreateSchedule`, `iam:PassRole`). The Hot Period is saved *not in place*; fix the IAM in `infra/modules/app`, deploy, then **Retry** in the app.
 
 ## Switch the backups on (once per stack)
 

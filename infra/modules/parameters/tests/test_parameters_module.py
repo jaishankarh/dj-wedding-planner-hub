@@ -123,3 +123,29 @@ class GoogleTranslation(unittest.TestCase):
         for name, body in self.parameters.items():
             self.assertNotEqual(unquote(body.get("type")), "SecureString", name)
             self.assertNotIn("translation-key", str(body.get("name")), name)
+
+
+class WarmPingSchedules(unittest.TestCase):
+    """Spec 4.5 (#185): the API refuses to start without the schedule group, the scheduler role and
+    its own ARN; the stack writes all three as plain strings."""
+
+    def test_each_is_written_as_a_plain_string(self):
+        parameters = ssm_parameters()
+        for name, path in (
+            ("schedule_group", "schedule-group"),
+            ("scheduler_role_arn", "scheduler-role-arn"),
+            ("warm_ping_target_arn", "warm-ping-target-arn"),
+        ):
+            self.assertEqual(unquote(parameters[name]["name"]), "${local.prefix}/" + path)
+            self.assertEqual(unquote(parameters[name]["type"]), "String")
+            self.assertNotIn("count", parameters[name])
+
+    def test_the_stack_passes_the_schedulers_and_the_api_functions_names(self):
+        parameters = module_call("parameters")
+        self.assertEqual(parameters["schedule_group"], "${module.scheduler.schedule_group}")
+        self.assertEqual(parameters["scheduler_role_arn"], "${module.scheduler.role_arn}")
+        self.assertEqual(parameters["warm_ping_target_arn"], "${module.app.api_function_arn}")
+        app = module_call("app")
+        self.assertEqual(app["schedule_group"], "${module.scheduler.schedule_group}")
+        self.assertEqual(app["scheduler_role_arn"], "${module.scheduler.role_arn}")
+        self.assertEqual(app["scheduler_role_name"], "${module.scheduler.role_name}")

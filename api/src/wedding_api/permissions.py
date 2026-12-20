@@ -78,6 +78,11 @@ register(
     "propose_schedule_change", "Setup", "Propose and withdraw Schedule Changes, and see the ones waiting.",
     default_roles=("admin",),
 )
+register(
+    "manage_hot_periods", "Setup",
+    "Add, change, switch off and delete Hot Periods: the times the app keeps itself ready (Spec 4.5).",
+    default_roles=("admin",),
+)
 register("view_developer_docs", "Docs", "Read the developer manual, runbook and decision records on the docs site.")
 register("view_health_notes", "Guests", "See Health Notes (every view is logged).")
 register(

@@ -24,6 +24,8 @@ from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allow
 from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
+from .events import events_router
+from .hot_periods import hot_periods_router
 from .households_routes import households_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
@@ -123,6 +125,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
+        api.include_router(hot_periods_router(engine, providers.scheduler, clock))
+    api.include_router(events_router())
     if api.state.links is not None:
         api.include_router(link_router())
 

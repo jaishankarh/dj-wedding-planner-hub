@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data) or `google` (translation). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `SCHEDULER_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`aws` (storage, email, sealed data, scheduler) or `google` (translation). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, ObjectStorage, SealedData, Translator
+from . import EmailSender, ObjectStorage, Scheduler, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -92,6 +92,18 @@ def _google_translator(settings):
     return build_google_translator(settings.google_project_id, settings.google_translation_key)
 
 
+def _fake_scheduler(settings):
+    from .fake import FakeScheduler
+
+    return FakeScheduler(_fake_dir(settings))
+
+
+def _eventbridge_scheduler(settings):
+    from .aws import build_scheduler
+
+    return build_scheduler(settings.schedule_group, settings.warm_ping_target_arn, settings.scheduler_role_arn)
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -106,6 +118,10 @@ KINDS = (
         "translation",
         {"fake": _fake_translator, "google": _google_translator},
         {"google": ("google_project_id",)},  # and GOOGLE_TRANSLATION_KEY once the project id is set
+    ),
+    Kind(
+        "scheduler", {"fake": _fake_scheduler, "aws": _eventbridge_scheduler},
+        {"aws": ("schedule_group", "scheduler_role_arn", "warm_ping_target_arn")},
     ),
 )
 
@@ -136,6 +152,7 @@ class Providers:
     email: EmailSender  # the Wedding domain's sender (SES; the fake in dev)
     sealed_data: SealedData
     translation: Translator
+    scheduler: Scheduler
     gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
 
 

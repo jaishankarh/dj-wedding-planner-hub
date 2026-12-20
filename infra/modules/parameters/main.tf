@@ -33,6 +33,21 @@ variable "health_notes_key_arn" {
   type = string
 }
 
+variable "schedule_group" {
+  description = "The EventBridge Scheduler group the Hot Periods' warm-ping schedules live in (modules/scheduler)."
+  type        = string
+}
+
+variable "scheduler_role_arn" {
+  description = "The role Scheduler assumes to invoke the API function; the API passes it to each schedule."
+  type        = string
+}
+
+variable "warm_ping_target_arn" {
+  description = "The API function's ARN: what each warm-ping schedule invokes."
+  type        = string
+}
+
 variable "app_origin" {
   description = "The app's public origin: https://<domain> (staging.<domain>), else the cloudfront.net name."
   type        = string
@@ -86,6 +101,27 @@ resource "aws_ssm_parameter" "health_notes_key_arn" {
   name  = "${local.prefix}/health-notes-key-arn"
   type  = "String"
   value = var.health_notes_key_arn
+}
+
+# The Hot Periods' warm pings (Spec 4.5, #185): with the AWS scheduler provider the API refuses to
+# start without all three. None is secret; the API may create schedules only in this group, only
+# named hot-period-*, and pass only this role (modules/app).
+resource "aws_ssm_parameter" "schedule_group" {
+  name  = "${local.prefix}/schedule-group"
+  type  = "String"
+  value = var.schedule_group
+}
+
+resource "aws_ssm_parameter" "scheduler_role_arn" {
+  name  = "${local.prefix}/scheduler-role-arn"
+  type  = "String"
+  value = var.scheduler_role_arn
+}
+
+resource "aws_ssm_parameter" "warm_ping_target_arn" {
+  name  = "${local.prefix}/warm-ping-target-arn"
+  type  = "String"
+  value = var.warm_ping_target_arn
 }
 
 # The API refuses to start without these two (settings.py). Only the stack knows them,

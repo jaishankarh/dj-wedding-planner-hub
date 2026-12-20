@@ -2,7 +2,7 @@
 
 Outermost in the API, so every answer gets it: takes `X-Request-ID` when it is a UUID,
 makes one up otherwise, sets it for every log line of the call (`logs.request_context`),
-returns it on every response and writes one `request` line per call: method, route
+returns it on every response and writes one `request` line per call (but see `QUIET_ROUTES`): method, route
 template, status and duration, never the raw path or query (ids and link tokens live
 there). A call no route matched is logged with route `unmatched`.
 
@@ -25,6 +25,8 @@ HEADER = b"x-request-id"
 # Set on every answer, replacing any other value (#152).
 PRIVATE_HEADERS = ((b"cache-control", b"no-store"), (b"x-content-type-options", b"nosniff"))
 UNMATCHED = "unmatched"
+# Calls from AWS itself that write their own one line (the warm ping, Spec 4.5): no `request` line besides.
+QUIET_ROUTES = frozenset({"/events"})
 
 
 class RequestIdMiddleware:
@@ -65,11 +67,12 @@ class RequestIdMiddleware:
                     await send_with_id({"type": "http.response.body", "body": body})
                 status["code"] = 500
             finally:
-                route = scope.get("route")
-                logs.event(
-                    "request",
-                    method=scope.get("method"),
-                    route=getattr(route, "path", None) or UNMATCHED,
-                    status=status["code"],
-                    duration_ms=round((time.perf_counter() - started) * 1000, 1),
-                )
+                route = getattr(scope.get("route"), "path", None) or UNMATCHED
+                if route not in QUIET_ROUTES:
+                    logs.event(
+                        "request",
+                        method=scope.get("method"),
+                        route=route,
+                        status=status["code"],
+                        duration_ms=round((time.perf_counter() - started) * 1000, 1),
+                    )

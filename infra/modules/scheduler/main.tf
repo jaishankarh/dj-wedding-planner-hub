@@ -25,7 +25,7 @@ resource "aws_scheduler_schedule_group" "this" {
 }
 
 # No permissions here: a module that adds a schedule adds the one invoke it needs
-# (modules/backup: invoke-backup).
+# (modules/backup: invoke-backup; modules/app: invoke-api, for the Hot Periods' warm pings).
 resource "aws_iam_role" "scheduler" {
   name                 = "${var.prefix}scheduler"
   assume_role_policy   = data.aws_iam_policy_document.trust.json

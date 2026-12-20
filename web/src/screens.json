@@ -16,6 +16,7 @@
   "/ceremony-kinds": "ceremony-kinds",
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",
+  "/hot-periods": "hot-periods",
   "/translations": "translations",
   "/dev/guest-text": "guest-text"
 }

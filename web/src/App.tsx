@@ -5,6 +5,7 @@ import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { Home } from "./Home";
+import { HotPeriods } from "./HotPeriods";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
 import { IdProofs } from "./IdProofs";
@@ -40,6 +41,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   overrides: () => <Overrides />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
+  "hot-periods": () => <HotPeriods />,
   translations: () => <Translations />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
