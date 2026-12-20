@@ -19,6 +19,7 @@ from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allow
 from .db import create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
+from .households_routes import households_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp_access import rsvp_access_router
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(directory_router(engine))
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
+        api.include_router(households_router(engine, clock))
 
     @api.get("/api/health")
     def health():

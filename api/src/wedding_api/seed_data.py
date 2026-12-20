@@ -5,8 +5,9 @@ ids and emails, in every environment and every run. Nothing here touches a datab
 
 * `staff_roster()` is the contract for Spec 1.1: one stable key and one id (see
   `staff_id`) per staff person, so later seeds refer to people without lookups.
-* `build_cast(size)` is the invented wedding's families, Households and Guests. The
-  tables arrive with Epic 2, which writes this data; until then it is data only.
+* `build_cast(size)` is the invented wedding's families, Households and Guests;
+  `household_details(cast)` adds Spec 2.1's details from a separate random stream.
+  `seed_households.py` writes both into the tables.
 * `KNOWN_SEED_STAFF` and `KNOWN_SEED_GUEST` are exported for tests: the log-scrubbing
   test (ADR-021) looks for these people's details and must never find them in a log
   line, and later cross-Household tests start from the known Guest.
@@ -25,6 +26,9 @@ from dataclasses import dataclass
 SEED_NAMESPACE = uuid.UUID("5d0b9a1e-3c52-4b7e-9a57-0d2f6c8e1a40")
 DEV_EMAIL_DOMAIN = "seed.invalid"
 CAST_RANDOM_SEED = 20271204  # fixed: changing it changes every invented person
+# A separate stream for details added after the cast was fixed (Spec 2.1 on), so drawing
+# them never shifts an existing name, id or email. Each later detail draws after these.
+DETAILS_RANDOM_SEED = 20261220
 
 HOUSEHOLDS_BY_SIZE = {"standard": 50, "large": 400}
 
@@ -174,3 +178,30 @@ def build_cast(size: str = "standard", mailbox: str | None = None) -> Cast:
             )
         )
     return Cast(size=size, households=tuple(households))
+
+
+_CHANNELS = ["whatsapp"] * 5 + ["email"] * 2 + ["hand_delivery", "post", "signal", "telegram"]
+
+
+@dataclass(frozen=True)
+class HouseholdDetails:
+    name: str  # what the Households screen shows, e.g. "Rao family, Mysuru"
+    preferred_language: str
+    preferred_channel: str
+
+
+def household_details(cast: Cast) -> dict[str, HouseholdDetails]:
+    """Spec 2.1's details for each seeded Household, by key, from `DETAILS_RANDOM_SEED`.
+    Pure and deterministic; the Known Seed Guest's Household is fixed (email, English)."""
+    rng = random.Random(DETAILS_RANDOM_SEED)
+    details = {}
+    for household in cast.households:
+        channel = rng.choice(_CHANNELS)
+        if any(g.key == KNOWN_SEED_GUEST["key"] for g in household.guests):
+            channel = "email"
+        details[household.key] = HouseholdDetails(
+            name=f"{household.family_name} family, {household.city}",
+            preferred_language=household.guests[0].preferred_language,
+            preferred_channel=channel,
+        )
+    return details

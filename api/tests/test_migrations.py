@@ -11,6 +11,8 @@ from wedding_api.migration_rules import check_revisions
 
 from conftest import query
 
+HEAD = script_directory().get_current_head()  # the newest revision, so a new migration needs no edit here
+
 
 def test_every_revision_in_the_repo_follows_the_rules():
     assert check_revisions(MIGRATIONS_DIR) == []
@@ -65,7 +67,7 @@ def test_upgrade_from_empty_reaches_head_and_writes_the_environment_marker(empty
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
 
 
@@ -81,7 +83,7 @@ def test_the_staff_sign_in_revision_is_an_expand_that_upgrades_from_the_previous
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM users") == [(0,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0002")
@@ -102,7 +104,7 @@ def test_the_people_and_permissions_revision_is_an_expand_that_upgrades_from_the
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM users WHERE reports_to IS NULL") == [(1,)]  # existing rows keep working
     assert query(empty_db, "SELECT count(*) FROM grants") == [(0,)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0003")
@@ -156,4 +158,44 @@ def test_the_grant_history_revision_is_an_expand_that_keeps_existing_grants_work
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0004")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), "0005")
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM users") == [(1,)]
+    for table in ("households", "contacts", "household_contacts", "guests", "household_history"):
+        assert query(empty_db, f"SELECT count(*) FROM {table}") == [(0,)], table
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0006")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+
+    # The database itself refuses what the rules forbid, whatever writes.
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+    guest = "INSERT INTO guests (id, household_id, name, side{cols}) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', 'G', 'bride'{vals})"
+    query(empty_db, guest.format(cols=", diet, food_needs", vals=", NULL, '{vegan,satvik}'"))
+    phone = "INSERT INTO contacts (id, kind, value) VALUES (gen_random_uuid(), 'phone', '+919000000001')"
+    query(empty_db, phone)
+    for bad in (
+        guest.format(cols=", birth_date, stated_age", vals=", '2000-01-01', 26"),  # both an age and a birth date
+        guest.format(cols=", staff_note", vals=", '" + "x" * 201 + "'"),
+        guest.format(cols=", diet", vals=", 'vegetarian-ish'"),
+        guest.format(cols=", food_needs", vals=", '{chocolate}'"),
+        "INSERT INTO households (id, name, default_side) VALUES (gen_random_uuid(), 'H', 'aunty')",
+        phone,  # one Contact per phone number
+        "INSERT INTO contacts (id, kind, address_lines, city, pin) VALUES (gen_random_uuid(), 'postal', 'L', 'C', '5600')",
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
     engine.dispose()

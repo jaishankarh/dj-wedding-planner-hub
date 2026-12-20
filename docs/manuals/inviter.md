@@ -113,3 +113,7 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"You can already enter RSVPs"*: you hold it already, from your Role or an earlier approval.
 - *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
 - *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
+
+## Households
+
+The Households screens are for Admins and the Super Admin. Proposing Households and seeing the Households in your Circle come in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.

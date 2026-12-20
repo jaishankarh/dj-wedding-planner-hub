@@ -12,6 +12,8 @@ export type Route =
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
+export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
+
 export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
@@ -24,6 +26,11 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  households: { path: "/households", signedIn: true },
+  "household-add": { path: "/households", signedIn: true, click: ["Add a Household"] },
+  // The Known Seed Guest's Household (seed_data: uuid5 of "household:household-001"; ids never change).
+  "household-detail": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true },
+  "household-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Household"] },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

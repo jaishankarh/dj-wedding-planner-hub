@@ -297,3 +297,27 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *Approve says "Their Role already has it"*: you made their Role a default holder after they asked. Nothing was granted and the request is still waiting; decline it with a note, or ignore it.
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
+
+## Households
+
+**What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list. Contacts (phone numbers, emails, addresses) and each Guest's Diet and needs come in the next updates.
+
+**Who can do it:** you and every Admin, with **Manage Households**. Inviters and Coordinators don't see these screens.
+
+**Steps**
+
+1. On the home screen tap **Households**. The list shows each Household with its number of Guests, how many are on each Side, its home city, Preferred Channel and Language.
+2. To find one, type part of the Household's name or any Guest's name in **Search Households**. **Side** shows Households with anyone on that Side; **Language** filters by Preferred Language. **Show more** loads the next 50.
+3. To add one, tap **Add a Household**: give it a name (e.g. "Rao family, Mysuru"), its **Default Side**, **Preferred Language** (English unless they read Kannada, Tamil or Hindi better), **Preferred Channel** if you know it, and **Home city**. Type the Guests' names, one per line. Tap **Save Household**; the Household opens.
+4. Every Guest starts on the Household's default Side. To change one (a Bride's Side cousin married into a Groom's Side family), tap **Edit** under the Guest, choose the **Side**, and **Save**.
+5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
+6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
+
+Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. A screen to read it comes with the Contacts update.
+
+**If something goes wrong**
+
+- *"Household name is needed" (or another field named)*: fill in or correct that field; nothing was saved.
+- *"That Household isn't there any more"*: it was removed, or the link is wrong. Go back to **Households** and search.
+- *"You don't have permission to do this"*: your access changed. Tap **See what you can do**.
+- *A Household appears twice*: don't add Guests to both. Removing a Household added by mistake comes in a later update; until then rename the spare one "Duplicate, do not use".

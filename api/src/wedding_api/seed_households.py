@@ -1,0 +1,83 @@
+"""Seed step: the Seed Cast's Households and Guests in the tables (Spec 2.1, #134).
+
+Writes `seed_data.build_cast(ctx.size)` with the ids, names and Sides it already had, plus the
+details `seed_data.household_details` draws from its own random stream (name, Preferred Language
+and Channel). Each Household gets one Household history entry ("created from the family's list").
+Ids and timestamps are fixed, so a second run adds nothing (`ON CONFLICT DO NOTHING`) and
+`reset-and-seed` reproduces identical rows. The creator is the Super Admin found by Role (none yet
+in staging before `ensure-super-admin`: left blank). Writes the tables directly, like every seed
+step, because it must be idempotent with fixed ids; the app's writes go through `households.py`.
+Never commits. Contacts (#136) and Guest details (#138) are added by their tickets.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime
+
+import sqlalchemy as sa
+
+from .seed_data import SEED_NAMESPACE, build_cast, household_details
+
+SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so real changes sort after it
+
+
+def households_step(conn: sa.Connection, ctx) -> None:
+    cast = build_cast(ctx.size, ctx.mailbox)
+    details = household_details(cast)
+    boss = conn.execute(sa.text("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1")).scalar()
+    households, guests, history = [], [], []
+    for household in cast.households:
+        d = details[household.key]
+        households.append(
+            {
+                "id": household.id, "name": d.name, "side": household.side, "language": d.preferred_language,
+                "channel": d.preferred_channel, "city": household.city, "by": boss, "at": SEEDED_AT,
+            }
+        )
+        changes = {
+            "name": d.name, "default_side": household.side, "preferred_language": d.preferred_language,
+            "preferred_channel": d.preferred_channel, "home_city": household.city,
+        }
+        history.append(
+            {
+                "id": uuid.uuid5(SEED_NAMESPACE, f"history:{household.key}:created"), "household": household.id,
+                "guest": None, "action": "household_created", "by": boss, "at": SEEDED_AT,
+                "changes": json.dumps({k: {"old": None, "new": v} for k, v in changes.items()}),
+            }
+        )
+        for guest in household.guests:
+            guests.append(
+                {"id": guest.id, "household": household.id, "name": guest.name, "side": guest.side, "by": boss, "at": SEEDED_AT}
+            )
+            history.append(
+                {
+                    "id": uuid.uuid5(SEED_NAMESPACE, f"history:{guest.key}:added"), "household": household.id,
+                    "guest": guest.id, "action": "guest_added", "by": boss, "at": SEEDED_AT,
+                    "changes": json.dumps({"name": {"old": None, "new": guest.name}, "side": {"old": None, "new": guest.side}}),
+                }
+            )
+    conn.execute(
+        sa.text(
+            "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
+            " created_by, created_at, updated_at)"
+            " VALUES (:id, :name, :side, :language, :channel, :city, :by, :at, :at) ON CONFLICT DO NOTHING"
+        ),
+        households,
+    )
+    conn.execute(
+        sa.text(
+            "INSERT INTO guests (id, household_id, name, side, origin, added_by, created_at, updated_at)"
+            " VALUES (:id, :household, :name, :side, 'staff', :by, :at, :at) ON CONFLICT DO NOTHING"
+        ),
+        guests,
+    )
+    conn.execute(
+        sa.text(
+            "INSERT INTO household_history (id, household_id, guest_id, actor_id, how, action, changes, at)"
+            " VALUES (:id, :household, :guest, :by, 'family_list', :action, CAST(:changes AS jsonb), :at)"
+            " ON CONFLICT DO NOTHING"
+        ),
+        history,
+    )

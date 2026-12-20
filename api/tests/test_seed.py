@@ -204,3 +204,64 @@ def test_staging_seeds_the_roster_with_plus_tag_emails_of_the_mailbox(staging, c
     assert all(e.startswith(local + "+") and e.endswith("@" + domain) for e, _ in rows)
     assert "super_admin" not in {r for _, r in rows}
     assert run(capsys, "seed")[1]["result"] == "already-seeded"
+
+
+# --- the cast in the tables (Spec 2.1, #134) -----------------------------------
+
+CAST_SQL = (
+    "SELECT h.id::text, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city,"
+    " g.id::text, g.name, g.side, g.origin FROM households h JOIN guests g ON g.household_id = h.id ORDER BY g.id"
+)
+
+
+def test_seed_writes_the_cast_into_the_tables_with_its_ids_names_and_sides(dev_db, capsys):
+    run(capsys, "seed")
+
+    cast = build_cast("standard")
+    households = {r[0]: r for r in query(dev_db, "SELECT id::text, name, default_side, home_city FROM households")}
+    guests = {r[0]: r for r in query(dev_db, "SELECT id::text, name, side, household_id::text FROM guests")}
+    assert set(households) == {str(h.id) for h in cast.households}
+    assert set(guests) == {str(g.id) for h in cast.households for g in h.guests}
+    for household in cast.households:
+        assert households[str(household.id)][1:] == (f"{household.family_name} family, {household.city}", household.side, household.city)
+        for guest in household.guests:
+            assert guests[str(guest.id)][1:] == (guest.name, guest.side, str(household.id))
+
+
+def test_the_known_seed_guest_is_in_the_tables_unchanged(dev_db, capsys):
+    run(capsys, "seed")
+
+    known = next(g for h in build_cast("standard").households for g in h.guests if g.key == KNOWN_SEED_GUEST["key"])
+    assert query(dev_db, f"SELECT name, side FROM guests WHERE id = '{known.id}'") == [(KNOWN_SEED_GUEST["name"], "groom")]
+    assert query(
+        dev_db, f"SELECT h.name, h.preferred_language, h.preferred_channel FROM households h JOIN guests g ON g.household_id = h.id WHERE g.id = '{known.id}'"
+    ) == [("Testwani family, Bengaluru", "en", "email")]
+
+
+def test_seeding_the_cast_twice_or_resetting_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, CAST_SQL)
+    history = query(dev_db, "SELECT id::text, action, at FROM household_history ORDER BY id")
+
+    run(capsys, "seed")
+    assert query(dev_db, CAST_SQL) == first
+    assert query(dev_db, "SELECT id::text, action, at FROM household_history ORDER BY id") == history
+
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, CAST_SQL) == first
+    assert query(dev_db, "SELECT id::text, action, at FROM household_history ORDER BY id") == history
+
+
+def test_the_seeded_households_mix_channels_and_languages():
+    from wedding_api.seed_data import household_details
+
+    details = household_details(build_cast("standard"))
+    assert {d.preferred_channel for d in details.values()} >= {"whatsapp", "email", "hand_delivery", "post"}
+    assert {d.preferred_language for d in details.values()} == {"en", "kn", "ta", "hi"}
+    assert household_details(build_cast("standard")) == details
+
+
+def test_the_large_cast_seeds_too(dev_db, capsys, app_env, monkeypatch):
+    monkeypatch.setenv("SEED_SIZE", "large")
+    run(capsys, "seed")
+    assert query(dev_db, "SELECT count(*) FROM households") == [(len(build_cast("large").households),)]

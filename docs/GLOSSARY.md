@@ -38,6 +38,10 @@ _Avoid_: Seat limit
 **Side**:
 Which family a Guest belongs to: the Bride's or the Groom's.
 
+**Household history**:
+The permanent record of every change to a Household, its Contacts and its Guests: who, how (typed in, by phone, in person, from the family's list), when, and what changed from what to what. Kept in the database, never in logs.
+_Avoid_: Audit log, activity log
+
 ## Planning & Roles
 
 **Role**:

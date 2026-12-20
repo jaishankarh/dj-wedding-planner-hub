@@ -19,6 +19,7 @@ export function Home() {
   const [signingOut, setSigningOut] = useState(false);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [notice, setNotice] = useState("");
+  const [permissions, setPermissions] = useState<string[]>([]);
 
   async function loadDevices() {
     const response = await apiFetch("/auth/sessions");
@@ -42,6 +43,10 @@ export function Home() {
     (async () => {
       const response = await apiFetch("/auth/sessions");
       if (live && response.ok) setDevices((await response.json()).sessions);
+    })().catch(() => undefined);
+    (async () => {
+      const response = await apiFetch("/my-access");
+      if (live && response.ok) setPermissions((await response.json()).permissions ?? []);
     })().catch(() => undefined);
     return () => {
       live = false;
@@ -92,6 +97,11 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
+        {permissions.includes("manage_households") && (
+          <a href="/households" onClick={(e) => { e.preventDefault(); navigate("/households"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Households
+          </a>
+        )}
         {me?.role === "super_admin" && (
           <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             People
