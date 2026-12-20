@@ -64,7 +64,9 @@ class Origins(unittest.TestCase):
     def test_email_from_domain_is_always_written(self):
         # EMAIL_PROVIDER=aws refuses to start without EMAIL_FROM_DOMAIN (providers/registry.py).
         email = self.parameters["email_from_domain"]
-        self.assertEqual(unquote(email["name"]), "${local.prefix}/email-from-domain")
+        # Both paths: the ops function reads its copy for the Email Queue worker (Spec 4.5).
+        self.assertEqual(unquote(email["name"]), "${each.value}/email-from-domain")
+        self.assertIn("${local.prefix}/ops", str(email["for_each"]))
         self.assertEqual(unquote(email["type"]), "String")
         self.assertNotIn("count", email)
 

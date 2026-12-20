@@ -274,6 +274,18 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
 5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
 
+## The email queue isn't emptying
+
+Emails other than sign-in codes wait in the Email Queue; a worker hands them over every 5 minutes. On **Settings → Email** the **Email queue** card shows how many are waiting and since when (the Super Admin, Bulk Send and Manage Hot Periods holders can see counts).
+
+1. **Is the Gmail budget the limit?** On Gmail, "Gmail used in 24 hours" equal to the budget, and an "Expected empty" time in the future, is normal: emails go in order as the 24 hours free. Raise the **Daily budget** if the Gmail account allows, or switch the Sending Account to the Wedding domain (no budget; everything waiting goes from there).
+2. **"Google refused the grant, so the queue is held":** reconnect the Gmail account, or switch to the Wedding domain. Nothing is lost.
+3. **Is the worker running?** Run **Read logs** (see [Read the logs](#read-the-logs)) on the right environment with preset `job` and job `send-queue`, or `text` "email queue run": one line should appear every 5 minutes with `count`, `failed_count` and `waiting_count`. No lines: in AWS (Scheduler → schedule group `wedding-<env>-schedules` → `wedding-<env>-email-queue`) check it is enabled; the code is in `infra/modules/email_queue`.
+4. **Lines say `held` with `gmail_not_ready`:** Gmail isn't connected here or has no sender in this environment; switch to the Wedding domain.
+5. **The ops function fails at start ("refusing to start"):** the ops parameter path is missing `email-from-domain` (or, on staging, `EMAIL_ALLOW_LIST`). Enter it under `/wedding/<env>/ops/` (SSM) and wait for the next run.
+6. **Rows `failed` with `no_renderer` or `render_failed`:** a message kind has no renderer in this Release; the email won't go. Ask the builder; it is a bug.
+7. **Run it now:** the Super Admin can start a pass with `POST /api/email-queue/run` (Bulk Send, Manage Settings and Manage Hot Periods holders may too), or invoke the ops function with `{"command": "send-queue"}`. Running twice is safe: an overlapping run answers `busy`.
+
 ## Suspected data breach
 
 1. **Contain:** turn off the affected path (e.g. revoke Magic Links for affected Households, disable the leaked staff login, or take the API down by setting its reserved concurrency to 0).

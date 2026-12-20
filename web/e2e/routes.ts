@@ -77,7 +77,7 @@ export const routes: Record<string, Route> = {
   "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued
   settings: { path: "/settings", signedIn: true },
-  "settings-email": { path: "/settings/email", signedIn: true },
+  "settings-email": { path: "/settings/email", signedIn: true }, // with the daily budget and the Email Queue summary (#189)
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
   "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
   "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },

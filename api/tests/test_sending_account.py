@@ -210,7 +210,7 @@ def test_a_failed_send_is_logged_with_its_code_only(dev_db, tmp_path):
 
 # ---- Nothing else sends -----------------------------------------------------------------------
 
-ALLOWED_TO_TOUCH_SENDERS = {"app.py", "dev_routes.py", "sending_account.py"}
+ALLOWED_TO_TOUCH_SENDERS = {"app.py", "dev_routes.py", "sending_account.py", "email_queue.py"}
 
 
 def test_no_domain_code_calls_an_email_sender_directly():
@@ -237,8 +237,8 @@ def test_bulk_send_is_described_as_from_the_sending_account():
     assert "wedding address" not in permissions.REGISTRY["bulk_send"].description
 
 
-def test_the_message_parameter_is_a_plain_message_for_now(dev_db):
+def test_the_message_parameter_is_a_plain_message_or_a_message_reference(dev_db):
     sending = SendingAccount(create_engine(role_url(dev_db, "wedding_app")), {"wedding_domain": None, "gmail": None})
 
     with pytest.raises(TypeError):
-        sending.submit("codes", "x@seed.invalid", "just a string", "code", "sign_in_code")  # a message reference comes with the Email Queue
+        sending.submit("codes", "x@seed.invalid", "just a string", "code", "sign_in_code")  

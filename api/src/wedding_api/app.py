@@ -39,6 +39,7 @@ from .providers.registry import build_providers
 from .route_policy import Forbidden, forbidden_response
 from .sending_account import SendingAccount
 from .sending_account_routes import sending_account_router
+from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .translations import translations_router
@@ -61,7 +62,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.state.access = Access(engine) if engine is not None else None
     # The only holder of the email senders: everything the app emails goes through `sending.submit`.
     sending = (
-        SendingAccount(engine, {"wedding_domain": providers.email, "gmail": providers.gmail_email}, clock)
+        SendingAccount(engine, {"wedding_domain": providers.email, "gmail": providers.gmail_email}, clock, settings.app_origin)
         if engine is not None else None
     )
     api.state.sending_account = sending
@@ -119,6 +120,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(households_router(engine, clock))
         api.include_router(settings_router(engine))
         api.include_router(sending_account_router(engine, sending, settings))
+        api.include_router(email_queue_router(engine, sending))
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))

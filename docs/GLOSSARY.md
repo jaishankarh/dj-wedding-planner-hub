@@ -422,6 +422,14 @@ _Avoid_: Mailing list, channel (Email itself is the Channel)
 Where the app's email goes out from, chosen by the Super Admin and switchable at any time: the **Wedding domain** (Amazon SES Mumbai, one address per Email Stream, delivery and bounce status, replies into the Triage Inbox) or a **Gmail account** (the Gmail API with a send-only grant, all Streams from one address, a daily budget with the rest queued for the next day, no delivery status, replies read in Gmail). ADR-029.
 _Avoid_: Mail server, from-address, mailbox
 
+**Email Queue**:
+Where every email except a One-Time Code waits until the worker hands it over, oldest first. A queued row holds a message reference (kind and id), never a rendered body or a Magic Link token; the kind's renderer builds the message when it goes. On the Wedding domain it empties at SES's per-second rate; on a Gmail account it empties within the Daily Budget. A refused Gmail grant holds it and nothing is lost. The queue summary (counts only) is for Bulk Send, Manage Settings and Manage Hot Periods holders.
+_Avoid_: Outbox (that is the Dev Outbox), mail queue, send list
+
+**Daily Budget**:
+The most recipients the app emails through a Gmail account in any rolling 24 hours: a Super Admin setting from 1 to 2000, default 400, in the settings history. One-Time Codes always go at once and count against it; everything else waits in the Email Queue when it is used up. The Wedding domain has none.
+_Avoid_: Quota (that is an Inviter's Invitation Quota), limit, daily cap
+
 **Email record**:
 The row kept for every email the app sends, whatever its Email Stream: stream, priority (`code` or `normal`), recipient, the Sending Account that sent it, provider and provider message id, status (**Handed over** or **Failed** for now), error code and times. It never holds the body or a Magic Link token. Written by the Sending Account's `submit`, the only way the app sends email.
 _Avoid_: Mail log, sent folder

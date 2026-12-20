@@ -271,6 +271,13 @@ data "aws_iam_policy_document" "ops" {
     actions   = ["ssm:*"]
     resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
   }
+
+  # The Email Queue worker (Spec 4.5) hands queued emails over from here, as the API does.
+  statement {
+    sid       = "SendMail"
+    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "ops" {
@@ -381,6 +388,10 @@ output "api_function_arn" {
 
 output "api_function_name" {
   value = aws_lambda_function.api.function_name
+}
+
+output "ops_function_arn" {
+  value = aws_lambda_function.ops.arn
 }
 
 output "ops_function_name" {

@@ -52,6 +52,7 @@ LABELS = {
     "adult_from": "Adult from (age)",
     "person_quota": "Invitation Quota",
     "sending_account": "Sending Account",
+    "daily_budget": "Daily email budget",
     **{f"default_quota_{role}": f"Default Quota ({label})" for role, label in ROLE_LABELS.items()},
 }
 

@@ -10,9 +10,13 @@ and times. A send that fails is a recorded `failed` email, not an exception: the
 `record.status`. Only a programming error (an unknown Stream or priority, a message of a kind this
 module can't send yet) raises, before anything is sent.
 
-`message` is a `PlainMessage` today (rendered by the caller, sent at once: sign-in codes, welcome
-emails). The Email Queue (#189) adds a message reference that is rendered when it is handed over;
-`submit`'s signature doesn't change.
+`message` is a `PlainMessage` (rendered by the caller and sent at once: One-Time Codes, which count
+against the daily budget but never wait) or a `MessageRef(kind, id)` (queued: the Email Queue, #189). A
+queued row holds only the reference, never a rendered body or a Magic Link token; the worker
+(`email_queue.py`, `wedding-ops send-queue`, every 5 minutes) renders it with its kind's renderer when it
+hands the email over. Other specs add a kind with `register_renderer(kind, fn)`, where
+`fn(conn, id, context) -> PlainMessage | None` (None: nothing to send any more, the email is cancelled),
+and queue with `submit(stream, recipient, MessageRef(kind, id), "normal", origin)`.
 
 Logs carry the email's id, the Stream, the Sending Account, the status and the error code, never
 an address, subject or text (ADR-021). Nothing is stored of the body.
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -67,13 +72,34 @@ class PlainMessage:
 
 
 @dataclass(frozen=True)
+class MessageRef:
+    """A message to be rendered when it is handed over: its kind and the id of what it is about."""
+
+    kind: str
+    id: object  # a UUID or any id the kind's renderer understands; stored as text
+
+
+@dataclass(frozen=True)
+class RenderContext:
+    app_origin: str | None = None
+
+
+RENDERERS: dict[str, Callable[[sa.Connection, str, RenderContext], PlainMessage | None]] = {}
+
+
+def register_renderer(kind: str, renderer: Callable) -> None:
+    """The renderer of a message kind: `renderer(conn, id, context) -> PlainMessage | None` (id as text)."""
+    RENDERERS[kind] = renderer
+
+
+@dataclass(frozen=True)
 class EmailRecord:
     """What `submit` returns: the recorded email (never the address or the text)."""
 
     id: uuid.UUID | None  # None only if the record itself couldn't be written
     stream: str
     sending_account: str
-    status: str  # "handed_over" or "failed"
+    status: str  # "handed_over", "failed", or "queued" (a message reference waiting for the worker)
     error_code: str | None = None
     provider: str | None = None
     provider_message_id: str | None = None
@@ -93,10 +119,11 @@ def error_code_for(failure: Exception) -> str:
 
 
 class SendingAccount:
-    def __init__(self, engine: sa.Engine, senders: dict[str, EmailSender | None], clock=None):
+    def __init__(self, engine: sa.Engine, senders: dict[str, EmailSender | None], clock=None, app_origin: str | None = None):
         """`senders` maps each account to its sender, or None where that account can't send here."""
         self._engine = engine
         self._senders = senders
+        self.app_origin = app_origin
         self._now = clock or (lambda: datetime.now(UTC))
 
     # ---- The one way out --------------------------------------------------------------------
@@ -105,8 +132,10 @@ class SendingAccount:
         check_stream(stream)
         if priority not in PRIORITIES:
             raise ValueError(f"priority must be one of {', '.join(PRIORITIES)}")
+        if isinstance(message, MessageRef):
+            return self._queue(stream, recipient, message, priority, origin, contact_id)
         if not isinstance(message, PlainMessage):
-            raise TypeError("submit takes a PlainMessage")  # a message reference arrives with the Email Queue
+            raise TypeError("submit takes a PlainMessage or a MessageRef")
         account = self.chosen_account()
         sender = self._senders.get(account)
         sent: SentEmail | None = None
@@ -131,6 +160,46 @@ class SendingAccount:
         else:
             logs.event("email not handed over", level="warning", error_code=error_code, **fields)
         return record
+
+    def _queue(self, stream, recipient, message: MessageRef, priority, origin, contact_id) -> EmailRecord:
+        if priority == "code":
+            raise ValueError("a code is sent at once: submit a PlainMessage")
+        account, email_id, now = self.chosen_account(), uuid.uuid4(), self._now()
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO emails (id, stream, priority, recipient, contact_id, origin, sending_account, status, status_history,"
+                    " queued_at, message_kind, message_id) VALUES (:id, :stream, :priority, :recipient, :contact, :origin, :account,"
+                    " 'queued', CAST(:history AS jsonb), :now, :kind, :ref)"
+                ),
+                {
+                    "id": email_id, "stream": stream, "priority": priority, "recipient": recipient, "contact": contact_id,
+                    "origin": origin, "account": account, "history": json.dumps([{"status": "queued", "at": now.isoformat()}]),
+                    "now": now, "kind": message.kind, "ref": str(message.id),
+                },
+            )
+        logs.event("email queued", email=email_id, stream=stream, account=account, email_status="queued")
+        return EmailRecord(id=email_id, stream=stream, sending_account=account, status="queued")
+
+    def sender_for(self, account: str):
+        return self._senders.get(account)
+
+    def now(self) -> datetime:
+        return self._now()
+
+    @property
+    def engine(self) -> sa.Engine:
+        return self._engine
+
+    def nudge(self, limit: int = 25) -> dict:
+        """Run one pass of the queue worker now (a quick one, from a request); the schedule does the rest."""
+        from . import email_queue
+
+        return email_queue.run_once(self, limit=limit)
+
+    def status_of(self, email_id) -> str | None:
+        with self._engine.connect() as conn:
+            return conn.execute(sa.text("SELECT status FROM emails WHERE id = :id"), {"id": email_id}).scalar()
 
     def _write(self, record: EmailRecord, recipient: str, priority: str, origin: str, contact_id) -> EmailRecord:
         email_id, now = uuid.uuid4(), self._now()
@@ -165,11 +234,12 @@ class SendingAccount:
     def overview(self, conn: sa.Connection, wedding_domain_ready: bool = True) -> dict:
         """The choice and each account's readiness, for Settings → Email."""
         row = conn.execute(
-            sa.text("SELECT chosen_account, gmail_address, gmail_state, gmail_connected_at FROM sending_account_settings WHERE id = 1")
+            sa.text("SELECT chosen_account, daily_budget, gmail_address, gmail_state, gmail_connected_at FROM sending_account_settings WHERE id = 1")
         ).one()
         gmail_ready = row.gmail_state == "connected" and self._senders.get("gmail") is not None
         return {
             "account": row.chosen_account,
+            "daily_budget": row.daily_budget,
             "accounts": [
                 {
                     "id": "wedding_domain", "label": ACCOUNT_LABELS["wedding_domain"],

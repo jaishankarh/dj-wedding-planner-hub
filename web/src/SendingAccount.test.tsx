@@ -88,4 +88,49 @@ describe("Settings → Email", () => {
 
     expect(await screen.findByText(/You don't have permission to do this/)).toBeVisible();
   });
+
+  it("shows the Email Queue summary and saves a new daily budget", async () => {
+    let budget = 400;
+    const summary = () => ({
+      body: {
+        account: "gmail", grant_state: "connected", daily_budget: budget, used_24h: 400, waiting: 3,
+        oldest_queued_at: "2027-01-04T09:00:00Z", going_next_24h: 3, expected_empty_at: "2027-01-05T08:00:00Z",
+      },
+    });
+    const calls = serve({
+      ...config,
+      "/api/settings/sending-account": () => ({ body: { ...CONNECTED, daily_budget: budget } }),
+      "/api/email-queue/summary": summary,
+      "/api/settings/email-budget": (init) => {
+        budget = JSON.parse(String(init?.body)).daily_budget;
+        return { body: {} };
+      },
+    });
+    render(<App />);
+
+    expect(await screen.findByTestId("queue-waiting")).toHaveTextContent("3");
+    expect(screen.getByTestId("queue-summary")).toHaveTextContent("400 of 400");
+    const field = screen.getByLabelText("Daily budget (recipients, 1 to 2000)");
+    await userEvent.clear(field);
+    await userEvent.type(field, "250");
+    await userEvent.click(screen.getByRole("button", { name: "Save the daily budget" }));
+
+    const put = await sent(calls, (c) => c.path === "/api/settings/email-budget" && c.init?.method === "PUT");
+    expect(JSON.parse(String(put.init?.body))).toEqual({ daily_budget: 250 });
+    expect(await screen.findByRole("status")).toHaveTextContent("daily budget applies");
+    expect(await screen.findByTestId("queue-summary")).toHaveTextContent("400 of 250");
+  });
+
+  it("says the queue is held when Google refused the grant", async () => {
+    serve({
+      ...config,
+      "/api/settings/sending-account": { body: CONNECTED },
+      "/api/email-queue/summary": {
+        body: { account: "gmail", grant_state: "grant_refused", daily_budget: 400, used_24h: 0, waiting: 2, oldest_queued_at: null, going_next_24h: 0, expected_empty_at: null },
+      },
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("queue is held");
+  });
 });
