@@ -7,13 +7,16 @@ fetch a time-limited link and how to read what an email sender sent.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Callable
+from urllib.parse import urlparse
 
 import boto3
 import requests
 from fastapi.testclient import TestClient
 from moto import mock_aws
+from s3_post_policy import refusal
 
 from wedding_api.app import create_app
 from wedding_api.providers.aws import S3Storage, SesEmailSender
@@ -28,6 +31,10 @@ class Harness:
     email: object
     fetch: Callable[[str], tuple[int, bytes]]
     sent: Callable[[], list[dict]]
+    # upload(form, data, change={field: value}, at=epoch seconds) -> HTTP status: a browser's
+    # direct upload of `data` with the form, some fields changed, sent at a given time.
+    upload: Callable[..., int] | None = None
+    public_origin: str = ""  # what public addresses start with
     subject_prefix: str = ""  # "[TEST] " when the email sender is staging's guarded one
 
 
@@ -49,7 +56,19 @@ def fake_harness(tmp_path):
             for m in client.get("/api/dev/outbox.json").json()["messages"]
         ]
 
-    return Harness(providers.storage, providers.email, fetch, sent)
+    def upload(form, data, change=None, at=None):
+        storage = providers.storage
+        clock = storage._now
+        if at is not None:
+            storage._now = lambda: at
+        try:
+            fields = {**form.fields, **(change or {})}
+            response = client.post(form.url, data=fields, files={"file": ("upload", data)})
+        finally:
+            storage._now = clock
+        return response.status_code
+
+    return Harness(providers.storage, providers.email, fetch, sent, upload, "")
 
 
 def aws_harness(monkeypatch):
@@ -63,7 +82,9 @@ def aws_harness(monkeypatch):
         s3.create_bucket(Bucket=name, CreateBucketConfiguration={"LocationConstraint": REGION})
     ses = boto3.client("ses", region_name=REGION)
     ses.verify_domain_identity(Domain="wedding.test")
-    storage = S3Storage(s3, {"private": "wedding-test-private", "public": "wedding-test-public"})
+    storage = S3Storage(
+        s3, {"private": "wedding-test-private", "public": "wedding-test-public"}, public_origin="https://wedding.test"
+    )
     email = SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain="wedding.test")
 
     def fetch(url):
@@ -87,7 +108,15 @@ def aws_harness(monkeypatch):
             )
         return out
 
-    return Harness(storage, email, fetch, sent), mock
+    def upload(form, data, change=None, at=None):
+        fields = {**form.fields, **(change or {})}
+        bucket = urlparse(form.url).hostname.split(".s3.")[0]
+        secret = s3._request_signer._credentials.secret_key  # moto's own test credentials
+        if refusal(fields, bucket, len(data), time.time() if at is None else at, secret):
+            return 403
+        return requests.post(form.url, data=fields, files={"file": ("upload", data)}).status_code
+
+    return Harness(storage, email, fetch, sent, upload, "https://wedding.test"), mock
 
 
 # Staging's email guard, run through the same contract: the addresses the contract suites use.
@@ -102,5 +131,7 @@ def guarded(harness: Harness) -> Harness:
         AllowListEmailSender(harness.email, CONTRACT_MAILBOXES),
         harness.fetch,
         harness.sent,
+        harness.upload,
+        harness.public_origin,
         SUBJECT_PREFIX,
     )

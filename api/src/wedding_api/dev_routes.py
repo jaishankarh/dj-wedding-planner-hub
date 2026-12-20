@@ -2,19 +2,34 @@
 
 - `GET /api/dev/files/{bucket}/{key}?expires=&signature=`: serves a fake storage
   link until it expires (403 after, or if tampered with; 404 if the file is gone).
+- `POST /api/dev/uploads/{bucket}`: a browser's direct upload with a fake upload form
+  (403 if the form was changed or has expired, 400 if the file is out of its size range;
+  204 once stored), standing in for S3's presigned POST.
+- `GET /api/dev/public/{key}`: a public asset at its permanent address, with the headers
+  CloudFront's `/ceremony-assets/*` behaviour adds (noindex, sandbox CSP, nosniff).
 - `GET /api/dev/outbox`: a page listing every email the fake sender "sent".
 - `GET /api/dev/outbox.json`: the same, for tests and scripts.
 """
 
 from __future__ import annotations
 
+import logging
 from html import escape
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
-from .providers import ObjectNotFound, ProviderError
+from .providers import ObjectNotFound, ProviderError, check_public_asset
 from .providers.registry import Providers
+
+log = logging.getLogger("wedding_api.storage")
+
+# What CloudFront adds to every asset it serves (infra/modules/cdn, the asset behaviour).
+ASSET_HEADERS = {
+    "X-Robots-Tag": "noindex",
+    "Content-Security-Policy": "sandbox",
+    "X-Content-Type-Options": "nosniff",
+}
 
 
 def dev_router(providers: Providers) -> APIRouter:
@@ -34,6 +49,31 @@ def dev_router(providers: Providers) -> APIRouter:
             except ProviderError:
                 raise HTTPException(404, "no such file") from None
             return Response(data, media_type=storage.content_type(bucket, key))
+
+    if hasattr(storage, "accept_upload"):
+
+        @router.post("/uploads/{bucket}")
+        async def fake_upload(bucket: str, request: Request):
+            form = await request.form()
+            upload = form.get("file")
+            data = await upload.read() if hasattr(upload, "read") else b""
+            fields = {name: value for name, value in form.items() if isinstance(value, str)}
+            why = storage.accept_upload(bucket, fields, data)
+            if why is None:
+                log.info("storage upload bucket=%s outcome=stored", bucket)
+                return Response(status_code=204)
+            status = 400 if why == "file size out of range" else 403
+            log.info("storage upload bucket=%s outcome=refused status=%s", bucket, status)
+            return Response(why, status_code=status, media_type="text/plain")
+
+        @router.get("/public/{key:path}")
+        def fake_public_file(key: str):
+            try:
+                check_public_asset("public", key)
+                data = storage.get("public", key)
+            except (ObjectNotFound, ProviderError):
+                raise HTTPException(404, "no such file") from None
+            return Response(data, media_type=storage.content_type("public", key), headers=ASSET_HEADERS)
 
     if hasattr(email, "messages"):
 

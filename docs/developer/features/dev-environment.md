@@ -33,7 +33,7 @@ All from the repo root. Each is safe to run again.
   - `ops.py`: the ops entrypoint (`wedding-ops`).
   - `deploy_plan.py`: the Deploy Plan and `wedding-deploy-plan` CLI (see [deploys.md](deploys.md)).
 - `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
-- `.claude/settings.json`: the SessionStart hook.
+- `.claude/settings.json`: the SessionStart hook, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` so subagents that sessions and skills launch run on Sonnet (AGENTS.md).
 - `.devcontainer/devcontainer.json`: the same environment in GitHub Codespaces. It runs `scripts/dev/setup.sh` on create and `scripts/dev/session-start.sh` on every start, and forwards port 5173 (web app) for `scripts/dev/run.sh`.
 - `web/`: the web app; see [web-shell.md](web-shell.md).
 

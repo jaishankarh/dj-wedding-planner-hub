@@ -3,6 +3,10 @@
 # control, never cached. One address serves both, so there is no cross-origin setup.
 # HSTS everywhere; X-Robots-Tag noindex on staging. The CSP itself is #6.
 # A viewer-request function gives the web app its single-page-app fallback (#101).
+# Ceremony Assets (/ceremony-assets/*, Spec 3.2) come from the same public
+# bucket at permanent addresses: cached at most an hour (a deleted file stops within
+# the hour, with no invalidation from the app), never indexed, and sandboxed so
+# nothing in a file can run as the app.
 
 variable "prefix" {
   type = string
@@ -90,6 +94,68 @@ resource "aws_cloudfront_response_headers_policy" "this" {
   }
 }
 
+# Ceremony Assets: at most an hour in any cache, so the Super Admin's Delete file
+# takes effect within the hour. Nothing varies by query string, cookie or header.
+resource "aws_cloudfront_cache_policy" "assets" {
+  name        = "${var.prefix}ceremony-assets"
+  comment     = "Ceremony Assets: cached at most one hour"
+  min_ttl     = 0
+  default_ttl = 3600
+  max_ttl     = 3600
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    headers_config {
+      header_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "none"
+    }
+  }
+}
+
+# The app's security headers, plus noindex (always, not only on staging) and a
+# sandbox CSP: an asset opened in the browser can't run script as the wedding domain.
+resource "aws_cloudfront_response_headers_policy" "assets" {
+  name = "${var.prefix}ceremony-assets"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    referrer_policy {
+      referrer_policy = "same-origin"
+      override        = true
+    }
+    content_security_policy {
+      content_security_policy = "sandbox"
+      override                = true
+    }
+  }
+
+  custom_headers_config {
+    items {
+      header   = "X-Robots-Tag"
+      value    = "noindex"
+      override = true
+    }
+  }
+}
+
 # The single-page-app fallback (#101): a screen's path (/people, a refresh on
 # /sign-in) is fetched as /index.html; files and /api keep their path and real status.
 # Tested offline: node --test infra/modules/cdn/edge/app-routes.test.mjs
@@ -153,6 +219,18 @@ resource "aws_cloudfront_distribution" "this" {
     cache_policy_id            = local.caching_disabled
     origin_request_policy_id   = local.origin_request_all_viewer_no_host
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+  }
+
+  # Ceremony Assets: no single-page-app fallback (a deleted asset answers 403, never a screen).
+  ordered_cache_behavior {
+    path_pattern               = "/ceremony-assets/*"
+    target_origin_id           = "public-bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = aws_cloudfront_cache_policy.assets.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.assets.id
   }
 
   restrictions {
