@@ -8,7 +8,8 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[]; select?: [string, string][] };
+  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[]; select?: [string, string][] };
+// `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
@@ -40,9 +41,18 @@ export const routes: Record<string, Route> = {
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
   },
+  settings: { path: "/settings", signedIn: true },
+  "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
+  "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
+  "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },
+  "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
+  "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
+  overrides: { path: "/overrides", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.
 routes["staging-sign-in"] = { path: "/sign-in", environment: "staging" };
+// #161: a deployed stack shows the full 40-character Release (the faked config carries one).
+routes["staging-status"] = { path: "/status", environment: "staging" };
 routes["staging-home"] = { path: "/", signedIn: true, environment: "staging" };
 routes["production-sign-in"] = { path: "/sign-in", environment: "production" };

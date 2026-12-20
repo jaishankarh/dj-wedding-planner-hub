@@ -13,6 +13,8 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
 - [providers.md](providers.md): object storage and email interfaces, their fakes and AWS adapters, the provider registry and its startup refusals; how to add a kind.
 - [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, functions, CloudFront, email, scheduler, parameters), state and plans on pull requests.
+- [backups.md](backups.md): hourly database backups (the OpenTofu backup module, Object Lock bucket, schedule, alarms), the per-stack alerts topic and `ALERT_EMAILS`.
+- [logs.md](logs.md): Read logs, the workflow and read-only roles that let agents and the builder read one Environment's scrubbed CloudWatch logs without AWS credentials.
 - [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).
 - [docs-site.md](docs-site.md): the two strict MkDocs Material builds (staff manuals, everything else), their search indexes, the preview command and tests.
 - [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.
@@ -22,3 +24,5 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
 - [households.md](households.md): Households and their Guests (Spec 2.1): the Households module (the only writer), the data model with Contacts, the endpoints, the Household history, the screens.
+- [super-admin-settings.md](super-admin-settings.md): the planning rules (Household Size Cap, Age Group bands, Invitation Quotas), the settings service later specs call, its history (Spec 1.2).
+- [super-admin-override.md](super-admin-override.md): Super Admin Override: the Override registry, the lock check, `SUPER_ADMIN_ONLY` routes, lifting, the marker (Spec 1.2).

@@ -64,6 +64,7 @@ def test_the_first_deploy_finds_no_stack_so_every_migration_is_pending():
         "production_image_exists": False,
         "pending_migrations": CHAIN,
         "database_revision_known": True,
+        "database_revision": None,
         "previous_release": None,
     }
 
@@ -77,6 +78,8 @@ def test_a_live_stack_gives_its_revision_and_release():
     assert live["database_revision_known"] is True
     assert live["previous_release"] == "0ld0001"
     assert live["production_image_exists"] is False
+    # Spec 0.3 #122: the plan backs up a database with a revision before migrating it.
+    assert live["database_revision"] == "0001"
 
 
 def test_a_revision_the_target_does_not_know_is_a_rollback():
@@ -110,6 +113,7 @@ def test_a_reachable_database_that_was_never_migrated_is_empty_so_every_migratio
     assert live["pending_migrations"] == CHAIN
     assert live["database_revision_known"] is True
     assert live["previous_release"] == "0ld0001"
+    assert live["database_revision"] is None  # nothing to back up
 
 
 @pytest.mark.parametrize(

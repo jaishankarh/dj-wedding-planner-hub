@@ -90,7 +90,10 @@ One Permission given to one person by someone allowed to give it, with an option
 _Avoid_: Assignment, role upgrade
 
 **Super Admin Override**:
-The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it.
+The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it. It is a deliberate action: the Super Admin's ordinary edits don't lock anything. The Super Admin may change an overridden value again without lifting it. To **Lift** an override is the Super Admin ending it: the value stays as it is (the earlier one is not put back) and becomes editable again by whoever normally may edit it. Every override, change and lift is kept in the override history.
+
+**Override registry**:
+Every value the Super Admin can override, listed once with its plain-English label, how it is read and set, and the routes that write it. A value not in it can't be overridden. The first is a person's View ID Proofs; later slices add theirs (approvals, bookings, Bearing Sides, Headcounts, Exclusions, Expense amounts).
 
 **Enter RSVPs**:
 The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
@@ -113,7 +116,7 @@ _Avoid_: Draft guest, pending invite
 An Admin approving a Proposed Household, turning it into a Household.
 
 **Invitation Quota**:
-How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins included. A Household counts once, against whoever it was accepted under.
+How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins and the Super Admin included; Coordinators have none, and 0 means may not propose. A Household counts once, against whoever it was accepted under. Each proposing Role has a **Default Quota** (20 Households at first) that its people start with; a person's own Quota, set by the Super Admin, replaces it until cleared, and survives a change between proposing Roles. Lowering a Quota removes no Household; it only stops further proposals. The **worst case** is every active proposer's Quota added up, times the Household Size Cap: the ceiling given to venues and caterers.
 
 ## Ceremonies & Invitations
 
@@ -417,6 +420,10 @@ _Avoid_: Code freeze, lockdown, deploy freeze
 **Production deploy log**:
 The one pinned GitHub issue that every Deploy production run comments on, go, stop or failed: who asked, why, the commit, what changed since the previous Release and the result, mentioning the Tech Deputies. Its number is the `DEPLOY_LOG_ISSUE` repository variable (ADR-017, ADR-020).
 _Avoid_: Deploy history, release notes, audit issue
+
+**Restore Drill**:
+A rehearsal in which the builder or a Tech Deputy restores a real production backup into a throw-away PostgreSQL inside AWS CloudShell in Mumbai, reads the counts-only report and lets the drill delete everything (`ops/db-backup/drill.sh`). Never into staging, never outside India; each person posts the report on the drill ticket before C − 65 (ADR-013, ADR-017).
+_Avoid_: Test restore, DR test, backup test
 
 **Tech Deputy**:
 One of at least two trusted people besides the builder, one from each Side, who can run the runbook: deploy or roll back production, restore a backup, fix email sending. Every production deploy mentions them; they hold their own logins and are never named in the repo (their GitHub handles are the `TECH_DEPUTIES` repository variable) (ADR-017).

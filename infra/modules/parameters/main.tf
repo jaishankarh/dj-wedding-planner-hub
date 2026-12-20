@@ -5,7 +5,8 @@
 # The API reads every parameter directly under /wedding/<environment>/ at cold start
 # (api/src/wedding_api/settings.py: the last path segment names the setting). The ops
 # function reads only /wedding/<environment>/ops/, so the migrator credential is never
-# readable by the API function.
+# readable by the API function. The backup credential is under /wedding/<environment>/backup/,
+# readable by the backup function alone (Spec 0.3).
 
 variable "environment" {
   type = string
@@ -94,6 +95,16 @@ output "ops_path" {
   value       = "${local.prefix}/ops"
 }
 
+output "backup_path" {
+  description = "Path of the backup credential, readable by the backup function alone (modules/backup)."
+  value       = "${local.prefix}/backup"
+}
+
+output "backup_url" {
+  description = "The backup role's session-pooler URL (SecureString, entered by hand)."
+  value       = "${local.prefix}/backup/database-url"
+}
+
 output "entered_by_hand" {
   description = "Parameters the builder enters in SSM (#68, getting-started); never in code or state. The API won't start without them."
   value = {
@@ -102,6 +113,7 @@ output "entered_by_hand" {
     docs_pass_key     = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
     code_hash_key     = "${local.prefix}/code-hash-key (SecureString, 32+ characters, never reused)"
     super_admin       = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
+    backup_url        = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
     staging_mailboxes = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
   }
 }

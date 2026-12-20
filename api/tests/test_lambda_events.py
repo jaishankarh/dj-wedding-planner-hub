@@ -16,9 +16,7 @@ import urllib.request
 import pytest
 
 from wedding_api import lambda_events
-from wedding_api.db import script_directory
-
-HEAD = script_directory().get_current_head()
+from conftest import HEAD
 
 
 @pytest.fixture

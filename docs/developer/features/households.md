@@ -6,7 +6,7 @@ Spec 2.1 (issue #13). This page describes ticket #134, the thin slice; #136 (Con
 
 ## How it works
 
-### Data (migration `0006`, phase `expand`, no downgrade)
+### Data (migration `0010`, phase `expand`, no downgrade)
 
 One migration creates the whole of Spec 2.1's data model, so #136 and #138 need no migration. Enumerations are `text` with check constraints (a later spec widens one with an expand migration). Nothing is deleted: removal is `removed_at` / `removed_by`.
 
@@ -59,7 +59,7 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 - **access**: Inviter and Coordinator `403` on every route with the Known Seed Household unchanged; signed out `401` on every route; a deactivated Admin refused on the next request; another Household's Guest through this Household's path is `404` and both Households unchanged; unknown and malformed ids `404`; the route inventory shows every Households route (twelve from #138) needs exactly `manage_households`;
 - **logs**: after calling every route with the Known Seed Guest's Household (and their name in a search and a create), none of their name, email, phone or address, nor a Home location or a postal address abroad (accepted or refused), appears in a server log line.
 
-`test_seed.py` covers the cast in the tables; `test_migrations.py` covers `0006` (expand, upgrades from `0005`, the database's own checks). `web/src/Households.test.tsx` and `web/e2e/households.e2e.ts` cover the screens.
+`test_seed.py` covers the cast in the tables; `test_migrations.py` covers `0010` (expand, upgrades from `0009`, the database's own checks). `web/src/Households.test.tsx` and `web/e2e/households.e2e.ts` cover the screens.
 
 ## Known issues
 
@@ -73,7 +73,7 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 
 ### Contacts, the Preferred Channel warning, Household removal and the history screen (#136)
 
-No migration: `contacts` and `household_contacts` are `0006`'s.
+No migration: `contacts` and `household_contacts` are `0010`'s.
 
 **Normalisation** (`contact_normalise.py`, pure; Bulk Import (Spec 2.3) and the Card QR (Spec 5.1) reuse it). Each function returns the stored spelling or raises `InvalidContact({field: code})` without the value.
 
@@ -125,7 +125,7 @@ A Contact not linked (live) to the Household in the path is `404 not_found`, exa
 
 ### Guest details and removing a Guest (#138)
 
-No migration: every column is `0006`'s (`diet`, `food_needs`, `access_needs`, `staff_note`, `details_entered_by` / `_how` / `_at`, `removed_at` / `removed_by`).
+No migration: every column is `0010`'s (`diet`, `food_needs`, `access_needs`, `staff_note`, `details_entered_by` / `_how` / `_at`, `removed_at` / `removed_by`).
 
 **Households module** (`households.py`): `GUEST_FIELDS` is now `name`, `side`, `diet`, `food_needs`, `access_needs`, `staff_note`, read by `_guest_values` for `create` (each `guests.<n>.<field>`), `add_guest` and `update_guest`. Rules:
 

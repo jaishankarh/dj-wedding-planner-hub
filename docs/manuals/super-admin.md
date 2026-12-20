@@ -115,6 +115,28 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *A deploy stops at "ensure Super Admin" with "a Super Admin with a different email already exists"*: someone changed the configured email. This is deliberate protection, so the wedding can't be handed over by a typo. Put the original email back; moving the Super Admin is a separate, deliberate act the developers do with you.
 - *The app won't start after a deploy*: a sign-in setting is missing or too short; the error names which. Ask a Tech Deputy to fix the parameter and redeploy.
 
+## Backups of the wedding database
+
+**What it's for:** if the database were lost or damaged, the wedding's records (Households, RSVPs, travel, stays) can be brought back from a backup. Every hour the system copies the whole database into a locked store in Mumbai. Each copy is kept 30 days, and nobody (not even a mistaken script or a leaked key) can delete one in its first 7 days. At most about an hour of changes could be lost.
+
+**Who can do it:** nothing to do in the app; backups run by themselves. Restoring one is done by you or a Tech Deputy with your own AWS logins, following the runbook (*Restore the latest backup into a new database*). There is no app screen and no Permission for it.
+
+**If a restore is ever needed:** a Tech Deputy agrees it with you first, then restores the chosen backup into a **new** database (never over the live one) with one command, checks the counts it reports, and points the app at it. Expect the app to be unavailable for that time, about as long as the last **Restore Drill** took (its report says) plus a few minutes, and to lose the changes made since that backup: at most about an hour, less when a deploy had just taken one.
+
+**The Restore Drill (before C − 65):** you and every Tech Deputy each rehearse a restore once, from a phone browser: the runbook's *Rehearse a restore (Restore Drill)*. It restores the latest production backup into a throw-away database inside AWS in Mumbai, prints counts only (no names), and deletes everything afterwards. Post the printed report on the drill ticket (#125), nothing else.
+
+**What you receive:** an email from AWS when a backup fails, or when none has run for 3 hours. You and every Tech Deputy get it, from the addresses in the `ALERT_EMAILS` setting. The email names the environment (`production` or `staging`) and the alarm, and nothing about the data. Each address first gets a "Subscription Confirmation" email from AWS: press its link once, or no alerts arrive.
+
+**Steps when the email comes**
+
+1. If it says `staging`, it can wait: staging holds only invented data.
+2. If it says `production`, forward it to a Tech Deputy, or follow the runbook's *The backup alarm fired*. Nothing is lost yet: the database itself is fine; only the copies have stopped.
+
+**If something goes wrong**
+
+- *No confirmation email arrived*: check spam, then ask a Tech Deputy to check `ALERT_EMAILS` holds your address and redeploy.
+- *Someone new becomes a Tech Deputy*: add their address to `ALERT_EMAILS` (GitHub → Settings → Secrets and variables → Actions → Variables), then deploy; they confirm the email AWS sends them.
+
 ## Trying a branch from your phone
 
 **What it's for:** seeing a change on a real phone before it goes anywhere near the real site. **Deploy branch to staging** puts one branch on staging (`staging.<domain>`), with the invented seed wedding put back fresh. Nothing real is ever on staging.
@@ -134,6 +156,23 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *The run waits as "Queued"*: another staging deploy is running; yours starts when it ends and the running one is never cancelled. If someone starts yet another while yours is waiting, GitHub cancels your waiting run in favour of the newer one: start yours again afterwards.
 - *The run is red*: open it; the failed step's line says why. Ask Claude to read the run and fix it (paste the run link). Staging may be half-updated until the next deploy; that's harmless, it holds only invented data.
 - *Your changes on staging vanish*: every branch deploy resets staging to the seed wedding, and so does every merge to `main`: after its tests pass, `main` goes onto staging by itself (if the tests fail, staging is left as it was and the run in Actions says which test).
+
+## Reading the logs from your phone
+
+**What it's for:** seeing why something failed on staging or the real site ("why didn't the app start?") without opening AWS. **Read logs** shows up to 500 log lines, newest first. Logs never hold names, phone numbers or email addresses; anything that slips through shows as `[email]` or `[phone]`.
+
+**Who can do it:** you and the Tech Deputies (anyone with write access to the GitHub repository). You can also ask Claude in chat ("read the production logs for the last hour"); it starts the same workflow and reports what it found.
+
+**Steps**
+
+1. GitHub app (or github.com) → the repository → **Actions** → **Read logs** → **Run workflow**, keeping "Use workflow from" on `main`.
+2. Pick the Environment (staging or production) and what to look for: **errors**, **function-start** (why the app didn't start), **request** (one request, needs its ID) or **job** (one scheduled job, needs its name). Leave the minutes at 60 or go back up to 7 days. Press **Run workflow**.
+3. Open the run → **read-logs** → **Read the logs**. The first line says the time window and how many lines matched; the **logs** file at the bottom of the run's summary holds the same lines.
+
+**If something goes wrong**
+
+- *Red at the AWS sign-in, "Logs role missing or refused"*: the AWS roles for reading logs don't exist yet. Re-apply the bootstrap from AWS CloudShell (developer getting-started, "Bootstrap the AWS account"), or ask a Tech Deputy.
+- *"Capped at 500 events"*: pick fewer minutes or add a text filter.
 
 ## Deploying production
 
@@ -384,3 +423,89 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"Home location is a short link we can't read"*: links that start `maps.app.goo.gl` or `goo.gl` (what **Share** in the Maps app gives) hide the place. Open the short link in a browser, then copy the long link from the address bar, or copy the coordinates, and paste that. *"Home location needs a Google Maps link with the pin in it"*: a link to a place name or a search has no coordinates; drop a pin first. *"Home location is off the map"*: the numbers are the wrong way round or mistyped; latitude comes first (India's are between about 6 and 37).
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
+
+## Settings: the planning rules
+
+**What it's for:** the rules everyone plans within. The **Household Size Cap** is the most Guests one Household may hold, including people the Household adds itself. It starts at 8 on a new wedding, so the rule holds from day one even if you never open Settings. (Households arrive with Spec 2.1, which enforces it.)
+
+**Who can do it:** only you. This is the `manage_settings` Permission, which can't be granted to anyone. Every other staff person sees the current rules, read-only, under **Planning rules** on their My access screen.
+
+**Steps**
+
+1. On the home screen tap **Settings**.
+2. Under **Household Size**, type the new **Household Size Cap** (1 to 50) and tap **Save Size Cap**. It applies on everyone's next tap.
+3. **Settings history** at the bottom lists every change, newest first: which setting, the old and new value, who and when.
+
+### Age Group bands
+
+**What it's for:** where each **Age Group** starts, so your families' own convention for child plates and minors applies. They start at **Child from 5**, **Teen from 13**, **Adult from 18**; anyone younger than Child is an **Infant**. A Guest's Age Group comes from their age at the first Ceremony and is worked out every time it's shown, so a change applies to every Guest at once and nobody's age is re-entered.
+
+**Steps:** under **Age Groups**, type the age each band starts at. The boxes below show who falls where as you type (for example *Child: 5 to 12*). Tap **Save Age Groups**.
+
+**If something goes wrong**
+
+- *"The Size Cap must be between 1 and 50."*: nothing was saved. Type a number in that range.
+- *"Each band must start after the one before"*: Child, Teen and Adult must start at rising ages (they can't overlap or run backwards). Nothing was saved.
+- *"Child must start at 1 or above"*: there must be an Infant band. *"Adult must start at 25 or below."*: pick a lower age.
+- *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
+- *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
+
+## Overriding a value (Super Admin Override)
+
+**What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).
+
+**Who can do it:** only you. Override is not a Permission: it can't be given to anyone, and nobody else sees the button.
+
+**Steps**
+
+1. On the home screen tap **ID Proofs access** and find the person under **Staff directory**.
+2. Tap **Override**. Choose **Not held**, **Held, all hotels** or **Held, chosen hotels** (then type the hotel identifiers, separated by commas). Add a reason if you like (up to 200 characters; only you ever see it). Tap **Save override**.
+3. The change happens at once (the Grant history shows it as given or taken away by you) and the person shows **Set by the Super Admin**. An Admin can no longer give or take away their View ID Proofs.
+4. To correct yourself, tap **Change**: it stays overridden. Your ordinary **Give access** and **Revoke** still work for you too, but only **Override** locks the value.
+
+### Lifting an override
+
+1. Find the person (marked **Set by the Super Admin**) and tap **Lift**, then **Confirm lift**.
+2. The value stays exactly as it is; Admins can give or take it away again from their next tap.
+
+### The Overrides screen and history
+
+**What it's for:** your final words in one place. **Overrides** on the home screen lists every value overridden right now (what, which item, its value, since when, your reason) and the full history of overrides, changes and lifts, newest first.
+
+**Steps**
+
+1. On the home screen tap **Overrides**.
+2. Under **Overridden now**, tap **Lift** on an item, add a note if you like, and tap **Confirm lift**. It works exactly as lifting from the screen where the value lives: the value stays as it is and becomes editable again.
+3. Under **History**, pick a **Kind** to see only, say, View ID Proofs. Each entry shows what happened (Overridden, Changed, Lifted), the earlier and new value, your reason or note, and when.
+
+Nobody else can open this screen or read your reasons; they only see **Set by the Super Admin** and the date on values they can already see.
+
+**If something goes wrong**
+
+- *"That person is already overridden. Change it instead."*: tap **Change**.
+- *"That override was already lifted."*: you or another tab lifted it. Reload.
+- *"Give at least one hotel identifier"*: you chose chosen hotels without typing any.
+- *"That person is deactivated"*: reactivate them first if they should hold it.
+
+### Invitation Quotas and the worst case
+
+**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. Counting what each person has used, and refusing proposals over it, arrives with Proposals (Spec 2.2).
+
+**The worst case** at the top of the section is every active proposer's Quota added up, times the Household Size Cap: the most Guests these rules allow. Give that ceiling to venues and caterers.
+
+**Steps**
+
+1. On **Settings**, under **Invitation Quotas**, change the three Default Quotas and tap **Save Default Quotas**. Everyone without their own Quota gets the new number at once.
+2. To find someone, type part of their name in **Search by name** or pick a **Role**. Each person shows their Quota and whether it's *their own* or their Role's default.
+3. Tap **Set Quota** under a person, type their own Quota (0 to 1000) and tap **Save Quota**.
+4. To put them back on their Role's Default Quota, tap **Use Role default**.
+5. Every change is in the **Settings history**, with the person it concerns.
+
+Only you see anyone's Quota. Admins and Inviters see their own on My access; nobody sees anyone else's.
+
+**If something goes wrong**
+
+- *"A Quota must be a whole number from 0 to 1000."*: nothing was saved.
+- *"Coordinators have no Quota."*: Coordinators don't propose Households. Change their Role first if they should.
+- *You lowered a Quota below what someone has already proposed*: allowed. Nothing is removed; they just can't propose more.
+- *Someone changed Role*: their own Quota stays with them between proposing Roles; without one they take the new Role's Default Quota. Moved to Coordinator, they have none (their own Quota is kept, uncounted, in case they move back).

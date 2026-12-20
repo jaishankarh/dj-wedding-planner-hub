@@ -116,13 +116,17 @@ Other failures:
 
 **Fixed (#107):** every deploy job's first step, "Start the runner log", creates an empty `run.txt`, so the summary step only shows an empty runner section. Read the first failed step instead. `api/tests/test_deploy_production_workflow.py` checks all three deploy workflows. See [deploys](features/deploys.md#known-issues).
 
+## The API didn't start (smoke fails with HTTP 502, or `/api/health` answers 502)
+
+**Read its logs first.** Run **Read logs** with preset `function-start` for that Environment and the last hour or two (RUNBOOK → [Read the logs](../RUNBOOK.md#read-the-logs); an agent can dispatch it itself, no AWS credentials needed). The lines show `INIT_START`/`INIT_REPORT`, the Web Adapter's readiness checks and any traceback, e.g. a provider refusing to start (`build_providers` → `check_choices`, see below). Preset `errors` covers requests that failed after start. If the run says the logs role is missing, the bootstrap needs re-applying from CloudShell.
+
 ## The API answers 502 through CloudFront
 
 **What you see:** a request that makes the API answer 500 reaches the browser as CloudFront's 502 (an error page, not the API's JSON).
 
 **Why:** the Web Adapter's `AWS_LWA_ERROR_STATUS_CODES=500` turns a 500 into a failed Lambda invocation. The ops function needs that (a failed command must fail the deploy); on the API function it turns every 500 into a Lambda error, which CloudFront reports as 502.
 
-**Fixed:** the variable is set only in the ops function's environment (`infra/modules/app`), not in the image. If it reappears on the API function (console, image, module), remove it; `api/tests/test_api_image.py` and `infra/modules/app/tests/` pin both sides. A real 502 with this fixed means the function crashed or timed out: read its log group, `/aws/lambda/wedding-<env>-api`.
+**Fixed:** the variable is set only in the ops function's environment (`infra/modules/app`), not in the image. If it reappears on the API function (console, image, module), remove it; `api/tests/test_api_image.py` and `infra/modules/app/tests/` pin both sides. A real 502 with this fixed means the function crashed or timed out: read its log group, `/aws/lambda/wedding-<env>-api`, with **Read logs** ([above](#the-api-didnt-start-smoke-fails-with-http-502-or-apihealth-answers-502)).
 
 ## CI: `tofu-validate` fails with `UnicodeDecodeError` in `test_no_secrets_in_code`
 
@@ -138,7 +142,7 @@ Other failures:
 
 **Why:** the runner's `pg_dump` was newer than the PostgreSQL 16 server it restored into, and newer dumps contain `SET transaction_timeout`. The runner image (`ubuntu-latest`) had also moved to a release with no `postgresql-16` package, which broke `scripts/dev/setup.sh` in `e2e-tests`.
 
-**Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The production backup job ships its own PostgreSQL 16 client in its image (`ops/db-backup/Dockerfile`).
+**Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The backup function ships its own PostgreSQL client in its image (`PG_MAJOR` in `ops/db-backup/Dockerfile`, 17), so its dumps need a PostgreSQL 17 or newer target; the restore tool refuses an older one by name ([backups](features/backups.md)).
 
 ## `api/image-check.sh` fails in a cloud session with `CERTIFICATE_VERIFY_FAILED` or a blob download error
 

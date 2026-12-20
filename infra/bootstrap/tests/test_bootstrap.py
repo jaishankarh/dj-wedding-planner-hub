@@ -25,6 +25,8 @@ STATE_KEY = "<aws_kms_key.state.arn>"
 PLAN = "wedding-github-plan"
 STAGING = "wedding-github-deploy-staging"
 PRODUCTION = "wedding-github-deploy-production"
+LOGS_STAGING = "wedding-github-logs-staging"
+LOGS_PRODUCTION = "wedding-github-logs-production"
 STAGING_BOUNDARY = f"arn:aws:iam::{ACCOUNT_ID}:policy/wedding-boundary-staging"
 PRODUCTION_BOUNDARY = f"arn:aws:iam::{ACCOUNT_ID}:policy/wedding-boundary-production"
 
@@ -111,8 +113,8 @@ class SubjectClaim(unittest.TestCase):
         # The order the sub() helper above assumes.
         self.assertEqual(ROOT.resolve(template["include_claim_keys"]), ["repo", "ref", "job_workflow_ref"])
 
-    def test_only_the_three_deploy_roles_are_created(self):
-        self.assertCountEqual(ROOT.role_names(), [PLAN, STAGING, PRODUCTION])
+    def test_only_the_deploy_and_logs_roles_are_created(self):
+        self.assertCountEqual(ROOT.role_names(), [PLAN, STAGING, PRODUCTION, LOGS_STAGING, LOGS_PRODUCTION])
 
 
 class StagingPermissions(unittest.TestCase):
@@ -163,7 +165,7 @@ class StagingPermissions(unittest.TestCase):
         self.assertFalse(r.can("iam:CreateRole", new_role))
         self.assertFalse(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
         self.assertFalse(r.can("iam:DeleteRolePermissionsBoundary", new_role))
-        for role in (PLAN, STAGING, PRODUCTION):
+        for role in (PLAN, STAGING, PRODUCTION, LOGS_STAGING, LOGS_PRODUCTION):
             self.assertFalse(r.can("iam:UpdateAssumeRolePolicy", f"arn:aws:iam::{ACCOUNT_ID}:role/{role}"))
         self.assertFalse(r.can("iam:CreatePolicyVersion", STAGING_BOUNDARY))
         self.assertFalse(r.can("kms:ScheduleKeyDeletion", STATE_KEY))
@@ -213,6 +215,39 @@ class StagingPermissions(unittest.TestCase):
         dist = f"arn:aws:cloudfront::{ACCOUNT_ID}:distribution/E1"
         self.assertTrue(r.can("cloudfront:UpdateDistribution", dist, tagged("staging")))
 
+    def test_manages_the_backup_job_alerts_topic_and_alarms(self):
+        """Spec 0.3 #121: the backup module adds an Object Lock bucket, a function, a schedule,
+        an SNS alerts topic and two CloudWatch alarms, all named wedding-staging-*; the role
+        gets exactly the topic and alarm kinds it lacked, by name, and nothing of production's."""
+        r = self.role
+        bucket = "arn:aws:s3:::wedding-staging-backups-111122223333"
+        for action in ("s3:CreateBucket", "s3:PutBucketObjectLockConfiguration", "s3:PutLifecycleConfiguration",
+                       "s3:PutBucketPolicy", "s3:PutEncryptionConfiguration"):
+            self.assertTrue(r.can(action, bucket), action)
+        topic = arn("sns", "wedding-staging-alerts")
+        for action in ("sns:CreateTopic", "sns:Subscribe", "sns:SetTopicAttributes", "sns:TagResource",
+                       "sns:DeleteTopic", "sns:Unsubscribe"):
+            self.assertTrue(r.can(action, topic), action)
+        alarm = arn("cloudwatch", "alarm:wedding-staging-backup-failed")
+        for action in ("cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:TagResource"):
+            self.assertTrue(r.can(action, alarm), action)
+        self.assertTrue(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-staging-backup")))
+        self.assertTrue(r.can("scheduler:CreateSchedule", arn("scheduler", "schedule/wedding-staging-schedules/wedding-staging-backup")))
+
+        self.assertFalse(r.can("sns:Subscribe", arn("sns", "wedding-production-alerts")))
+        self.assertFalse(r.can("cloudwatch:DeleteAlarms", arn("cloudwatch", "alarm:wedding-production-backup-failed")))
+        self.assertFalse(r.can("sns:CreateTopic", arn("sns", "someone-elses-topic")))
+        self.assertFalse(r.can("cloudwatch:PutMetricAlarm", arn("cloudwatch", "alarm:someone-elses-alarm")))
+        self.assertFalse(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-production-backup")))
+        self.assertFalse(r.can("s3:GetObject", "arn:aws:s3:::wedding-production-backups-111122223333/db-backups/latest.json"))
+        self.assertFalse(r.can("s3:PutBucketObjectLockConfiguration", "arn:aws:s3:::wedding-production-backups-111122223333"))
+
+    def test_backup_function_role_reaches_only_staging(self):
+        boundary = ROOT.policy("wedding-boundary-staging")
+        self.assertTrue(boundary.can("ssm:GetParameter", arn("ssm", "parameter/wedding/staging/backup/database-url")))
+        self.assertFalse(boundary.can("ssm:GetParameter", arn("ssm", "parameter/wedding/production/backup/database-url")))
+        self.assertFalse(boundary.can("s3:PutObject", "arn:aws:s3:::wedding-production-backups-111122223333/db-backups/x"))
+
     def test_staging_deploys_may_publish_to_the_docs_bucket_only_in_staging(self):
         self.assertTrue(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-staging-docs-1/index.html"))
         self.assertFalse(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-production-docs-1/index.html"))
@@ -240,6 +275,14 @@ class ProductionPermissions(unittest.TestCase):
         new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"
         self.assertTrue(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
 
+    def test_manages_the_backup_job_alerts_topic_and_alarms(self):
+        r = self.role
+        self.assertTrue(r.can("sns:CreateTopic", arn("sns", "wedding-production-alerts")))
+        self.assertTrue(r.can("cloudwatch:PutMetricAlarm", arn("cloudwatch", "alarm:wedding-production-backup-failed")))
+        self.assertTrue(r.can("s3:PutBucketObjectLockConfiguration", "arn:aws:s3:::wedding-production-backups-111122223333"))
+        self.assertTrue(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-production-backup")))
+        self.assertTrue(r.can("iam:PutRolePolicy", f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-scheduler"))
+
     def test_manages_the_app_routes_edge_function(self):
         fn = f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-app-routes"
         for action in ("cloudfront:CreateFunction", "cloudfront:UpdateFunction", "cloudfront:PublishFunction"):
@@ -258,7 +301,7 @@ class ProductionPermissions(unittest.TestCase):
 
     def test_cannot_change_its_own_trust_or_the_bootstrap(self):
         r = self.role
-        for role in (PLAN, STAGING, PRODUCTION):
+        for role in (PLAN, STAGING, PRODUCTION, LOGS_STAGING, LOGS_PRODUCTION):
             role_arn = f"arn:aws:iam::{ACCOUNT_ID}:role/{role}"
             for action in ("iam:UpdateAssumeRolePolicy", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:DeleteRole"):
                 self.assertFalse(r.can(action, role_arn), f"{action} {role}")
@@ -312,6 +355,93 @@ class PlanPermissions(unittest.TestCase):
         self.assertFalse(r.can("ssm:GetParameter", arn("ssm", "parameter/wedding/production/db-app-url")))
         self.assertFalse(r.can("logs:GetLogEvents", arn("logs", "log-group:/aws/lambda/wedding-production-api:*")))
         self.assertFalse(r.can("kms:Decrypt", arn("kms", "key/prod"), tagged("production")))
+
+
+def log_group(name: str, region: str = "ap-south-1") -> str:
+    return arn("logs", f"log-group:{name}", region)
+
+
+# Ticket #159: the Read logs workflow on main reads one Environment's CloudWatch logs.
+# Logs are scrubbed at the source (ADR-021, amended); the roles read nothing else.
+LOGS_ACTIONS = ("logs:StartQuery", "logs:GetQueryResults", "logs:StopQuery",
+                "logs:FilterLogEvents", "logs:DescribeLogGroups")
+
+
+class LogsTrust(unittest.TestCase):
+    def test_each_logs_role_trusts_only_read_logs_on_main(self):
+        for name in (LOGS_STAGING, LOGS_PRODUCTION):
+            role = ROOT.role(name)
+            self.assertTrue(role.trusts(sub("read-logs.yml", MAIN)), name)
+            for ref in ("refs/heads/feature", "refs/pull/3/merge", "refs/tags/v1"):
+                self.assertFalse(role.trusts(sub("read-logs.yml", ref)), f"{name} {ref}")
+            for workflow in ("deploy-production.yml", "deploy-staging.yml", "deploy-branch-staging.yml",
+                             "ci.yml", "evil.yml"):
+                self.assertFalse(role.trusts(sub(workflow, MAIN)), f"{name} {workflow}")
+            self.assertFalse(role.trusts(sub("read-logs.yml", MAIN, "someone/fork", "someone@1/fork@2")), name)
+            self.assertFalse(role.trusts(sub("read-logs.yml", MAIN), aud="other"), name)
+
+    def test_no_deploy_or_plan_role_trusts_read_logs(self):
+        for name in (PLAN, STAGING, PRODUCTION):
+            self.assertFalse(ROOT.role(name).trusts(sub("read-logs.yml", MAIN)), name)
+
+
+class LogsPermissions(unittest.TestCase):
+    def _check(self, name, env, other):
+        r = ROOT.role(name)
+        mine = log_group(f"/aws/lambda/wedding-{env}-api")
+        for group in (mine, log_group(f"/aws/lambda/wedding-{env}-ops"), log_group(f"/aws/lambda/wedding-{env}-job-x")):
+            self.assertTrue(r.can("logs:StartQuery", group), group)
+            self.assertTrue(r.can("logs:FilterLogEvents", group), group)
+            self.assertTrue(r.can("logs:DescribeLogGroups", group), group)
+        # Query ids carry no resource in IAM: these two take "*".
+        self.assertTrue(r.can("logs:GetQueryResults", "*"))
+        self.assertTrue(r.can("logs:StopQuery", "*"))
+        theirs = log_group(f"/aws/lambda/wedding-{other}-api")
+        for group in (theirs, log_group("/aws/lambda/anything-else"), log_group("/aws/cloudtrail/x")):
+            self.assertFalse(r.can("logs:StartQuery", group), group)
+            self.assertFalse(r.can("logs:FilterLogEvents", group), group)
+        return r, mine
+
+    def test_staging_reads_only_staging_logs(self):
+        self._check(LOGS_STAGING, "staging", "production")
+
+    def test_production_reads_only_production_logs(self):
+        self._check(LOGS_PRODUCTION, "production", "staging")
+
+    def test_nothing_beyond_the_five_log_reads(self):
+        for name, env in ((LOGS_STAGING, "staging"), (LOGS_PRODUCTION, "production")):
+            r = ROOT.role(name)
+            group = log_group(f"/aws/lambda/wedding-{env}-api")
+            for action in ("logs:GetLogEvents", "logs:StartLiveTail", "logs:GetLogRecord", "logs:PutLogEvents",
+                           "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:CreateExportTask",
+                           "logs:PutSubscriptionFilter", "logs:*"):
+                self.assertFalse(r.can(action, group), f"{name} {action}")
+            for action, resource in (
+                ("ssm:GetParameter", arn("ssm", f"parameter/wedding/{env}/db-app-url")),
+                ("s3:GetObject", f"arn:aws:s3:::wedding-{env}-private/id-proofs/1.jpg"),
+                ("s3:GetObject", PRODUCTION_STATE),
+                ("kms:Decrypt", STATE_KEY),
+                ("lambda:InvokeFunction", arn("lambda", f"function:wedding-{env}-ops")),
+                ("lambda:GetFunctionConfiguration", arn("lambda", f"function:wedding-{env}-api")),
+                ("secretsmanager:GetSecretValue", arn("secretsmanager", "secret:x")),
+                ("iam:PassRole", f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-{env}-api"),
+                ("sts:AssumeRole", f"arn:aws:iam::{ACCOUNT_ID}:role/{STAGING}"),
+            ):
+                self.assertFalse(r.can(action, resource), f"{name} {action}")
+            self.assertEqual(r.policy.managed, [], "no managed policy: only the listed log reads")
+
+    def test_mumbai_only(self):
+        for name, env in ((LOGS_STAGING, "staging"), (LOGS_PRODUCTION, "production")):
+            r = ROOT.role(name)
+            away = {"aws:RequestedRegion": "us-east-1"}
+            for action in LOGS_ACTIONS:
+                self.assertFalse(r.can(action, log_group(f"/aws/lambda/wedding-{env}-api", "us-east-1"), away),
+                                 f"{name} {action}")
+                self.assertFalse(r.can(action, "*", away), f"{name} {action}")
+
+    def test_held_by_its_environment_boundary(self):
+        self.assertEqual(ROOT.role(LOGS_STAGING).permissions_boundary, "<aws_iam_policy.staging_boundary.arn>")
+        self.assertEqual(ROOT.role(LOGS_PRODUCTION).permissions_boundary, "<aws_iam_policy.production_boundary.arn>")
 
 
 class RegionStateAndSecrets(unittest.TestCase):

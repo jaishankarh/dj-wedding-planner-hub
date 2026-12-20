@@ -18,6 +18,7 @@ from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_id, staff_roster
 from .seed_grants import grants_step
 from .seed_households import households_step
+from .seed_quotas import quotas_step
 from .settings import Settings
 
 
@@ -71,7 +72,13 @@ def reporting_step(conn: sa.Connection, ctx: SeedContext) -> None:
         )
 
 
-SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [staff_step, reporting_step, grants_step, households_step]
+SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
+    staff_step,
+    reporting_step,
+    grants_step,
+    quotas_step,
+    households_step,
+]
 
 
 def run_steps(conn: sa.Connection, ctx: SeedContext) -> None:

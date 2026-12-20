@@ -97,3 +97,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 ## Households
 
 The Households screens are for Admins and the Super Admin. You'll see the Guests you look after through your Posts in a later update (Spec 8.1). If a family's details need fixing now, tell your Admin.
+
+## Planning rules
+
+**What it's for:** the rules the Super Admin set that you plan within. The **Household Size Cap** is the most Guests one Household may hold (including people the Household adds itself), so you can tell a relative how many people their family may bring. The **Age Groups** say where Infant, Child, Teen and Adult start (at first Child from 5, Teen from 13, Adult from 18), which is why a Guest shows as, say, a Teen: it comes from their age at the first Ceremony.
+
+**Who can see it:** every staff person, read-only. Only the Super Admin changes the rules.
+
+**Steps:** tap **My access** on the home screen and scroll to **Planning rules**. It shows the current number every time you open it.
+
+**If something goes wrong:** *a Guest's Age Group changed overnight*: the Super Admin moved a band, which applies to everyone at once. *The number changed*: the Super Admin changed it, and lowering it never removes anyone already in a Household; it only stops a Household above it adding more. Ask the Super Admin if you think it's wrong.

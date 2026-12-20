@@ -106,6 +106,11 @@ class FakeCloud:
     images: set = field(default_factory=set)
     functions: dict = field(default_factory=dict)
     ops_failures: dict = field(default_factory=dict)
+    # The backup function (Spec 0.3): its summary, or a failed invocation's payload.
+    backup_result: dict = field(
+        default_factory=lambda: {"key": "db-backups/fake/backup.sql.gz", "bytes": 1, "sha256": "0" * 64, "taken_at": "fake"}
+    )
+    backup_failure: str | None = None
 
     def put_object(self, bucket, key, body, content_type, cache_control):
         self.calls.append(("put", key))
@@ -136,6 +141,10 @@ class FakeCloud:
 
     def invoke(self, function, payload):
         self.calls.append(("invoke", function, json.dumps(payload)))
+        if function.endswith("-backup"):
+            if self.backup_failure is not None:
+                return "Unhandled", self.backup_failure
+            return None, json.dumps(self.backup_result)
         command = payload.get("command")
         if command in self.ops_failures:
             return "Unhandled", self.ops_failures[command]
@@ -181,6 +190,13 @@ class Settings:
     # Given: holds the failed step's name after a failed run, else nothing (the Production
     # deploy log's roll back suggestion, #109).
     failed_step_file: Path | None = None
+    # The alerts topic's recipients as OpenTofu gets them (TF_VAR_alert_emails, from the
+    # ALERT_EMAILS repository variable); only checked for emptiness, never printed.
+    alert_emails: str | None = None
+    # The backup function's image's build context (Spec 0.3, #122).
+    backup_dir: Path = Path("ops/db-backup")
+    # Given: holds the key of the backup taken before migrating (for the Production deploy log).
+    backup_key_file: Path | None = None
 
 
 @dataclass
@@ -195,7 +211,8 @@ class Context:
     sleep: Callable[[float], None] = time.sleep
     _tofu_ready: bool = False
     _outputs: dict | None = None
-    _registry: str | None = None
+    _registries: dict = field(default_factory=dict)
+    _built: set = field(default_factory=set)
     _switched: set = field(default_factory=set)
 
     @property
@@ -245,32 +262,60 @@ class Context:
     def repository(self) -> str:
         return f"wedding-{self.environment}-app"  # infra/modules/stack: module.registry
 
-    def registry(self, *, create: bool = False) -> str:
-        """The registry's URI; with create, apply the registry first on an empty account."""
-        if self._registry is None:
-            uri = self.cloud.registry_uri(self.repository)
+    @property
+    def backup_repository(self) -> str:
+        return f"wedding-{self.environment}-backup"  # infra/modules/stack: module.backup_registry
+
+    def registry(self, repository: str | None = None, *, create: bool = False) -> str:
+        """A repository's URI; with create, apply the registries first on an empty account."""
+        repository = repository or self.repository
+        if repository not in self._registries:
+            uri = self.cloud.registry_uri(repository)
             if uri is None and create:
-                self.say(f"no registry {self.repository} yet (first run on an empty account): applying it first")
-                self.tofu("apply", "-input=false", "-auto-approve", f"-target={REGISTRY_TARGET}")
-                uri = self.cloud.registry_uri(self.repository)
+                self.say(f"no registry {repository} yet (first run on an empty account): applying the registries first")
+                self.tofu("apply", "-input=false", "-auto-approve", *(f"-target={t}" for t in REGISTRY_TARGETS))
+                uri = self.cloud.registry_uri(repository)
             if uri is None:
-                raise StepFailed(f"no container registry {self.repository} (build-image creates it on a first run)")
-            self._registry = uri
-        return self._registry
+                raise StepFailed(f"no container registry {repository} (build-image creates it on a first run)")
+            self._registries[repository] = uri
+        return self._registries[repository]
 
     @property
     def image(self) -> str:
         """The Release's image: tagged with the commit, tags immutable."""
         return f"{self.registry()}:{self.release}"
 
+    @property
+    def backup_image(self) -> str:
+        """The Release's backup image (ops/db-backup), in its own repository, same tag."""
+        return f"{self.registry(self.backup_repository)}:{self.release}"
+
     def switch(self, which: str) -> None:
-        """Point the api or ops function at the Release's image, with RELEASE set; once per run."""
+        """Point the api, ops or backup function at the Release's image, with RELEASE set; once per run."""
         if which in self._switched:
             return
         function = self.stack(f"{which}_function")
-        _aws(self, f"switching {function}", self.cloud.set_function_image, function, self.image, self.release)
+        if which == "backup":
+            image = self._backup_image_if_any()
+            if image is None:
+                self.say(f"{function} keeps its image: no backup image for this Release (built before Spec 0.3)")
+                self._switched.add(which)
+                return
+        else:
+            image = self.image
+        _aws(self, f"switching {function}", self.cloud.set_function_image, function, image, self.release)
         self._switched.add(which)
-        self.say(f"{function} now runs {self.image}")
+        self.say(f"{function} now runs {image}")
+
+    def _backup_image_if_any(self) -> str | None:
+        """The Release's backup image when built this run or already in the registry (a rollback)."""
+        if self.backup_repository in self._built:
+            return self.backup_image
+        if _aws(self, "finding the backup registry", self.cloud.registry_uri, self.backup_repository) is None:
+            return None
+        if not _aws(self, "checking the backup registry", self.cloud.image_exists, self.backup_repository, self.release):
+            return None
+        return self.backup_image
 
 
 @dataclass(frozen=True)
@@ -364,38 +409,55 @@ def publish_web(ctx: Context) -> None:
 
 # --- build-image --------------------------------------------------------------------
 
-REGISTRY_TARGET = "module.stack.module.registry"
+# Both repositories (infra/modules/stack): created alone on an empty account, before the images.
+REGISTRY_TARGETS = ("module.stack.module.registry", "module.stack.module.backup_registry")
 
 
-def _image_build(ctx: Context, image: str) -> list[list[str]]:
+def _image_build(image: str, context: Path) -> list[list[str]]:
     # Lambda runs x86_64 and refuses image indexes carrying build attestations.
     return [
-        ["docker", "build", "--platform", "linux/amd64", "--provenance=false", "-t", image, str(ctx.settings.api_dir)],
+        ["docker", "build", "--platform", "linux/amd64", "--provenance=false", "-t", image, str(context)],
         ["docker", "push", image],
     ]
 
 
+def _images(ctx: Context) -> list[tuple[str, Path]]:
+    """(repository, build context): the API image, then the backup function's (Spec 0.3, #122)."""
+    return [(ctx.repository, ctx.settings.api_dir), (ctx.backup_repository, ctx.settings.backup_dir)]
+
+
 def describe_build_image(ctx: Context) -> list[str]:
-    image = f"<registry {ctx.repository}>:{ctx.release}"
-    return [
-        f"find the registry {ctx.repository}; on an empty account first `tofu apply -target={REGISTRY_TARGET}` "
-        f"in {ctx.tofu_dir}",
-        f"skip the build if {image} is already there (tags are immutable)",
+    targets = " ".join(f"-target={t}" for t in REGISTRY_TARGETS)
+    lines = [
+        f"find the registries {ctx.repository} and {ctx.backup_repository}; on an empty account first "
+        f"`tofu apply {targets}` in {ctx.tofu_dir}",
         "docker login to the registry (ECR token on stdin)",
-    ] + [f"run `{' '.join(argv)}`" for argv in _image_build(ctx, image)]
+    ]
+    for repository, context in _images(ctx):
+        image = f"<registry {repository}>:{ctx.release}"
+        lines.append(f"skip the build if {image} is already there (tags are immutable)")
+        lines += [f"run `{' '.join(argv)}`" for argv in _image_build(image, context)]
+    return lines
 
 
 def build_image(ctx: Context) -> None:
-    registry = ctx.registry(create=True)
-    image = ctx.image
-    if _aws(ctx, "checking the registry", ctx.cloud.image_exists, ctx.repository, ctx.release):
-        ctx.say(f"{image} is already in the registry: not built again")
-        return
-    username, password, endpoint = _aws(ctx, "getting a registry login", ctx.cloud.registry_credentials)
-    ctx.commands(["docker", "login", "--username", username, "--password-stdin", endpoint], Path.cwd(), stdin=password.encode())
-    for argv in _image_build(ctx, image):
-        ctx.commands(argv, Path.cwd())
-    ctx.say(f"pushed {image} to {registry.split('/')[0]}")
+    logged_in = False
+    for repository, context in _images(ctx):
+        registry = ctx.registry(repository, create=True)
+        image = f"{registry}:{ctx.release}"
+        if _aws(ctx, f"checking the registry {repository}", ctx.cloud.image_exists, repository, ctx.release):
+            ctx.say(f"{image} is already in the registry: not built again")
+            continue
+        if not logged_in:
+            username, password, endpoint = _aws(ctx, "getting a registry login", ctx.cloud.registry_credentials)
+            ctx.commands(
+                ["docker", "login", "--username", username, "--password-stdin", endpoint], Path.cwd(), stdin=password.encode()
+            )
+            logged_in = True
+        for argv in _image_build(image, context):
+            ctx.commands(argv, Path.cwd())
+        ctx._built.add(repository)
+        ctx.say(f"pushed {image} to {registry.split('/')[0]}")
 
 
 def _aws(ctx: Context, doing: str, call, *args):
@@ -413,13 +475,26 @@ def _aws(ctx: Context, doing: str, call, *args):
 def describe_apply_infra(ctx: Context) -> list[str]:
     return [
         f"run `tofu init -backend-config=bucket={ctx.settings.state_bucket}` in {ctx.tofu_dir}",
-        f"run `tofu apply -auto-approve -var image_uri=<registry {ctx.repository}>:{ctx.release}` "
-        "(the image only matters when the functions are first created)",
+        f"run `tofu apply -auto-approve -var image_uri=<registry {ctx.repository}>:{ctx.release} "
+        f"-var backup_image_uri=<registry {ctx.backup_repository}>:{ctx.release}` "
+        "(the images only matter when the functions are first created)",
     ]
 
 
+def _declares(root: Path, variable: str) -> bool:
+    """Does the OpenTofu root declare this variable? A rollback applies the target commit's
+    infra/, and a root from before a variable existed refuses `-var` for it."""
+    pattern = re.compile(rf'^\s*variable\s+"{re.escape(variable)}"', re.M)
+    return any(pattern.search(path.read_text()) for path in sorted(root.glob("*.tf")))
+
+
 def apply_infra(ctx: Context) -> None:
-    ctx.tofu("apply", "-input=false", "-auto-approve", "-var", f"image_uri={ctx.image}")
+    if not (ctx.settings.alert_emails or "").strip():
+        ctx.say("warning: ALERT_EMAILS is empty: the alerts topic emails nobody (set the repository variable)")
+    variables = ["-var", f"image_uri={ctx.image}"]
+    if _declares(ctx.tofu_dir, "backup_image_uri"):  # Spec 0.3, #122
+        variables += ["-var", f"backup_image_uri={ctx.backup_image}"]
+    ctx.tofu("apply", "-input=false", "-auto-approve", *variables)
     ctx.say(f"applied {ctx.tofu_dir}")
 
 
@@ -473,19 +548,50 @@ def skip_migrations(ctx: Context) -> None:
     ctx.say("no migrations: rolling back to an earlier Release, the database stays at its newer revision")
 
 
+# --- backup: production, right before migrating (Spec 0.3, #122) ----------------------
+
+
+def describe_backup(ctx: Context) -> list[str]:
+    return [
+        f"point the backup function (stack output backup_function, once per run) at <registry {ctx.backup_repository}>:"
+        f"{ctx.release} when that image exists, RELEASE={ctx.release}",
+        "invoke the backup function and wait for it; a failed or timed-out backup fails the run before `migrate`",
+        "write the backup's key for the Production deploy log" if ctx.settings.backup_key_file else "print the backup's key",
+    ]
+
+
+def backup(ctx: Context) -> None:
+    ctx.switch("backup")  # the Release's backup code, as with the API
+    function = ctx.stack("backup_function")
+    error, payload = _aws(ctx, f"invoking {function}", ctx.cloud.invoke, function, {})
+    if error:
+        raise StepFailed(ops_failure_message(error, payload).replace("the ops function", "the backup function", 1))
+    try:
+        key = json.loads(payload).get("key")
+    except (json.JSONDecodeError, AttributeError):
+        key = None
+    if not isinstance(key, str) or not key:
+        raise StepFailed("the backup function answered without a backup key")
+    if ctx.settings.backup_key_file is not None:
+        ctx.settings.backup_key_file.write_text(f"{key}\n")
+    ctx.say(f"backup: {key}")
+
+
 # --- switch-api ---------------------------------------------------------------------
 
 
 def describe_switch_api(ctx: Context) -> list[str]:
     return [
         f"point the ops function (if not yet) and the api function at <registry {ctx.repository}>:{ctx.release}, "
-        f"RELEASE={ctx.release}"
+        f"RELEASE={ctx.release}",
+        f"point the backup function (if not yet) at <registry {ctx.backup_repository}>:{ctx.release} when that image exists",
     ]
 
 
 def switch_api(ctx: Context) -> None:
     ctx.switch("ops")
     ctx.switch("api")
+    ctx.switch("backup")
 
 
 # --- smoke --------------------------------------------------------------------------
@@ -525,6 +631,7 @@ STEPS: dict[str, Step] = {
     "build-web": Step(needs=(), describe=describe_build_web, execute=build_web),
     "apply-infra": Step(needs=("state_bucket",), describe=describe_apply_infra, execute=apply_infra),
     "reset-and-seed": _ops_step("reset-and-seed"),
+    "backup": Step(needs=("state_bucket",), describe=describe_backup, execute=backup),
     "migrate": _ops_step("migrate"),
     "skip-migrations-rollback": Step(needs=(), describe=describe_skip_migrations, execute=skip_migrations),
     "ensure-super-admin": _ops_step("ensure-super-admin"),
@@ -595,6 +702,8 @@ def run(
     ctx = Context(environment, release, settings, cloud, commands, out, smoke=smoke, sleep=sleep)
     if not dry_run:
         _record_failed_step(settings, "")
+        if settings.backup_key_file is not None:
+            settings.backup_key_file.write_text("")
     ctx.say(f"{'dry run: ' if dry_run else ''}{environment} at Release {release}: {', '.join(steps)}")
     for i, name in enumerate(steps):
         step = STEPS[name]
@@ -627,6 +736,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", help="comma-separated plan steps to run (default: every step in the plan)")
     parser.add_argument("--web-dir", default="web", help="the web app's directory (default: web)")
     parser.add_argument("--api-dir", default="api", help="the API's directory, the image's build context (default: api)")
+    parser.add_argument(
+        "--backup-dir", default="ops/db-backup", help="the backup function's image's build context (default: ops/db-backup)"
+    )
+    parser.add_argument("--backup-key-file", help="write the key of the backup taken before migrating here")
     parser.add_argument("--infra-dir", default="infra", help="the OpenTofu roots' directory (default: infra)")
     parser.add_argument(
         "--state-bucket",
@@ -656,6 +769,9 @@ def main(argv: list[str] | None = None) -> int:
         base_url=args.base_url,
         only=[s.strip() for s in args.only.split(",") if s.strip()] if args.only else None,
         failed_step_file=Path(args.failed_step_file) if args.failed_step_file else None,
+        alert_emails=os.environ.get("TF_VAR_alert_emails"),
+        backup_dir=Path(args.backup_dir),
+        backup_key_file=Path(args.backup_key_file) if args.backup_key_file else None,
     )
     if args.dry_run:
         cloud = _NoCloud()

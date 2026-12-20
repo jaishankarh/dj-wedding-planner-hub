@@ -20,7 +20,8 @@ Configuration (environment variables):
     PG_DUMP_PATH             optional  default "pg_dump"
     PG_DUMP_TIMEOUT_SECONDS  optional  default 600
 
-The schedule (hourly by default) and retention live in template.yaml, not here.
+The schedule (hourly), retention and lock period live in the OpenTofu backup module
+(infra/modules/backup), not here.
 A failed dump raises, so the Lambda reports an error and the alarm fires.
 """
 

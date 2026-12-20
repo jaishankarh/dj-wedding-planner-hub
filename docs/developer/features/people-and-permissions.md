@@ -190,3 +190,5 @@ Both are fixed queries that can only name `view_id_proofs`; a test puts notes on
 
 **Known issues.** Hotel identifiers are free text until the Setup slice provides hotels; the API stores whatever non-empty strings it gets. Changing a scope is revoke then grant.
 
+**Super Admin Override (Spec 1.2, #133).** A person's View ID Proofs is the first value in the Override registry. `grants.grant` and `grants.revoke` ask the override lock check (`override_lock.check`, via `grants.OVERRIDABLE`) after their Permission check, so for anyone but the Super Admin a grant or revocation of View ID Proofs for an overridden person is `409 {"error": "overridden", "message": "The Super Admin set this. Only they can change it."}` and nothing changes. Both directory reads add `override: {since} | null` per person (never the reason), and the screen shows the shared marker and hides Give and Revoke for them. Details: [super-admin-override.md](super-admin-override.md).
+

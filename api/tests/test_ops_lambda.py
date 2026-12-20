@@ -14,10 +14,7 @@ import pytest
 from wedding_api import ops_lambda
 from wedding_api.settings import load_settings
 
-from conftest import query
-from wedding_api.db import script_directory
-
-HEAD = script_directory().get_current_head()
+from conftest import HEAD, query
 
 
 @pytest.fixture

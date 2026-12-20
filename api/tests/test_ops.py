@@ -6,10 +6,7 @@ import pytest
 
 from wedding_api import ops
 
-from conftest import query
-from wedding_api.db import script_directory
-
-HEAD = script_directory().get_current_head()
+from conftest import HEAD, query
 
 REFUSED = 2
 
