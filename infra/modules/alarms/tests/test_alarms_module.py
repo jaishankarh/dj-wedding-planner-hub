@@ -140,7 +140,7 @@ class Wiring(unittest.TestCase):
             self.assertIn("alarm_recipients         = var.alarm_recipients", root)
             self.assertRegex(root, r'variable "alarm_recipients" \{[^}]*default\s+= ""')
 
-    def test_the_deploy_workflows_and_the_plan_pass_recipients_from_secrets(self):
+    def test_the_deploy_workflows_and_the_plan_pass_recipients_from_variables(self):
         wanted = {
             "deploy-staging.yml": "ALARM_RECIPIENTS_STAGING",
             "deploy-branch-staging.yml": "ALARM_RECIPIENTS_STAGING",
@@ -148,10 +148,10 @@ class Wiring(unittest.TestCase):
         }
         for name, secret in wanted.items():
             text = (REPO / ".github" / "workflows" / name).read_text()
-            self.assertIn(f"TF_VAR_alarm_recipients: ${{{{ secrets.{secret} }}}}", text, name)
+            self.assertIn(f"TF_VAR_alarm_recipients: ${{{{ vars.{secret} }}}}", text, name)
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-        self.assertIn("secrets.ALARM_RECIPIENTS_STAGING", ci)
-        self.assertIn("secrets.ALARM_RECIPIENTS_PRODUCTION", ci)
+        self.assertIn("vars.ALARM_RECIPIENTS_STAGING", ci)
+        self.assertIn("vars.ALARM_RECIPIENTS_PRODUCTION", ci)
 
 
 if __name__ == "__main__":

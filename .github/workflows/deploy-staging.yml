@@ -102,7 +102,7 @@ jobs:
         env:
           TOFU_STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
           # The Error Alarm recipients: configuration outside the repo (a repository secret, #151).
-          TF_VAR_alarm_recipients: ${{ secrets.ALARM_RECIPIENTS_STAGING }}
+          TF_VAR_alarm_recipients: ${{ vars.ALARM_RECIPIENTS_STAGING }}
         run: |
           uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/run.txt"
 

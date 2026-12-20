@@ -1,7 +1,7 @@
 # Error Alarms (Spec 0.2, #151; ADR-021): one SNS topic per Environment, metric filters on the
 # logging module's JSON lines, CloudWatch alarms, and the saved Logs Insights queries the
 # alarm emails point to. Nothing here holds an email address: recipients come in as
-# configuration (var.recipients, set by the deploy workflows from a repository secret).
+# configuration (var.recipients, set by the deploy workflows from a repository variable).
 #
 # The patterns are in filters.json, shared with api/tests/test_alarm_filters.py, which proves
 # each one matches a line the logging module really writes and does not match an ordinary one.

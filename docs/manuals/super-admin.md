@@ -324,14 +324,14 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 
 **Setting who receives them (once per Environment)**
 
-1. In GitHub → Settings → Secrets and variables → Actions → **Secrets**, add `ALARM_RECIPIENTS_PRODUCTION` (your address and each Tech Deputy's, separated by commas) and `ALARM_RECIPIENTS_STAGING` (your address). They are secrets, not variables, so addresses stay out of the repo and the logs.
+1. In GitHub → Settings → Secrets and variables → Actions → **Variables**, add `ALARM_RECIPIENTS_PRODUCTION` (your address and each Tech Deputy's, separated by commas) and `ALARM_RECIPIENTS_STAGING` (your address). They are repository variables, outside the repo's files, so addresses are never committed; anyone with access to the repository's settings can read them. (They are variables, not secrets, because the deploy workflows may not use secrets.)
 2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy creates one subscription per address.
 3. Each person opens the email "AWS Notification - Subscription Confirmation" and taps **Confirm subscription**. Until they do, they receive nothing. Check in AWS → SNS → Subscriptions that every address shows *Confirmed*.
-4. To change who receives them, edit the secret and deploy again; anyone removed stops receiving alarms, anyone added confirms as above.
+4. To change who receives them, edit the variable and deploy again; anyone removed stops receiving alarms, anyone added confirms as above.
 
 **If something goes wrong**
 
-- *Nobody got an alarm email*: the address was never confirmed, or the secret is empty (a stack with no recipients still deploys, silently). Check SNS → Subscriptions for *Pending confirmation*, and look in spam for the AWS confirmation email.
+- *Nobody got an alarm email*: the address was never confirmed, or the variable is empty (a stack with no recipients still deploys, silently). Check SNS → Subscriptions for *Pending confirmation*, and look in spam for the AWS confirmation email.
 - *Too many emails*: alarms repeat only when they return to OK and fire again. A noisy one points at a real fault; fix that first.
 - *An alarm sits in INSUFFICIENT_DATA*: nothing has logged since the stack was created; that is normal on a quiet staging.
 

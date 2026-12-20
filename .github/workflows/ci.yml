@@ -314,8 +314,8 @@ jobs:
         env:
           STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
           # Error Alarm recipients, so the plan doesn't show the subscriptions as removed (#151).
-          ALARM_RECIPIENTS_STAGING: ${{ secrets.ALARM_RECIPIENTS_STAGING }}
-          ALARM_RECIPIENTS_PRODUCTION: ${{ secrets.ALARM_RECIPIENTS_PRODUCTION }}
+          ALARM_RECIPIENTS_STAGING: ${{ vars.ALARM_RECIPIENTS_STAGING }}
+          ALARM_RECIPIENTS_PRODUCTION: ${{ vars.ALARM_RECIPIENTS_PRODUCTION }}
         run: |
           {
             echo "<!-- tofu-plan -->"
