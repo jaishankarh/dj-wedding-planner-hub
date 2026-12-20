@@ -17,12 +17,22 @@ The store's interface (everything else is private to this module):
     bundle(conn, language)               {key: text} for the web (catalogue keys only, omitted = English)
     save_machine(conn, key, language, text)   machine text made from the current English
     sync_catalogue(engine, translator)   the catalogue sync (`wedding-ops translate-catalogue`, a deploy step)
+    list_strings / correct / revert / retry / history / content_hash   the translation edit screen (#167)
 
 Fallback is per string: an unknown language, a missing translation, a machine text made from older
 English, or a translation whose placeholders differ from the English all give the English. Logs
 carry keys, languages and counts only, never text or values (ADR-021).
 
-    GET /api/translations/{language}   public: the bundle, ETag, cacheable for 5 minutes
+    GET  /api/translations/{language}                  public: the bundle, ETag, cacheable for 5 minutes
+    GET  /api/staff/translations                       edit_translations: every string, filters, paged
+    PUT  /api/staff/translations/{key}/{language}      edit_translations: a Translation Correction
+    POST /api/staff/translations/{key}/{language}/revert   back to the machine text
+    POST /api/staff/translations/{key}/{language}/retry    machine-translate a pending or failed one now
+    GET  /api/staff/translations/{key}/history         corrections and reverts, newest first
+    GET  /api/staff/translation-rules                  manage_permissions: Roles holding Edit Translations by default
+    PUT  /api/staff/translation-rules                  change them
+
+Strings marked `legal` are corrected (or reverted, retried) only with Edit Legal Translations too.
 """
 
 from __future__ import annotations
@@ -38,6 +48,7 @@ from pathlib import Path
 import sqlalchemy as sa
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from .providers import MAX_TRANSLATION_BATCH, ProviderError
 
@@ -374,11 +385,330 @@ def sync_catalogue(engine: sa.Engine, translator, entries: dict[str, Entry] | No
     return report
 
 
+# ---- The translation edit screen (#167) ----------------------------------------------------------
+
+STATES = ("machine", "corrected", "missing", "english_changed", "pending", "failed")
+ORIGINS = ("catalogue", "ceremony")
+PER_PAGE_MAX = 200
+
+
+class EditError(Exception):
+    def __init__(self, code: str, status: int = 422, **extra):
+        super().__init__(code)
+        self.code, self.status, self.extra = code, status, extra
+
+
+def _sources(conn: sa.Connection) -> dict[str, dict]:
+    """Every editable string: this Release's catalogue, then registered staff-written text not retired."""
+    found = {
+        key: {"key": key, "english": e.english, "note": e.note, "legal": e.legal, "origin": "catalogue"}
+        for key, e in catalogue().items()
+    }
+    for row in conn.execute(
+        sa.text(
+            "SELECT key, english, note, legal, origin FROM translation_sources"
+            " WHERE origin <> 'catalogue' AND retired_at IS NULL ORDER BY key"
+        )
+    ):
+        found.setdefault(row.key, {"key": row.key, "english": row.english, "note": row.note, "legal": row.legal, "origin": row.origin})
+    return found
+
+
+def _source(conn: sa.Connection, key: str) -> dict:
+    found = _sources(conn).get(key)
+    if found is None:
+        raise EditError("not_found", 404)
+    return found
+
+
+def content_hash(conn: sa.Connection, key: str, language: str) -> str:
+    """A hash of the text Guests are served for this key and language (Spec 4.1's wording versions)."""
+    return hashlib.sha256(text(conn, key, language).encode()).hexdigest()
+
+
+def _language_view(row, english: str, names: dict) -> dict:
+    served = _served(row, english) if row is not None else None
+    if row is None:
+        state = "missing"
+    elif row.corrected_text is not None:
+        state = "english_changed" if row.english_changed else "corrected"
+    elif row.state in ("pending", "failed"):
+        state = row.state
+    else:
+        state = "machine" if served is not None else "missing"
+    shown = served if served is not None else english
+    return {
+        "text": served,
+        "state": state,
+        "machine_text": row.machine_text if row is not None else None,
+        "corrected_by": names.get(row.corrected_by) if row is not None and row.corrected_by else None,
+        "corrected_at": row.corrected_at.isoformat() if row is not None and row.corrected_at else None,
+        "hash": hashlib.sha256(shown.encode()).hexdigest(),
+    }
+
+
+def _rows_for(conn: sa.Connection, keys: list[str]) -> dict:
+    rows = conn.execute(
+        sa.text(
+            "SELECT t.key, t.language, t.machine_text, t.source_hash, t.state, t.corrected_text, t.corrected_by,"
+            " t.corrected_at, t.english_changed FROM translations t WHERE t.key = ANY(:keys)"
+        ),
+        {"keys": keys},
+    ).all()
+    return {(r.key, r.language): r for r in rows}
+
+
+def _names(conn: sa.Connection) -> dict:
+    return dict(conn.execute(sa.text("SELECT id, name FROM users")).all())
+
+
+def _view(source: dict, rows: dict, names: dict) -> dict:
+    return {
+        **source,
+        "placeholders": list(placeholders(source["english"])),
+        "languages": {
+            language: _language_view(rows.get((source["key"], language)), source["english"], names)
+            for language in TRANSLATED
+        },
+    }
+
+
+def string_view(conn: sa.Connection, key: str) -> dict:
+    source = _source(conn, key)
+    return _view(source, _rows_for(conn, [key]), _names(conn))
+
+
+def list_strings(conn: sa.Connection, *, language=None, state=None, q=None, origin=None, page=1, per_page=50) -> dict:
+    if language is not None and language not in TRANSLATED:
+        raise EditError("unknown_language")
+    if state is not None and state not in STATES:
+        raise EditError("unknown_state")
+    if origin is not None and origin not in ORIGINS:
+        raise EditError("unknown_origin")
+    if page < 1 or not 1 <= per_page <= PER_PAGE_MAX:
+        raise EditError("bad_page")
+    sources = _sources(conn)
+    rows, names = _rows_for(conn, list(sources)), _names(conn)
+    languages = [language] if language else list(TRANSLATED)
+    needle = (q or "").strip().casefold()
+    found = []
+    for source in sources.values():
+        if origin and source["origin"] != origin:
+            continue
+        view = _view(source, rows, names)
+        if state and not any(view["languages"][lang]["state"] == state for lang in languages):
+            continue
+        if needle:
+            haystack = [source["english"], source["key"]] + [view["languages"][lang]["text"] or "" for lang in languages]
+            if not any(needle in text_.casefold() for text_ in haystack):
+                continue
+        found.append(view)
+    start = (page - 1) * per_page
+    return {"strings": found[start : start + per_page], "total": len(found), "page": page, "per_page": per_page}
+
+
+def _record(conn: sa.Connection, key: str, language: str, action: str, old: str | None, new: str | None, by) -> None:
+    conn.execute(
+        sa.text(
+            "INSERT INTO translation_history (key, language, action, old_text, new_text, changed_by)"
+            " VALUES (:key, :language, :action, :old, :new, :by)"
+        ),
+        {"key": key, "language": language, "action": action, "old": old, "new": new, "by": by},
+    )
+
+
+def _check_language(language: str) -> None:
+    if language not in TRANSLATED:
+        raise EditError("not_found", 404)
+
+
+def correct(conn: sa.Connection, key: str, language: str, new_text, by) -> dict:
+    """A Translation Correction: wins over the machine text, survives syncs, clears `english_changed`.
+    Written with its history in the caller's transaction."""
+    source = _source(conn, key)
+    _check_language(language)
+    if not isinstance(new_text, str) or not new_text.strip():
+        raise EditError("empty")
+    new_text = new_text.strip()
+    expected = list(placeholders(source["english"]))
+    if not well_formed(new_text) or list(placeholders(new_text)) != expected:
+        raise EditError("placeholders_mismatch", expected=expected)
+    old = text(conn, key, language, english=source["english"])
+    conn.execute(
+        sa.text(
+            "INSERT INTO translations (key, language, state, corrected_text, corrected_by, corrected_at)"
+            " VALUES (:key, :language, 'pending', :text, :by, now())"
+            " ON CONFLICT (key, language) DO UPDATE SET corrected_text = EXCLUDED.corrected_text,"
+            " corrected_by = EXCLUDED.corrected_by, corrected_at = now(), english_changed = false, updated_at = now()"
+        ),
+        {"key": key, "language": language, "text": new_text, "by": by},
+    )
+    _record(conn, key, language, "corrected", old, new_text, by)
+    return string_view(conn, key)
+
+
+def revert(conn: sa.Connection, key: str, language: str, by) -> dict:
+    source = _source(conn, key)
+    _check_language(language)
+    row = conn.execute(
+        sa.text("SELECT corrected_text FROM translations WHERE key = :key AND language = :language FOR UPDATE"),
+        {"key": key, "language": language},
+    ).one_or_none()
+    if row is None or row.corrected_text is None:
+        raise EditError("not_corrected", 409)
+    conn.execute(
+        sa.text(
+            "UPDATE translations SET corrected_text = NULL, corrected_by = NULL, corrected_at = NULL,"
+            " english_changed = false, updated_at = now() WHERE key = :key AND language = :language"
+        ),
+        {"key": key, "language": language},
+    )
+    _record(conn, key, language, "reverted", row.corrected_text, text(conn, key, language, english=source["english"]), by)
+    return string_view(conn, key)
+
+
+def retry(engine: sa.Engine, translator, key: str, language: str) -> dict:
+    """Machine-translate one pending or failed string now (e.g. Google was down when it was written)."""
+    with engine.connect() as conn:
+        source = _source(conn, key)
+        _check_language(language)
+        state = conn.execute(
+            sa.text("SELECT state FROM translations WHERE key = :key AND language = :language"),
+            {"key": key, "language": language},
+        ).scalar_one_or_none()
+    if state not in ("pending", "failed"):
+        raise EditError("not_pending", 409)
+    counts = machine_translate(engine, translator, {language: [(key, source["english"])]})
+    log.info("translation retried key=%s language=%s translated=%d", key, language, counts["translated"])
+    with engine.connect() as conn:
+        return string_view(conn, key)
+
+
+def history(conn: sa.Connection, key: str) -> list[dict]:
+    _source(conn, key)
+    rows = conn.execute(
+        sa.text(
+            "SELECT h.language, h.action, h.old_text, h.new_text, h.changed_at, u.name FROM translation_history h"
+            " JOIN users u ON u.id = h.changed_by WHERE h.key = :key ORDER BY h.changed_at DESC, h.id DESC"
+        ),
+        {"key": key},
+    ).all()
+    return [
+        {"language": r.language, "action": r.action, "old": r.old_text, "new": r.new_text, "by": r.name, "at": r.changed_at.isoformat()}
+        for r in rows
+    ]
+
+
+EDITABLE_DEFAULT_ROLES = ("admin", "inviter", "coordinator")
+
+
+def read_rules(conn: sa.Connection) -> dict:
+    roles = conn.execute(sa.text("SELECT default_roles FROM edit_translations_rules WHERE id = 1")).scalar_one()
+    return {"default_roles": sorted(roles)}
+
+
+def write_rules(conn: sa.Connection, default_roles, by) -> dict:
+    if not isinstance(default_roles, list) or any(role not in EDITABLE_DEFAULT_ROLES for role in default_roles):
+        raise EditError("unknown_role")
+    conn.execute(
+        sa.text("UPDATE edit_translations_rules SET default_roles = :roles, updated_at = now(), updated_by = :by WHERE id = 1"),
+        {"roles": sorted(set(default_roles)), "by": by},
+    )
+    return read_rules(conn)
+
+
+class Correction(BaseModel):
+    text: str | None = None
+
+
+class Rules(BaseModel):
+    default_roles: list[str]
+
+
 # ---- Routes -------------------------------------------------------------------------------------
 
 
-def translations_router(engine) -> APIRouter:
+def translations_router(engine, translator=None) -> APIRouter:
+    from .route_policy import Forbidden, refuse, require
+
     router = APIRouter()
+
+    def failed(error: EditError) -> JSONResponse:
+        return JSONResponse({"error": error.code, **error.extra}, status_code=error.status)
+
+    def check_legal(request: Request, user, conn: sa.Connection, key: str) -> None:
+        source = _sources(conn).get(key)
+        if source and source["legal"] and not request.app.state.access.may(user, "edit_legal_translations"):
+            refuse(request, user, "edit_legal_translations")
+            raise Forbidden
+
+    @router.get("/api/staff/translations")
+    def get_strings(
+        request: Request, language: str | None = None, state: str | None = None, q: str | None = None,
+        origin: str | None = None, page: int = 1, per_page: int = 50, user=require("edit_translations"),
+    ):
+        try:
+            with engine.connect() as conn:
+                body = list_strings(conn, language=language, state=state, q=q, origin=origin, page=page, per_page=per_page)
+        except EditError as error:
+            return failed(error)
+        body["can_edit_legal"] = request.app.state.access.may(user, "edit_legal_translations")
+        return body
+
+    @router.put("/api/staff/translations/{key}/{language}")
+    def put_correction(key: str, language: str, body: Correction, request: Request, user=require("edit_translations")):
+        try:
+            with engine.begin() as conn:
+                check_legal(request, user, conn, key)
+                view = correct(conn, key, language, body.text, user.id)
+        except EditError as error:
+            log.info("translation correction refused key=%s language=%s error=%s", key, language, error.code)
+            return failed(error)
+        log.info("translation corrected key=%s language=%s by=%s", key, language, user.id)
+        return view
+
+    @router.post("/api/staff/translations/{key}/{language}/revert")
+    def post_revert(key: str, language: str, request: Request, user=require("edit_translations")):
+        try:
+            with engine.begin() as conn:
+                check_legal(request, user, conn, key)
+                view = revert(conn, key, language, user.id)
+        except EditError as error:
+            return failed(error)
+        log.info("translation reverted key=%s language=%s by=%s", key, language, user.id)
+        return view
+
+    @router.post("/api/staff/translations/{key}/{language}/retry")
+    def post_retry(key: str, language: str, request: Request, user=require("edit_translations")):
+        try:
+            with engine.connect() as conn:
+                check_legal(request, user, conn, key)
+            return retry(engine, translator or request.app.state.providers.translation, key, language)
+        except EditError as error:
+            return failed(error)
+
+    @router.get("/api/staff/translations/{key}/history")
+    def get_history(key: str, user=require("edit_translations")):
+        try:
+            with engine.connect() as conn:
+                return {"key": key, "changes": history(conn, key)}
+        except EditError as error:
+            return failed(error)
+
+    @router.get("/api/staff/translation-rules")
+    def get_rules(user=require("manage_permissions")):
+        with engine.connect() as conn:
+            return read_rules(conn)
+
+    @router.put("/api/staff/translation-rules")
+    def put_rules(body: Rules, user=require("manage_permissions")):
+        try:
+            with engine.begin() as conn:
+                rules = write_rules(conn, body.default_roles, user.id)
+        except EditError as error:
+            return failed(error)
+        log.info("edit translations rules changed by=%s", user.id)
+        return rules
 
     @router.get("/api/translations/{language}")
     def get_bundle(language: str, request: Request):

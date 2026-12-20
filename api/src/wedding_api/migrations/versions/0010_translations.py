@@ -13,6 +13,11 @@ catalogue is marked retired, never deleted, so the previous Release still finds 
 English it was made from, its state (`machine`, `pending`, `failed`), and an optional Translation
 Correction (text, who, when) that wins over the machine text; `english_changed` flags a correction
 whose English changed since (#167). `translation_history` keeps every correction and revert.
+
+`edit_translations_rules` is one row: which Roles hold Edit Translations by default (Admin, Inviter
+and Coordinator at first). The Super Admin changes it; as with Enter RSVPs, a Role default is never
+removed from one person, so taking it from someone means taking their Role out and granting it to
+whoever keeps it (#167).
 """
 
 from alembic import op
@@ -68,5 +73,14 @@ def upgrade(app_env: str) -> None:
             changed_at timestamptz NOT NULL DEFAULT now()
         );
         CREATE INDEX translation_history_key ON translation_history (key, changed_at DESC);
+
+        CREATE TABLE edit_translations_rules (
+            id integer PRIMARY KEY CHECK (id = 1),
+            default_roles text[] NOT NULL DEFAULT '{admin,inviter,coordinator}'
+                CHECK (default_roles <@ ARRAY['admin', 'inviter', 'coordinator']::text[]),
+            updated_at timestamptz NOT NULL DEFAULT now(),
+            updated_by uuid REFERENCES users (id)
+        );
+        INSERT INTO edit_translations_rules (id) VALUES (1);
         """
     )

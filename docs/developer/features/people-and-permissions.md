@@ -192,3 +192,12 @@ Both are fixed queries that can only name `view_id_proofs`; a test puts notes on
 
 **Super Admin Override (Spec 1.2, #133).** A person's View ID Proofs is the first value in the Override registry. `grants.grant` and `grants.revoke` ask the override lock check (`override_lock.check`, via `grants.OVERRIDABLE`) after their Permission check, so for anyone but the Super Admin a grant or revocation of View ID Proofs for an overridden person is `409 {"error": "overridden", "message": "The Super Admin set this. Only they can change it."}` and nothing changes. Both directory reads add `override: {since} | null` per person (never the reason), and the screen shows the shared marker and hides Give and Revoke for them. Details: [super-admin-override.md](super-admin-override.md).
 
+### Edit Translations and Edit Legal Translations (Spec 4.2, #167)
+
+Two Permissions in the group **Guests' languages**, registered in `permissions.py`:
+
+- `edit_translations`: correct translations on the translation edit screen ([translations.md](translations.md#the-translation-edit-screen)). Registry default Roles Admin, Inviter and Coordinator, but, as for Enter RSVPs, the **stored rule decides**: `edit_translations_rules` (one row, migration `0010`, `default_roles` initially `{admin,inviter,coordinator}`, limited to those three by a check constraint), read by `role_defaults.default_roles_map`, so the one access check, the grants service and My access all follow it. `GET`/`PUT /api/staff/translation-rules` (`manage_permissions`, i.e. the Super Admin) read and change it; `422 unknown_role` for anything else. A Role default is never removed from one person: to take it from someone, take their Role out and grant it to whoever keeps it (a direct grant is allowed once the Role no longer holds it; `already_held_by_role` otherwise).
+- `edit_legal_translations`: needed as well to correct, revert or retry a catalogue string marked `legal` (Privacy Notice and consent wording, Spec 4.1). In no Role's default; `grantable_by` the Super Admin only. A refusal is the fixed `403`, logged naming `edit_legal_translations`.
+
+Tests: `api/tests/test_translation_edit.py` (registration and defaults, every staff Role may correct by default, signed out `401` on every route, taking a Role out gives its people the fixed `403`, a revoked grant takes it from one person, only `manage_permissions` changes the rule, legal strings); `test_people.py` and `test_my_access.py` now expect `edit_translations` in the Inviter and Coordinator bundles.
+

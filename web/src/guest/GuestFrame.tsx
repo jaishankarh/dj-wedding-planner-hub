@@ -1,10 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import "@fontsource/noto-sans-kannada/kannada-400.css";
-import "@fontsource/noto-sans-kannada/kannada-600.css";
-import "@fontsource/noto-sans-tamil/tamil-400.css";
-import "@fontsource/noto-sans-tamil/tamil-600.css";
-import "@fontsource/noto-sans-devanagari/devanagari-400.css";
-import "@fontsource/noto-sans-devanagari/devanagari-600.css";
+import "./fonts";
 import type { Language } from "./i18n";
 import { LanguageProvider } from "./LanguageProvider";
 

@@ -17,9 +17,8 @@ test("a language from the address sets <html lang> and its fonts come from the a
   });
   await page.goto("/dev/guest-text?lang=kn");
   await expect(page.locator("html")).toHaveAttribute("lang", "kn");
-  await page.evaluate(() => document.fonts.ready);
   await page.getByRole("link", { name: "ಕನ್ನಡ" }).waitFor();
-  await page.evaluate(() => document.fonts.load('16px "Noto Sans Kannada"', "ಕನ್ನಡ"));
+  await page.evaluate(`document.fonts.load('16px "Noto Sans Kannada"', "ಕನ್ನಡ")`);
 
   expect(fonts.length).toBeGreaterThan(0);
   for (const url of fonts) expect(new URL(url).origin).toBe(new URL(baseURL!).origin);

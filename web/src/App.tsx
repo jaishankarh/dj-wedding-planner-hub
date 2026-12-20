@@ -9,9 +9,10 @@ import { RsvpAccessAdmin } from "./RsvpAccess";
 import { Settings } from "./Settings";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
+import { Translations } from "./Translations";
 import { usePath } from "./router";
 
-/** Screens: `/dev/guest-text` (dev only: Guest text through the translation layer), `/` signed-in home, `/sign-in`, `/status` (the system status page), `/people`, `/settings`, `/overrides` (Super Admin). Every one sits under the environment banner. */
+/** Screens: `/dev/guest-text` (dev only: Guest text through the translation layer), `/` signed-in home, `/sign-in`, `/status` (the system status page), `/people`, `/settings`, `/overrides` (Super Admin), `/translations` (Edit Translations). Every one sits under the environment banner. */
 export function App() {
   const path = usePath();
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
@@ -24,7 +25,7 @@ export function App() {
   return (
     <>
       <EnvBanner />
-      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : path === "/people" ? <People /> : path === "/my-access" ? <MyAccess /> : path === "/rsvp-access" ? <RsvpAccessAdmin /> : path === "/id-proofs" ? <IdProofs /> : path === "/settings" ? <Settings /> : path === "/overrides" ? <Overrides /> : <Home />}
+      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : path === "/people" ? <People /> : path === "/my-access" ? <MyAccess /> : path === "/rsvp-access" ? <RsvpAccessAdmin /> : path === "/id-proofs" ? <IdProofs /> : path === "/settings" ? <Settings /> : path === "/overrides" ? <Overrides /> : path === "/translations" ? <Translations /> : <Home />}
     </>
   );
 }

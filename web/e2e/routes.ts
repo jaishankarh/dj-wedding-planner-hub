@@ -8,9 +8,19 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[] };
+  | {
+      path: string;
+      signedIn?: boolean;
+      as?: string;
+      otherDevices?: number;
+      environment?: string;
+      click?: string[];
+      fill?: [string, string][];
+      thenClick?: string[];
+    };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
-// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot;
+// then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const routes: Record<string, Route> = {
@@ -37,6 +47,18 @@ export const routes: Record<string, Route> = {
   "guest-text-kn": "/dev/guest-text?lang=kn",
   "guest-text-ta": "/dev/guest-text?lang=ta",
   "guest-text-hi": "/dev/guest-text?lang=hi",
+  // Spec 4.2 (#167): the translation edit screen.
+  translations: { path: "/translations", signedIn: true, as: "admin-1" },
+  "translations-string": { path: "/translations", signedIn: true, as: "admin-1", click: ["Namaste, {guest_name}!"] },
+  "translations-placeholder-error": {
+    path: "/translations",
+    signedIn: true,
+    as: "admin-1",
+    click: ["Namaste, {guest_name}!"],
+    fill: [["Kannada (ಕನ್ನಡ)", "ನಮಸ್ಕಾರ!"]],
+    thenClick: ["Save Kannada"],
+  },
+  "translations-super-admin": { path: "/translations", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.
