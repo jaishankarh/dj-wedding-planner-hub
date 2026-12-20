@@ -17,7 +17,7 @@
      - **purged together with ID Proofs** by the Super Admin after the wedding (ADR-016).
   4. **Age Group, derived, never typed:** each Guest's birth date *or* age in years (whichever the Household gives) sets their Age Group as of the first Ceremony (today while it is Date to be announced): Adult 18+, Teen 13–17, Child 5–12, Infant under 5; band edges are Super Admin settings. A Guest with neither counts as an Adult, the safe side for plates and seats.
      - **Minors (under 18) get no Guest Link** and no Contact of their own; their Itinerary shows on the Household Link and their parents' Guest Links.
-     - **Only the Household Link** (or an Enter RSVPs holder on the Household's behalf) enters a minor's details; the consent line for a minor's Health Note or ID Proof is given by the adult filling it in. ID Proofs for minors are asked only when a hotel insists.
+     - **Only the Household Link, an adult Guest's Guest Link in the same Household** (amended 2026-12-20, ADR-022) **or an Enter RSVPs holder** on the Household's behalf enters a minor's details; the consent line for a minor's Health Note or ID Proof is given by the adult filling it in. ID Proofs for minors are asked only when a hotel insists.
      - **Headcounts:** Teens count as adults; Children are a separate child-plate count; Infants a separate count with no plate by default.
      - **Seats and rooms:** Infants take no cab seat and do not count towards a Room Type's sleeps; Children and Teens take a full seat and place.
      - **The Household Size Cap counts everyone**, Infants included.

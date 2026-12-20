@@ -11,3 +11,5 @@
   - **Downloading** is a separate, deliberate action.
   - **ID pack:** a hotel's front desk gets a single PDF for that hotel and check-in date, generated on demand, instead of images forwarded one by one.
   - **Logging:** every grant, view, download and ID pack is recorded (who, whose, when), and the Super Admin can read the log. The Super Admin permanently purges all `id-proofs/` objects (every version) as a deliberate action, suggested 15 days after the final Ceremony; the Planning Digest reminds them until it is done (ADR-016).
+
+**Amendment, 2026-12-20 (uploads by anyone answering for the Household, ADR-022).** Tickets and ID Proofs can be uploaded for any Guest of the Household from the Household Link, from any adult Guest's Guest Link, and by staff holding Enter RSVPs on the Guest's behalf. The ID Proof consent is shown to and accepted by whoever uploads. Who can *view* an ID Proof is unchanged: only View ID Proofs holders, scoped by hotel. The uploader cannot open it again; a wrong upload is replaced, not viewed.
