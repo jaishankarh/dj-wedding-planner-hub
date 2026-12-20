@@ -1,4 +1,5 @@
-"""The deploy runner's AWS adapter: S3, CloudFront, ECR and Lambda through boto3 (Spec 0.1).
+"""The deploy runner's AWS adapter: S3, CloudFront, ECR and Lambda through boto3 (Spec 0.1),
+and the CloudWatch Logs client wedding-read-logs uses (#159).
 
 Deploy tooling only, never imported by the app. It uses the deploy workflow's own
 OIDC role in ap-south-1 and implements deploy_runner's `Cloud` protocol; tests use
@@ -20,6 +21,11 @@ REGION = "ap-south-1"
 # The ops function may run for up to 300 seconds (infra/modules/app).
 INVOKE_READ_TIMEOUT = 330
 WAIT_ATTEMPTS = 120
+
+
+def logs_client(region: str = REGION):
+    """CloudWatch Logs for wedding-read-logs (the Read logs workflow's read-only role, #159)."""
+    return boto3.client("logs", region_name=region)
 
 
 class Boto3Cloud:

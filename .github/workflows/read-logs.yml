@@ -1,0 +1,108 @@
+# Read logs (ticket #159; ADR-021 amendment, ADR-020). Started by hand from GitHub (web or
+# mobile) or by an agent through the REST API, on main only: each Environment's logs role
+# (infra/bootstrap/logs.tf) trusts this file on main and nothing else. Prints at most 500
+# scrubbed log lines, newest first, in the run log and as the `logs` artifact.
+#
+# Sessions never hold AWS credentials: an agent dispatches this, watches the run and reads
+# `gh run view --log` (docs/RUNBOOK.md, "Read the logs"). Every rule (window, presets, cap,
+# redaction) is in api/src/wedding_api/read_logs.py; api/tests/test_read_logs_workflow.py
+# keeps the YAML thin.
+name: Read logs
+run-name: Read ${{ inputs.environment }} logs (${{ inputs.preset }}, ${{ inputs.minutes }} min)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which Environment's logs
+        type: choice
+        options: [staging, production]
+        default: staging
+      preset:
+        description: "errors, request (needs request_id), function-start, job (needs job)"
+        type: choice
+        options: [errors, request, function-start, job]
+        default: errors
+      minutes:
+        description: How far back, in minutes (at most 10080, 7 days)
+        required: false
+        default: "60"
+      request_id:
+        description: Request ID to follow (optional)
+        required: false
+        default: ""
+      text:
+        description: Only lines containing this text (optional)
+        required: false
+        default: ""
+      job:
+        description: Scheduled job name, for the job preset (optional)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
+jobs:
+  read:
+    name: read-logs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+
+      # The account comes from a role variable the deploys already use; no new variable.
+      - name: Logs role
+        id: role
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          ACCOUNT_FROM: ${{ vars.AWS_ROLE_DEPLOY_STAGING }}
+        run: |
+          arn="$(uv run --frozen wedding-read-logs role-arn --environment "$ENVIRONMENT" --account-from "$ACCOUNT_FROM")"
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
+
+      - name: Show the OIDC subject
+        env:
+          TRUSTED_SUBJECT: "repo:${{ github.repository_owner }}@${{ github.repository_owner_id }}/${{ github.event.repository.name }}@${{ github.repository_id }}:ref:refs/heads/main:job_workflow_ref:${{ github.repository }}/.github/workflows/read-logs.yml@refs/heads/main"
+        run: python3 scripts/ci/oidc-subject.py --expect "$TRUSTED_SUBJECT"
+      - uses: aws-actions/configure-aws-credentials@v4
+        id: aws
+        with:
+          role-to-assume: ${{ steps.role.outputs.arn }}
+          aws-region: ap-south-1
+
+      - name: Explain a refused sign-in
+        if: failure() && steps.aws.outcome == 'failure'
+        run: |
+          echo "::error title=Logs role missing or refused::AWS refused the logs role. If it was never created, re-apply the bootstrap from AWS CloudShell (docs/RUNBOOK.md, 'Read the logs'). Read logs runs only from main."
+
+      - name: Read the logs
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          PRESET: ${{ inputs.preset }}
+          MINUTES: ${{ inputs.minutes }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          TEXT: ${{ inputs.text }}
+          JOB: ${{ inputs.job }}
+        run: |
+          uv run --frozen wedding-read-logs query --environment "$ENVIRONMENT" --preset "$PRESET" \
+            --minutes "$MINUTES" --request-id "$REQUEST_ID" --text "$TEXT" --job "$JOB" \
+            --out "$RUNNER_TEMP/logs.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: ${{ runner.temp }}/logs.txt
+          if-no-files-found: ignore
+          retention-days: 7
