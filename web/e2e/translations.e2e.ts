@@ -17,7 +17,8 @@ test("an Admin corrects a Kannada string, Guests see it, and it can be put back"
   await expect(page.getByText("Saved. Guests now see this wording.")).toBeVisible();
   const bundle = await (await page.request.get("/api/translations/kn", { headers: { "Cache-Control": "no-cache" } })).json();
   expect(bundle["rsvp.save"]).toBe("ಉತ್ತರಗಳನ್ನು ಉಳಿಸಿ");
-  await expect(page.getByText(/Arvind Seedwell corrected Kannada/)).toBeVisible();
+  // History is never deleted, so earlier runs against the same dev database add entries: newest first.
+  await expect(page.getByText(/Arvind Seedwell corrected Kannada/).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Put back the machine translation (Kannada)", exact: true }).click();
   await expect(kannada).toHaveValue("[ಕ] Save answers");

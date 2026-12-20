@@ -56,20 +56,22 @@ export function Translations() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
 
-  async function load() {
+  useEffect(() => {
+    let live = true;
     const params = new URLSearchParams();
     if (language) params.set("language", language);
     if (state) params.set("state", state);
     if (q.trim()) params.set("q", q.trim());
     params.set("per_page", "200");
-    const response = await apiFetch(`/staff/translations?${params}`);
-    if (response.status === 403) return setDenied(true);
-    if (response.ok) setListing(await response.json());
-  }
-
-  useEffect(() => {
-    load().catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    (async () => {
+      const response = await apiFetch(`/staff/translations?${params}`);
+      if (!live) return;
+      if (response.status === 403) setDenied(true);
+      else if (response.ok) setListing(await response.json());
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [language, state, q]);
 
   if (denied) return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
@@ -156,8 +158,14 @@ function Detail({ item, canEditLegal, onBack, onChanged }: { item: Str; canEditL
   }
 
   useEffect(() => {
-    loadHistory().catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let live = true;
+    (async () => {
+      const response = await apiFetch(`/staff/translations/${item.key}/history`);
+      if (live && response.ok) setChanges((await response.json()).changes);
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [item.key]);
 
   async function act(lang: Lang, path: string, init: { method: string; body?: string }, done: string) {
