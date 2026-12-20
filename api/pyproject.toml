@@ -23,6 +23,7 @@ wedding-deploy-production-facts = "wedding_api.deploy_production_facts:main"
 wedding-deploy-log = "wedding_api.deploy_log:main"
 wedding-deploy-forced = "wedding_api.deploy_forced:main"
 wedding-release-compat = "wedding_api.release_compat:main"
+wedding-read-logs = "wedding_api.read_logs:main"
 
 [dependency-groups]
 dev = [

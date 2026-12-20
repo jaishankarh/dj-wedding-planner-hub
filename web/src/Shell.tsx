@@ -74,7 +74,7 @@ export function Shell() {
             {loaded.state === "ready" ? loaded.config.environment : "…"}
           </Row>
           <Row label="Release" testId="release">
-            <span className="font-mono">{loaded.state === "ready" ? loaded.config.release : "…"}</span>
+            <span className="font-mono [overflow-wrap:anywhere]">{loaded.state === "ready" ? loaded.config.release : "…"}</span>
           </Row>
           <Row label="API" testId="api-health">
             <HealthBadge health={health} />
@@ -88,8 +88,8 @@ export function Shell() {
 function Row({ label, testId, children }: { label: string; testId: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3">
-      <dt className="text-sm text-stone-500">{label}</dt>
-      <dd data-testid={testId} className="text-right text-base font-medium text-stone-900">
+      <dt className="shrink-0 text-sm text-stone-500">{label}</dt>
+      <dd data-testid={testId} className="min-w-0 text-right text-base font-medium text-stone-900">
         {children}
       </dd>
     </div>

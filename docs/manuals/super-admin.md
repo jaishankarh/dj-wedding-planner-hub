@@ -157,6 +157,23 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *The run is red*: open it; the failed step's line says why. Ask Claude to read the run and fix it (paste the run link). Staging may be half-updated until the next deploy; that's harmless, it holds only invented data.
 - *Your changes on staging vanish*: every branch deploy resets staging to the seed wedding, and so does every merge to `main`: after its tests pass, `main` goes onto staging by itself (if the tests fail, staging is left as it was and the run in Actions says which test).
 
+## Reading the logs from your phone
+
+**What it's for:** seeing why something failed on staging or the real site ("why didn't the app start?") without opening AWS. **Read logs** shows up to 500 log lines, newest first. Logs never hold names, phone numbers or email addresses; anything that slips through shows as `[email]` or `[phone]`.
+
+**Who can do it:** you and the Tech Deputies (anyone with write access to the GitHub repository). You can also ask Claude in chat ("read the production logs for the last hour"); it starts the same workflow and reports what it found.
+
+**Steps**
+
+1. GitHub app (or github.com) → the repository → **Actions** → **Read logs** → **Run workflow**, keeping "Use workflow from" on `main`.
+2. Pick the Environment (staging or production) and what to look for: **errors**, **function-start** (why the app didn't start), **request** (one request, needs its ID) or **job** (one scheduled job, needs its name). Leave the minutes at 60 or go back up to 7 days. Press **Run workflow**.
+3. Open the run → **read-logs** → **Read the logs**. The first line says the time window and how many lines matched; the **logs** file at the bottom of the run's summary holds the same lines.
+
+**If something goes wrong**
+
+- *Red at the AWS sign-in, "Logs role missing or refused"*: the AWS roles for reading logs don't exist yet. Re-apply the bootstrap from AWS CloudShell (developer getting-started, "Bootstrap the AWS account"), or ask a Tech Deputy.
+- *"Capped at 500 events"*: pick fewer minutes or add a text filter.
+
 ## Deploying production
 
 **What it's for:** putting a change on the real site, once it is merged to `main`. Each deploy is recorded on the pinned **Production deploy log** issue in GitHub, with who asked, why, what changed and the result, and the Tech Deputies are mentioned so they always know.

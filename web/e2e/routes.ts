@@ -28,5 +28,7 @@ export const routes: Record<string, Route> = {
 
 // The TEST banner as staging shows it, and production's absence of one.
 routes["staging-sign-in"] = { path: "/sign-in", environment: "staging" };
+// #161: a deployed stack shows the full 40-character Release (the faked config carries one).
+routes["staging-status"] = { path: "/status", environment: "staging" };
 routes["staging-home"] = { path: "/", signedIn: true, environment: "staging" };
 routes["production-sign-in"] = { path: "/sign-in", environment: "production" };
