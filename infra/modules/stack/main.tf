@@ -57,6 +57,33 @@ variable "image_uri" {
   default     = "unset"
 }
 
+variable "alert_emails" {
+  description = "Comma-separated addresses the alerts topic emails (the ALERT_EMAILS repository variable); empty means nobody."
+  type        = string
+  default     = ""
+}
+
+variable "backup_schedule" {
+  description = "How often the database is backed up (ADR-013)."
+  type        = string
+}
+
+variable "backup_retention_days" {
+  description = "Days each backup is kept."
+  type        = number
+}
+
+variable "backup_lock_days" {
+  description = "Days each backup is locked against deletion (Object Lock, governance mode)."
+  type        = number
+}
+
+variable "backup_reserved_concurrency" {
+  description = "Reserved concurrency for the backup function (1 keeps runs from overlapping); null leaves it unreserved."
+  type        = number
+  default     = null
+}
+
 locals {
   prefix = "wedding-${var.environment}-"
 
@@ -72,6 +99,10 @@ locals {
 }
 
 data "aws_caller_identity" "current" {}
+
+locals {
+  alert_emails = [for address in split(",", var.alert_emails) : trimspace(address) if trimspace(address) != ""]
+}
 
 locals {
   # The boundary every role this stack creates must carry (infra/bootstrap).
@@ -100,6 +131,29 @@ module "scheduler" {
   permissions_boundary_arn = local.permissions_boundary_arn
 }
 
+module "alerts" {
+  source = "../alerts"
+  prefix = local.prefix
+  emails = local.alert_emails
+}
+
+module "backup" {
+  source                   = "../backup"
+  prefix                   = local.prefix
+  environment              = var.environment
+  image_uri                = var.image_uri
+  permissions_boundary_arn = local.permissions_boundary_arn
+  schedule_group           = module.scheduler.schedule_group
+  scheduler_role_name      = module.scheduler.role_name
+  scheduler_role_arn       = module.scheduler.role_arn
+  alerts_topic_arn         = module.alerts.topic_arn
+  parameter_name           = module.parameters.backup_url
+  schedule_expression      = var.backup_schedule
+  retention_days           = var.backup_retention_days
+  lock_days                = var.backup_lock_days
+  reserved_concurrency     = var.backup_reserved_concurrency
+}
+
 module "parameters" {
   source            = "../parameters"
   environment       = var.environment
@@ -125,6 +179,7 @@ module "app" {
   ses_configuration_set_arn = module.email.configuration_set_arn
   api_parameter_path        = module.parameters.api_path
   ops_parameter_path        = module.parameters.ops_path
+  backup_parameter_path     = module.parameters.backup_path
 }
 
 module "cdn" {
@@ -190,6 +245,23 @@ output "public_bucket" {
 
 output "distribution_id" {
   value = module.cdn.distribution_id
+}
+
+output "backup_bucket" {
+  value = module.backup.bucket
+}
+
+output "backup_function" {
+  value = module.backup.function_name
+}
+
+output "alerts_topic" {
+  value = module.alerts.topic_name
+}
+
+output "alert_subscribers" {
+  description = "How many addresses the alerts topic emails (0: set ALERT_EMAILS)."
+  value       = module.alerts.subscribers
 }
 
 output "parameters_entered_by_hand" {

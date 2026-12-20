@@ -181,6 +181,9 @@ class Settings:
     # Given: holds the failed step's name after a failed run, else nothing (the Production
     # deploy log's roll back suggestion, #109).
     failed_step_file: Path | None = None
+    # The alerts topic's recipients as OpenTofu gets them (TF_VAR_alert_emails, from the
+    # ALERT_EMAILS repository variable); only checked for emptiness, never printed.
+    alert_emails: str | None = None
 
 
 @dataclass
@@ -419,6 +422,8 @@ def describe_apply_infra(ctx: Context) -> list[str]:
 
 
 def apply_infra(ctx: Context) -> None:
+    if not (ctx.settings.alert_emails or "").strip():
+        ctx.say("warning: ALERT_EMAILS is empty: the alerts topic emails nobody (set the repository variable)")
     ctx.tofu("apply", "-input=false", "-auto-approve", "-var", f"image_uri={ctx.image}")
     ctx.say(f"applied {ctx.tofu_dir}")
 
@@ -656,6 +661,7 @@ def main(argv: list[str] | None = None) -> int:
         base_url=args.base_url,
         only=[s.strip() for s in args.only.split(",") if s.strip()] if args.only else None,
         failed_step_file=Path(args.failed_step_file) if args.failed_step_file else None,
+        alert_emails=os.environ.get("TF_VAR_alert_emails"),
     )
     if args.dry_run:
         cloud = _NoCloud()

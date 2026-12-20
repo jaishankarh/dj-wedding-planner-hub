@@ -81,6 +81,12 @@ variable "zone_id" {
 
 # Staging reserves no Lambda concurrency: a new account's quota (10) refuses any
 # reservation, and staging holds seed data only (troubleshooting, ReservedConcurrentExecutions).
+variable "alert_emails" {
+  description = "Comma-separated addresses for the alerts topic: the ALERT_EMAILS repository variable, passed by the deploy workflows as TF_VAR_alert_emails. Never written in the repo."
+  type        = string
+  default     = ""
+}
+
 module "stack" {
   source                   = "../modules/stack"
   environment              = "staging"
@@ -92,6 +98,13 @@ module "stack" {
   domain                   = var.domain
   docs_certificate_arn     = var.docs_certificate_arn
   zone_id                  = var.zone_id
+  alert_emails             = var.alert_emails
+
+  # Backups (ADR-013): hourly; seed data only, so kept 7 days and locked 1 (easy to tear down).
+  backup_schedule             = "rate(1 hour)"
+  backup_retention_days       = 7
+  backup_lock_days            = 1
+  backup_reserved_concurrency = null
 }
 
 output "stack" {
@@ -105,6 +118,10 @@ output "stack" {
     docs_url                   = module.stack.docs_url
     docs_bucket                = module.stack.docs_bucket
     docs_distribution_id       = module.stack.docs_distribution_id
+    backup_bucket              = module.stack.backup_bucket
+    backup_function            = module.stack.backup_function
+    alerts_topic               = module.stack.alerts_topic
+    alert_subscribers          = module.stack.alert_subscribers
     parameters_entered_by_hand = module.stack.parameters_entered_by_hand
   }
 }

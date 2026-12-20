@@ -26,6 +26,17 @@ All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the save
 
 In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.
 
+## Check the backups are running
+
+Every stack backs its database up every hour into `wedding-<env>-backups-<account id>` ([backups](developer/features/backups.md)). To see the newest backup's time, open **AWS CloudShell** in Mumbai (phone browser, your own login) and run, with `<env>` `production` or `staging`:
+
+```bash
+B=$(aws s3api list-buckets --query "Buckets[?starts_with(Name,'wedding-<env>-backups-')].Name" --output text)
+aws s3 cp "s3://$B/db-backups/latest.json" - | python3 -c 'import json,sys,datetime as d;l=json.load(sys.stdin);t=d.datetime.fromisoformat(l["taken_at"]);print(l["key"], l["bytes"], "bytes,", int((d.datetime.now(d.timezone.utc)-t).total_seconds()//60), "minutes ago")'
+```
+
+Under about 60 minutes ago is healthy. Over 3 hours, the missing-backup alarm has emailed everyone in `ALERT_EMAILS`; read the backup function's log (CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup`) and run one by hand: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`.
+
 ## Restore the latest backup into a new database
 
 Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md).
@@ -37,7 +48,7 @@ Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedd
    aws s3 cp "s3://<backup-bucket>/$KEY" backup.sql.gz
    gunzip -c backup.sql.gz | psql "<new database URL>" -v ON_ERROR_STOP=1
    ```
-3. Put the new URL in SSM (`/wedding/<env>/database-url` for the API, `/wedding/<env>/ops/migrator-database-url` for migrations and the staging reset, `/wedding/db/backup-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
+3. Put the new URL in SSM (`/wedding/<env>/database-url` for the API, `/wedding/<env>/ops/migrator-database-url` for migrations and the staging reset, `/wedding/<env>/backup/database-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
 4. Open the app and check the Household count.
 
 You lose at most the changes since the last hourly backup.
@@ -254,10 +265,11 @@ Use this if the AWS account is lost or compromised, or the app must move to a ne
 
 1. **Bootstrap** the account from AWS CloudShell, in Mumbai: follow [getting-started → Bootstrap the AWS account](developer/getting-started.md#bootstrap-the-aws-account). It takes about 10 minutes.
 2. **Point GitHub at the new account:** set the repository variables `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION` and `TOFU_STATE_BUCKET` to the values the bootstrap printed.
-3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/`, from the family password manager. Never paste them into chat or the repo.
+3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/` (including `ops/migrator-database-url` and `backup/database-url`), from the family password manager. Never paste them into chat or the repo. Check the repository variable `ALERT_EMAILS` is still set (the builder and every Tech Deputy).
 4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then put `main` on staging: run **Deploy branch to staging** on `main` (Deploy to staging itself runs only after CI on a push).
    On an empty account the first run does three things in order, by itself: it creates the container registry alone, builds and pushes the image into it, then creates everything else with that image. Expect it to take longer than a normal deploy (creating CloudFront takes a while). If it fails part-way, run it again: each step picks up what exists. If it fails at `reset-and-seed` or `migrate` with `not-configured`, the database secrets in step 3 are missing.
-5. **Check** the site on a phone, then tell the builder.
+5. **Confirm the alert emails:** the new account's alerts topics send every address in `ALERT_EMAILS` a "Subscription Confirmation" email; each person presses its link, or they get no backup alarms.
+6. **Check** the site on a phone and that a backup has run ([Check the backups are running](#check-the-backups-are-running)), then tell the builder. The backup job, its bucket, schedule and alarms come back with the stack: no separate step. Backups in the lost account's bucket are gone with it; the database itself (Supabase) still has everything.
 
 **The account is fine but the bootstrap state is gone** (the script fails with "already exists"): don't delete anything. Bring each existing resource back into the state from CloudShell in `infra/bootstrap`, with `<id>` being the account number. Then run `bash cloudshell.sh` again. Its plan should show no changes except the GitHub subject claim.
 
@@ -282,7 +294,7 @@ tofu import aws_iam_policy.production_boundary arn:aws:iam::<id>:policy/wedding-
 
 **Changing the bootstrap later** (a renamed workflow, a new permission): merge the change, then re-run `bash cloudshell.sh` from CloudShell. It fetches the saved state and shows the plan before applying.
 
-**Closing (ADR-016):** destroy the production and staging stacks first. Then remove the `prevent_destroy` lines in `infra/bootstrap/state.tf` and `oidc.tf` and run `tofu destroy` in CloudShell. The state bucket must be emptied (all versions) before it can go.
+**Closing (ADR-016):** destroy the production and staging stacks first. Their backup buckets hold backups locked for up to 7 days (production) or 1 day (staging): the destroy fails on them until the lock has passed, by design. Then remove the `prevent_destroy` lines in `infra/bootstrap/state.tf` and `oidc.tf` and run `tofu destroy` in CloudShell. The state bucket must be emptied (all versions) before it can go.
 
 ## Change freeze
 

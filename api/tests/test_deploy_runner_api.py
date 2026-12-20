@@ -513,3 +513,17 @@ def test_a_rollback_to_the_previous_release_reuses_its_image_runs_no_database_co
     assert not any(line.startswith("invoke") for line in lines)
     assert ("smoke", "https://d111.cloudfront.net", "production", old) in cloud.calls
     assert out.rstrip().endswith("ok   smoke")
+
+
+@pytest.mark.parametrize("recipients, warned", [("", True), ("  ", True), (None, True), ("a@example.com,b@example.com", False)])
+def test_apply_infra_says_when_the_alerts_topic_emails_nobody(tmp_path, recipients, warned):
+    """Spec 0.3 #121: ALERT_EMAILS empty means the topic exists with no subscribers; say so."""
+    settings = Settings(
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra",
+        state_bucket=STATE_BUCKET, alert_emails=recipients,
+    )
+    code, out, _, _ = run(tmp_path, a_plan("main-to-staging"), settings=settings)
+
+    assert code == 0, out
+    assert ("ALERT_EMAILS is empty: the alerts topic emails nobody" in out) is warned
+    assert "example.com" not in out  # addresses are never printed

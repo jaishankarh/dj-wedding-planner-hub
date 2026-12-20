@@ -2,7 +2,7 @@
 
 **What it does:** defines the staging and production stacks as OpenTofu code from shared modules, so they differ only in variables and a Tech Deputy can rebuild either from the repo. Spec 0.1, ticket #66, on top of the [bootstrap](../getting-started.md) (#64). Decisions: [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md) (OpenTofu, encrypted state), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (staging holds no real data; deploys by workflow only), [ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md) and [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) (Mumbai only).
 
-**Status:** first increment. Still to come in #66: the optional domain (Route 53, ACM in `us-east-1`, SES domain identity, CloudFront aliases). The backup job is #67.
+**Status:** first increment. Still to come in #66: the optional domain (Route 53, ACM in `us-east-1`, SES domain identity, CloudFront aliases). The backup job and the alerts topic are modules here since Spec 0.3 (#121, [backups](backups.md)).
 
 ## Layout
 
@@ -20,6 +20,8 @@ infra/
     cdn/            CloudFront: web app from the public bucket, /api/* to the API; edge/app-routes.js (SPA fallback)
     email/          SES configuration set
     scheduler/      EventBridge Scheduler group and execution role
+    alerts/         SNS alerts topic, email subscriptions from ALERT_EMAILS ([backups](backups.md#the-alerts-topic-inframodulesalerts))
+    backup/         backup bucket (Object Lock), backup function, its schedule and two alarms ([backups](backups.md))
     parameters/     SSM parameter names under /wedding/<env>/
 ```
 
@@ -29,6 +31,8 @@ infra/
 | Releases kept in ECR | 10 | 50 |
 | Reserved concurrency (API / ops) | none (`null`) | 20 / 2 |
 | `X-Robots-Tag: noindex, nofollow` | yes | no |
+| Backups kept / locked (days) | 7 / 1 | 30 / 7 |
+| Reserved concurrency (backup) | none | 1 |
 
 Every resource carries the tag `wedding-env = <environment>` (provider `default_tags`), and every role it creates carries the environment's permissions boundary from the bootstrap. Both are what the deploy roles' IAM policies match on.
 
@@ -36,7 +40,7 @@ Every resource carries the tag `wedding-env = <environment>` (provider `default_
 
 - **State:** each root uses the bootstrap's S3 bucket (`terraform { backend "s3" }`, key `<env>/terraform.tfstate`, native locking) and OpenTofu's client-side encryption with `alias/wedding-tofu-state`, so state is encrypted on the runner. The bucket name is not in the repo: pass it at init, `tofu -chdir=infra/staging init -backend-config="bucket=<TOFU_STATE_BUCKET>"`.
 - **One image, two functions.** The API function (Lambda Web Adapter) and the **ops function** run the same container image. The ops function's image command is `wedding_api.ops_lambda.handler`, which the image's entrypoint serves to the adapter (see [the API image](deploys.md#the-api-image)); the workflows invoke it with `{"command": "migrate"}` or `{"command": "reset-and-seed"}`.
-- **Credentials are split by SSM path.** The API reads `/wedding/<env>/` (non-recursive) and is explicitly denied `/wedding/<env>/ops/`; the ops function reads only `/wedding/<env>/ops/` (its `SSM_PREFIX`), where the migrator URL lives. OpenTofu creates the non-secret parameters (`private-bucket`, `public-bucket`, `app-origin`, `docs-origin`, later `email-from-domain` and `docs-cookie-domain`) and **never** a SecureString. `app-origin` and `docs-origin` are written by the stack because only it knows them before the domain exists (the `cloudfront.net` address and the `https://docs.invalid` placeholder), and the API refuses to start without them; `infra/modules/parameters/tests/` pins this (#106). The two database URLs are entered by hand, see [getting-started](../getting-started.md#stacks-and-the-ssm-parameters-you-enter-by-hand).
+- **Credentials are split by SSM path.** The API reads `/wedding/<env>/` (non-recursive) and is explicitly denied `/wedding/<env>/ops/`; the ops function reads only `/wedding/<env>/ops/` (its `SSM_PREFIX`), where the migrator URL lives. The backup function reads only `/wedding/<env>/backup/database-url`, and the API and ops roles are explicitly denied `/wedding/<env>/backup/` ([backups](backups.md#the-credential)). OpenTofu creates the non-secret parameters (`private-bucket`, `public-bucket`, `app-origin`, `docs-origin`, later `email-from-domain` and `docs-cookie-domain`) and **never** a SecureString. `app-origin` and `docs-origin` are written by the stack because only it knows them before the domain exists (the `cloudfront.net` address and the `https://docs.invalid` placeholder), and the API refuses to start without them; `infra/modules/parameters/tests/` pins this (#106). The database URLs (app, migrator, backup) are entered by hand, see [getting-started](../getting-started.md#stacks-and-the-ssm-parameters-you-enter-by-hand).
 - **Deploys own the Release.** `image_uri` and the `RELEASE` environment variable are in `ignore_changes`, so an apply never reverts a Release; the deploy steps point the functions at each new image.
 - **One address.** CloudFront serves the web app from the public bucket and sends `/api/*` to the API's Function URL through origin access control (the URL needs AWS_IAM auth, so only this distribution can call it). `/api/*` is never cached. HSTS is on everywhere.
 - **Deep links and refreshes get the app (#101).** A viewer-request CloudFront Function, `wedding-<env>-app-routes` (code in `infra/modules/cdn/edge/app-routes.js`, created by the `cdn` module, runtime `cloudfront-js-2.0`), runs on the web app's default behaviour only. A path whose last segment has no `.` (`/people`, `/sign-in`, `/people/`) is fetched from the bucket as `/index.html`, and the app's router draws the screen. Paths with an extension (`/assets/…`, `/config.json`) and `/api`, `/api/*` keep their path, so a missing asset still answers the bucket's own error (403, as the bucket can't be listed) and an API error keeps its status. `custom_error_response` was not used because it would also replace `/api` errors. The staging deploy role may already manage `wedding-staging-*` functions (`StagingEdgeFunctions` in `infra/bootstrap/staging.tf`); production's role is not limited by name.

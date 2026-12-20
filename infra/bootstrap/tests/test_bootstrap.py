@@ -213,6 +213,39 @@ class StagingPermissions(unittest.TestCase):
         dist = f"arn:aws:cloudfront::{ACCOUNT_ID}:distribution/E1"
         self.assertTrue(r.can("cloudfront:UpdateDistribution", dist, tagged("staging")))
 
+    def test_manages_the_backup_job_alerts_topic_and_alarms(self):
+        """Spec 0.3 #121: the backup module adds an Object Lock bucket, a function, a schedule,
+        an SNS alerts topic and two CloudWatch alarms, all named wedding-staging-*; the role
+        gets exactly the topic and alarm kinds it lacked, by name, and nothing of production's."""
+        r = self.role
+        bucket = "arn:aws:s3:::wedding-staging-backups-111122223333"
+        for action in ("s3:CreateBucket", "s3:PutBucketObjectLockConfiguration", "s3:PutLifecycleConfiguration",
+                       "s3:PutBucketPolicy", "s3:PutEncryptionConfiguration"):
+            self.assertTrue(r.can(action, bucket), action)
+        topic = arn("sns", "wedding-staging-alerts")
+        for action in ("sns:CreateTopic", "sns:Subscribe", "sns:SetTopicAttributes", "sns:TagResource",
+                       "sns:DeleteTopic", "sns:Unsubscribe"):
+            self.assertTrue(r.can(action, topic), action)
+        alarm = arn("cloudwatch", "alarm:wedding-staging-backup-failed")
+        for action in ("cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:TagResource"):
+            self.assertTrue(r.can(action, alarm), action)
+        self.assertTrue(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-staging-backup")))
+        self.assertTrue(r.can("scheduler:CreateSchedule", arn("scheduler", "schedule/wedding-staging-schedules/wedding-staging-backup")))
+
+        self.assertFalse(r.can("sns:Subscribe", arn("sns", "wedding-production-alerts")))
+        self.assertFalse(r.can("cloudwatch:DeleteAlarms", arn("cloudwatch", "alarm:wedding-production-backup-failed")))
+        self.assertFalse(r.can("sns:CreateTopic", arn("sns", "someone-elses-topic")))
+        self.assertFalse(r.can("cloudwatch:PutMetricAlarm", arn("cloudwatch", "alarm:someone-elses-alarm")))
+        self.assertFalse(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-production-backup")))
+        self.assertFalse(r.can("s3:GetObject", "arn:aws:s3:::wedding-production-backups-111122223333/db-backups/latest.json"))
+        self.assertFalse(r.can("s3:PutBucketObjectLockConfiguration", "arn:aws:s3:::wedding-production-backups-111122223333"))
+
+    def test_backup_function_role_reaches_only_staging(self):
+        boundary = ROOT.policy("wedding-boundary-staging")
+        self.assertTrue(boundary.can("ssm:GetParameter", arn("ssm", "parameter/wedding/staging/backup/database-url")))
+        self.assertFalse(boundary.can("ssm:GetParameter", arn("ssm", "parameter/wedding/production/backup/database-url")))
+        self.assertFalse(boundary.can("s3:PutObject", "arn:aws:s3:::wedding-production-backups-111122223333/db-backups/x"))
+
     def test_staging_deploys_may_publish_to_the_docs_bucket_only_in_staging(self):
         self.assertTrue(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-staging-docs-1/index.html"))
         self.assertFalse(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-production-docs-1/index.html"))
@@ -239,6 +272,14 @@ class ProductionPermissions(unittest.TestCase):
         self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
         new_role = f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-api"
         self.assertTrue(r.can("iam:CreateRole", new_role, {"iam:PermissionsBoundary": PRODUCTION_BOUNDARY}))
+
+    def test_manages_the_backup_job_alerts_topic_and_alarms(self):
+        r = self.role
+        self.assertTrue(r.can("sns:CreateTopic", arn("sns", "wedding-production-alerts")))
+        self.assertTrue(r.can("cloudwatch:PutMetricAlarm", arn("cloudwatch", "alarm:wedding-production-backup-failed")))
+        self.assertTrue(r.can("s3:PutBucketObjectLockConfiguration", "arn:aws:s3:::wedding-production-backups-111122223333"))
+        self.assertTrue(r.can("lambda:InvokeFunction", arn("lambda", "function:wedding-production-backup")))
+        self.assertTrue(r.can("iam:PutRolePolicy", f"arn:aws:iam::{ACCOUNT_ID}:role/wedding-production-scheduler"))
 
     def test_manages_the_app_routes_edge_function(self):
         fn = f"arn:aws:cloudfront::{ACCOUNT_ID}:function/wedding-production-app-routes"
