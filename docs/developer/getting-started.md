@@ -177,6 +177,17 @@ The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at
 
 The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
 
+### Alarm recipients
+
+The Error Alarms (see [logging and alarms](features/logging-and-alarms.md#error-alarms)) email whoever is in two **repository variables** (GitHub → Settings → Secrets and variables → Actions → **Variables**; they keep addresses out of the repo's files. They are variables, not secrets, because the deploy workflows may not use `secrets.`: `test_deploy_*_workflow.py` pins that. Anyone who can read the repository's settings can see them). Do this once, after the stacks exist:
+
+1. Add `ALARM_RECIPIENTS_PRODUCTION`: your address and each Tech Deputy's, separated by commas (`a@x.org,b@y.org`). Add `ALARM_RECIPIENTS_STAGING`: your address only.
+2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy runner's `apply-infra` step creates one SNS email subscription per address. A stack with the variable unset or empty applies fine and has no subscriptions.
+3. Each person opens "AWS Notification - Subscription Confirmation" (from `no-reply@sns.amazonaws.com`, check spam) and taps **Confirm subscription**. Check AWS → SNS → Topics → `wedding-<env>-alarms` → Subscriptions: every address *Confirmed*.
+4. Test staging's alarm with the steps in [RUNBOOK → Error Alarms](../RUNBOOK.md#error-alarms).
+
+To change recipients edit the variable and deploy again. The `tofu-plan` job on pull requests reads the same variables.
+
 ### Repository variables
 
 GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.
@@ -184,6 +195,7 @@ GitHub → Settings → Secrets and variables → Actions → **Variables** (Git
 | Variable | Set by | Value | Read by |
 | :-- | :-- | :-- | :-- |
 | `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`, `TOFU_STATE_BUCKET` | the bootstrap's outputs (#65) | role ARNs, bucket name | CI's `tofu-plan`, every deploy |
+| `ALARM_RECIPIENTS_STAGING`, `ALARM_RECIPIENTS_PRODUCTION` | #151 | email addresses, comma-separated (production: the builder and the Tech Deputies; staging: the builder) | the deploy workflows and `tofu-plan` (`TF_VAR_alarm_recipients`), see [Alarm recipients](#alarm-recipients) |
 | `TECH_DEPUTIES` | #71 | GitHub usernames, comma-separated, no `@` | Deploy production (mentions, forced-deploy issue) |
 | `DEPLOY_LOG_ISSUE` | #71 | the Production deploy log issue's number (`77`) | Deploy production's log comment |
 | `CHANGE_FREEZE_FROM` | #71, once Ceremony dates are known | `YYYY-MM-DD` (C − 7), else empty or unset | Deploy production ([Change freeze](../RUNBOOK.md#change-freeze)) |

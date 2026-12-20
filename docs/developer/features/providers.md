@@ -29,6 +29,7 @@ Domain code receives the providers from `app.state.providers` (a `Providers` wit
 - **Email sender** (`EmailSender`):
   - `send(stream, to, subject, text, html=None) -> SentEmail(provider, provider_message_id)`
   - `stream` is one of the four Email Streams; the message goes from `<stream>@<EMAIL_FROM_DOMAIN>`, matching the SES addresses in the architecture diagram. Any other stream raises `ProviderError` and sends nothing.
+  - A failed send on a real sender (SES, later Gmail) is logged as `email send failed` (Email Stream and error type only) by `FailureLoggingEmailSender`, which the registry wraps around it, and raised again; this line feeds the failed-email Error Alarm ([logging and alarms](logging-and-alarms.md#error-alarms)).
   - Store `provider` (`fake` or `ses`) and `provider_message_id` with whatever records the send, so history survives a provider change.
 - **Sealed data** (`SealedData`), see below:
   - `seal(purpose, context, plaintext) -> bytes`

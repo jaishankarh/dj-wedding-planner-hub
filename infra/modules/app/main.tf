@@ -312,6 +312,15 @@ output "ops_function_name" {
   value = aws_lambda_function.ops.function_name
 }
 
+output "api_log_group_name" {
+  description = "The API function's log group (the Error Alarms' metric filters read it)."
+  value       = aws_cloudwatch_log_group.api.name
+}
+
+output "ops_log_group_name" {
+  value = aws_cloudwatch_log_group.ops.name
+}
+
 output "api_function_url" {
   value = aws_lambda_function_url.api.function_url
 }
