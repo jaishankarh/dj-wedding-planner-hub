@@ -29,7 +29,7 @@ Spec 0.4 (issue #8), tickets #89 (builds) and #95 (hosting and publishing).
 `infra/modules/docs` (called by `infra/modules/stack`, so staging and production differ only in variables) creates, per environment:
 
 - a **private S3 bucket** `wedding-<env>-docs-<account id>`: all public access blocked, encrypted, TLS only, readable only by this CloudFront distribution (origin access control, `AWS:SourceArn` condition);
-- a **CloudFront distribution** with one behaviour: every request goes through the **edge function** (viewer-request) before anything is served or cached. HSTS and the other security headers always; `X-Robots-Tag: noindex, nofollow` in staging (`noindex`, as in the app's CDN);
+- a **CloudFront distribution** with one behaviour: every request goes through the **edge function** (viewer-request) before anything is served or cached. HSTS, the docs site's own strict Content Security Policy (`docs` in `security/headers.json`), `Permissions-Policy` and `Cross-Origin-Opener-Policy` always; `X-Robots-Tag: noindex, nofollow` in staging (`noindex`, as in the app's CDN);
 - the **edge function** `docs-site/edge/edge.js` with its three placeholders (`__ENVIRONMENT__`, `__DOCS_ORIGIN__`, `__APP_ORIGIN__`) filled by `replace()` in the module, and its **key-value store**;
 - SSM parameters the publish step reads: `/wedding/<env>/docs/bucket`, `docs/distribution-id`, `docs/key-value-store-arn` (a `docs/` child, so neither the API's nor the ops function's path sees them).
 
@@ -54,7 +54,10 @@ Hosts: production `docs.<domain>`, staging `docs.staging.<domain>` (inside the s
 - the full build holds the runbook, ADRs and developer pages, and no manuals;
 - a manual that links to `../RUNBOOK.md` fails the staff build;
 - the architecture page builds with a Mermaid block;
-- built output is gitignored.
+- built output is gitignored;
+- **under the Content Security Policy (#152):** no page of either build has an inline script, inline style or resource from another origin; the theme's inline scripts exist as files (`md-scope.js`, `md-tabbed-target.js`); a page with a diagram loads the vendored Mermaid before the theme's bundle and the file's SHA-256 is the pinned one, pages without a diagram don't load it.
+
+`web/e2e/docs-csp.e2e.ts` (Playwright): builds the site, serves it with the docs headers and checks a page, a manual, the drawn Mermaid diagram and search with no policy violation.
 
 `docs-site/tests/test_diagram.py`: the Mermaid diagram in `README.md` and in `architecture.md` are identical (change both together), and show sessions, the Docs Pass and the edge function.
 
@@ -70,6 +73,6 @@ Hosts: production `docs.<domain>`, staging `docs.staging.<domain>` (inside the s
 - The staging deploy role can edit any key-value store (they have no names or tags IAM can match; same gap as CloudFront policies).
 - Until a domain exists the site is published but not usable (above).
 
-- Mermaid diagrams render in the browser; the build only checks the block is emitted, so a syntax error in a diagram shows up when you preview, not in the build.
-- The theme loads Roboto from Google Fonts in the browser. Add `font: false` to the theme in `mkdocs-base.yml` if that must stop (the site is for staff in India; text only, no personal data is sent).
+- Mermaid diagrams render in the browser; the build only checks the block is emitted and the vendored script loads, so a syntax error in a diagram shows up when you preview, not in the build.
+- **The docs site runs under its own Content Security Policy** ([security-baseline.md](security-baseline.md#the-docs-sites-policy)), so the theme is changed to need nothing outside the site: `font: false` (system fonts, no Google Fonts), the theme's inline scripts replaced by files through `overrides/partials/javascripts/` and `overrides/assets/javascripts/`, `tables` writes `align=` not an inline `style`, and Mermaid is vendored (`overrides/assets/javascripts/vendor/`, loaded by `overrides/main.html` only on pages with a diagram; update steps in its `README.md`). An upgrade of `mkdocs-material` can add a new inline script or style: `test_pages_need_no_inline_script_inline_style_or_outside_host` and `web/e2e/docs-csp.e2e.ts` fail when it does. `style-src` also allows inline styles because Mermaid's drawings carry them.
 - `docs-build` is one of the Deploy Plan's required checks (`REQUIRED_CHECKS`, since #105): a strict-build failure stops the staging deploy from `main` and production.

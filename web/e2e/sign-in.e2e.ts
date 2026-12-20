@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { askForCode, SEED_STAFF, signIn } from "./helpers";
 
 test("signs in with a code from the outbox, sees who they are, and signs out", async ({ page }) => {

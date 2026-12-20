@@ -41,6 +41,19 @@ Usual causes:
 - **A `docs/…` parameter:** the stack doesn't exist yet, or its apply failed. **Fixed (2026-12-20):** on the first staging deploy the docs job ran *alongside* the deploy and looked before the stack was created; it now waits for the deploy job (`needs: deploy`, still publishing whatever the deploy's result). If it still fails, read the deploy job's `apply-infra` line.
 - **`docs-pass-key`:** enter it as a SecureString ([getting-started](getting-started.md#stacks-and-the-ssm-parameters-you-enter-by-hand)).
 
+## A screen is blank or half-drawn: check for a CSP violation
+
+**Symptom:** a screen of the web app (or a docs page) is blank, unstyled or a part of it does nothing, while the API is fine. In Playwright, a test fails with "Content Security Policy violations".
+
+**Cause:** the browser blocked something under the strict Content Security Policy ([security baseline](features/security-baseline.md#browser-policy-and-api-headers)): an inline `<script>` or `style="…"`, a script, font or image from another host, a request to another origin, `eval`. The page's own code never ran or loaded it.
+
+**Fix:**
+1. Open the browser's console (or read the failed Playwright message): `Refused to … because it violates the following Content Security Policy directive: "script-src 'self'"` names the directive and the blocked source. In production a phone also reports it: Logs Insights, "client errors by screen and Release", `kind` `csp_violation`, `message` "blocked inline" or the blocked origin, the directive in the exception type ([RUNBOOK](../RUNBOOK.md)).
+2. Remove the cause: move inline script to a file, use classes not `style="…"`, install a package instead of loading it from a CDN, call only `/api`.
+3. Do not loosen `app.csp` to make it pass. A screen that really needs another origin gets a named, ADR-referenced widening ([how](features/security-baseline.md#widening-the-policy-for-one-screen)).
+4. A docs page that broke after a `mkdocs-material` upgrade: the theme added an inline script or style; `docs-site/tests` and `web/e2e/docs-csp.e2e.ts` say which page.
+5. `vite` dev allows more than production, so a screen can work in dev and break on the build: run `WEB_MODE=preview scripts/dev/run.sh`.
+
 ## Refreshing a screen shows a blank page or an XML error
 
 **Symptom:** on staging or production, opening a link such as `/people` or refreshing `/sign-in` shows a blank page, or an XML `AccessDenied` error from S3, instead of the app.

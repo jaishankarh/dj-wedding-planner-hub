@@ -52,11 +52,21 @@ Never call `fetch` with a method or body anywhere else: a test fails if you do (
 
 | Command | What it does |
 | :-- | :-- |
-| `scripts/dev/run.sh` | Runs the API and web app together against the seed data: runs the session-start step (Postgres, migrate, seed), the API on `API_PORT` (8000) and the web app on `http://127.0.0.1:${WEB_PORT:-5173}`. Ctrl-C stops both. Fake providers join when #61 adds them. |
+| `scripts/dev/run.sh` | Runs the API and web app together against the seed data: runs the session-start step (Postgres, migrate, seed), the API on `API_PORT` (8000) and the web app on `http://127.0.0.1:${WEB_PORT:-5173}` (`vite` dev, hot reload). With `WEB_MODE=preview` it builds the app and serves the production build under the exact Content Security Policy instead; the end-to-end tests do. Ctrl-C stops both. Fake providers join when #61 adds them. |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | Writes 390 px screenshots (`<route>.png`, full page, 2× pixel density) of named routes from `web/e2e/routes.ts` into `out-dir` (default `.dev/screenshots`, git-ignored). With no routes, captures all of them. Reuses a running `run.sh` on `WEB_PORT`, or starts one. With `--base-url` (`SCREENSHOT_BASE_URL`) it photographs that deployed stack instead (e.g. staging after Deploy branch to staging), starts nothing, and skips routes that sign in, sign in other devices or fake `config.json`, since a deployed stack has no dev outbox and must be shown as it is. |
 | `npm --prefix web run test:all` | Type-check (`tsc -b`), lint (ESLint), unit tests (Vitest) and the Playwright end-to-end tests. `scripts/dev/test-all.sh` runs it. |
 
 To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`. A route may add `environment: "staging"` to serve that `/config.json` (to show the banner a deploy would), or `fail: true` to throw an uncaught error after loading and capture the "Something went wrong" screen (`something-went-wrong`; against a deployed stack this sends one real `client error` report). A route written `{ path, signedIn: true }` is captured after signing in through the real flow (the code is read from the dev outbox; there is no test backdoor). The dev stack started by `run.sh` raises the code request limits so repeated sign-ins don't hit them.
+
+### Content Security Policy
+
+The app runs under a strict Content Security Policy (#152): scripts, styles, fonts and requests only from its own origin, no inline script or style. The policy is `security/headers.json`, read by `web/headers.ts` for the dev and preview servers and by CloudFront ([security-baseline.md](security-baseline.md#browser-policy-and-api-headers)). What that means when writing a screen:
+
+- no inline `<script>`, no `eval`, no `style="…"` in HTML, no `<style>` in a component; use Tailwind classes and files. React's `style={{…}}` prop is fine (it sets styles through the DOM, not HTML);
+- images from `data:` and `blob:` are allowed, other hosts are not; the app talks only to its own `/api`;
+- never import a script or font from a CDN; install the package.
+
+A violation on a phone is reported as `csp_violation` ([logging-and-alarms.md](logging-and-alarms.md#post-apiclient-errors)); in tests it fails the test. `vite` dev serves a slightly looser policy (hot reload needs it), so check a new screen with `WEB_MODE=preview scripts/dev/run.sh` or by running `npm --prefix web run e2e`.
 
 ### Chromium
 
@@ -69,9 +79,11 @@ The status page needs no sign-in and holds no personal data. The signed-in home 
 ## Tests
 
 - `web/src/Shell.test.tsx` (Vitest + Testing Library, `fetch` stubbed at the network boundary): the shell shows the app name, Environment and Release from `/config.json` and the API as OK; Down with "database unreachable" on a 503; Down with "no response" when the API can't be reached; the health call uses the `apiBase` from `/config.json`; an alert when `/config.json` can't be loaded.
-- `web/e2e/shell.e2e.ts` (Playwright at 390 px against the dev stack): `/config.json` holds `dev`, the test Release and `/api`; the page shows them and the API as OK; `/api/health` answers on the web app's own origin. Playwright starts `scripts/dev/run.sh` itself on ports 5179 (web) and 8079 (API) with `RELEASE=e2e-release` (`E2E_WEB_PORT`, `E2E_API_PORT`, `E2E_RELEASE` to change), so a running dev stack isn't disturbed.
+- `web/e2e/shell.e2e.ts` (Playwright at 390 px against the dev stack): `/config.json` holds `dev`, the test Release and `/api`; the page shows them and the API as OK; `/api/health` answers on the web app's own origin. Playwright starts `scripts/dev/run.sh` (`WEB_MODE=preview`: the production build under the policy) itself on ports 5179 (web) and 8079 (API) with `RELEASE=e2e-release` (`E2E_WEB_PORT`, `E2E_API_PORT`, `E2E_RELEASE` to change), so a running dev stack isn't disturbed.
 
 - `web/src/api.test.ts` (Vitest, `fetch` stubbed): a POST, PUT, PATCH, DELETE (any letter case) and `postJson` carry the body's SHA-256 (expected values from `sha256sum`), a write without a body carries the empty string's hash, a read carries none; every call carries a fresh request ID the caller can't override, and `lastRequestId()` is the last one. It also reads every app source file (except tests and `api.ts`) and fails if any `fetch(` call there has a `method` or `body`, or if a file uses `XMLHttpRequest`, `sendBeacon`, `new Request(` or a form that posts: a write that bypasses the wrapper fails the build.
+
+- `web/e2e/fixtures.ts` and `web/e2e/csp.e2e.ts`: every end-to-end test runs against the production build under the exact policy and fails on any violation; `csp.e2e.ts` loads every route of `routes.ts` and blocks a deliberate inline script ([security-baseline.md](security-baseline.md#tests)). `web/e2e/helpers.ts` `openRoute()` opens a named route (sign-in, links, clicks) for both the screenshots and that test.
 
 ## Known issues
 

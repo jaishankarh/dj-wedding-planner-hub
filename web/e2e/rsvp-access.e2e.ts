@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 const INVITER_EMAIL = "inviter-3@seed.invalid"; // a seeded Inviter (api/src/wedding_api/seed_data.py)

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Runs against the dev stack (scripts/dev/run.sh, started by playwright.config.ts)
 // with RELEASE set to E2E_RELEASE, so the Release shown must come from /config.json.

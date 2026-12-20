@@ -405,6 +405,10 @@ _Avoid_: Trace id, correlation id, error code
 What the web app sends to `POST /api/client-errors` when a screen breaks (an uncaught error, an unhandled rejection) or the browser blocks something under the Content Security Policy: the kind, the screen's name and path, the Release, the last Request ID, the error's type and message, browser and OS, and its stack; never form values, page text, the query string or the `#` fragment. The API scrubs the message with the logging module's pattern net (ADR-021, amended 2026-12-20). Logged as one `client error` line with component `web`; a breaking error also shows "Something went wrong" with the reference.
 _Avoid_: Crash report, bug report, telemetry, Sentry event
 
+**Content Security Policy**:
+The browser rule, written once in `security/headers.json` and served by CloudFront and by the web app's dev and preview servers, that the app and the docs site load scripts, styles, fonts and data only from their own origin (no inline script, no third-party script). A screen that needs more gets a named, ADR-referenced widening, never a quiet edit; a violation fails a Playwright test and, on a phone, is reported as a Client Error Report of kind `csp_violation`.
+_Avoid_: CSP file, security headers file
+
 **Forced Deploy**:
 A production deploy that goes ahead even though required checks failed or are missing, because the builder said "force prod" (or "bypass checks") or the builder or a Tech Deputy set **force** themselves. The checks still run; the run is marked FORCED with the failed checks listed, the Tech Deputies are notified and a `forced-deploy` issue stays open until every required check passes on `main` again. It never overrides the Change Freeze or the rule that production deploys only from `main`.
 _Avoid_: Hotfix, override, skip checks, emergency deploy
