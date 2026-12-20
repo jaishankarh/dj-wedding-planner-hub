@@ -1,7 +1,7 @@
 """Vendors and Vehicle Types (Spec 6.1, #306).
 
 Revision ID: 0018
-Revises: 0017
+Revises: 0020 (chained after the venue-Place migration; the merger may re-chain)
 
 One additive migration (two new tables only), so the previous API version still works.
 
@@ -16,7 +16,7 @@ One additive migration (two new tables only), so the previous API version still 
 from alembic import op
 
 revision = "0018"
-down_revision = "0017"
+down_revision = "0020"
 branch_labels = None
 depends_on = None
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { type Ceremony, FIELD_LABELS, SCHEDULE_FIELDS, type Schedule, type ScheduleField, STATUS_LABELS, TBA_DATE, TBA_VENUE, fieldText, mayPropose, whenDone } from "./ceremonyText";
+import { type Ceremony, FIELD_LABELS, type PlaceView, placeText, SCHEDULE_FIELDS, type Schedule, type ScheduleField, STATUS_LABELS, TBA_DATE, TBA_VENUE, fieldText, mayPropose, whenDone } from "./ceremonyText";
 import { NoPermission } from "./NoPermission";
+import { PlacePicker } from "./PlacePicker";
 import { navigate } from "./router";
 import { Go, Page, card, input, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
@@ -15,7 +16,9 @@ export type Change = {
   status: string;
   before: Schedule;
   after: Schedule;
-  changed: ScheduleField[];
+  changed: (ScheduleField | "venue_place_id")[];
+  before_venue_place?: PlaceView | null;
+  after_venue_place?: PlaceView | null;
   proposed_by: { id: string; name: string };
   proposed_at: string;
   reason: string | null;
@@ -33,6 +36,9 @@ const PROBLEMS: Record<string, string> = {
   invalid_time: "Choose a time.",
   time_without_date: "A start time needs a date.",
   invalid_venue: "A venue must be up to 120 characters.",
+  unknown_venue_place: "That Place isn't there any more. Choose another.",
+  venue_place_merged: "That Place was merged into another. Choose the Place it became.",
+  venue_place_not_shared: "Only the wedding's shared Places can be a venue.",
   invalid_city: "A city must be 1 to 60 characters.",
   nothing_changes: "Nothing has changed. Change the date, time, venue or city first.",
   reason_required: "Say briefly why (for the Super Admin).",
@@ -44,12 +50,12 @@ const PROBLEMS: Record<string, string> = {
 const problem = (code: string | undefined) => PROBLEMS[code ?? ""] ?? "That didn't work. Try again.";
 
 /** "Date: Sun, 14 Feb 2027 → Mon, 15 Feb 2027", one line per changed field. */
-export function ChangeLines({ change }: { change: { before: Schedule; after: Schedule; changed: ScheduleField[] } }) {
+export function ChangeLines({ change }: { change: { before: Schedule; after: Schedule; changed: Change["changed"]; before_venue_place?: PlaceView | null; after_venue_place?: PlaceView | null } }) {
   return (
     <ul className="text-sm text-stone-800">
       {change.changed.map((f) => (
         <li key={f}>
-          {FIELD_LABELS[f]}: {fieldText(f, change.before)} → {fieldText(f, change.after)}
+          {FIELD_LABELS[f]}: {f === "venue_place_id" ? `${placeText(change.before_venue_place)} → ${placeText(change.after_venue_place)}` : `${fieldText(f, change.before)} → ${fieldText(f, change.after)}`}
         </li>
       ))}
     </ul>
@@ -67,6 +73,7 @@ export function ProposeChange({ ceremonyId }: { ceremonyId: string }) {
   const [time, setTime] = useState("");
   const [venue, setVenue] = useState("");
   const [venueTba, setVenueTba] = useState(false);
+  const [venuePlace, setVenuePlace] = useState<{ id: string; name: string } | null>(null);
   const [city, setCity] = useState("");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string; waiting?: boolean } | null>(null);
@@ -84,6 +91,7 @@ export function ProposeChange({ ceremonyId }: { ceremonyId: string }) {
         setTime(c.start_time ?? "");
         setVenue(c.venue ?? "");
         setVenueTba(!c.venue);
+        setVenuePlace(c.venue_place ? { id: c.venue_place.id, name: c.venue_place.name } : null);
         setCity(c.city);
       })
       .catch(() => undefined);
@@ -109,6 +117,7 @@ export function ProposeChange({ ceremonyId }: { ceremonyId: string }) {
     };
     const out: Record<string, string | null> = {};
     for (const f of SCHEDULE_FIELDS) if (wanted[f] !== ceremony![f]) out[f] = wanted[f];
+    if ((venuePlace?.id ?? null) !== (ceremony!.venue_place?.id ?? null)) out.venue_place_id = venuePlace?.id ?? null;
     if (reason.trim()) out.reason = reason;
     return out;
   }
@@ -161,6 +170,11 @@ export function ProposeChange({ ceremonyId }: { ceremonyId: string }) {
               <input className={input} value={venue} maxLength={120} onChange={(e) => setVenue(e.target.value)} />
             </label>
           )}
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-stone-700">Venue place: <span className="font-normal text-stone-900">{venuePlace ? venuePlace.name : "None"}</span></p>
+            <PlacePicker kind="venue" city={city.trim() || undefined} label="Choose the venue on the map (optional)" onPicked={(p) => setVenuePlace({ id: p.id, name: p.name })} />
+            {venuePlace && <button type="button" onClick={() => setVenuePlace(null)} className={secondary}>Remove the venue place</button>}
+          </div>
           <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
             City
             <input className={input} list="proposal-cities" value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} />
@@ -315,6 +329,13 @@ export function ConfirmChange({ id }: { id: string }) {
               </tr>
             );
           })}
+          {(shown.changed.includes("venue_place_id") || shown.before_venue_place || shown.after_venue_place) && (
+            <tr data-testid="field-venue_place_id" data-changed={String(shown.changed.includes("venue_place_id"))} className={shown.changed.includes("venue_place_id") ? "bg-amber-50" : ""}>
+              <th scope="row" className="px-3 py-2 font-medium text-stone-600">{FIELD_LABELS.venue_place_id}</th>
+              <td className="px-3 py-2 text-stone-700">{placeText(shown.before_venue_place)}</td>
+              <td className={shown.changed.includes("venue_place_id") ? "px-3 py-2 font-semibold text-stone-900" : "px-3 py-2 text-stone-700"}>{placeText(shown.after_venue_place)}</td>
+            </tr>
+          )}
         </tbody>
       </table>
       <div className={card}>
