@@ -17,6 +17,7 @@ All from the repo root. Each is safe to run again.
 | `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. `WEB_MODE=preview` serves the production build under the exact Content Security Policy (what Playwright uses). See [web-shell.md](web-shell.md). |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). `--base-url` photographs a deployed stack such as staging instead: it starts nothing and skips routes that sign in or fake `config.json` (a deployed stack has no dev outbox). See [web-shell.md](web-shell.md). |
 | `scripts/dev/scan.sh install\|dependency\|image\|secret` | The scan checks locally (not part of `test-all.sh`: they need Go, Docker and a vulnerability database download). See [security-baseline.md](security-baseline.md#scans). |
+| `scripts/dev/status.sh [--all]` | Where the build stands, read live from GitHub (`gh` and `git` only): per epic and spec, tickets done, building, in a PR, ready or blocked (and by what), human work, open PRs with their checks, and next steps. A spec counts as building once it has the `in-progress` label, a `claude/spec-<x>-<y>` branch or an open PR. The `/status` skill (`.claude/skills/status/`) runs it and reports the next step. |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
 | `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
 | `uv run wedding-ops issue-link --household <seed key> [--guest <seed key>]` | Dev only: (re)issues a Magic Link for a seed Household (or one of its Guests) and prints it (`http://127.0.0.1:5173/h#<token>`); refuses unless `APP_ENV` and the Environment Marker say `dev`. See [magic-links.md](magic-links.md). |
@@ -35,7 +36,7 @@ All from the repo root. Each is safe to run again.
   - `deploy_plan.py`: the Deploy Plan and `wedding-deploy-plan` CLI (see [deploys.md](deploys.md)).
 - `api/sql/database-roles.sql`: the two database roles, run in every Environment ([security baseline](security-baseline.md#least-privilege)).
 - `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
-- `.claude/settings.json`: the SessionStart hook.
+- `.claude/settings.json`: the SessionStart hook, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` so subagents that sessions and skills launch run on Sonnet (AGENTS.md).
 - `.devcontainer/devcontainer.json`: the same environment in GitHub Codespaces. It runs `scripts/dev/setup.sh` on create and `scripts/dev/session-start.sh` on every start, and forwards port 5173 (web app) for `scripts/dev/run.sh`.
 - `web/`: the web app; see [web-shell.md](web-shell.md).
 

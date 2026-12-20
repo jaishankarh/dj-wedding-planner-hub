@@ -4,11 +4,7 @@ from fastapi.testclient import TestClient
 
 from wedding_api import ops
 from wedding_api.app import create_app
-from wedding_api.db import script_directory  # noqa: E402
-
-HEAD = script_directory().get_current_head()
-
-from conftest import roles_env
+from conftest import HEAD, roles_env
 
 
 def test_health_reports_environment_release_and_schema_revision(empty_db, app_env):

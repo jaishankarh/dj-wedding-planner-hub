@@ -5,8 +5,10 @@ import { Home } from "./Home";
 import { IdProofs } from "./IdProofs";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
+import { Overrides } from "./Overrides";
 import { People } from "./People";
 import { RsvpAccessAdmin } from "./RsvpAccess";
+import { Settings } from "./Settings";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { ErrorBoundary } from "./SomethingWentWrong";
@@ -23,6 +25,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   "my-access": () => <MyAccess />,
   "rsvp-access": () => <RsvpAccessAdmin />,
   "id-proofs": () => <IdProofs />,
+  settings: () => <Settings />,
+  overrides: () => <Overrides />,
 };
 
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */

@@ -23,6 +23,9 @@ from moto import mock_aws
 
 from wedding_api import logs
 from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, staff_roster
+from wedding_api.db import script_directory
+
+HEAD = script_directory().get_current_head()  # the newest migration; tests compare against it, never a literal
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54316/postgres")
 ROLES_SQL = pathlib.Path(__file__).resolve().parents[1] / "sql" / "database-roles.sql"

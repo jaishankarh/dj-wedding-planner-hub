@@ -12,8 +12,10 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 
 - [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
 - [providers.md](providers.md): object storage, email and sealed data interfaces, their fakes and AWS adapters, the storage purpose, the provider registry and its startup refusals; how to add a kind.
-- [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, keys, functions, CloudFront, email, scheduler, parameters), state and plans on pull requests.
+- [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, keys, functions, CloudFront, email, scheduler, parameters, backups, alerts), state and plans on pull requests.
 - [security-baseline.md](security-baseline.md): Spec 0.2's security controls: Keys (the ID Proofs and Health Notes KMS keys and who can use them) and least privilege (the `wedding_app` and `wedding_migrator` database roles, the start-up role check, IAM policy tests) and Scans (dependency, image and secret scans as required checks, Accepted Findings, canaries).
+- [backups.md](backups.md): hourly database backups (the OpenTofu backup module, Object Lock bucket, schedule, alarms), the per-stack alerts topic and `ALERT_EMAILS`.
+- [logs.md](logs.md): Read logs, the workflow and read-only roles that let agents and the builder read one Environment's scrubbed CloudWatch logs without AWS credentials.
 - [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).
 - [docs-site.md](docs-site.md): the two strict MkDocs Material builds (staff manuals, everything else), their search indexes, the preview command and tests.
 - [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.
@@ -24,3 +26,5 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [logging-and-alarms.md](logging-and-alarms.md): the one logging module (JSON lines, field kinds, the pattern net), Request IDs from browser to API to the ops function, the request line, the suite-wide no-seed-person test.
 - [magic-links.md](magic-links.md): the one Magic Link check (tokens, `magic_links`, the `link_scope` dependency, `GET /api/link`), the cross-Household test catalogue and how later specs add entries, `wedding-ops issue-link`, the `/h` and `/g` landing.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
+- [super-admin-settings.md](super-admin-settings.md): the planning rules (Household Size Cap, Age Group bands, Invitation Quotas), the settings service later specs call, its history (Spec 1.2).
+- [super-admin-override.md](super-admin-override.md): Super Admin Override: the Override registry, the lock check, `SUPER_ADMIN_ONLY` routes, lifting, the marker (Spec 1.2).

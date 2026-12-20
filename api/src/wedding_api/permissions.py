@@ -57,6 +57,9 @@ register("manage_people", "People", "Add people, set their Role and reporting Ad
 
 register("manage_permissions", "People", "Grant and revoke Permissions, and see who holds what and the history.", grantable_by=())
 
+# Settings: never granted, so only the Super Admin holds it (Spec 1.2)
+register("manage_settings", "Settings", "Change the planning rules: Household Size Cap, Age Group bands and Invitation Quotas.", grantable_by=())
+
 # Costs: never in any Role's default bundle
 register("view_costs", "Costs", "See what the wedding costs.")
 register("record_expenses", "Costs", "Record Expenses.")

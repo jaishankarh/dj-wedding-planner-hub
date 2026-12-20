@@ -76,6 +76,11 @@ variable "ops_parameter_path" {
   type = string
 }
 
+variable "backup_parameter_path" {
+  description = "Where the backup credential lives; both roles are denied it (modules/backup reads it)."
+  type        = string
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30
@@ -138,6 +143,14 @@ data "aws_iam_policy_document" "api" {
     effect    = "Deny"
     actions   = ["ssm:*"]
     resources = ["${local.ssm_arn}${var.ops_parameter_path}", "${local.ssm_arn}${var.ops_parameter_path}/*"]
+  }
+
+  # Nor the backup credential (Spec 0.3): only the backup function reads it.
+  statement {
+    sid       = "NeverTheBackupCredential"
+    effect    = "Deny"
+    actions   = ["ssm:*"]
+    resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
   }
 
   statement {
@@ -217,6 +230,13 @@ data "aws_iam_policy_document" "ops" {
     effect    = "Deny"
     actions   = ["kms:*"]
     resources = [var.id_proofs_key_arn, var.health_notes_key_arn]
+  }
+
+  statement {
+    sid       = "NeverTheBackupCredential"
+    effect    = "Deny"
+    actions   = ["ssm:*"]
+    resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
   }
 }
 

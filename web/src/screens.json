@@ -6,6 +6,8 @@
   "/my-access": "my-access",
   "/rsvp-access": "rsvp-access",
   "/id-proofs": "id-proofs",
+  "/settings": "settings",
+  "/overrides": "overrides",
   "/h": "link-household",
   "/g": "link-guest"
 }

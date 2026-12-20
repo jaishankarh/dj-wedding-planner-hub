@@ -20,3 +20,23 @@ test("the API is reached under /api on the web app's own origin", async ({ page,
   expect(health.status()).toBe(200);
   expect(await health.json()).toMatchObject({ environment: "dev", release: process.env.E2E_RELEASE, database: "ok" });
 });
+
+// #161: a deployed Release is a 40-character commit id; at 390 px it must not push the
+// page wider than the screen (it wraps), and it is still shown in full.
+test("a full 40-character Release fits a 390 px screen without sideways scrolling", async ({ page }) => {
+  const release = "0123456789abcdef0123456789abcdef01234567";
+  await page.route("**/config.json", (route) =>
+    route.fulfill({ json: { environment: "staging", release, apiBase: "/api" } }),
+  );
+
+  await page.goto("/status");
+
+  await expect(page.getByTestId("release")).toHaveText(release);
+  // A string, as e2e/ is type-checked without the DOM library.
+  const widths: { page: number; screen: number } = await page.evaluate(
+    "({ page: document.documentElement.scrollWidth, screen: document.documentElement.clientWidth })",
+  );
+  expect(widths.page).toBeLessThanOrEqual(widths.screen);
+  const box = (await page.getByTestId("release").boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+});

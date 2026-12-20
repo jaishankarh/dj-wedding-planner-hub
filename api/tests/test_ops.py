@@ -6,10 +6,7 @@ import pytest
 
 from wedding_api import ops
 
-from conftest import query, role_url, roles_env
-from wedding_api.db import script_directory  # noqa: E402
-
-HEAD = script_directory().get_current_head()
+from conftest import HEAD, query, role_url, roles_env
 
 REFUSED = 2
 

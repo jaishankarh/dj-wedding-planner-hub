@@ -10,6 +10,8 @@ locals {
     logs      = "arn:aws:logs:${local.region}:${local.account_id}:log-group:"
     scheduler = "arn:aws:scheduler:${local.region}:${local.account_id}:schedule"
     iam       = "arn:aws:iam::${local.account_id}"
+    sns       = "arn:aws:sns:${local.region}:${local.account_id}"
+    alarm     = "arn:aws:cloudwatch:${local.region}:${local.account_id}:alarm"
   }
 }
 
@@ -19,7 +21,7 @@ data "aws_iam_policy_document" "staging_permissions" {
   statement {
     sid     = "StagingByName"
     effect  = "Allow"
-    actions = ["lambda:*", "ecr:*", "s3:*", "logs:*", "ssm:*", "scheduler:*", "ses:*"]
+    actions = ["lambda:*", "ecr:*", "s3:*", "logs:*", "ssm:*", "scheduler:*", "ses:*", "sns:*", "cloudwatch:*"]
     resources = [
       local.staging_arn.lambda,
       "${local.staging_arn.lambda}:*",
@@ -32,6 +34,9 @@ data "aws_iam_policy_document" "staging_permissions" {
       "${local.staging_arn.scheduler}-group/${local.staging_prefix}*",
       "${local.staging_arn.scheduler}/${local.staging_prefix}*/*",
       "arn:aws:ses:${local.region}:${local.account_id}:configuration-set/${local.staging_prefix}*",
+      # The alerts topic (and its subscriptions) and the backup alarms (Spec 0.3, #121).
+      "${local.staging_arn.sns}:${local.staging_prefix}*",
+      "${local.staging_arn.alarm}:${local.staging_prefix}*",
     ]
   }
 

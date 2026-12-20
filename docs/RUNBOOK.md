@@ -74,25 +74,159 @@ Someone sends an 8-character reference (such as `3f2b8f0e`) from a **Something w
 
 A frame's line and column point into the minified bundle of that Release: build the same commit with source maps (`npm --prefix web run build -- --sourcemap`) to read the code there. A message may happen to contain a name (the scrubber can't recognise names; ADR-021 amendment): don't copy it anywhere outside the logs, and look the person up in the app.
 
+Without the AWS console (from a phone, or as an agent), use **Read logs** below.
+
+### Read the logs
+
+**Read logs** (`.github/workflows/read-logs.yml`, #159) prints at most 500 matching log lines of staging or production, newest first, in its run log and as the `logs` artifact. It signs in with that Environment's read-only logs role, which can only read logs. Logs are scrubbed at the source; anything that still looks like an email address or phone number shows as `[email]` or `[phone]`. It runs only from `main`.
+
+| Input | What it does |
+| :-- | :-- |
+| `environment` | `staging` or `production` |
+| `preset` | `errors` (errors, exceptions, tracebacks, timeouts), `request` (one request: needs `request_id`), `function-start` (why a function didn't start: `INIT_*`, runtime and Web Adapter lines, tracebacks), `job` (one scheduled job: needs `job`) |
+| `minutes` | how far back, default 60, at most 10080 (7 days) |
+| `request_id`, `text`, `job` | optional narrowing: a request ID, any text the line must contain, a scheduled job's name |
+
+**From a phone (GitHub app or github.com):** Actions → **Read logs** → **Run workflow** → keep "Use workflow from" on `main` → pick the Environment and preset → Run. Open the run → job **read-logs** → step **Read the logs**. The first line says the window and how many events matched. The **logs** artifact (at the bottom of the run's summary) holds the same lines.
+
+**By an agent**, when asked, or when debugging a deployed stack (e.g. "why didn't the API start?"). From the repository root in a cloud session:
+
+```sh
+R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+gh api -X POST "repos/$R/actions/workflows/read-logs.yml/dispatches" -f ref=main \
+  -f 'inputs[environment]=staging' -f 'inputs[preset]=function-start' -f 'inputs[minutes]=120'
+sleep 10                                      # the run takes a moment to appear
+ID=$(gh api "repos/$R/actions/workflows/read-logs.yml/runs?branch=main&event=workflow_dispatch&created=%3E%3D$SINCE" \
+  --jq '.workflow_runs[0].id')
+gh run watch "$ID" --exit-status --interval 10
+gh run view "$ID" --log | grep 'Read the logs' | cut -f3-
+```
+
+Add `-f 'inputs[request_id]=<id>'`, `-f 'inputs[text]=<text>'` or `-f 'inputs[job]=<name>'` to narrow it. Report what the lines show, with the run link; never paste more of the log than the question needs.
+
+**If something goes wrong**
+
+- *The run fails at the AWS sign-in with "Logs role missing or refused"*: the logs roles don't exist yet. **Re-apply the bootstrap from AWS CloudShell** ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)); it creates `wedding-github-logs-staging` and `wedding-github-logs-production`. It also fails this way when started from a branch other than `main`.
+- *"Logs role" fails naming `AWS_ROLE_DEPLOY_STAGING`*: that repository variable is empty; the workflow takes the AWS account from it. Set it from the bootstrap's outputs.
+- *"no log groups under /aws/lambda/wedding-<env>-"*: that Environment hasn't been deployed yet.
+- *"Capped at 500 events"*: narrow the window, or add a request ID or text filter.
+- *Not listed in Actions, or the dispatch answers 404*: the workflow isn't on `main` yet.
+
 ## Turn a Hot Period on or off
 
 In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.
 
+## Switch the backups on (once per stack)
+
+The builder's one-time setup (ticket #124), after the Supabase projects exist (#68). Do staging first, then production. Never paste a password or URL into chat, an issue or the repo.
+
+1. **Re-apply the bootstrap** from CloudShell (`bash cloudshell.sh`, [getting-started](developer/getting-started.md#bootstrap-the-aws-account)): the staging deploy role gained the alerts topic and alarms. Its plan shows only changes to `wedding-github-deploy-staging`'s policy.
+2. **The backup role:** in each Supabase project's SQL editor, create `wedding_backup` and check it can't write ([getting-started](developer/getting-started.md#create-the-supabase-projects-and-database-roles), step 4). Run `SHOW server_version;`: its major must be at most `PG_MAJOR` in `ops/db-backup/Dockerfile` (17); if higher, ask an agent to raise it first.
+3. **The credential:** in SSM Parameter Store (Mumbai) create the SecureString `/wedding/<env>/backup/database-url`: the **session pooler** URL (port 5432) with user `wedding_backup.<project-ref>` and `?sslmode=require`.
+4. **The recipients:** set the repository variable `ALERT_EMAILS` to the builder's and every Tech Deputy's email addresses, comma-separated (GitHub → Settings → Secrets and variables → Actions → Variables).
+5. **Deploy:** staging by merging to `main` (or Deploy branch to staging on `main`); production with Deploy production, on the builder's word. The runner's `apply-infra` must not print `ALERT_EMAILS is empty`.
+6. **Confirm the subscriptions:** each address receives "AWS Notification - Subscription Confirmation" per stack and presses **Confirm subscription**. In SNS → Topics → `wedding-<env>-alerts` every subscription then reads *Confirmed*.
+7. **Run one backup by hand** per stack and see it: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`, then [Check the backups are running](#check-the-backups-are-running). An hour later the scheduled one has run too.
+8. **See the alarm work once:** EventBridge Scheduler → Schedules → `wedding-staging-backup` → **Disable**; about 3 hours later everyone gets the `wedding-staging-backup-missing` email. Then deploy staging again (it puts the schedule back as the code says) or re-enable it.
+9. Anything that didn't match these steps: fix getting-started, `ops/db-backup/README.md` or this page, with a changelog line.
+
+## Check the backups are running
+
+Every stack backs its database up every hour into `wedding-<env>-backups-<account id>` ([backups](developer/features/backups.md)). To see the newest backup's time, open **AWS CloudShell** in Mumbai (phone browser, your own login) and run, with `<env>` `production` or `staging`:
+
+```bash
+B=$(aws s3api list-buckets --query "Buckets[?starts_with(Name,'wedding-<env>-backups-')].Name" --output text)
+aws s3 cp "s3://$B/db-backups/latest.json" - | python3 -c 'import json,sys,datetime as d;l=json.load(sys.stdin);t=d.datetime.fromisoformat(l["taken_at"]);print(l["key"], l["bytes"], "bytes,", int((d.datetime.now(d.timezone.utc)-t).total_seconds()//60), "minutes ago")'
+```
+
+Under about 60 minutes ago is healthy. With the restore tool in CloudShell, `python3 restore.py list --environment <env>` lists the recent ones, newest first. Over 3 hours, the missing-backup alarm has emailed everyone in `ALERT_EMAILS`; read the backup function's log (CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup`) and run one by hand: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`.
+
+## The backup alarm fired
+
+An email from AWS Notifications names the alarm: `wedding-<env>-backup-failed` (a backup failed this hour) or `wedding-<env>-backup-missing` (no backup has run for 3 hours). `staging` can wait; `production` is today's job, though nothing is lost yet (only the copies stopped). You need CloudShell in Mumbai with your own login.
+
+1. **Read the function's log:** CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup` → the newest stream, or in CloudShell: `aws logs tail /aws/lambda/wedding-<env>-backup --since 3h`. A good run prints one line `{"backup": "ok", "key": …}`; a failed one ends with the error. The log never shows the database password.
+2. **Usual causes:**
+   - `could not translate host name` / `connection refused` / `password authentication failed`: the URL in `/wedding/<env>/backup/database-url` is wrong or the `wedding_backup` password changed. Re-enter it (session pooler, port 5432; getting-started).
+   - `server version mismatch` / `aborting because of server version mismatch`: Supabase was upgraded past the image's client. Raise `PG_MAJOR` in `ops/db-backup/Dockerfile` and deploy.
+   - `permission denied for table …`: a new table isn't readable by `wedding_backup` (only with the fallback grants): run the `ALTER DEFAULT PRIVILEGES … TO wedding_backup` lines and `GRANT SELECT ON ALL TABLES IN SCHEMA public TO wedding_backup` again.
+   - `Task timed out after 600.00 seconds`: the database outgrew 10 minutes; raise the module's timeout (`infra/modules/backup`) and deploy.
+   - **Only `backup-missing`, no errors:** the schedule isn't running. Check EventBridge Scheduler → Schedules → `wedding-<env>-backup` is enabled; a deploy puts it back as code says.
+   - The project is paused (Supabase Free's inactivity pause, staging): resume it in the dashboard.
+3. **Run one by hand** once fixed: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout` prints the backup's key; then [check the backups are running](#check-the-backups-are-running). The alarm clears by itself within the hour.
+
+## Get the restore tool into CloudShell
+
+The restore tool (`restore.py`) and the drill wrapper (`drill.sh`) live in `ops/db-backup/` in the repository, which is private. From a phone:
+
+1. In the GitHub app or github.com (Desktop site): the repository → **Code** → **Download ZIP**. It saves `dj-wedding-planner-hub-main.zip`.
+2. In the AWS console (your own login, region **Asia Pacific (Mumbai)**), open **CloudShell** (the `>_` icon). **Actions → Upload file** → pick the ZIP.
+3. In CloudShell:
+
+    ```bash
+    unzip -q -o dj-wedding-planner-hub-main.zip && cd dj-wedding-planner-hub-main/ops/db-backup
+    ```
+
+The ZIP holds no secret and no wedding data. (With a GitHub token that can read the repository, `git clone https://github.com/jaishankarh/dj-wedding-planner-hub.git` works too.)
+
+## Rehearse a restore (Restore Drill)
+
+Every Tech Deputy and the builder rehearse a restore once before C − 65 (ADR-017), and post the report on the drill ticket (#125). The drill restores a backup into a **throw-away PostgreSQL inside CloudShell** in Mumbai, prints counts only, and then deletes that database and the downloaded backup, whatever happens. It never creates a database anywhere else and never touches staging. You need a phone browser, your own AWS login and about 15 minutes.
+
+1. [Get the restore tool into CloudShell](#get-the-restore-tool-into-cloudshell).
+2. **First on staging** (seed data only, so a mistake costs nothing):
+
+    ```bash
+    bash drill.sh staging
+    ```
+
+    The first time it installs the PostgreSQL server it needs (a minute). It prints the report and ends with `drill: removed the throw-away database and the downloaded backup`.
+3. **Then the real one**, the latest production backup:
+
+    ```bash
+    bash drill.sh production
+    ```
+
+4. **Post the report:** copy the block that starts `## Restore Drill report` (and nothing else) into a comment on the drill ticket, adding "removed: yes" when you saw the last line. The report is counts and table names only; never paste anything else from the restored data, here or anywhere.
+5. Check in the report: **Environment Marker** `production`, **Schema revision** the one production runs (`/api/health`), **Taken at** under 2 hours ago. **Restore took** is how long a real restore would take.
+
+**If something goes wrong**
+
+- *"refusing: the drill runs only in CloudShell in Mumbai"*: switch CloudShell's region to Asia Pacific (Mumbai) (top right) and run it again.
+- *"SHA-256 doesn't match"*: that backup is damaged; name an earlier one: `python3 restore.py list --environment production`, then `bash drill.sh production <key>`. Tell the builder.
+- *"no PostgreSQL … server found or installable"*: CloudShell couldn't install it with `dnf`. Copy the line and ask the builder.
+- *`AccessDenied`*: your AWS login can't read the backup bucket. Ask the builder for access.
+- *You closed the tab mid-drill*: CloudShell's `/tmp` is wiped when the session ends; to be sure, open CloudShell again and run `rm -rf /tmp/restore-drill.*`.
+- Anything unclear or missing in these steps: say so on the drill ticket; it gets fixed in this runbook the same week.
+
 ## Restore the latest backup into a new database
 
-Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md).
+The escape hatch (ADR-013): the database is lost or damaged and must come back from a backup. You lose at most the changes since the backup (the hourly one, or the one a deploy took right before migrating: its Production deploy log comment names it). Agree it with the builder (or, if unreachable, the other Tech Deputy) first. Never restore over the live database: always into a **new, empty** one.
 
-1. Create an empty PostgreSQL, e.g. a new Supabase project in Mumbai, or AWS RDS in `ap-south-1` with *Publicly accessible* on.
-2. Fetch and restore the newest backup:
-   ```sh
-   KEY=$(aws s3 cp s3://<backup-bucket>/db-backups/latest.json - | python3 -c 'import json,sys;print(json.load(sys.stdin)["key"])')
-   aws s3 cp "s3://<backup-bucket>/$KEY" backup.sql.gz
-   gunzip -c backup.sql.gz | psql "<new database URL>" -v ON_ERROR_STOP=1
-   ```
-3. Put the new URL in SSM (`/wedding/<env>/database-url` for the API, `/wedding/<env>/ops/migrator-database-url` for migrations and the staging reset, `/wedding/db/backup-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
-4. Open the app and check the Household count.
+1. **Make the new database** in Mumbai: a new Supabase project (South Asia (Mumbai), PostgreSQL 17 or newer), or RDS PostgreSQL in `ap-south-1`. Never the live project.
+2. **Prepare it as a fresh project:** follow [getting-started → Create the Supabase projects and database roles](developer/getting-started.md#create-the-supabase-projects-and-database-roles) steps 2 to 4 (Data API off; `wedding_migrator`, `wedding_app` and `wedding_backup` with their grants and **default privileges**; new passwords). The restore runs as the migrator, so the restored tables are the migrator's and the app's default privileges apply to them.
+3. [Get the restore tool into CloudShell](#get-the-restore-tool-into-cloudshell), then pick the backup (newest first) and see which PostgreSQL it needs:
 
-You lose at most the changes since the last hourly backup.
+    ```bash
+    python3 restore.py list --environment production
+    python3 restore.py needs --environment production            # add --key <key> for an older one
+    sudo dnf install -y postgresql17                              # the psql client, that major or newer
+    ```
+
+4. **Restore**, typing the new database's **migrator** URL (session pooler, port 5432) at the hidden prompt, so it never lands in shell history or on screen:
+
+    ```bash
+    read -rs -p "migrator URL: " TARGET_DATABASE_URL && export TARGET_DATABASE_URL && echo
+    python3 restore.py restore --environment production           # or --key <key>
+    unset TARGET_DATABASE_URL
+    ```
+
+    It checks the backup's SHA-256, the target's version and that the target is empty, restores in one transaction (a failure leaves it empty, exit 4) and prints the report. Refusals (exit 3) say why; nothing was restored.
+5. **Check the report:** Environment Marker `production`, the schema revision you expect, Households and the other counts plausible. Post it on the incident's issue (counts only).
+6. **Repoint the stack** at the new database: in SSM Parameter Store (Mumbai) overwrite the three SecureStrings with the new project's URLs (typed in CloudShell or the console, never in chat): `/wedding/production/database-url` (app, transaction pooler), `/wedding/production/ops/migrator-database-url` (migrator, session pooler) and `/wedding/production/backup/database-url` (backup role, session pooler).
+7. **Force a cold start** so the API and ops functions read the new URLs: `aws lambda update-function-configuration --function-name wedding-production-api --description "restored $(date -u +%FT%TZ)"`, and the same for `wedding-production-ops`. (The backup function reads its URL on every run.)
+8. **Check:** open the app, sign in, check the Household count; run one backup by hand (`aws lambda invoke --function-name wedding-production-backup /dev/stdout`) and [check the backups are running](#check-the-backups-are-running). Leave the old project alone until the builder decides what to do with it.
 
 ## A staff person lost a device
 
@@ -246,13 +380,15 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 - *Stopped: "Change Freeze since …: contract migration … can't ship"*: see [Change freeze](#change-freeze). Forcing doesn't help.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
 - *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable (a reachable database that was never migrated doesn't stop it: every migration is pending). Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
+- *Fails at `backup`*: a deploy that migrates production first takes a fresh backup and waits for it; that backup failed, so **no migration ran** and the old Release is still live. Fix the backup first ([The backup alarm fired](#the-backup-alarm-fired) has the usual causes), then deploy again. Forcing doesn't skip it.
+- *Fails at `migrate`*: the log comment's **Backup before migrating** names the backup taken a minute before. The previous Release still works on a partly migrated database (expand then contract), so usually fix forward. Only if the data itself must go back to before the deploy, [restore that backup into a new database](#restore-the-latest-backup-into-a-new-database) (name it instead of the latest) with the builder's agreement.
 - *A step fails* (`FAIL <step>: <why>`): the run is red. The old Release keeps running unless the failure came at `switch-api` or after (`publish-web`, `smoke`); then the log comment has a ready-to-run **Roll back?** section. Fix forward, or [roll back](#roll-back-a-bad-release).
 - *After the first production deploy*: set the repository variable `PRODUCTION_BASE_URL` to production's address (GitHub → Settings → Secrets and variables → Actions → Variables), so CI's `release-compat` check starts protecting the live Release; until then it passes saying "no production stack yet". If `release-compat` fails on a pull request, see [troubleshooting](developer/troubleshooting.md#ci-release-compat-fails).
 - *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
 
 ## Roll back a bad release
 
-Rolling back is a [Deploy production](#deploy-production) run with an earlier commit on `main`. It reuses that Release's production image if it still exists (else builds it), skips migrations when the database is newer than that code (`skip-migrations-rollback`, no `ensure-super-admin`) and never touches the database. Migrations are written so the previous Release still works (ADR-020); never roll back the database by hand. Nothing rolls back by itself: a person always starts it.
+Rolling back is a [Deploy production](#deploy-production) run with an earlier commit on `main`. It reuses that Release's production image (and its backup image) if it still exists (else builds it), skips migrations when the database is newer than that code (`skip-migrations-rollback`, no `ensure-super-admin`) and never touches the database. Rolling back the code never needs a backup. If a migration damaged data, that is a restore, not a roll back: the Production deploy log comment of the bad deploy names its **Backup before migrating**, the backup to restore ([Restore the latest backup into a new database](#restore-the-latest-backup-into-a-new-database), naming that backup). Migrations are written so the previous Release still works (ADR-020); never roll back the database by hand. Nothing rolls back by itself: a person always starts it.
 
 **Which commit:** when a run fails at `switch-api`, `publish-web` or `smoke`, its Production deploy log comment has a **Roll back?** section naming the Release that was live before, with the full commit and the commands below filled in. Otherwise read the log's earlier comments: the last **Deployed to production** before the bad one.
 
@@ -324,10 +460,11 @@ Use this if the AWS account is lost or compromised, or the app must move to a ne
 
 1. **Bootstrap** the account from AWS CloudShell, in Mumbai: follow [getting-started → Bootstrap the AWS account](developer/getting-started.md#bootstrap-the-aws-account). It takes about 10 minutes.
 2. **Point GitHub at the new account:** set the repository variables `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION` and `TOFU_STATE_BUCKET` to the values the bootstrap printed.
-3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/`, from the family password manager. Never paste them into chat or the repo.
+3. **Re-enter the secrets** in SSM Parameter Store under `/wedding/staging/` and `/wedding/production/` (including `ops/migrator-database-url` and `backup/database-url`), from the family password manager. Never paste them into chat or the repo. Check the repository variable `ALERT_EMAILS` is still set (the builder and every Tech Deputy).
 4. **Deploy:** GitHub → Actions → **Deploy production** → Run workflow on `main`. It creates the whole production stack, then deploys. Then put `main` on staging: run **Deploy branch to staging** on `main` (Deploy to staging itself runs only after CI on a push).
    On an empty account the first run does three things in order, by itself: it creates the container registry alone, builds and pushes the image into it, then creates everything else with that image. Expect it to take longer than a normal deploy (creating CloudFront takes a while). If it fails part-way, run it again: each step picks up what exists. If it fails at `reset-and-seed` or `migrate` with `not-configured`, the database secrets in step 3 are missing.
-5. **Check** the site on a phone, then tell the builder.
+5. **Confirm the alert emails:** the new account's alerts topics send every address in `ALERT_EMAILS` a "Subscription Confirmation" email; each person presses its link, or they get no backup alarms.
+6. **Check** the site on a phone and that a backup has run ([Check the backups are running](#check-the-backups-are-running)), then tell the builder. The backup job, its bucket, schedule and alarms come back with the stack: no separate step. Backups in the lost account's bucket are gone with it; the database itself (Supabase) still has everything.
 
 **The account is fine but the bootstrap state is gone** (the script fails with "already exists"): don't delete anything. Bring each existing resource back into the state from CloudShell in `infra/bootstrap`, with `<id>` being the account number. Then run `bash cloudshell.sh` again. Its plan should show no changes except the GitHub subject claim.
 
@@ -352,7 +489,7 @@ tofu import aws_iam_policy.production_boundary arn:aws:iam::<id>:policy/wedding-
 
 **Changing the bootstrap later** (a renamed workflow, a new permission): merge the change, then re-run `bash cloudshell.sh` from CloudShell. It fetches the saved state and shows the plan before applying.
 
-**Closing (ADR-016):** destroy the production and staging stacks first. Then remove the `prevent_destroy` lines in `infra/bootstrap/state.tf` and `oidc.tf` and run `tofu destroy` in CloudShell. The state bucket must be emptied (all versions) before it can go.
+**Closing (ADR-016):** destroy the production and staging stacks first. Their backup buckets hold backups locked for up to 7 days (production) or 1 day (staging): the destroy fails on them until the lock has passed, by design. Then remove the `prevent_destroy` lines in `infra/bootstrap/state.tf` and `oidc.tf` and run `tofu destroy` in CloudShell. The state bucket must be emptied (all versions) before it can go.
 
 ## Change freeze
 

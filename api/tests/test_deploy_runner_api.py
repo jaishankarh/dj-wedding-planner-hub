@@ -30,6 +30,7 @@ def stack_outputs(environment):
         "ecr_repository": f"{REGISTRY}/{prefix}app",
         "api_function": f"{prefix}api",
         "ops_function": f"{prefix}ops",
+        "backup_function": f"{prefix}backup",
         "public_bucket": f"{prefix}public-1",
         "distribution_id": "EDIST",
         "docs_url": "https://d222.cloudfront.net",
@@ -81,6 +82,9 @@ class FakeShell:
         if argv[0] == "tofu" and "apply" in argv:
             if "-target=module.stack.module.registry" in argv and self.cloud is not None:
                 self.cloud.registries[f"wedding-{self.environment}-app"] = f"{REGISTRY}/wedding-{self.environment}-app"
+                if "-target=module.stack.module.backup_registry" in argv:
+                    name = f"wedding-{self.environment}-backup"
+                    self.cloud.registries[name] = f"{REGISTRY}/{name}"
             elif not any(a.startswith("-target") for a in argv):
                 self.applied = True
         if capture:
@@ -106,6 +110,7 @@ def a_cloud(environment="staging", *, registry=True, images=()):
     cloud = FakeCloud()
     if registry:
         cloud.registries[f"wedding-{environment}-app"] = f"{REGISTRY}/wedding-{environment}-app"
+        cloud.registries[f"wedding-{environment}-backup"] = f"{REGISTRY}/wedding-{environment}-backup"
     cloud.images.update(images)
     return cloud
 
@@ -116,8 +121,13 @@ def run(tmp_path, plan, *, cloud=None, shell=None, smoke=None, dry_run=False, se
     shell = shell if shell is not None else FakeShell(cloud.calls, environment)
     smoke = smoke if smoke is not None else FakeSmoke(cloud.calls)
     (tmp_path / "web").mkdir(exist_ok=True)
+    root = tmp_path / "infra" / environment
+    if not root.exists():  # the target's OpenTofu root declares the backup image (Spec 0.3)
+        root.mkdir(parents=True)
+        (root / "main.tf").write_text('variable "backup_image_uri" {\n  type = string\n}\n')
     settings = settings or Settings(
-        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra", state_bucket=STATE_BUCKET
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra", state_bucket=STATE_BUCKET,
+        backup_dir=tmp_path / "ops" / "db-backup",
     )
     out = io.StringIO()
     code = deploy_runner.run(
@@ -158,6 +168,7 @@ def test_every_ops_invocation_carries_the_runs_request_id_which_the_run_prints(t
 
 
 IMAGE = f"{REGISTRY}/wedding-staging-app:{COMMIT}"
+BACKUP_IMAGE = f"{REGISTRY}/wedding-staging-backup:{COMMIT}"
 
 
 def test_a_staging_deploy_runs_every_step_in_order_against_the_right_resources(tmp_path):
@@ -173,16 +184,23 @@ def test_a_staging_deploy_runs_every_step_in_order_against_the_right_resources(t
         f"docker login --username AWS --password-stdin https://{REGISTRY}",
         f"docker build --platform linux/amd64 --provenance=false -t {IMAGE} <tmp>/api",
         f"docker push {IMAGE}",
+        # build-image: the backup function's image, same Release, its own repository (Spec 0.3 #122)
+        "registry_uri wedding-staging-backup",
+        "image_exists wedding-staging-backup " + COMMIT,
+        f"docker build --platform linux/amd64 --provenance=false -t {BACKUP_IMAGE} <tmp>/ops/db-backup",
+        f"docker push {BACKUP_IMAGE}",
         # apply-infra
         init,
-        f"tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve -var image_uri={IMAGE}",
+        f"tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve -var image_uri={IMAGE} "
+        f"-var backup_image_uri={BACKUP_IMAGE}",
         # reset-and-seed: the ops function runs the new code first
         "tofu -chdir=<tmp>/infra/staging output -json",
         f"set_function_image wedding-staging-ops {IMAGE} {COMMIT}",
         'invoke wedding-staging-ops {"command": "reset-and-seed", "request_id": <run>}',
         'invoke wedding-staging-ops {"command": "ensure-super-admin", "request_id": <run>}',
-        # switch-api
+        # switch-api, and the backup function with it
         f"set_function_image wedding-staging-api {IMAGE} {COMMIT}",
+        f"set_function_image wedding-staging-backup {BACKUP_IMAGE} {COMMIT}",
         # publish-web, to the stack's bucket and distribution
         "put web files",
         "invalidate ('/index.html', '/config.json')",
@@ -193,6 +211,7 @@ def test_a_staging_deploy_runs_every_step_in_order_against_the_right_resources(t
     assert cloud.functions == {
         "wedding-staging-ops": {"image": IMAGE, "release": COMMIT},
         "wedding-staging-api": {"image": IMAGE, "release": COMMIT},
+        "wedding-staging-backup": {"image": BACKUP_IMAGE, "release": COMMIT},
     }
     assert shell.stdin == [b"fake-ecr-password"] and "fake-ecr-password" not in out
 
@@ -206,7 +225,10 @@ def test_a_production_deploy_migrates_and_reuses_an_existing_image_without_build
     assert code == 0, out
     lines = summary(cloud.calls, tmp_path)
     assert not any(line.startswith("docker") for line in lines)
-    assert f"tofu -chdir=<tmp>/infra/production apply -input=false -auto-approve -var image_uri={image}" in lines
+    assert (
+        f"tofu -chdir=<tmp>/infra/production apply -input=false -auto-approve -var image_uri={image} "
+        f"-var backup_image_uri={REGISTRY}/wedding-production-backup:{COMMIT}"
+    ) in lines
     invokes = [line for line in lines if line.startswith("invoke")]
     assert invokes == [
         'invoke wedding-production-ops {"command": "migrate", "request_id": <run>}',
@@ -257,8 +279,14 @@ def test_the_first_run_on_an_empty_account_applies_the_registry_then_the_rest_wi
 
     assert code == 0, out
     lines = summary(cloud.calls, tmp_path)
-    target = "tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve -target=module.stack.module.registry"
-    full = f"tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve -var image_uri={IMAGE}"
+    target = (
+        "tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve "
+        "-target=module.stack.module.registry -target=module.stack.module.backup_registry"
+    )
+    full = (
+        f"tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve -var image_uri={IMAGE} "
+        f"-var backup_image_uri={BACKUP_IMAGE}"
+    )
     assert lines.index(target) < lines.index(f"docker push {IMAGE}") < lines.index(full)
     assert lines.count("registry_uri wedding-staging-app") == 2
     assert sum(line.startswith("tofu -chdir=<tmp>/infra/staging init") for line in lines) == 1
@@ -266,7 +294,7 @@ def test_the_first_run_on_an_empty_account_applies_the_registry_then_the_rest_wi
 
 def test_an_image_already_pushed_for_the_commit_is_not_built_again(tmp_path):
     # Tags are immutable: redeploying the same commit to staging must not fail on push.
-    cloud = a_cloud(images={("wedding-staging-app", COMMIT)})
+    cloud = a_cloud(images={("wedding-staging-app", COMMIT), ("wedding-staging-backup", COMMIT)})
 
     code, out, cloud, _ = run(tmp_path, a_plan("branch-to-staging"), cloud=cloud)
 
@@ -529,3 +557,174 @@ def test_a_rollback_to_the_previous_release_reuses_its_image_runs_no_database_co
     assert not any(line.startswith("invoke") for line in lines)
     assert ("smoke", "https://d111.cloudfront.net", "production", old) in cloud.calls
     assert out.rstrip().endswith("ok   smoke")
+
+
+@pytest.mark.parametrize("recipients, warned", [("", True), ("  ", True), (None, True), ("a@example.com,b@example.com", False)])
+def test_apply_infra_says_when_the_alerts_topic_emails_nobody(tmp_path, recipients, warned):
+    """Spec 0.3 #121: ALERT_EMAILS empty means the topic exists with no subscribers; say so."""
+    settings = Settings(
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra",
+        state_bucket=STATE_BUCKET, alert_emails=recipients,
+    )
+    code, out, _, _ = run(tmp_path, a_plan("main-to-staging"), settings=settings)
+
+    assert code == 0, out
+    assert ("ALERT_EMAILS is empty: the alerts topic emails nobody" in out) is warned
+    assert "example.com" not in out  # addresses are never printed
+
+
+# --- The backup image and the backup before migrating (Spec 0.3, #122) ---------------
+
+PROD_IMAGE = f"{REGISTRY}/wedding-production-app:{COMMIT}"
+PROD_BACKUP_IMAGE = f"{REGISTRY}/wedding-production-backup:{COMMIT}"
+BACKUP_KEY = "db-backups/2027/01/10/backup-20270110T093000Z.sql.gz"
+
+
+def production_plan_with_backup(**kwargs):
+    plan = a_plan("production", **kwargs)
+    plan["steps"].insert(plan["steps"].index("migrate"), "backup")
+    return plan
+
+
+def test_production_backs_up_with_the_releases_backup_code_right_before_migrating(tmp_path):
+    cloud = a_cloud("production")
+    cloud.backup_result = {"key": BACKUP_KEY, "bytes": 1234, "sha256": "ab" * 32, "taken_at": "2027-01-10T09:30:00+00:00"}
+    key_file = tmp_path / "backup-key.txt"
+    settings = Settings(
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra", state_bucket=STATE_BUCKET,
+        backup_dir=tmp_path / "ops" / "db-backup", backup_key_file=key_file,
+    )
+
+    code, out, cloud, _ = run(tmp_path, production_plan_with_backup(), cloud=cloud, settings=settings)
+
+    assert code == 0, out
+    lines = summary(cloud.calls, tmp_path)
+    backup_switch = lines.index(f"set_function_image wedding-production-backup {PROD_BACKUP_IMAGE} {COMMIT}")
+    backup_invoke = lines.index("invoke wedding-production-backup {}")
+    migrate = lines.index('invoke wedding-production-ops {"command": "migrate", "request_id": <run>}')
+    assert backup_switch < backup_invoke < migrate
+    assert f"backup: {BACKUP_KEY}" in out
+    assert key_file.read_text() == f"{BACKUP_KEY}\n"
+    # switched once per run: switch-api leaves it on the Release
+    assert sum(line.startswith("set_function_image wedding-production-backup") for line in lines) == 1
+
+
+@pytest.mark.parametrize(
+    "failure, shown",
+    [
+        ({"errorMessage": "pg_dump failed with exit code 1: connection refused", "errorType": "RuntimeError"},
+         "RuntimeError: pg_dump failed with exit code 1: connection refused"),
+        ({"errorMessage": "Task timed out after 600.00 seconds", "errorType": "Sandbox.Timedout"},
+         "Sandbox.Timedout: Task timed out after 600.00 seconds"),
+    ],
+)
+def test_a_failed_backup_stops_the_deploy_before_migrating(tmp_path, failure, shown):
+    cloud = a_cloud("production")
+    cloud.backup_failure = json.dumps(failure)
+    failed_step = tmp_path / "failed.txt"
+    settings = Settings(
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra", state_bucket=STATE_BUCKET,
+        backup_dir=tmp_path / "ops" / "db-backup", failed_step_file=failed_step,
+    )
+
+    code, out, cloud, _ = run(tmp_path, production_plan_with_backup(), cloud=cloud, settings=settings)
+
+    assert code == 1
+    assert f"FAIL backup: the backup function failed (Unhandled): {shown}" in out
+    assert "not run: migrate" in out
+    assert not any("migrate" in str(call) for call in cloud.calls if call[0] == "invoke")
+    assert failed_step.read_text() == "backup\n"
+
+
+def test_a_backup_invocation_that_times_out_fails_the_step(tmp_path):
+    cloud = a_cloud("production")
+
+    def times_out(function, payload):
+        if function.endswith("-backup"):
+            raise TimeoutError("Read timeout on endpoint URL")
+        return None, "{}"
+
+    cloud.invoke = times_out
+    code, out, _, _ = run(tmp_path, production_plan_with_backup(), cloud=cloud)
+
+    assert code == 1
+    assert "FAIL backup: invoking wedding-production-backup failed: Read timeout" in out
+
+
+def test_a_backup_answer_without_a_key_fails_the_step(tmp_path):
+    cloud = a_cloud("production")
+    cloud.backup_result = {"backup": "ok"}
+
+    code, out, _, _ = run(tmp_path, production_plan_with_backup(), cloud=cloud)
+
+    assert code == 1 and "FAIL backup: the backup function answered without a backup key" in out
+
+
+def test_a_rollback_reuses_the_backup_image_of_that_release(tmp_path):
+    cloud = a_cloud(
+        "production",
+        images={("wedding-production-app", COMMIT), ("wedding-production-backup", COMMIT)},
+    )
+
+    code, out, cloud, _ = run(tmp_path, a_plan("production", rollback=True, reuse=True), cloud=cloud)
+
+    assert code == 0, out
+    assert not any(line.startswith("docker") for line in summary(cloud.calls, tmp_path))
+    assert cloud.functions["wedding-production-backup"] == {"image": PROD_BACKUP_IMAGE, "release": COMMIT}
+
+
+def test_a_rollback_to_a_release_from_before_backup_images_leaves_the_backup_function_alone(tmp_path):
+    cloud = a_cloud("production", images={("wedding-production-app", COMMIT)})
+
+    code, out, cloud, _ = run(tmp_path, a_plan("production", rollback=True, reuse=True), cloud=cloud)
+
+    assert code == 0, out
+    assert "wedding-production-backup" not in cloud.functions
+    assert "keeps its image: no backup image for this Release" in out
+
+
+def test_the_first_run_on_an_empty_account_creates_both_registries_first(tmp_path):
+    cloud = a_cloud("staging", registry=False)
+    shell = FakeShell(cloud.calls, "staging", applied=False, cloud=cloud)
+
+    code, out, cloud, _ = run(tmp_path, a_plan("main-to-staging"), cloud=cloud, shell=shell)
+
+    assert code == 0, out
+    lines = summary(cloud.calls, tmp_path)
+    targeted = [line for line in lines if "-target=" in line]
+    assert targeted == [
+        "tofu -chdir=<tmp>/infra/staging apply -input=false -auto-approve "
+        "-target=module.stack.module.registry -target=module.stack.module.backup_registry"
+    ]
+    assert f"docker push {BACKUP_IMAGE}" in lines
+
+
+def test_dry_run_names_the_backup_image_and_step(tmp_path):
+    code, out, cloud, _ = run(tmp_path, production_plan_with_backup(), dry_run=True)
+
+    assert code == 0, out
+    assert cloud.calls == []
+    assert "would backup:" in out
+    assert "ops/db-backup" in out
+
+
+def test_the_boto3_adapter_waits_for_the_longest_backup():
+    from wedding_api import deploy_aws
+
+    # infra/modules/backup gives the function 600 seconds.
+    assert deploy_aws.INVOKE_READ_TIMEOUT > 600
+
+
+def test_a_root_from_before_backup_images_gets_no_backup_image_variable(tmp_path):
+    """A rollback applies the target commit's infra/; a root that doesn't declare
+    backup_image_uri would refuse the -var ("undeclared variable")."""
+    root = tmp_path / "infra" / "production"
+    root.mkdir(parents=True)
+    (root / "main.tf").write_text('variable "image_uri" {\n  type = string\n}\n')
+    cloud = a_cloud("production", images={("wedding-production-app", COMMIT)})
+
+    code, out, cloud, _ = run(tmp_path, a_plan("production", rollback=True, reuse=True), cloud=cloud)
+
+    assert code == 0, out
+    applies = [line for line in summary(cloud.calls, tmp_path) if " apply " in line]
+    assert applies == [f"tofu -chdir=<tmp>/infra/production apply -input=false -auto-approve -var image_uri={PROD_IMAGE}"]

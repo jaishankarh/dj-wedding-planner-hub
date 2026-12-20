@@ -16,11 +16,7 @@ import urllib.request
 import pytest
 
 from wedding_api import lambda_events
-from wedding_api.db import script_directory  # noqa: E402
-
-HEAD = script_directory().get_current_head()
-
-from conftest import roles_env
+from conftest import HEAD, roles_env
 
 
 @pytest.fixture

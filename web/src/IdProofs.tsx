@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { NoPermission } from "./NoPermission";
+import { OverrideMarker, type OverrideMark } from "./OverrideMarker";
 import { ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
 
 // ID Proofs access (Admin and Super Admin): the staff directory, who holds View ID Proofs, and
 // grant / revoke it for all hotels or chosen hotel identifiers. The API decides everything; an
 // Admin can do nothing else here (no other Permission, no cost, no other grants are ever sent).
+// A person whose View ID Proofs the Super Admin overrode shows the shared marker; Admins get no Give or
+// Revoke for them. The Super Admin overrides, changes and lifts from the staff directory (Spec 1.2).
 
-type Person = { id: string; name: string; role: string; reports_to_name: string | null };
-type Holder = { grant_id: string; person_id: string; name: string; role: string; scope: "all" | string[] | null; note: string | null; granted_by: string };
-type Me = { id: string };
+type Person = { id: string; name: string; role: string; reports_to_name: string | null; override?: OverrideMark };
+type Holder = { grant_id: string; person_id: string; name: string; role: string; scope: "all" | string[] | null; note: string | null; granted_by: string; override?: OverrideMark };
+type Me = { id: string; role?: string };
+type Editing = { person: Person; change: boolean };
 
 const PROBLEMS: Record<string, string> = {
   already_granted: "They already hold View ID Proofs.",
@@ -18,6 +22,10 @@ const PROBLEMS: Record<string, string> = {
   holds_everything: "The Super Admin holds every Permission.",
   forbidden: "You can't give View ID Proofs to yourself.",
   invalid_scope: "Give at least one hotel identifier, or choose all hotels.",
+  overridden: "The Super Admin set this. Only they can change it.",
+  invalid_value: "Give at least one hotel identifier, or choose another option.",
+  already_overridden: "That person is already overridden. Change it instead.",
+  not_overridden: "That override was already lifted.",
 };
 const input = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base text-stone-900";
 const scopeText = (scope: Holder["scope"]) => (Array.isArray(scope) ? `Hotels: ${scope.join(", ")}` : "All hotels");
@@ -33,6 +41,8 @@ export function IdProofs() {
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [lifting, setLifting] = useState<string | null>(null);
 
   const apply = useCallback(async (dir: Response, held: Response) => {
     if (dir.status === 403 || held.status === 403) return setDenied(true);
@@ -82,10 +92,36 @@ export function IdProofs() {
     await load();
   }
 
+  async function problem(response: Response) {
+    const code = (await response.json().catch(() => ({}))).error as string | undefined;
+    setMessage({ kind: "alert", text: (code && PROBLEMS[code]) || "That didn't work. Try again." });
+  }
+
+  async function saveOverride(value: object, reason: string) {
+    if (!editing) return;
+    const { person: who, change } = editing;
+    const response = change
+      ? await apiFetch(`/overrides/view_id_proofs/${who.id}`, { method: "PUT", body: JSON.stringify({ value, ...(reason ? { reason } : {}) }) })
+      : await apiFetch("/overrides", { method: "POST", body: JSON.stringify({ kind: "view_id_proofs", target: who.id, value, ...(reason ? { reason } : {}) }) });
+    if (!response.ok) return problem(response);
+    setEditing(null);
+    setMessage({ kind: "status", text: `Set View ID Proofs for ${who.name}. Only you can change it now.` });
+    await load();
+  }
+
+  async function lift(who: Person) {
+    const response = await apiFetch(`/overrides/view_id_proofs/${who.id}/lift`, { method: "POST", body: JSON.stringify({}) });
+    setLifting(null);
+    if (!response.ok) return problem(response);
+    setMessage({ kind: "status", text: `Lifted your override for ${who.name}. Admins can give or take it away again.` });
+    await load();
+  }
+
   if (denied) return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
 
   const holderIds = new Set((holders ?? []).map((h) => h.person_id));
-  const choices = (people ?? []).filter((p) => p.role !== "super_admin" && p.id !== me?.id && !holderIds.has(p.id));
+  const boss = me?.role === "super_admin";
+  const choices = (people ?? []).filter((p) => p.role !== "super_admin" && p.id !== me?.id && !holderIds.has(p.id) && (boss || !p.override));
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8">
@@ -106,7 +142,8 @@ export function IdProofs() {
               <p className="text-sm text-stone-600">{scopeText(h.scope)}</p>
               {h.note && <p className="text-sm text-stone-500">{h.note}</p>}
               <p className="text-xs text-stone-500">Given by {h.granted_by}</p>
-              {confirming === h.grant_id ? (
+              <OverrideMarker mark={h.override} />
+              {h.override && !boss ? null : confirming === h.grant_id ? (
                 <div className="mt-1 flex gap-2">
                   <button type="button" onClick={() => revoke(h)} className="flex-1 rounded-xl bg-rose-700 px-4 py-2 text-base font-medium text-white">Confirm revoke</button>
                   <button type="button" onClick={() => setConfirming(null)} className="flex-1 rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-800">Keep</button>
@@ -150,13 +187,66 @@ export function IdProofs() {
         <h2 id="directory-heading" className="text-lg font-semibold text-stone-900">Staff directory</h2>
         <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
           {(people ?? []).map((p) => (
-            <li key={p.id} data-testid="directory-person" className="px-4 py-3">
+            <li key={p.id} data-testid="directory-person" className="flex flex-col gap-1 px-4 py-3">
               <p className="text-base font-medium text-stone-900">{p.name}</p>
               <p className="text-sm text-stone-500">{ROLE_LABELS[p.role] ?? p.role}{p.reports_to_name ? ` · reports to ${p.reports_to_name}` : ""}</p>
+              <OverrideMarker mark={p.override} />
+              {boss && p.role !== "super_admin" && (
+                editing?.person.id === p.id ? (
+                  <OverrideForm onSave={saveOverride} onCancel={() => setEditing(null)} />
+                ) : lifting === p.id ? (
+                  <div className="mt-1 flex gap-2">
+                    <button type="button" onClick={() => lift(p)} className="flex-1 rounded-xl bg-rose-700 px-4 py-2 text-base font-medium text-white">Confirm lift</button>
+                    <button type="button" onClick={() => setLifting(null)} className="flex-1 rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-800">Keep</button>
+                  </div>
+                ) : p.override ? (
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <button type="button" aria-label={`Change override for ${p.name}`} onClick={() => setEditing({ person: p, change: true })} className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-800">Change</button>
+                    <button type="button" aria-label={`Lift override for ${p.name}`} onClick={() => setLifting(p.id)} className="rounded-xl border border-rose-700 bg-white px-4 py-2 text-base font-medium text-rose-700">Lift</button>
+                  </div>
+                ) : (
+                  <button type="button" aria-label={`Override ${p.name}`} onClick={() => setEditing({ person: p, change: false })} className="mt-1 self-start rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-800">Override</button>
+                )
+              )}
             </li>
           ))}
         </ul>
       </section>
     </main>
+  );
+}
+
+/** The Super Admin's override form: what View ID Proofs this person should have, and an optional reason. */
+function OverrideForm({ onSave, onCancel }: { onSave: (value: object, reason: string) => void; onCancel: () => void }) {
+  const [choice, setChoice] = useState<"none" | "all" | "chosen">("none");
+  const [ids, setIds] = useState("");
+  const [reason, setReason] = useState("");
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const value = choice === "none" ? { held: false } : { held: true, scope: choice === "all" ? "all" : ids.split(",").map((s) => s.trim()).filter(Boolean) };
+    onSave(value, reason.trim());
+  }
+  return (
+    <form onSubmit={submit} className="mt-2 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+      <fieldset className="flex flex-col gap-1 text-base text-stone-800">
+        <legend className="text-sm text-stone-600">View ID Proofs, set by you</legend>
+        <label className="flex items-center gap-2"><input type="radio" name="override-choice" checked={choice === "none"} onChange={() => setChoice("none")} /> Not held</label>
+        <label className="flex items-center gap-2"><input type="radio" name="override-choice" checked={choice === "all"} onChange={() => setChoice("all")} /> Held, all hotels</label>
+        <label className="flex items-center gap-2"><input type="radio" name="override-choice" checked={choice === "chosen"} onChange={() => setChoice("chosen")} /> Held, chosen hotels</label>
+      </fieldset>
+      {choice === "chosen" && (
+        <label className="flex flex-col gap-1 text-sm text-stone-600">Hotel identifiers for the override
+          <input value={ids} onChange={(e) => setIds(e.target.value)} className={input} />
+        </label>
+      )}
+      <label className="flex flex-col gap-1 text-sm text-stone-600">Reason (optional, only you see it)
+        <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} className={input} />
+      </label>
+      <p className="text-sm text-stone-600">Admins can't change it until you lift the override.</p>
+      <div className="flex gap-2">
+        <button type="submit" className="flex-1 rounded-xl bg-rose-700 px-4 py-2 text-base font-medium text-white">Save override</button>
+        <button type="button" onClick={onCancel} className="flex-1 rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-800">Cancel</button>
+      </div>
+    </form>
   );
 }

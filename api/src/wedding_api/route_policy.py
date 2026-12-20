@@ -10,8 +10,11 @@ body that names no data when the person lacks the Permission; each refusal is lo
 id, the Permission and the route template only. A route that deliberately needs no Permission is
 listed below by method and path: `PUBLIC` (no sign-in), `MAGIC_LINK` (a Guest's link, Spec 0.2) or
 `SIGNED_IN_ONLY` (any signed-in person, about themselves only). A `MAGIC_LINK` route must take
-`magic_links.link_scope`, and a route taking it must be listed there. `undeclared_routes(app)` is
-what the route-inventory test runs: it must return nothing.
+`magic_links.link_scope`, and a route taking it must be listed there. The fourth list, `SUPER_ADMIN_ONLY`,
+is the one place access is decided by who you are rather than a Permission: Super Admin Override
+is not a Permission (ADR-001, ADR-022), so its routes use `require_super_admin()` and must be listed
+there too (ADR-022, 2026-12-20 amendment). `undeclared_routes(app)` is what the route-inventory test
+runs: it must return nothing.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from fastapi.responses import JSONResponse
 
 from . import logs
 from .auth import COOKIE, NotSignedIn
+from .permissions import SUPER_ADMIN
 
 
 FORBIDDEN_BODY = {"error": "forbidden", "message": "You don't have permission to do this."}
@@ -61,6 +65,22 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
         # Asking for Enter RSVPs: eligibility is the Super Admin's rule, and they only touch the caller's own request.
         ("GET", "/api/rsvp-access/mine"),
         ("POST", "/api/rsvp-access/requests"),
+        # The planning rules every staff person works within (Size Cap, Age Group bands): no Quotas, no personal data.
+        ("GET", "/api/planning-rules"),
+        ("GET", "/api/planning-rules/age-group/{age}"),
+        # The caller's own Invitation Quota only (Admins, Inviters and the Super Admin see theirs on My access).
+        ("GET", "/api/my-quota"),
+    }
+)
+# Super Admin Override: decided by identity, never by Permission. Each route here uses `require_super_admin()`.
+SUPER_ADMIN_ONLY: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/api/overrides"),
+        ("PUT", "/api/overrides/{kind}/{target}"),
+        ("POST", "/api/overrides/{kind}/{target}/lift"),
+        ("GET", "/api/overrides/kinds"),
+        ("GET", "/api/overrides"),
+        ("GET", "/api/overrides/history"),
     }
 )
 
@@ -102,6 +122,23 @@ def require(permission: str, scope: str | None = None):
     return Depends(check)
 
 
+def require_super_admin():
+    """A dependency for `SUPER_ADMIN_ONLY` routes: the signed-in Super Admin, or 401 / the fixed 403.
+
+    Nothing can grant this: it asks the person's Role (read fresh with the Session on every request),
+    not the Permission registry. A refusal is logged like any other, naming `super_admin_only`."""
+
+    def check(request: Request):
+        user = signed_in_user(request)
+        if user.role != SUPER_ADMIN:
+            refuse(request, user, "super_admin_only")
+            raise Forbidden
+        return user
+
+    check.super_admin_only = True  # what the inventory looks for
+    return Depends(check)
+
+
 class Forbidden(Exception):
     pass
 
@@ -130,6 +167,10 @@ def magic_link_routes(app: FastAPI) -> list[tuple[str, str]]:
     return found
 
 
+def _uses_super_admin_check(dependant) -> bool:
+    return any(getattr(dep.call, "super_admin_only", False) or _uses_super_admin_check(dep) for dep in dependant.dependencies)
+
+
 def _flat_routes(routes):
     """Each route with its `path`, `methods` and `dependant`. FastAPI 0.16x includes routers lazily
     (`_IncludedRouter`); its `effective_route_contexts()` lists what they resolve to."""
@@ -141,7 +182,9 @@ def _flat_routes(routes):
 
 
 def undeclared_routes(app: FastAPI) -> list[str]:
-    """Routes that declare neither a Permission nor an entry in the explicit lists, as "METHOD path"."""
+    """Routes that declare neither a Permission nor an entry in the explicit lists, as "METHOD path".
+
+    A `SUPER_ADMIN_ONLY` route counts only when it is both listed and uses `require_super_admin()`."""
     listed = PUBLIC | MAGIC_LINK | SIGNED_IN_ONLY
     missing = []
     for route in _flat_routes(app.routes):
@@ -149,7 +192,10 @@ def undeclared_routes(app: FastAPI) -> list[str]:
         if dependant is None:  # a mounted app, a bare Starlette route, a websocket: not covered by the policy
             missing.append(f"{type(route).__name__} {getattr(route, 'path', '?')}")
             continue
+        boss_only = _uses_super_admin_check(dependant)
         takes_link = _takes_link_scope(dependant)
+        if _declares_permission(dependant) and not boss_only and not takes_link:
+            continue
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
             key = (method, route.path)
             # A Magic Link route is scoped by its link in one place: the dependency (Spec 0.2, #155).
@@ -157,6 +203,9 @@ def undeclared_routes(app: FastAPI) -> list[str]:
                 missing.append(f"{method} {route.path}: a Magic Link route must take link_scope")
             elif takes_link and key not in MAGIC_LINK:
                 missing.append(f"{method} {route.path}: takes link_scope but isn't in MAGIC_LINK")
+            elif boss_only or key in SUPER_ADMIN_ONLY:
+                if not (boss_only and key in SUPER_ADMIN_ONLY):
+                    missing.append(f"{method} {route.path}")
             elif not _declares_permission(dependant) and key not in listed:
                 missing.append(f"{method} {route.path}")
     return missing

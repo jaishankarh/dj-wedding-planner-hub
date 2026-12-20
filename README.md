@@ -10,7 +10,7 @@ All real Guest data stays in Mumbai: the app on AWS (`ap-south-1`) and the datab
 flowchart LR
   subgraph People
     G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
-    S["Admins, Inviters, Coordinators<br/>web app; Coordinators also the Android app"]
+    S["Admins, Inviters, Coordinators<br/>web app, installable on phones"]
     V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
   end
 
@@ -22,7 +22,8 @@ flowchart LR
     OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
-    BK["Backup Lambda<br/>hourly pg_dump"]
+    BK["Backup Lambda<br/>hourly pg_dump, its own image per Release;<br/>also before every production migration"]
+    ALR["SNS alerts topic, one per stack<br/>emails the builder + every Tech Deputy"]
     R53["Route 53<br/>wedding .com + DNS"]
     ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
@@ -36,7 +37,7 @@ flowchart LR
   subgraph Data["Real personal data (Mumbai)"]
     DB[("Supabase Postgres<br/>production records, staff Users and Sessions")]
     S3X[("S3 private bucket + KMS<br/>ID Proofs, tickets, vouchers, invoices")]
-    S3B[("S3 backup bucket<br/>30 days, Object Lock")]
+    S3B[("S3 backup bucket<br/>30 days, Object Lock 7 days")]
   end
 
   subgraph Outside["Outside India: no Guest records kept"]
@@ -63,6 +64,7 @@ flowchart LR
   API --> GM
   BK --> DB
   BK --> S3B
+  CW -->|"alarms: backup failed, none for 3 hours"| ALR
   S -. Personal mode .-> MSG
 
   subgraph Build["Build & deploy: seed data only"]

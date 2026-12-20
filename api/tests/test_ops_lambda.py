@@ -14,10 +14,7 @@ import pytest
 from wedding_api import ops_lambda
 from wedding_api.settings import load_settings
 
-from conftest import query, role_url
-from wedding_api.db import script_directory  # noqa: E402
-
-HEAD = script_directory().get_current_head()
+from conftest import HEAD, query, role_url
 
 
 @pytest.fixture

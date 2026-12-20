@@ -56,16 +56,16 @@ const ANDROID_PHONE =
  * error, as the route says.
  */
 export async function openRoute(page: Page, browser: Browser, route: Route) {
-  const { path, signedIn, otherDevices = 0, environment, click = [], link, fail = false } =
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], link, fail = false } =
     typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
   for (let n = 0; n < otherDevices; n++) {
     const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
     await signIn(await phone.newPage());
     await phone.close();
   }
-  if (signedIn) await signIn(page);
+  if (signedIn) await (as ? signInAsSeed(page, as) : signIn(page));
   if (environment)
-    await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "screenshot", apiBase: "/api" } }));
+    await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
   await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
   for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
@@ -73,4 +73,22 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
     await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));
     await expect(page.getByTestId("reference")).toBeVisible();
   }
+}
+
+/** Signs `page` in as another seeded staff person by roster key (`admin-1`, `inviter-1`, ...), through the real flow. */
+export async function signInAsSeed(page: Page, key: string, next?: string) {
+  const email = `${key}@seed.invalid`;
+  const mine = async () => {
+    const body = (await (await page.request.get("/api/dev/outbox.json")).json()) as Outbox;
+    return body.messages.filter((m) => m.to.includes(email));
+  };
+  await page.goto(next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in");
+  const before = (await mine()).length;
+  await page.getByLabel("Your email").fill(email);
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect.poll(async () => (await mine()).length).toBeGreaterThan(before);
+  const messages = await mine();
+  await page.getByLabel("6-digit code").fill(messages[messages.length - 1].text.match(/\b(\d{6})\b/)![1]);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).not.toHaveURL(/\/sign-in/);
 }

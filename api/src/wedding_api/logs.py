@@ -127,7 +127,8 @@ def _http_status(value):
 def _permission(value):
     from .permissions import REGISTRY
 
-    return value if isinstance(value, str) and value in REGISTRY else MASK
+    # `super_admin_only` is not a Permission (Super Admin Override, ADR-022) but names the refusal.
+    return value if isinstance(value, str) and (value in REGISTRY or value == "super_admin_only") else MASK
 
 
 def _release(value):
@@ -189,6 +190,8 @@ FIELDS: dict[str, str] = {
     "person": "id",  # the User it was done to
     "id": "id",  # the row the event made or changed
     "rsvp_request": "id",
+    "kind": "enum",  # an Override kind
+    "target": "id",  # the person (or item) an Override is about
     "role": "enum",
     "outcome": "enum",
     "command": "enum",

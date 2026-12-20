@@ -277,3 +277,50 @@ def test_a_forced_deploy_names_only_the_checks_it_bypassed_not_the_waived_ones()
 
     assert "required checks bypassed: api-tests" in text
     assert "bypassed: api-tests, release-compat" not in text
+
+
+# --- The backup taken before migrating (Spec 0.3, #122) ---------------------------
+
+BACKUP_KEY = "db-backups/2027/01/10/backup-20270110T093000Z.sql.gz"
+WITH_BACKUP = ["build-image", "build-web", "apply-infra", "backup", "migrate", "ensure-super-admin",
+               "switch-api", "publish-web", "smoke"]
+
+
+def test_a_deploy_that_backed_up_before_migrating_names_the_backup():
+    text = render(go_plan(steps=WITH_BACKUP), backup_key=BACKUP_KEY)
+
+    assert f"- **Backup before migrating:** `{BACKUP_KEY}`" in text
+
+
+def test_a_failed_migration_says_which_backup_to_restore():
+    text = render(go_plan(steps=WITH_BACKUP, previous_release=PREVIOUS), deploy_result="failure",
+                  failed_step="migrate", backup_key=BACKUP_KEY)
+
+    assert f"`{BACKUP_KEY}`" in text
+    assert "RUNBOOK" in text and "Restore" in text
+
+
+def test_a_failed_backup_says_nothing_was_migrated():
+    text = render(go_plan(steps=WITH_BACKUP, previous_release=PREVIOUS), deploy_result="failure",
+                  failed_step="backup", backup_key="")
+
+    assert "failed step: `backup`" in text
+    assert "no migration ran" in text
+    assert "Backup before migrating" not in text
+
+
+def test_a_deploy_without_a_backup_step_says_nothing_about_backups():
+    assert "Backup" not in render(go_plan(), backup_key="")
+
+
+def test_the_command_takes_the_backup_key(tmp_path, capsys):
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(go_plan(steps=WITH_BACKUP)))
+
+    code = deploy_log.main(
+        ["--plan", str(plan), "--commit", "main", "--actor", "jaishankarh", "--facts-result", "success",
+         "--deploy-result", "success", "--backup-key", f" {BACKUP_KEY}\n", "--run-url", RUN, "--repo-url", REPO]
+    )
+
+    assert code == 0
+    assert f"`{BACKUP_KEY}`" in capsys.readouterr().out

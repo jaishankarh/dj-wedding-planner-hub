@@ -24,7 +24,8 @@ resource "aws_scheduler_schedule_group" "this" {
   name = "${var.prefix}schedules"
 }
 
-# No permissions yet: a slice that adds a schedule adds the one invoke it needs.
+# No permissions here: a module that adds a schedule adds the one invoke it needs
+# (modules/backup: invoke-backup).
 resource "aws_iam_role" "scheduler" {
   name                 = "${var.prefix}scheduler"
   assume_role_policy   = data.aws_iam_policy_document.trust.json
@@ -37,4 +38,8 @@ output "schedule_group" {
 
 output "role_arn" {
   value = aws_iam_role.scheduler.arn
+}
+
+output "role_name" {
+  value = aws_iam_role.scheduler.name
 }

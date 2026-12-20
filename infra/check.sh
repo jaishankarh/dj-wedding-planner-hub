@@ -27,4 +27,5 @@ python3 -m unittest discover -s "${here}/modules/app/tests" -t "${here}/modules/
 python3 -m unittest discover -s "${here}/modules/parameters/tests" -t "${here}/modules/parameters/tests"
 python3 -m unittest discover -s "${here}/modules/keys/tests" -t "${here}/modules/keys/tests"
 python3 -m unittest discover -s "${here}/modules/alarms/tests" -t "${here}/modules/alarms/tests"
+python3 -m unittest discover -s "${here}/modules/backup/tests" -t "${here}/modules/backup/tests"
 node --test "${here}/modules/cdn/edge/app-routes.test.mjs"
