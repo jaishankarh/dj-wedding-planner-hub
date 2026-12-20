@@ -24,7 +24,7 @@ All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the save
 
 Every line is one JSON object, so Logs Insights finds its fields by name:
 
-- `level` (`info`, `warning`, `error`), `event` (a fixed name such as `request`, `permission refused`, `sign-in code not sent`, `ops command`, `unhandled error`), `environment` (`staging` or `production`), `component` (`api` or `ops`), `release` (the commit) and `request_id`.
+- `level` (`info`, `warning`, `error`), `event` (a fixed name such as `request`, `permission refused`, `sign-in code not sent`, `ops command`, `unhandled error`), `environment` (`staging` or `production`), `component` (`api`, `ops`, or `web` for a browser's error report), `release` (the commit) and `request_id`.
 - Then ids and other safe fields: `user`, `person`, `by`, `permission`, `route` (a template such as `/api/access/people/{person_id}`, never the real address), `status`, `duration_ms`, `command`, `result`. Anything else shows as `[masked]`; an error shows its `exception.type` and code locations, never its message.
 
 **Follow one request.** Take its request ID: from the deploy run's output (`request ID <uuid>`), from a response's `X-Request-ID` header (browser developer tools → Network), or from an error line. Select both log groups (`/aws/lambda/wedding-<env>-api` and `…-ops`), the right time range, and run:
@@ -36,6 +36,24 @@ fields @timestamp, component, level, event, route, status, result, exception.typ
 ```
 
 **Recent errors by route:** `filter level = "error" or status >= 500 | stats count(*) by event, route`.
+
+## Find a "Something went wrong" reference
+
+Someone sends an 8-character reference (such as `3f2b8f0e`) from a **Something went wrong** screen. It is the start of the request ID the browser's error report names: the last API call before the fault, or a fresh ID when there was none. The report itself is a `client error` line with `component` `web` in the API's log group (the browser can't write to CloudWatch, so `POST /api/client-errors` writes it for it).
+
+1. **CloudWatch → Logs Insights**, Mumbai. Select `/aws/lambda/wedding-<env>-api` (and `…-ops` if a deploy or job might be involved), a time range around when it happened, and run:
+
+   ```
+   fields @timestamp, component, level, event, kind, screen, release, route, status, exception.type
+   | filter request_id like /^3f2b8f0e/
+   | sort @timestamp asc
+   ```
+
+2. Read it: the `client error` line says what broke (`kind`: `error`, `unhandled_rejection` or `csp_violation`), on which `screen` (a name, never the address), in which `release` of the web app, and `exception.type` plus `exception.frames` (file, line and column in the built bundle `assets/index-….js`). Any lines before it with the same request ID are the API call the screen made just before (its `route` and `status`).
+3. **Many people at once?** `filter event = "client error" | stats count(*) by screen, release, kind, exception.type` over the last hour. One screen and one Release failing for everyone points at a deploy: consider [Roll back a bad release](#roll-back-a-bad-release).
+4. **No line found?** Reports are limited to 30 a minute per client address (more answer `429`, and a page sends at most 10), and a phone that was offline sends nothing. Ask for the time and the screen and look for `client error` lines then.
+
+A frame's line and column point into the minified bundle of that Release: build the same commit (`npm --prefix web run build`) to read the code there. Names, messages and addresses are never in these lines by design; look the person up in the app.
 
 ## Turn a Hot Period on or off
 

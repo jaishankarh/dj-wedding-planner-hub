@@ -297,3 +297,19 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *Approve says "Their Role already has it"*: you made their Role a default holder after they asked. Nothing was granted and the request is still waiting; decline it with a note, or ignore it.
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
+
+## "Something went wrong"
+
+**What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own, without anything you typed, your name or the page's address; the reference is how the builder finds that report and the server calls just before it.
+
+**Who sees it:** anyone, on any screen, signed in or not. Nothing to set up.
+
+**Steps**
+
+1. Tap **Reload**. Most faults are passing (a weak signal, an update arriving) and the screen works again.
+2. If it comes back, write down or screenshot the reference and send it to a Tech Deputy if you want them to look (or look yourself: RUNBOOK → Find a "Something went wrong" reference), with roughly when it happened and what you were doing (the screen's name, the button you pressed). Don't send names, phone numbers or other people's details: the reference is enough.
+
+**If something goes wrong**
+
+- *Reload shows the same message every time*: carry on from another screen or another device if you can, and send the reference as above. The builder or a Tech Deputy follows it in the logs ([RUNBOOK → Find a "Something went wrong" reference](../RUNBOOK.md#find-a-something-went-wrong-reference)).
+- *There is no reference on the screen*: update the app or browser and try again; send the time it happened instead.

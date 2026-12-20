@@ -113,3 +113,19 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"You can already enter RSVPs"*: you hold it already, from your Role or an earlier approval.
 - *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
 - *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
+
+## "Something went wrong"
+
+**What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own, without anything you typed, your name or the page's address; the reference is how the builder finds that report and the server calls just before it.
+
+**Who sees it:** anyone, on any screen, signed in or not. Nothing to set up.
+
+**Steps**
+
+1. Tap **Reload**. Most faults are passing (a weak signal, an update arriving) and the screen works again.
+2. If it comes back, write down or screenshot the reference and send it to the Super Admin or a Tech Deputy, with roughly when it happened and what you were doing (the screen's name, the button you pressed). Don't send names, phone numbers or other people's details: the reference is enough.
+
+**If something goes wrong**
+
+- *Reload shows the same message every time*: carry on from another screen or another device if you can, and send the reference as above. The builder or a Tech Deputy follows it in the logs ([RUNBOOK → Find a "Something went wrong" reference](../RUNBOOK.md#find-a-something-went-wrong-reference)).
+- *There is no reference on the screen*: update the app or browser and try again; send the time it happened instead.

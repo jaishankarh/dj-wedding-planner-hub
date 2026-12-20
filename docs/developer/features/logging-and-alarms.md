@@ -6,7 +6,7 @@ Spec 0.2 (issue #6), ticket #148 (the logging module and request IDs). Client er
 
 Every log line of the API and the ops function (and later every job) is written by one module, `api/src/wedding_api/logs.py`, as one JSON object on one line. The module scrubs each line **before it exists**: only fields of a known safe kind are written as given, everything else is masked, and a pattern net masks anything shaped like an email, a phone number, a long digit run or a token. A **Request ID** follows one call from the browser to the API and into the ops function, so one failure can be followed across components in CloudWatch Logs Insights.
 
-Nothing here is seen by any Role in the app, so no manual changes; the Tech Deputies' steps are in [RUNBOOK → Something is failing: read the logs](../../RUNBOOK.md#something-is-failing-read-the-logs).
+The logs themselves are seen by no Role in the app; the Tech Deputies' steps are in [RUNBOOK → Something is failing: read the logs](../../RUNBOOK.md#something-is-failing-read-the-logs). The one thing people see is the **Something went wrong** screen of [client error reports](#client-error-reports), explained in every manual (`docs/manuals/*.md`, section "Something went wrong").
 
 ## A log line
 
@@ -35,6 +35,8 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 - `event(name, /, *, level="info", exc=None, **fields)`. `name` is a fixed lowercase phrase (letters, spaces, hyphens; nothing interpolated into it): anything else raises `ValueError`, so a bad name fails in tests, not in production. `level` is a standard level name. `exc` adds the exception's type and frames.
 - `configure(component, environment, release)`: once at start-up (`create_app` with `api`, `ops.run` with `ops`). It installs the one `JsonLineHandler` on the root logger, removes any other handler from the root and from every existing logger (so uvicorn's or a library's own handlers can't bypass it), sets the root level to `INFO` and turns off `uvicorn.access`. Calling it again only updates the context.
 - `request_context(request_id)`: a context manager; every line written inside it carries that request ID (`request_id_from` makes it safe first). `current_request_id()` reads it.
+- `reported_context(component=..., release=...)`: lines written inside it are another component's, reported to the API (a browser's client error): they carry that `component` and `release` (each checked by shape, else `[masked]`) instead of the API's. Combine with `request_context` for the reporter's request ID.
+- `ReportedError(type, frames)`: pass as `exc=` for an error another component reported. Written as `exception: {"type", "frames": [{"file", "line", "column"}]}`: the type only if it looks like an identifier or a CSP directive, a frame's file only if it looks like a bundle path (`assets/index-B3kZ9aQx.js`, `src/App.tsx`, no `..`), line and column only as non-negative integers, at most 20 frames; everything else `[masked]`.
 - `capture()` (tests): every line written inside the block, parsed back from the exact text written. `watch(sink)`: calls `sink(line)` for every line (the suite-wide check).
 
 ### Field kinds (the registry)
@@ -53,6 +55,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `boolean` | `true` or `false` | `role_changed`, `welcome_sent` |
 | `permission` | a name in the Permission registry | `permission` |
 | `release` | a commit hash (7–40 hex) or a short lowercase word (`local`) | none yet (the line's own `release` uses it) |
+| `enum` (registered by `client_errors.py`) | as `enum` | `kind`, `app`, `screen` |
 | `email_stream` | an Email Stream: `invites`, `rsvp`, `codes`, `updates` | `stream` |
 | `logger` | a dotted logger name | `logger` (library lines) |
 
@@ -101,11 +104,60 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `enter rsvps request decided` | info | `outcome` (`approved`, `declined`), `rsvp_request`, `by` | `rsvp_access.py` |
 | `enter rsvps rules changed` | info | `by` | `rsvp_access.py` |
 | `ops command` | info, warning when refused | `command`, `result` | `ops.run` |
+| `client error` | error | `kind`, `app`, `screen` + `exception` (type, frames); component `web`, the report's `release` and `request_id` | `client_errors.py` |
 | `library log` | the library's | `logger` (+ exception) | any other logger |
+
+## Client error reports
+
+Ticket #149. A screen that breaks on a phone leaves a trace: the web app reports it to the API, which writes it to the logs as the `web` component. Code: `api/src/wedding_api/client_errors.py`, `web/src/clientErrors.ts`, `web/src/SomethingWentWrong.tsx`.
+
+### `POST /api/client-errors`
+
+Public (in `route_policy.PUBLIC`): Guests and signed-out screens report too. Mounted whenever the API has a database and the code hashing key.
+
+```json
+{"kind": "error", "app": "web", "screen": "people", "release": "9f4148b", "request_id": "3f2b8f0e-…",
+ "error_type": "TypeError", "frames": [{"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345}]}
+```
+
+| Field | Accepted | Otherwise |
+| :-- | :-- | :-- |
+| `kind` | `error`, `unhandled_rejection`, `csp_violation` (`sync_failure` arrives with Spec 8.2) | `422` |
+| `app` | `web` (`coordinator` arrives with the Coordinator app) | `422` |
+| `screen` | a name from the route table `web/src/screens.json`, mirrored in `client_errors.SCREENS` (a test keeps them equal) | logged as `unknown` (a string over 64 characters: `422`) |
+| `release` | the Release shape (7–40 hex, or a short lowercase word such as `dev-1a2b3c4`) | `422` |
+| `request_id` | optional; a UUID | `422`; missing: the report's own call's ID |
+| `error_type` | a JavaScript error or DOMException name, `NonError`, `ApiError`, or a CSP directive (`ERROR_TYPES`) | logged as `Other` |
+| `frames` | at most 20 of `{file, line, column}`, integers ≥ 0 | more than 20 or wrong types: `422`; a file outside the app's bundle (not `assets/…` or `src/…` with a script extension) is dropped |
+
+Any other field is dropped unread: no message, URL, query, stack text or form content can be logged. Answers:
+
+- `204` with no body, for everyone (signed in or not, with or without a link): a report never reads anything back and sets no cookie.
+- `429 {"error": "rate_limited"}` past **30 a minute per client address** (`CLIENT_ERRORS_PER_MINUTE`). Each call is one row in `client_error_hits` (migration `0006`, expand): an HMAC-SHA-256 of the address (CloudFront's viewer address, as for code requests) keyed by `CODE_HASH_KEY`, never the address itself; rows past the minute are deleted on each call. Counted before the body is read.
+- `413 {"error": "too_large"}` over 8 KB (`Content-Length`, then the bytes actually read).
+- `422 {"error": "invalid_request"}` when malformed, never echoing the input.
+
+An accepted report is one line at `error` level, written inside `reported_context(component="web", release=<report's>)` and `request_context(<report's request_id>)`:
+
+```json
+{"level":"error","environment":"production","component":"web","release":"9f4148b","request_id":"3f2b8f0e-…",
+ "event":"client error","kind":"error","app":"web","screen":"people",
+ "exception":{"type":"TypeError","frames":[{"file":"assets/index-B3kZ9aQx.js","line":1,"column":2345}]}}
+```
+
+So `filter request_id like /^<reference>/` finds the report beside the API calls of that request ID. The call's own `request` line stays `component` `api`.
+
+### The web app
+
+- `src/main.tsx` calls `installErrorListeners(window)` before rendering: `error` (uncaught errors; an event without an error object, such as a cross-origin "Script error." or a ResizeObserver notice, is ignored), `unhandledrejection`, and `securitypolicyviolation` on the document (CSP violations: `error_type` is the effective directive, the one frame is the source file if it is the app's own; reported only, nothing shown). #152's CSP relies on this listener.
+- `src/App.tsx` wraps every screen (not the environment banner) in `ErrorBoundary` (`src/SomethingWentWrong.tsx`): a render error, or a failure from the listeners, replaces the screen with **Something went wrong**, the **Reference** and a **Reload** button. Staff and Guest screens alike; English for now (Spec 4.2 translates it for Guests).
+- The reference is the first 8 characters of the request ID the report names: `lastRequestId()` from `src/api.ts`, or a fresh one when no API call was made yet.
+- The report goes through `postReport` in `src/api.ts` (hashed for CloudFront like every write, `keepalive`, never throws) under that same request ID as `X-Request-ID`, and doesn't change `lastRequestId()`. The Release comes from `/config.json` (`unknown` if it can't be read). Frames are parsed from Chrome, Firefox and Safari stacks, same origin only, query strings cut, at most 20.
+- A page sends at most 10 reports and each error object once, so an error in a loop can't flood the logs.
 
 ## Access checks
 
-None: the module has no endpoint. The request line never holds a path, so ids in paths and (later) link tokens never reach a log.
+The logging module has no endpoint. `POST /api/client-errors` is public and returns nothing for any caller; it can't read any Household's data because it reads no data at all. The request line never holds a path, so ids in paths and (later) link tokens never reach a log.
 
 ## Tests
 
@@ -114,6 +166,8 @@ None: the module has no endpoint. The request line never holds a path, so ids in
 - `api/tests/test_ops_lambda.py`: the ops lines carry the payload's request ID (or a fresh one), component `ops`; a refusal is a warning without its reason. `api/tests/test_deploy_runner_api.py`: one request ID per run, in every invocation and the run's output.
 - The existing log tests read the module's real output: `test_people.py` (refusals), `test_grants.py`, `test_staff_sign_in.py`, `test_staging_email_guard.py`, `test_devices.py`.
 - **Suite-wide:** `api/tests/conftest.py` `no_seed_person_in_any_log_line` (session, autouse) watches every line written during the whole API test run and fails the run at the end if any holds the Known Seed Guest's or any seed staff person's name, email, phone or address (case-insensitive; the failure names the event and logger, never prints the line).
+- `api/tests/test_client_errors.py` (HTTP API): a report without sign-in is one `client error` line (component `web`, the report's Release and request ID, type and frames) and the call's own request line stays the API's; each kind; unknown fields dropped; unknown screens and error types normalised; foreign frames dropped; **the Known Seed Guest's name, email, phone and address planted in every field (known and unknown) never reach a line**; malformed bodies `422` without echo; over 8 KB `413`; 30 a minute per client address then `429`, per address, a minute later allowed again; the address never stored; `204` with no body or cookie for every caller (signed out, Super Admin, Admin, a link token); the route is public; the API's screen list equals `web/src/screens.json`. `api/tests/test_logging.py`: `reported_context` and `ReportedError` scrubbing. `api/tests/test_migrations.py`: `0006` upgrades from `0005` and from empty.
+- `web/src/clientErrors.test.tsx`: screen names never addresses; bundle frames only; Firefox/Safari stacks and the 20-frame cap; an uncaught error reported with no message and the reference screen shown with the last request ID; a fresh reference before any call; a render error caught by the boundary; error events without an error object ignored; rejections (an Error, a non-Error reason); a CSP violation reported with its directive and nothing shown; Reload; at most 10 reports. `web/e2e/errors.e2e.ts` (Playwright, 390 px): an uncaught error and an unhandled rejection in the real app reach `/api/client-errors` (`204`) without free text and show the reference screen, which fits the phone and reloads.
 - `web/src/api.test.ts`: a fresh UUID on every call, reads and writes, that the caller can't override, and `lastRequestId()`.
 
 ## Known issues
@@ -122,3 +176,6 @@ None: the module has no endpoint. The request line never holds a path, so ids in
 - `python -m wedding_api.lambda_events` prints one plain `serving <handler> on port <n>` line at start-up (no personal data); it isn't a log event.
 - Library lines carry no message at all. If a library failure needs its text to be understood, reproduce it in dev, where the message is visible in the exception you raise locally; never widen the module to write messages.
 - A field logged under a name the registry doesn't know is silently masked: check new events in a test with `logs.capture()`.
+- A client error's frame file is checked by shape only, so a crafted report could log a made-up lowercase path such as `src/anything.tsx`; it can't carry spaces, `@`, digits runs or tokens, and no real person's typed text reaches it (browsers fill it from script addresses).
+- Frames point into the minified bundle (no source maps are published); build the same Release to read them.
+- In dev, Vite's own client also prints uncaught errors with their message to the dev server's console; that is the dev server, not the logging module, and never runs in staging or production.
