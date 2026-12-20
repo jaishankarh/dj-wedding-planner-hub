@@ -6,7 +6,7 @@ Spec 2.1 (issue #13). This page describes ticket #134, the thin slice; #136 (Con
 
 ## How it works
 
-### Data (migration `0010`, phase `expand`, no downgrade)
+### Data (migration `0014`, phase `expand`, no downgrade)
 
 One migration creates the whole of Spec 2.1's data model, so #136 and #138 need no migration. Enumerations are `text` with check constraints (a later spec widens one with an expand migration). Nothing is deleted: removal is `removed_at` / `removed_by`.
 
@@ -59,7 +59,7 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 - **access**: Inviter and Coordinator `403` on every route with the Known Seed Household unchanged; signed out `401` on every route; a deactivated Admin refused on the next request; another Household's Guest through this Household's path is `404` and both Households unchanged; unknown and malformed ids `404`; the route inventory shows every Households route (twelve from #138) needs exactly `manage_households`;
 - **logs**: after calling every route with the Known Seed Guest's Household (and their name in a search and a create), none of their name, email, phone or address, nor a Home location or a postal address abroad (accepted or refused), appears in a server log line.
 
-`test_seed.py` covers the cast in the tables; `test_migrations.py` covers `0010` (expand, upgrades from `0009`, the database's own checks). `web/src/Households.test.tsx` and `web/e2e/households.e2e.ts` cover the screens.
+`test_seed.py` covers the cast in the tables; `test_migrations.py` covers `0014` (expand, upgrades from `0013`, the database's own checks). `web/src/Households.test.tsx` and `web/e2e/households.e2e.ts` cover the screens.
 
 ## Known issues
 
@@ -84,7 +84,7 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 
 ### Contacts, the Preferred Channel warning, Household removal and the history screen (#136)
 
-No migration: `contacts` and `household_contacts` are `0010`'s.
+No migration: `contacts` and `household_contacts` are `0014`'s.
 
 **Normalisation** (`contact_normalise.py`, pure; Bulk Import (Spec 2.3) and the Card QR (Spec 5.1) reuse it). Each function returns the stored spelling or raises `InvalidContact({field: code})` without the value.
 
@@ -136,7 +136,7 @@ A Contact not linked (live) to the Household in the path is `404 not_found`, exa
 
 ### Guest details and removing a Guest (#138)
 
-No migration: every column is `0010`'s (`diet`, `food_needs`, `access_needs`, `staff_note`, `details_entered_by` / `_how` / `_at`, `removed_at` / `removed_by`).
+No migration: every column is `0014`'s (`diet`, `food_needs`, `access_needs`, `staff_note`, `details_entered_by` / `_how` / `_at`, `removed_at` / `removed_by`).
 
 **Households module** (`households.py`): `GUEST_FIELDS` is now `name`, `side`, `diet`, `food_needs`, `access_needs`, `staff_note`, read by `_guest_values` for `create` (each `guests.<n>.<field>`), `add_guest` and `update_guest`. Rules:
 
@@ -157,9 +157,9 @@ No migration: every column is `0010`'s (`diet`, `food_needs`, `access_needs`, `s
 
 ### Birth date or age and Age Group (#140)
 
-No migration: `guests.birth_date` and `stated_age` (at most one set) are `0010`'s.
+No migration: `guests.birth_date` and `stated_age` (at most one set) are `0014`'s.
 
-**Age Group** (`age_groups.py`, pure): `age_group(edges, birth_date, stated_age, on)` is `"infant" | "child" | "teen" | "adult"`; `age_on` is whole years on the date (a stated age is the age on the reference date, so it never ages; a 29 February birthday counts from 1 March); neither is an Adult. Band edges are read fresh from Spec 1.2's settings (`planning_settings.bands`, grouped by its `group_for`; not forked), so changing them changes every Age Group on the next read with no Guest write. **Never stored.** The reference date comes from `first_ceremony_date(conn, today)`, the one provider: it returns today (in `Asia/Kolkata`, from the injected clock) until Spec 3.1 supplies Ceremonies (and while the first is Date to be announced). A **minor** is any Age Group but Adult.
+**Age Group** (`age_groups.py`, pure): `age_group(edges, birth_date, stated_age, on)` is `"infant" | "child" | "teen" | "adult"`; `age_on` is whole years on the date (a stated age is the age on the reference date, so it never ages; a 29 February birthday counts from 1 March); neither is an Adult. Band edges are read fresh from Spec 1.2's settings (`planning_settings.bands`, grouped by its `group_for`; not forked), so changing them changes every Age Group on the next read with no Guest write. **Never stored.** The reference date comes from `first_ceremony_date(conn, today)`, the one provider: it returns the earliest date among live Ceremonies, read through Spec 3.1's public reader `ceremonies.first_ceremony_date(conn)` (never its tables), and today (in `Asia/Kolkata`, from the injected clock) while there are no Ceremonies or every one is Date to be announced. A Schedule Change that moves the first Ceremony therefore moves every Age Group on the next read. A **minor** is any Age Group but Adult.
 
 **Writes** (`households.py`): `create` (with Guests), `add_guest` and `update_guest` take `birth_date` (`YYYY-MM-DD`) and `stated_age` (whole number 0–120). `422` codes, on the field, never echoing the value: `invalid_birth_date`, `birth_date_in_future`, `birth_date_too_old` (before today minus 120 years), `invalid_age` (not an integer, a boolean, out of range), `age_and_birth_date` (both non-null in one body, on `stated_age`). On a PATCH, setting one clears the other; `null` clears. The values go into the history as ISO strings.
 
@@ -171,6 +171,6 @@ No migration: `guests.birth_date` and `stated_age` (at most one set) are `0010`'
 
 **Web**: every Guest row shows an **Age Group** pill and "Age N", "Born 2 Feb 2020" or "Age not given". The edit and add forms have **Birth date** and **or Age in years** (typing one clears the other); both are disabled with an explanation unless `/api/my-access` lists `enter_rsvps`, and a minor's Diet, Food and Access Needs are disabled likewise (the form then sends only the Staff Note, name and Side). The Contact owner choice lists adults only. Screenshot routes: `household-detail` (Age Groups), `household-guest-edit` (Super Admin, fields open), `household-guest-age-readonly` (Admin, fields read-only).
 
-**Tests**: `api/tests/test_age_groups.py` (pure function at every band edge, birth date and stated age, two reference dates, leap day, other bands, the provider); `api/tests/test_guest_ages.py` (through HTTP: derived groups, band changes with no write, the 403 and success with provenance and history, a role granted Enter RSVPs, validation table, replace and clear, create and add, minor owner both ways, cross-Household `404`, Inviter/Coordinator `403`, signed out `401`, no age or name in a log line); seed tests in `test_seed.py`; `web/src/GuestAges.test.tsx`.
+**Tests**: `api/tests/test_age_groups.py` (pure function at every band edge, birth date and stated age, two reference dates, leap day, other bands, the provider against the seeded Ceremonies, a removed Ceremony, and Date to be announced or no Ceremonies falling back to today); `api/tests/test_guest_ages.py` (through HTTP: derived groups, band changes with no write, the 403 and success with provenance and history, a role granted Enter RSVPs, validation table, replace and clear, create and add, minor owner both ways, cross-Household `404`, Inviter/Coordinator `403`, signed out `401`, no age or name in a log line); seed tests in `test_seed.py`; `web/src/GuestAges.test.tsx`.
 
-**Known issues (#140)**: a request that mixes a changed adult field with an age is refused as a whole if it lacks Enter RSVPs (nothing is partly saved). The seed ages are fixed from 2026-12-20, so seeded teens and children drift across band edges as the reference date moves; that is the point of deriving them. The reference date is today until Spec 3.1: a child who turns 13 before the wedding shows as a Child until Ceremonies exist.
+**Known issues (#140)**: a request that mixes a changed adult field with an age is refused as a whole if it lacks Enter RSVPs (nothing is partly saved). The seed ages are fixed from 2026-12-20, so seeded teens and children drift across band edges as the reference date moves; that is the point of deriving them. Until a Ceremony has a date the reference date is today, so a child who turns 13 before the wedding shows as a Child until the first Ceremony is dated; then the Age Group follows it.

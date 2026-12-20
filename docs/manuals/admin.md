@@ -203,7 +203,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 3. Say **How was this given?** and **Save**. The Guest's "Last entered by" line and the Household history record who entered it, how and when.
 4. The Age Group appears beside the Guest at once. A Guest with no birth date and no age counts as an **Adult**, so plates and seats err on the safe side.
 
-**How the Age Group is worked out:** as of the first Ceremony's date (today until Ceremonies are in the app), using the Super Admin's age bands (by default Infant under 5, Child 5–12, Teen 13–17, Adult 18 and over). A stated age is taken to be the Guest's age on that date. If the Super Admin changes the bands, every Age Group changes at once; you re-type nothing.
+**How the Age Group is worked out:** as of the first Ceremony's date (today while no Ceremony has a date yet, so it can change when the Super Admin sets the dates in Setup), using the Super Admin's age bands (by default Infant under 5, Child 5–12, Teen 13–17, Adult 18 and over). A stated age is taken to be the Guest's age on that date. If the Super Admin changes the bands, every Age Group changes at once; you re-type nothing.
 
 **A minor can't have their own phone number or email.** If you try to say a Contact is a minor's own ("Whose is it?"), or enter an age that makes a Guest who owns a Contact a minor, the app refuses with "…would make a Guest with their own phone number or email a minor". Open **Correct** on the Contact, set **Whose is it?** to **The Household's**, then enter the age.
 
@@ -290,3 +290,60 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps:** tap **My access** on the home screen. **My Quota** says how many Households you may put forward and whether it's *your Role's Default Quota* or *set for you by the Super Admin*.
 
 **If something goes wrong:** *the number went down*: the Super Admin changed it. Nothing you already proposed is removed; you just can't propose more beyond it. *It says 0*: you may not propose for now; ask the Super Admin.
+
+## Ceremonies (the programme)
+
+**What it's for:** answering "when is it, and where?" without asking. Every Ceremony is listed with its Kind, date and start time (or **Date to be announced**), venue (or *Venue to be announced*) and city, in date order with the ones still to be announced after them. **C**, the first Ceremony's date, is at the top.
+
+**Who can see it:** every staff person, read-only. If the Super Admin grants you **Manage Setup**, you also get **Setup** on your home screen, where you can add Ceremonies and change their name and Kind (see the Super Admin manual's *Setup Panel and Ceremonies*).
+
+**Steps:** tap **Ceremonies** on the home screen; tap a Ceremony to see its schedule.
+
+**If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them; propose a Schedule Change (below). *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
+
+**Ceremony Kinds:** each Ceremony is a Marriage (default city Bengaluru) or a Reception & Party (default Puducherry); a new Ceremony starts in its Kind's city. If you hold Manage Setup you can see them under **Setup** → **Ceremony Kinds**, but only the Super Admin changes a default city: ask them. Changing it never moves an existing Ceremony.
+
+## Proposing a Schedule Change
+
+**What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
+
+**Who can do it:** every Admin, and anyone the Super Admin gave Manage Setup. Only the Super Admin confirms.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and tap **Propose a Schedule Change**.
+2. The form starts with the schedule as it is. Change only what's new: the **Date** and **Start time**, the **Venue**, the **City** (pick a suggested one so a city isn't spelt two ways). Tick **Date to be announced** if it's postponed with no new date, or **Venue to be announced** to clear the venue.
+3. Write a short **Reason** (for the Super Admin) and tap **Propose**.
+4. **Schedule Changes** on the home screen shows what's waiting and the status of your proposals: **Proposed**, **Confirmed**, **Declined** (with the Super Admin's note), **Withdrawn** or **Superseded** (the Super Admin made a change themselves).
+
+**If something goes wrong**
+
+- *"…already has a Schedule Change waiting…"*: only one can wait per Ceremony. Tap **See the waiting change**; if it's wrong, tell the Super Admin.
+- *"That date has already passed. Check the year."*: dates must be today or later.
+- *"A start time needs a date."*: set a date, or clear the time too.
+- *"Nothing has changed."*: change at least one field.
+
+## Correcting a translation
+
+**What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.
+
+**Who can:** anyone holding **Edit Translations**: every Admin, Inviter and Coordinator by default (the Super Admin can take it away). Privacy Notice and consent wording is marked **Legal wording** and needs **Edit Legal Translations** as well; without it you see that wording but can't change it.
+
+**Steps:**
+
+1. On the home screen, tap **Translations**.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
+4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
+5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.
+6. **Earlier wordings**, at the bottom, shows who changed what and when, so the family can settle a disagreement about wording.
+
+**Placeholders.** Words in braces, such as `{guest_name}` or `{ceremony}`, are filled in with each Guest's name, a Ceremony or a date. Keep every one exactly as it is in the English (you may move it within the sentence). Never translate the word inside the braces.
+
+**If it goes wrong:**
+
+- *"Not saved: keep every placeholder exactly as in the English: {guest_name}."* You removed or changed a placeholder. Put it back exactly as listed and save again. Nothing was changed.
+- *"Not saved: type the wording first."* The box was empty.
+- *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
+- *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
+- A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).

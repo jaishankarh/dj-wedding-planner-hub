@@ -8,7 +8,7 @@ How the app is put together and where everything runs. For why, see the ADRs lin
 flowchart LR
   subgraph People
     G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
-    S["Admins, Inviters, Coordinators<br/>web app; Coordinators also the Android app"]
+    S["Admins, Inviters, Coordinators<br/>web app, installable on phones"]
     V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
   end
 
@@ -22,7 +22,7 @@ flowchart LR
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump, its own image per Release;<br/>also before every production migration"]
     ALR["SNS alerts topic, one per stack<br/>emails the builder + every Tech Deputy"]
-    R53["Route 53<br/>wedding .com + DNS"]
+    R53["Route 53<br/>thedjwedding.com DNS<br/>(registered at GoDaddy)"]
     ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]

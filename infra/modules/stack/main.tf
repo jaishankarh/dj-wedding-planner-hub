@@ -1,6 +1,18 @@
 # One environment, end to end. staging and production call this module and differ only
 # in variables (name prefix, sizes, whether search engines may index it). Everything an
 # environment needs is here, so a Tech Deputy can read one file to see what a stack is.
+#
+# The wedding domain (#225): the hosted zone and the SES identity are the bootstrap's; a
+# stack makes its own certificate (us-east-1, the second provider), aliases and records.
+
+terraform {
+  required_providers {
+    aws = {
+      source                = "hashicorp/aws"
+      configuration_aliases = [aws.us_east_1]
+    }
+  }
+}
 
 variable "environment" {
   description = "staging or production."
@@ -34,19 +46,13 @@ variable "ops_reserved_concurrency" {
 }
 
 variable "domain" {
-  description = "The wedding domain (e.g. example.com); null until it is registered. Production's docs host is docs.<domain>, staging's docs.staging.<domain>."
-  type        = string
-  default     = null
-}
-
-variable "docs_certificate_arn" {
-  description = "ACM certificate (us-east-1) covering the docs host; null until the domain exists."
+  description = "The wedding domain (the WEDDING_DOMAIN repository variable); null or empty means none. Production is <domain> and docs.<domain>, staging staging.<domain> and docs.staging.<domain>."
   type        = string
   default     = null
 }
 
 variable "zone_id" {
-  description = "Route 53 hosted zone of the wedding domain; null leaves DNS records to be added by hand."
+  description = "Route 53 hosted zone of the wedding domain (WEDDING_ZONE_ID, made by the bootstrap); null or empty leaves DNS records to be added by hand."
   type        = string
   default     = null
 }
@@ -93,15 +99,37 @@ variable "backup_reserved_concurrency" {
 locals {
   prefix = "wedding-${var.environment}-"
 
+  # The workflows pass "" when the repository variables are unset: the same as null.
+  domain_text = try(lower(trimspace(var.domain)), "")
+  domain      = local.domain_text == "" ? null : local.domain_text
+  zone_text   = try(trimspace(var.zone_id), "")
+  zone_id     = local.zone_text == "" ? null : local.zone_text
+
   # Production lives at the domain itself, staging under staging.<domain>.
-  site_host = var.domain == null ? null : (var.environment == "production" ? var.domain : "staging.${var.domain}")
+  site_host = local.domain == null ? null : (var.environment == "production" ? local.domain : "staging.${local.domain}")
   docs_host = local.site_host == null ? null : "docs.${local.site_host}"
   # Until the domain exists the app answers on its cloudfront.net name.
   app_origin = local.site_host == null ? "https://${module.cdn.domain_name}" : "https://${local.site_host}"
 
   # Mail goes from <stream>@<domain>. Until the domain exists the API still needs a value to
   # start; email.invalid is no SES identity, so every send is refused (sign-in codes too).
-  email_from_domain = var.domain == null ? "email.invalid" : var.domain
+  email_from_domain = local.domain == null ? "email.invalid" : local.domain
+
+  # Issued before any distribution uses it (the certificate module waits for it).
+  certificate_arn = local.site_host == null ? null : module.certificate[0].arn
+}
+
+# One certificate per stack, in us-east-1 (CloudFront takes no other), for the site and
+# docs hosts; DNS-validated in the zone when there is one.
+module "certificate" {
+  count  = local.site_host == null ? 0 : 1
+  source = "../certificate"
+  providers = {
+    aws = aws.us_east_1
+  }
+  domain_name       = local.site_host
+  alternative_names = [local.docs_host]
+  zone_id           = local.zone_id
 }
 
 data "aws_caller_identity" "current" {}
@@ -129,8 +157,9 @@ module "backup_registry" {
 }
 
 module "storage" {
-  source = "../storage"
-  prefix = local.prefix
+  source     = "../storage"
+  prefix     = local.prefix
+  app_origin = local.app_origin
 }
 
 module "email" {
@@ -174,7 +203,7 @@ module "parameters" {
   public_bucket     = module.storage.public_bucket
   app_origin        = local.app_origin
   docs_origin       = module.docs.docs_origin
-  cookie_domain     = var.domain
+  cookie_domain     = local.site_host
   email_from_domain = local.email_from_domain
 }
 
@@ -204,6 +233,9 @@ module "cdn" {
   api_function_name                  = module.app.api_function_name
   api_function_url                   = module.app.api_function_url
   noindex                            = var.noindex
+  host                               = local.site_host
+  certificate_arn                    = local.certificate_arn
+  zone_id                            = local.zone_id
 }
 
 module "docs" {
@@ -213,8 +245,8 @@ module "docs" {
   noindex          = var.noindex
   app_origin       = local.app_origin
   docs_domain      = local.docs_host
-  certificate_arn  = var.docs_certificate_arn
-  zone_id          = var.zone_id
+  certificate_arn  = local.certificate_arn
+  zone_id          = local.zone_id
   parameter_prefix = "/wedding/${var.environment}"
 }
 
@@ -223,8 +255,18 @@ output "environment" {
 }
 
 output "url" {
-  description = "Where the stack answers until a domain is set."
+  description = "Where the stack answers: https://<site host> with a domain, else the cloudfront.net address."
+  value       = local.app_origin
+}
+
+output "cloudfront_url" {
+  description = "The app distribution's own address (answers with or without a domain)."
   value       = "https://${module.cdn.domain_name}"
+}
+
+output "certificate_validation_records" {
+  description = "The certificate's DNS validation records: written to the zone when WEDDING_ZONE_ID is set, else to be added by hand."
+  value       = local.site_host == null ? [] : module.certificate[0].validation_records
 }
 
 output "docs_url" {
@@ -258,6 +300,11 @@ output "ops_function" {
 
 output "public_bucket" {
   value = module.storage.public_bucket
+}
+
+output "upload_endpoint" {
+  description = "Where staff browsers upload Ceremony Assets (Spec 3.2); the CSP's connect-src allows it."
+  value       = module.storage.public_upload_endpoint
 }
 
 output "distribution_id" {

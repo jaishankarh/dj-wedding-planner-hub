@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sent } from "./test-calls";
 
 type Route = { status?: number; body?: unknown };
 
@@ -54,7 +55,7 @@ describe("the Overrides screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lift override for Nikhil Fakename" }));
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Sorted out");
     await userEvent.click(screen.getByRole("button", { name: "Confirm lift" }));
-    const post = await vi.waitFor(() => calls.find((c) => c.path === "/api/overrides/view_id_proofs/p1/lift") ?? Promise.reject(new Error("the request was not sent yet")));
+    const post = await sent(calls, (c) => c.path === "/api/overrides/view_id_proofs/p1/lift");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ note: "Sorted out" });
   });
 
@@ -75,7 +76,7 @@ describe("the Overrides screen", () => {
     expect(screen.getByText("Nothing is overridden right now.")).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Kind"), "view_id_proofs");
-    expect(calls.some((c) => c.path === "/api/overrides/history?kind=view_id_proofs")).toBe(true);
+    await sent(calls, (c) => c.path === "/api/overrides/history?kind=view_id_proofs");
   });
 
   it("shows the shared no-permission message to anyone else", async () => {

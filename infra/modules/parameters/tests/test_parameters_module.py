@@ -71,7 +71,7 @@ class Origins(unittest.TestCase):
     def test_the_stack_sends_from_the_domain_else_a_placeholder(self):
         self.assertEqual(module_call("parameters")["email_from_domain"], "${local.email_from_domain}")
         stack = (MODULES / "stack" / "main.tf").read_text()
-        self.assertIn('email_from_domain = var.domain == null ? "email.invalid" : var.domain', stack)
+        self.assertIn('email_from_domain = local.domain == null ? "email.invalid" : local.domain', stack)
 
     def test_no_secret_is_ever_created(self):
         for name, body in self.parameters.items():
@@ -80,3 +80,28 @@ class Origins(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoogleTranslation(unittest.TestCase):
+    """Spec 4.2 (#166): the stack declares the Google project id with a placeholder, for the API and the
+    ops function, and never declares the service account key (a SecureString entered by hand)."""
+
+    def setUp(self):
+        self.parameters = ssm_parameters()
+
+    def test_the_project_id_is_a_plain_string_with_the_placeholder_for_both_paths(self):
+        project = self.parameters["google_project_id"]
+        self.assertEqual(unquote(project["type"]), "String")
+        self.assertEqual(unquote(project["value"]), "unset")
+        self.assertEqual(unquote(project["name"]), "${each.value}/google-project-id")
+        self.assertIn("${local.prefix}/ops", str(project["for_each"]))
+
+    def test_the_value_set_by_hand_is_never_overwritten(self):
+        lifecycle = self.parameters["google_project_id"]["lifecycle"]
+        lifecycle = lifecycle[0] if isinstance(lifecycle, list) else lifecycle
+        self.assertIn("value", str(lifecycle["ignore_changes"]))
+
+    def test_no_secure_string_and_no_translation_key_is_declared(self):
+        for name, body in self.parameters.items():
+            self.assertNotEqual(unquote(body.get("type")), "SecureString", name)
+            self.assertNotIn("translation-key", str(body.get("name")), name)

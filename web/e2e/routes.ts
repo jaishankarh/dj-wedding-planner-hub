@@ -8,11 +8,23 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[]; select?: [string, string][]; fill?: [string, string][] };
+  | {
+      path: string;
+      signedIn?: boolean;
+      as?: string;
+      otherDevices?: number;
+      environment?: string;
+      click?: string[];
+      select?: [string, string][];
+      fillFirst?: [string, string][];
+      fill?: [string, string][];
+      thenClick?: string[];
+    };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
+// `fillFirst` types each [field label, text] into the first matching field, before any `click`.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
-// `select` then picks, in order, each [field label, option value] in the first select whose label contains it.
-// `fill` types each [field label, text] into the first matching field, before any `click`.
+// `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
+// then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
@@ -43,7 +55,7 @@ export const routes: Record<string, Route> = {
   // #140: the age fields read-only for an Admin without Enter RSVPs (the Super Admin's `household-guest-edit` shows them open).
   "household-guest-age-readonly": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Edit Priya Testwani"] },
   "household-full": {
-    path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fill: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
+    path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
   },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
@@ -56,6 +68,36 @@ export const routes: Record<string, Route> = {
   "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
   "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
   overrides: { path: "/overrides", signedIn: true },
+  setup: { path: "/setup", signedIn: true },
+  ceremonies: { path: "/ceremonies", signedIn: true },
+  "ceremony-add": { path: "/ceremonies/new", signedIn: true },
+  // The seed's Haldi (seed_ceremonies.ceremony_id("haldi")).
+  "ceremony-edit": { path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f", signedIn: true, click: ["Edit name and Kind"] },
+  "ceremony-kinds": { path: "/ceremony-kinds", signedIn: true, click: ["Change the default city for Reception & Party"] },
+  "ceremony-kinds-admin": { path: "/ceremony-kinds", signedIn: true, as: "admin-2" },
+  // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
+  "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
+  "schedule-changes": { path: "/schedule-changes", signedIn: true },
+  "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
+  "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
+  // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
+  "guest-text": "/dev/guest-text",
+  "guest-text-kn": "/dev/guest-text?lang=kn",
+  "guest-text-ta": "/dev/guest-text?lang=ta",
+  "guest-text-hi": "/dev/guest-text?lang=hi",
+  // Spec 4.2 (#167): the translation edit screen.
+  translations: { path: "/translations", signedIn: true, as: "admin-1" },
+  "translations-string": { path: "/translations", signedIn: true, as: "admin-1", click: ["Namaste, {guest_name}!"] },
+  "translations-placeholder-error": {
+    path: "/translations",
+    signedIn: true,
+    as: "admin-1",
+    click: ["Namaste, {guest_name}!"],
+    fill: [["Kannada (ಕನ್ನಡ)", "ನಮಸ್ಕಾರ!"]],
+    thenClick: ["Save Kannada"],
+  },
+  "translations-super-admin": { path: "/translations", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

@@ -204,7 +204,7 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 
 ## Email isn't going out
 
-1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates.
+1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates. In the sandbox, SES sends only to verified addresses (200 a day): request production access in Mumbai, and meanwhile verify the family mailbox as an email identity so staging's codes arrive ([steps](#move-the-domains-dns-to-route-53), step 5).
 2. **SES → Verified identities:** the wedding domain must show *Verified*, with DKIM *Successful*.
 3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
 4. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
@@ -230,6 +230,17 @@ Do this when the key may have leaked, or on a schedule. Nobody is signed out of 
 2. Redeploy that environment (staging: push to `main`; production: run **Deploy production**; either one also copies both keys into the docs site's key-value store): the API reads the new key and the edge function's key-value store is filled with both.
 3. After 15 minutes (every old pass has expired) delete `docs-pass-previous-key` and redeploy (this removes it from the key-value store too). Details and the reasons for the order: [Docs Pass](developer/features/docs-pass.md#rotating-the-key).
 
+## Guest pages stay in English
+
+Guest pages show English for any string that isn't translated yet; that is safe, never broken. If a whole language stays English after a deploy:
+
+1. **Was the Google Cloud setup done?** In SSM (Mumbai), `/wedding/<env>/google-project-id` must be the real project id, not `unset`, and `/wedding/<env>/google-translation-key` must exist; both again under `/wedding/<env>/ops/` ([getting-started → Google Cloud Translation](developer/getting-started.md#google-cloud-translation)).
+2. **What did the sync say?** Run **Read logs** with preset `errors`, or look at the deploy run's `translate-catalogue` step: its report counts `pending` (Google failed or was unreachable: `translation failed language=… error=ProviderError` in the logs) and `failed` (a translation lost a placeholder).
+3. **Key problems:** `could not get a Google access token` means the key is wrong, deleted in Google Cloud, or its account lacks **Cloud Translation API User**: make a new key and replace both SecureStrings. `HTTP 403`: the Cloud Translation API isn't enabled or billing is off. `rate limit (HTTP 429)`: wait and deploy again.
+4. **Retry:** the next deploy retries every pending string by itself; a staff member with Edit Translations can also retry one string from the translation edit screen.
+
+Never paste the key into chat or an issue.
+
 ## Budget alert email arrived
 
 **AWS → Billing → Cost Explorer**, grouped by service. A cost spike usually means a runaway schedule or a large media file being served repeatedly. Tell the builder before changing anything.
@@ -242,6 +253,18 @@ Every push to `main` deploys to staging by itself once CI has finished on that c
 - *A step failed* (`FAIL <step>: <why>` in the runner's output): read [Try a branch on staging](#try-a-branch-on-staging) below, the same steps run. Until the human setup (#96, #68, #80) is done every run fails at its first AWS step: expected.
 - *No run appeared*: a push whose CI was cancelled by a newer push deploys nothing (the newer one does). Pull requests never deploy. If the role variable `AWS_ROLE_DEPLOY_STAGING` isn't set, the jobs are skipped.
 - To put `main` on staging again without a push, run **Deploy branch to staging** on `main`.
+
+## Move the domain's DNS to Route 53
+
+The wedding domain `thedjwedding.com` is registered at GoDaddy. Its DNS lives in a Route 53 hosted zone that the bootstrap makes ([infrastructure](developer/features/infrastructure.md#the-wedding-domain-225)). Do this once, in this order. **Set the repository variables only after the nameservers are delegated**: otherwise the certificate stays *Pending validation* and the deploy times out.
+
+1. **Re-apply the bootstrap** in CloudShell (Mumbai): `cd infra/bootstrap && TF_VAR_dmarc_report_email=<family mailbox> bash cloudshell.sh`. The address is never written in the repo; leave the variable out to get no DMARC reports. Note the outputs `nameservers` (four names) and `wedding_zone_id`.
+2. **At GoDaddy:** My Products → thedjwedding.com → DNS → Nameservers → Change → "I'll use my own nameservers", and enter the four. Also turn on privacy protection (Domain privacy), auto-renew and the transfer lock (Domain lock). Turn **DNSSEC off** at GoDaddy if it is on (with it on, the move breaks the domain), and skip GoDaddy's add-ons (email, SSL, hosting): its parking page and any email forwarding stop once the nameservers move. Wait for the change: `dig NS thedjwedding.com +short` shows the `awsdns` names (minutes, at most 48 hours).
+3. **Set two repository variables** (GitHub → Settings → Secrets and variables → Actions → Variables): `WEDDING_DOMAIN` = `thedjwedding.com` and `WEDDING_ZONE_ID` = the `wedding_zone_id` output.
+4. **Deploy.** Push to `main` or run Deploy branch to staging for staging, and Deploy production on the builder's command. The first apply waits for the certificate (a few minutes, at most 45). Then check `https://staging.thedjwedding.com/api/health`.
+5. **SES:** in SES → Verified identities (Mumbai) the domain must show *Verified* with DKIM *Successful*. Request production access (SES → Account dashboard → Request production access; mail type Transactional, website `https://thedjwedding.com`; say it sends sign-in codes and invitations to family guests who asked for them, and that bounces and complaints are handled through the configuration set). Meanwhile, for staging, verify the family mailbox: SES → Verified identities → Create identity → Email address, then click the link in the mail.
+
+**If something goes wrong:** a certificate stuck in *Pending validation* or a deploy that times out: [troubleshooting](developer/troubleshooting.md#certificate-stuck-in-pending-validation). Codes not arriving: [Email isn't going out](#email-isnt-going-out).
 
 ## Try a branch on staging
 

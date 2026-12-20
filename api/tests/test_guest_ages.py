@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+from conftest import query
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
 from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, household_contacts
 
@@ -70,11 +71,22 @@ def test_a_stated_age_gives_the_age_group_at_each_band_edge(boss, age, group):
     [("2027-01-04", "infant"), ("2022-01-05", "infant"), ("2022-01-04", "child"), ("2014-01-05", "child"),
      ("2014-01-04", "teen"), ("2009-01-05", "teen"), ("2009-01-04", "adult")],
 )
-def test_a_birth_date_gives_the_age_group_as_of_the_reference_date_today(boss, birth, group):
+def test_a_birth_date_gives_the_age_group_as_of_today_while_every_ceremony_is_date_to_be_announced(boss, dev_db, birth, group):
+    query(dev_db, "UPDATE ceremonies SET date = NULL, start_time = NULL")  # no first Ceremony date: the reference date is today
     household = create(boss)
     assert patch(boss, household, "Padma Rao", birth_date=birth).status_code == 200
     padma = guest(read(boss, household["id"]), "Padma Rao")
     assert (padma["birth_date"], padma["age_group"]) == (birth, group)
+
+
+@pytest.mark.parametrize(
+    "birth, group",  # the seed's first Ceremony is 2027-02-13 (C), 40 days after the test clock's today
+    [("2022-02-14", "infant"), ("2022-02-13", "child"), ("2014-01-05", "teen"), ("2014-02-14", "child"), ("2009-02-13", "adult")],
+)
+def test_a_birth_date_gives_the_age_group_as_of_the_first_ceremonys_date(boss, birth, group):
+    household = create(boss)
+    assert patch(boss, household, "Padma Rao", birth_date=birth).status_code == 200
+    assert guest(read(boss, household["id"]), "Padma Rao")["age_group"] == group
 
 
 def test_changing_the_band_edges_changes_age_groups_on_the_next_read_with_no_guest_write(boss):

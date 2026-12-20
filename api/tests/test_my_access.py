@@ -76,7 +76,7 @@ def test_the_super_admin_sees_each_roles_default_bundle(client):
     bundles = {b["role"]: b for b in response.json()["roles"]}
     assert list(bundles) == ["super_admin", "admin", "inviter", "coordinator"]
     assert {p["name"] for p in bundles["super_admin"]["permissions"]} == set(permissions.REGISTRY)
-    assert {p["name"] for p in bundles["inviter"]["permissions"]} == {"propose_households", "send_to_circle", "fix_contacts"}
+    assert {p["name"] for p in bundles["inviter"]["permissions"]} == {"propose_households", "send_to_circle", "fix_contacts", "edit_translations"}
     assert bundles["coordinator"]["label"] == "Coordinator"
     assert all(p["description"] for b in bundles.values() for p in b["permissions"])
 

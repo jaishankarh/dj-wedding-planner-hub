@@ -6,20 +6,23 @@
 
 A stated age is the Guest's age on the reference date. A Guest with neither is an Adult. The band
 edges come from Spec 1.2's settings (`planning_settings.bands`). The reference date is the first
-Ceremony's date; Spec 3.1 supplies Ceremonies, so until then `first_ceremony_date` is today.
+live Ceremony's date (Spec 3.1's `ceremonies.first_ceremony_date`); with no dated Ceremony (none yet, or
+every one Date to be announced) it is today.
 """
 
 from __future__ import annotations
 
 from datetime import date
 
+from . import ceremonies
 from .planning_settings import group_for
 
 
 def first_ceremony_date(conn, today: date) -> date:
-    """The one place the reference date comes from. Spec 3.1 reads the first Ceremony here (and falls back
-    to today while it is Date to be announced)."""
-    return today
+    """The one place the reference date comes from: C, the earliest date among live Ceremonies (Spec 3.1's
+    public reader), or today while there are none or every one is Date to be announced."""
+    first = ceremonies.first_ceremony_date(conn)
+    return first if first is not None else today
 
 
 def age_on(birth_date: date | None, stated_age: int | None, on: date) -> int | None:

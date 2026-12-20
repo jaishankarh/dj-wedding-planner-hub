@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, SIGN_IN_PATH } from "./api";
 import { ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
+import { useMyAccess } from "./useMyAccess";
 
 // The signed-in home: who you are, sign out, and the system status.
 
@@ -19,7 +20,7 @@ export function Home() {
   const [signingOut, setSigningOut] = useState(false);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [notice, setNotice] = useState("");
-  const [permissions, setPermissions] = useState<string[]>([]);
+  const access = useMyAccess();
 
   async function loadDevices() {
     const response = await apiFetch("/auth/sessions");
@@ -43,10 +44,6 @@ export function Home() {
     (async () => {
       const response = await apiFetch("/auth/sessions");
       if (live && response.ok) setDevices((await response.json()).sessions);
-    })().catch(() => undefined);
-    (async () => {
-      const response = await apiFetch("/my-access");
-      if (live && response.ok) setPermissions((await response.json()).permissions ?? []);
     })().catch(() => undefined);
     return () => {
       live = false;
@@ -97,11 +94,24 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
-        {permissions.includes("manage_households") && (
+        {access?.permissions.includes("manage_households") && (
           <a href="/households" onClick={(e) => { e.preventDefault(); navigate("/households"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Households
           </a>
         )}
+        {access?.permissions.includes("manage_setup") && (
+          <a href="/setup" onClick={(e) => { e.preventDefault(); navigate("/setup"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Setup
+          </a>
+        )}
+        {access?.permissions.some((p) => ["propose_schedule_change", "manage_setup", "confirm_schedule_change"].includes(p)) && (
+          <a href="/schedule-changes" onClick={(e) => { e.preventDefault(); navigate("/schedule-changes"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Schedule Changes
+          </a>
+        )}
+        <a href="/ceremonies" onClick={(e) => { e.preventDefault(); navigate("/ceremonies"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+          Ceremonies
+        </a>
         {me?.role === "super_admin" && (
           <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             People
@@ -127,6 +137,9 @@ export function Home() {
             Enter RSVPs requests
           </a>
         )}
+        <a href="/translations" onClick={(e) => { e.preventDefault(); navigate("/translations"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+          Translations
+        </a>
         <a href="/my-access" onClick={(e) => { e.preventDefault(); navigate("/my-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           My access
         </a>

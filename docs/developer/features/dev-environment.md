@@ -11,14 +11,14 @@ All from the repo root. Each is safe to run again.
 | Command | What it does |
 | :-- | :-- |
 | `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the docs site tooling (`docs-site/`), the web app's Node dependencies (`web/`) and Playwright with Chromium. The cloud environment runs and caches it; so does the `.devcontainer`. |
-| `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`) and seeds. A second run reports `up-to-date` and `already-seeded`. |
+| `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`), seeds and translates the Catalogue with the fake translator (`translate-catalogue`). A second run reports `up-to-date`, `already-seeded` and `translated: 0`. |
 | `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests, `infra/check.sh` (OpenTofu fmt/validate when `tofu` is installed, and the bootstrap IAM tests) the docs site tests and strict builds ([docs-site.md](docs-site.md)) and `npm run test:all` in `web/` (type-check, lint, unit tests, Playwright at 390 px). Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
 | `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
 | `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). `--base-url` photographs a deployed stack such as staging instead: it starts nothing and skips routes that sign in or fake `config.json` (a deployed stack has no dev outbox). See [web-shell.md](web-shell.md). |
 | `scripts/dev/status.sh [--all]` | Where the build stands, read live from GitHub (`gh` and `git` only): per epic and spec, tickets done, building, in a PR, ready or blocked (and by what), human work, open PRs with their checks, and next steps. A spec counts as building once it has the `in-progress` label, a `claude/spec-<x>-<y>` branch or an open PR. The `/status` skill (`.claude/skills/status/`) runs it and reports the next step. |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
-| `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
+| `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|translate-catalogue\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
 
 ## How it works
 
@@ -33,7 +33,7 @@ All from the repo root. Each is safe to run again.
   - `ops.py`: the ops entrypoint (`wedding-ops`).
   - `deploy_plan.py`: the Deploy Plan and `wedding-deploy-plan` CLI (see [deploys.md](deploys.md)).
 - `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
-- `.claude/settings.json`: the SessionStart hook.
+- `.claude/settings.json`: the SessionStart hook, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` so subagents that sessions and skills launch run on Sonnet (AGENTS.md).
 - `.devcontainer/devcontainer.json`: the same environment in GitHub Codespaces. It runs `scripts/dev/setup.sh` on create and `scripts/dev/session-start.sh` on every start, and forwards port 5173 (web app) for `scripts/dev/run.sh`.
 - `web/`: the web app; see [web-shell.md](web-shell.md).
 
@@ -76,6 +76,7 @@ Runs as the ops function in deployed stacks, holding the migrator credential (th
 
 **Seed sizes and settings.** `SEED_SIZE` is `standard` (default; 50 Households, used in dev) or `large` (400 Households, for staging volume checks). `FAMILY_MAILBOX` and `EMAIL_ALLOW_LIST` (comma-separated mailboxes) are needed only in staging, from SSM like any setting; the same ops command serves both. Dev needs none of them. Inspect a cast: `uv run --project api python -c "from wedding_api.seed_data import build_cast; print(len(build_cast('large').households))"`.
 
+| `translate-catalogue` | The catalogue sync ([translations.md](translations.md#the-catalogue-sync)): machine-translates new and changed Catalogue strings into Kannada, Tamil and Hindi with the configured translator (the fake in dev), marks gone keys retired, flags corrections whose English changed. Idempotent. Reports counts (`translated`, `unchanged`, `pending`, `failed`, `retired`, `unretired`, `flagged`), never text. | Never refuses; a translator failure leaves strings `pending` and still succeeds. |
 | `ensure-super-admin` | Creates the Super Admin from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_NAME`; a no-op if it exists. Dev needs no configuration (the fixed invented Super Admin). | A Super Admin with a different email exists; the configured email belongs to another account; the settings are missing or not an address. |
 
 `reset-and-seed` locks the marker row and drops the schema in the same transaction, so the check and the drop can't be separated.

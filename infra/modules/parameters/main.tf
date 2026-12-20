@@ -36,7 +36,7 @@ variable "docs_origin" {
 }
 
 variable "cookie_domain" {
-  description = "The wedding domain, so the Docs Pass cookie reaches the docs host; null until it exists."
+  description = "This environment's site host (<domain>, staging.<domain>), so the Docs Pass cookie reaches its docs host and never the other environment's; null without a domain."
   type        = string
   default     = null
 }
@@ -85,6 +85,22 @@ resource "aws_ssm_parameter" "docs_cookie_domain" {
   value = var.cookie_domain
 }
 
+# Google Cloud Translation (Spec 4.2, #166). The project id is not secret: written here with the
+# placeholder "unset" (the API then starts and every translation waits, so Guests see English) and
+# set by hand once the Google Cloud project exists; OpenTofu never overwrites it. The ops function
+# reads its own copy under ops/ for the catalogue sync. The service account key is a SecureString
+# entered by hand under both paths and never declared here, so it never reaches code or state.
+resource "aws_ssm_parameter" "google_project_id" {
+  for_each = toset([local.prefix, "${local.prefix}/ops"])
+  name     = "${each.value}/google-project-id"
+  type     = "String"
+  value    = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -108,12 +124,21 @@ output "backup_url" {
 output "entered_by_hand" {
   description = "Parameters the builder enters in SSM (#68, getting-started); never in code or state. The API won't start without them."
   value = {
-    app_url           = "${local.prefix}/database-url"
-    migrator_url      = "${local.prefix}/ops/migrator-database-url"
-    docs_pass_key     = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
-    code_hash_key     = "${local.prefix}/code-hash-key (SecureString, 32+ characters, never reused)"
-    super_admin       = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
-    backup_url        = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
-    staging_mailboxes = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
+    app_url            = "${local.prefix}/database-url"
+    migrator_url       = "${local.prefix}/ops/migrator-database-url"
+    docs_pass_key      = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
+    code_hash_key      = "${local.prefix}/code-hash-key (SecureString, 32+ characters, never reused)"
+    super_admin        = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
+    backup_url         = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
+    staging_mailboxes  = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
+    google_translation = "${local.prefix}/google-project-id (replace the placeholder unset) and google-translation-key (SecureString: the service account's JSON key), and both again under ${local.prefix}/ops/"
   }
+}
+
+output "cookie_domain" {
+  value = var.cookie_domain
+}
+
+output "email_from_domain" {
+  value = var.email_from_domain
 }

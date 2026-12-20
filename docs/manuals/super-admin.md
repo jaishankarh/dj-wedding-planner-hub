@@ -137,6 +137,10 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *No confirmation email arrived*: check spam, then ask a Tech Deputy to check `ALERT_EMAILS` holds your address and redeploy.
 - *Someone new becomes a Tech Deputy*: add their address to `ALERT_EMAILS` (GitHub → Settings → Secrets and variables → Actions → Variables), then deploy; they confirm the email AWS sends them.
 
+## The app's address
+
+The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding.com. Staging, with test data only, is at https://staging.thedjwedding.com. The domain is renewed at GoDaddy: auto-renew is on, and the family mailbox stays as its contact.
+
 ## Trying a branch from your phone
 
 **What it's for:** seeing a change on a real phone before it goes anywhere near the real site. **Deploy branch to staging** puts one branch on staging (`staging.<domain>`), with the invented seed wedding put back fresh. Nothing real is ever on staging.
@@ -406,7 +410,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 3. Say **How was this given?** and **Save**. The Guest's "Last entered by" line and the Household history record who entered it, how and when.
 4. The Age Group appears beside the Guest at once. A Guest with no birth date and no age counts as an **Adult**, so plates and seats err on the safe side.
 
-**How the Age Group is worked out:** as of the first Ceremony's date (today until Ceremonies are in the app), using the Super Admin's age bands (by default Infant under 5, Child 5–12, Teen 13–17, Adult 18 and over). A stated age is taken to be the Guest's age on that date. If the Super Admin changes the bands, every Age Group changes at once; you re-type nothing.
+**How the Age Group is worked out:** as of the first Ceremony's date (today while no Ceremony has a date yet, so it can change when the Super Admin sets the dates in Setup), using the Super Admin's age bands (by default Infant under 5, Child 5–12, Teen 13–17, Adult 18 and over). A stated age is taken to be the Guest's age on that date. If the Super Admin changes the bands, every Age Group changes at once; you re-type nothing.
 
 **A minor can't have their own phone number or email.** If you try to say a Contact is a minor's own ("Whose is it?"), or enter an age that makes a Guest who owns a Contact a minor, the app refuses with "…would make a Guest with their own phone number or email a minor". Open **Correct** on the Contact, set **Whose is it?** to **The Household's**, then enter the age.
 
@@ -549,3 +553,87 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *"Coordinators have no Quota."*: Coordinators don't propose Households. Change their Role first if they should.
 - *You lowered a Quota below what someone has already proposed*: allowed. Nothing is removed; they just can't propose more.
 - *Someone changed Role*: their own Quota stays with them between proposing Roles; without one they take the new Role's Default Quota. Moved to Coordinator, they have none (their own Quota is kept, uncounted, in case they move back).
+
+## The Setup Panel and Ceremonies
+
+**What it's for:** one place for the wedding's setup. Its first section is **Ceremonies**: each event (Haldi, Muhurtham, Reception…) with its **Ceremony Kind**, city, date, start time and venue. You can add a Ceremony and start inviting to it before its date is known: it shows as **Date to be announced** and *Venue to be announced* until a Schedule Change sets them. More sections (Places, Hotels, Vendors…) appear here as later parts of the app arrive.
+
+**Who can do it:** you, and anyone you grant **Manage Setup** (on People, Grant a Permission). Every staff person can *see* the Ceremonies, read-only, from **Ceremonies** on their home screen. Nobody can type a date, time, venue or city into a Ceremony: those change only through a Schedule Change, which only you confirm.
+
+**Steps**
+
+1. On the home screen tap **Setup**. The top card shows **C**, the first Ceremony's date (or *Date to be announced* while none has a date), and how many Ceremonies still have no date. Below it are the sections.
+2. Tap **Ceremonies**, then **Add a Ceremony**. Type its name, choose its Kind (**Marriage**, including pre-wedding rituals such as Haldi and Mehendi, or **Reception & Party**) and tap **Add Ceremony**. Its city comes from the Kind (Bengaluru or Puducherry).
+3. To rename it or change its Kind, open it and tap **Edit name and Kind**. Changing the Kind never moves the Ceremony: if the new Kind usually sits in another city, the screen says so; propose a Schedule Change if it should move.
+
+**If something goes wrong**
+
+- *"A name must be 1 to 80 characters."*: type a shorter (or any) name.
+- *"The date, time, venue and city change only through a Schedule Change."*: by design.
+- *A staff person can't see Setup*: they need Manage Setup. Everyone sees the Ceremonies list itself.
+
+### Ceremony Kinds and their default cities
+
+**What it's for:** every Ceremony belongs to a **Kind**: **Marriage** (default city Bengaluru) or **Reception & Party** (default Puducherry). A new Ceremony starts in its Kind's default city. If the families move where receptions usually happen, change the default here.
+
+**Who can do it:** only you (the `set_ceremony_kind_city` Permission, which can't be granted). Manage Setup holders see the Kinds but can't change them.
+
+**Steps:** **Setup** → **Ceremony Kinds** → **Change default city** under the Kind. Pick a suggested city or type a new one, then **Save**. The **History** below lists every change: the old and new city, who and when.
+
+**What it does not do:** it never moves a Ceremony that already exists. Only Ceremonies added afterwards start in the new city. To move an existing Ceremony, make a Schedule Change.
+
+**If something goes wrong:** *"A city must be 1 to 60 characters."*: type a shorter name. *You meant to move existing Ceremonies*: change each one with a Schedule Change.
+
+## Schedule Changes: confirming dates, times, venues and cities
+
+**What it's for:** a Ceremony's **schedule** (date, start time, venue, city) changes only when you confirm a **Schedule Change**. A wrong date sent to hundreds of families can't be taken back, so you see exactly what will change, and how many Households it reaches, before it does.
+
+**Who can do it:** only you confirm (the `confirm_schedule_change` Permission, which can't be granted). Every Admin, and anyone you gave Manage Setup, can *propose* one with a short reason.
+
+**Confirming a proposal**
+
+1. On the home screen tap **Schedule Changes**. **Waiting for you** lists proposals oldest first.
+2. Tap **Check and confirm**. The confirm screen shows each field **Now** and **After**, with the changed rows highlighted, who proposed it and why, and its **reach**: how many Households were already sent an Invitation to this Ceremony. Until Invitations go out it says the change reaches no Household.
+3. Tap **Confirm Schedule Change**. The Ceremony changes at once for everyone and the change is kept in its **Schedule history**. (Telling the Households who were already invited is a later part of the app, Spec 5.4.)
+
+**Making your own change:** open the Ceremony and tap **Change the schedule**. Change what's needed (tick *Date to be announced* to postpone with no new date; tick *Venue to be announced* to clear the venue), add a reason if you like, and tap **Check and confirm**: you get the same confirm screen. If someone's proposal was waiting for that Ceremony, yours replaces it (it shows as **Superseded**).
+
+**If something goes wrong**
+
+- *"The number of Households this reaches has changed…"*: an Invitation went out while you were looking. The screen has refreshed; check the new number and confirm again.
+- *"The schedule has changed since this was proposed…"*: the Ceremony was changed after the proposal was made, so confirming it could undo a newer decision. Make the change yourself, or ask for a new proposal.
+- *"This change has already been decided."*: it was confirmed or replaced already.
+- *"Something went wrong while confirming, so nothing changed."*: nothing was applied. Try again; if it keeps happening, ask a Tech Deputy to read the logs.
+
+## Correcting a translation
+
+**What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.
+
+**Who can:** anyone holding **Edit Translations**: every Admin, Inviter and Coordinator by default (the Super Admin can take it away). Privacy Notice and consent wording is marked **Legal wording** and needs **Edit Legal Translations** as well; without it you see that wording but can't change it.
+
+**Steps:**
+
+1. On the home screen, tap **Translations**.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
+4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
+5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.
+6. **Earlier wordings**, at the bottom, shows who changed what and when, so the family can settle a disagreement about wording.
+
+**Placeholders.** Words in braces, such as `{guest_name}` or `{ceremony}`, are filled in with each Guest's name, a Ceremony or a date. Keep every one exactly as it is in the English (you may move it within the sentence). Never translate the word inside the braces.
+
+**If it goes wrong:**
+
+- *"Not saved: keep every placeholder exactly as in the English: {guest_name}."* You removed or changed a placeholder. Put it back exactly as listed and save again. Nothing was changed.
+- *"Not saved: type the wording first."* The box was empty.
+- *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
+- *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
+- A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).
+
+### Who holds Edit Translations
+
+You hold Edit Translations and Edit Legal Translations, as you hold every Permission. At the bottom of **Translations** you choose **who holds Edit Translations by default**: Admin, Inviter and Coordinator are ticked at first.
+
+- **To take it from everyone in a Role**, untick the Role and tap **Save**. It applies on their next tap.
+- **To take it from one person**: a Role's default can't be removed from just one person (as with Enter RSVPs). Untick their Role, then on **People** grant Edit Translations to each person of that Role who should keep it. If the one person had it by a grant, revoke that grant on People as usual.
+- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a change there is a new wording version of that notice.

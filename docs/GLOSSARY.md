@@ -98,6 +98,12 @@ Every value the Super Admin can override, listed once with its plain-English lab
 **Enter RSVPs**:
 The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
 
+**Edit Translations**:
+The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on the translation edit screen. Every Admin, Inviter and Coordinator holds it by default; the Super Admin chooses which Roles do, and grants it to anyone else.
+
+**Edit Legal Translations**:
+The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A change is a new wording version.
+
 **Enter RSVPs Request**:
 An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
 _Avoid_: access request, permission request
@@ -121,14 +127,14 @@ How many Households (not people) one proposer may put forward, set by the Super 
 ## Ceremonies & Invitations
 
 **Ceremony**:
-One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date.
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date. A Ceremony is **dated** once it has a date (a venue still to be announced doesn't matter). Its schedule may also carry an optional **start time** (Indian Standard Time; no end time).
 _Avoid_: Function, event
 
 **Ceremony Update**:
 A Household-level Guest Notice telling Households already sent an Invitation to a Ceremony that its schedule has been set or changed, with the Household Link and any updated Ceremony Asset. Not a new Invitation. Emailed automatically when the Super Admin confirms the Schedule Change; every Household it did not reach (no email, bounced, postal only) stays marked as needing one until it is sent from a Notice Run or marked done.
 
 **Schedule Change**:
-Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out.
+Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out. It is **Proposed** while it waits for the Super Admin (at most one per Ceremony) and **Confirmed** once the Super Admin applies it; confirmed ones are the Ceremony's schedule history. Its **reach** is the number of Households already sent an Invitation to the Ceremony: the people a confirmed change will need to tell.
 _Avoid_: Reschedule, date change
 
 **Ceremony Kind**:
@@ -149,6 +155,14 @@ _Avoid_: Medium, method
 
 **Preferred Language**:
 The language a Household reads best: English, Kannada, Tamil or Hindi. Its Household Link, Guest Links and the messages sent to it use that language; anyone on the link can switch it. Staff screens are English only.
+
+**Catalogue**:
+The English source of every fixed Guest-facing string (labels, help, errors, message templates), each with a key, a note on where it appears and named placeholders for anything that comes from data. Guest pages and Guest messages take their words only from it; each string is machine-translated once into Kannada, Tamil and Hindi, and shows in English until it is.
+_Avoid_: String table, locale file, i18n file
+
+**Translation Correction**:
+A staff member's fix to the machine translation of one string in one language. It wins over the machine translation, survives later re-translation, is flagged for a second look if the English later changes, and can be put back to the machine translation. Every correction is kept with who made it and when.
+_Avoid_: Override, manual translation, review
 
 **Preferred Channel**:
 The Channel a Household is best reached on; the default suggestion when sending.
@@ -200,7 +214,7 @@ The date by which an Admin wants each Ceremony's answers, by default three weeks
 What is on offer in each city: its Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types.
 
 **Setup Panel**:
-Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change.
+Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change. Each area of the panel (Ceremonies, Places, Hotels…) is a **Setup section**, shown only to people holding the Permission it needs.
 
 ## Links & RSVP
 
@@ -208,10 +222,10 @@ Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city,
 A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household.
 
 **Household Link**:
-The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone and adds people.
+The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone, adds people, and gives details, notes and uploads for any of its Guests.
 
 **Guest Link**:
-The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Can change only that Guest's own attendance, Stay Window and ticket uploads.
+The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household just as the Household Link can (ADR-022, 2026-12-20).
 
 **Itinerary**:
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others. The source of truth for every Guest Notice, and downloadable as a calendar file.
@@ -220,7 +234,7 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
 **Travel Need**:
-Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Admins and holders of Enter RSVPs can change them on the Guest's behalf.
+Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
@@ -332,8 +346,12 @@ What one Side owes the other once every Expense's Payers are compared with its B
 **Ops Event**:
 A permanent, timestamped fact a Coordinator records, such as picked up, no-show, arrived or checked in (with the room number the Hotel gave). A Guest's on-the-ground status is derived from these and never overwritten.
 
+**Installable Web App**:
+The web app added to a phone's home screen from the browser, so it opens like an app and its Coordinator screens work without signal. The same app as in the browser, with every feature; a Capacitor Android build is deferred (ADR-003).
+_Avoid_: PWA, native app, mobile app
+
 **Offline Action Queue**:
-Ops Events recorded without signal, held on the Coordinator's phone until they reconnect.
+Ops Events recorded without signal, held on the Coordinator's phone (in the browser's storage) until they reconnect.
 
 **Ops Conflict**:
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.

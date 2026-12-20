@@ -164,8 +164,9 @@ def test_each_role_has_only_its_own_everyday_abilities(make_client):
         held[key] = set(my_access(person)["permissions"])
 
     assert {"manage_households", "assign_coordinators"} <= held["admin-1"]
-    assert {"propose_households", "send_to_circle", "fix_contacts"} == held["inviter-1"]
-    assert {"view_day", "record_ops_events", "view_driver_details"} == held["coordinator-1"]
+    # Every staff Role also corrects translations by default (Spec 4.2).
+    assert {"propose_households", "send_to_circle", "fix_contacts", "edit_translations"} == held["inviter-1"]
+    assert {"view_day", "record_ops_events", "view_driver_details", "edit_translations"} == held["coordinator-1"]
 
 
 @pytest.fixture

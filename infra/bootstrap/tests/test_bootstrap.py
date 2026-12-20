@@ -49,6 +49,21 @@ def tagged(env: str) -> dict:
     return {"aws:ResourceTag/wedding-env": env}
 
 
+# The wedding domain's hosted zone, made by the bootstrap (#225). The model leaves the id
+# as a reference, which is exactly what the policies must name.
+WEDDING_ZONE = "arn:aws:route53:::hostedzone/<aws_route53_zone.wedding.zone_id>"
+OTHER_ZONE = "arn:aws:route53:::hostedzone/ZOTHER"
+
+
+def records(*names: str, types: tuple = ("A",)) -> dict:
+    """The condition keys Route 53 sends with ChangeResourceRecordSets."""
+    return {
+        "route53:ChangeResourceRecordSetsNormalizedRecordNames": list(names),
+        "route53:ChangeResourceRecordSetsRecordTypes": list(types),
+        "route53:ChangeResourceRecordSetsActions": ["UPSERT"],
+    }
+
+
 class ProductionTrust(unittest.TestCase):
     role = ROOT.role(PRODUCTION)
 
@@ -253,12 +268,11 @@ class StagingPermissions(unittest.TestCase):
         self.assertFalse(self.role.can("s3:PutObject", "arn:aws:s3:::wedding-production-docs-1/index.html"))
 
     def test_staging_dns_records_only(self):
-        zone = "arn:aws:route53:::hostedzone/Z1"
-        records = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
-        self.assertTrue(self.role.can("route53:ChangeResourceRecordSets", zone, {records: ["staging.example.com"]}))
-        self.assertFalse(self.role.can("route53:ChangeResourceRecordSets", zone, {records: ["example.com"]}))
+        zone = WEDDING_ZONE
+        self.assertTrue(self.role.can("route53:ChangeResourceRecordSets", zone, records("staging.thedjwedding.com")))
+        self.assertFalse(self.role.can("route53:ChangeResourceRecordSets", zone, records("thedjwedding.com")))
         self.assertFalse(self.role.can("route53:ChangeResourceRecordSets", zone,
-                                       {records: ["staging.example.com", "www.example.com"]}))
+                                       records("staging.thedjwedding.com", "www.thedjwedding.com")))
 
 
 class ProductionPermissions(unittest.TestCase):
@@ -485,6 +499,122 @@ class RegionStateAndSecrets(unittest.TestCase):
             self.assertNotIn(rtype, ROOT.resources)
         for name in ROOT.variables:
             self.assertNotRegex(name, r"(?i)token|secret|password|key")
+
+
+class WeddingDomain(unittest.TestCase):
+    """The wedding domain's DNS and mail identity live in the bootstrap (#225): account-wide,
+    shared by both stacks, applied from CloudShell."""
+
+    r = ROOT.resources
+
+    def test_domain_is_thedjwedding_com(self):
+        self.assertEqual(ROOT.variables["domain"], "thedjwedding.com")
+
+    def test_hosted_zone_for_the_domain_is_kept(self):
+        zone = self.r["aws_route53_zone"]["wedding"]
+        self.assertEqual(ROOT.resolve(zone["name"]), "thedjwedding.com")
+        self.assertIs(zone["lifecycle"][0]["prevent_destroy"], True)
+
+    def test_outputs_the_zone_id_and_the_four_nameservers(self):
+        outputs = {k: v for block in ROOT.raw["output"] for k, v in block.items()}
+        self.assertEqual(outputs["wedding_zone_id"]["value"], "${aws_route53_zone.wedding.zone_id}")
+        self.assertEqual(outputs["nameservers"]["value"], "${aws_route53_zone.wedding.name_servers}")
+
+    def test_caa_allows_only_amazon_and_no_wildcards(self):
+        caa = [b for b in self.r["aws_route53_record"].values() if b["type"] == "CAA"]
+        self.assertEqual(len(caa), 1)
+        self.assertEqual(ROOT.resolve(caa[0]["name"]), "thedjwedding.com")
+        values = ROOT.resolve(caa[0]["records"])
+        issuers = {v.split(" ", 2)[2].strip('\\"') for v in values if " issue " in v}
+        self.assertEqual(issuers, {"amazon.com", "amazontrust.com", "awstrust.com", "amazonaws.com"})
+        self.assertIn('0 issuewild ";"', [v.replace('\\"', '"') for v in values])
+
+    def test_ses_identity_for_the_domain_with_dkim(self):
+        identity = self.r["aws_sesv2_email_identity"]["wedding"]
+        self.assertEqual(ROOT.resolve(identity["email_identity"]), "thedjwedding.com")
+        dkim = self.r["aws_route53_record"]["dkim"]
+        self.assertEqual(dkim["count"], 3)
+        self.assertEqual(dkim["type"], "CNAME")
+        self.assertIn("._domainkey.", dkim["name"])
+        self.assertIn("dkim.amazonses.com", dkim["records"][0])
+
+    def test_custom_mail_from_with_mx_and_spf(self):
+        mail_from = self.r["aws_sesv2_email_identity_mail_from_attributes"]["wedding"]
+        self.assertEqual(ROOT.resolve(mail_from["mail_from_domain"]), "mail.thedjwedding.com")
+        mx = self.r["aws_route53_record"]["mail_from_mx"]
+        self.assertEqual(ROOT.resolve(mx["name"]), "mail.thedjwedding.com")
+        self.assertEqual(ROOT.resolve(mx["records"]), ["10 feedback-smtp.ap-south-1.amazonses.com"])
+        spf = self.r["aws_route53_record"]["mail_from_spf"]
+        self.assertEqual(spf["type"], "TXT")
+        self.assertEqual(ROOT.resolve(spf["records"]), ["v=spf1 include:amazonses.com ~all"])
+
+    def test_dmarc_reports_only_with_none_policy_and_no_address_in_the_repo(self):
+        dmarc = self.r["aws_route53_record"]["dmarc"]
+        self.assertEqual(ROOT.resolve(dmarc["name"]), "_dmarc.thedjwedding.com")
+        self.assertIn("v=DMARC1; p=none", ROOT.locals["dmarc"])
+        self.assertEqual(ROOT.variables["dmarc_report_email"], "")
+        text = "\n".join(p.read_text() for p in ROOT.files)
+        self.assertNotRegex(text, r"mailto:[^$]")
+
+
+class DomainPermissions(unittest.TestCase):
+    """Deploys write their own hosts' records in the wedding zone only; the zone itself and
+    the bootstrap's mail and CAA records are the bootstrap's (#225)."""
+
+    staging = ROOT.role(STAGING)
+    production = ROOT.role(PRODUCTION)
+    plan = ROOT.role(PLAN)
+    change = "route53:ChangeResourceRecordSets"
+
+    def test_production_writes_its_hosts_and_certificate_records(self):
+        p = self.production
+        self.assertTrue(p.can(self.change, WEDDING_ZONE, records("thedjwedding.com", types=("A", "AAAA"))))
+        self.assertTrue(p.can(self.change, WEDDING_ZONE, records("docs.thedjwedding.com")))
+        self.assertTrue(p.can(self.change, WEDDING_ZONE, records("_abc.docs.thedjwedding.com", types=("CNAME",))))
+
+    def test_staging_writes_its_certificate_records(self):
+        s = self.staging
+        self.assertTrue(s.can(self.change, WEDDING_ZONE, records("_abc.staging.thedjwedding.com", types=("CNAME",))))
+        self.assertTrue(s.can(self.change, WEDDING_ZONE, records("_abc.docs.staging.thedjwedding.com", types=("CNAME",))))
+
+    def test_no_deploy_writes_records_in_another_zone(self):
+        for role in (self.staging, self.production):
+            self.assertFalse(role.can(self.change, OTHER_ZONE, records("staging.thedjwedding.com")))
+
+    def test_no_deploy_touches_the_mail_or_caa_records(self):
+        for role in (self.staging, self.production):
+            for name, kind in (("thedjwedding.com", "CAA"), ("mail.thedjwedding.com", "MX"),
+                               ("mail.thedjwedding.com", "TXT"), ("_dmarc.thedjwedding.com", "TXT"),
+                               ("abc._domainkey.thedjwedding.com", "CNAME"), ("thedjwedding.com", "NS"),
+                               ("staging.thedjwedding.com", "TXT")):
+                self.assertFalse(role.can(self.change, WEDDING_ZONE, records(name, types=(kind,))), (name, kind))
+
+    def test_no_deploy_creates_or_deletes_a_zone(self):
+        for role in (self.staging, self.production):
+            for action in ("route53:DeleteHostedZone", "route53:CreateHostedZone"):
+                self.assertFalse(role.can(action, WEDDING_ZONE), action)
+
+    def test_staging_requests_certificates_in_us_east_1_tagged_staging(self):
+        us = {"aws:RequestedRegion": "us-east-1"}
+        s = self.staging
+        self.assertTrue(s.can("acm:RequestCertificate", "*", {**us, "aws:RequestTag/wedding-env": "staging"}))
+        self.assertTrue(s.can("acm:DescribeCertificate", "arn:aws:acm:us-east-1:111122223333:certificate/c",
+                              {**us, **tagged("staging")}))
+        self.assertFalse(s.can("acm:RequestCertificate", "*", {**us, "aws:RequestTag/wedding-env": "production"}))
+        self.assertFalse(s.can("acm:DeleteCertificate", "arn:aws:acm:us-east-1:111122223333:certificate/p",
+                               {**us, **tagged("production")}))
+        self.assertFalse(s.can("acm:RequestCertificate", "*",
+                               {"aws:RequestedRegion": "eu-west-1", "aws:RequestTag/wedding-env": "staging"}))
+
+    def test_production_certificates_only_in_us_east_1_or_mumbai(self):
+        self.assertTrue(self.production.can("acm:RequestCertificate", "*", {"aws:RequestedRegion": "us-east-1"}))
+        self.assertFalse(self.production.can("acm:RequestCertificate", "*", {"aws:RequestedRegion": "eu-west-1"}))
+
+    def test_plan_reads_records_and_certificates_and_changes_nothing(self):
+        us = {"aws:RequestedRegion": "us-east-1"}
+        self.assertTrue(self.plan.can("route53:ListResourceRecordSets", WEDDING_ZONE))
+        self.assertTrue(self.plan.can("acm:DescribeCertificate", "arn:aws:acm:us-east-1:111122223333:certificate/c", us))
+        self.assertFalse(self.plan.can(self.change, WEDDING_ZONE, records("staging.thedjwedding.com")))
 
 
 if __name__ == "__main__":

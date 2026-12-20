@@ -182,9 +182,9 @@ Other failures:
 
 **What you see:** every step passes up to `smoke`, which fails on `api/health` (HTTP 502); the API's log shows a traceback through `build_providers` → `check_choices`.
 
-**Why:** with `EMAIL_PROVIDER=aws` the API refuses to start without `EMAIL_FROM_DOMAIN`, and the stack wrote `/wedding/<env>/email-from-domain` only once the wedding domain existed (#96). Before that, staging couldn't start.
+**Why:** with `EMAIL_PROVIDER=aws` the API refuses to start without `EMAIL_FROM_DOMAIN`, and the stack wrote `/wedding/<env>/email-from-domain` only once the wedding domain existed (since wired, #225). Before that, staging couldn't start.
 
-**Fixed (2026-12-20):** the stack always writes it: the domain, else the placeholder `email.invalid`. Until the domain exists, SES refuses every send, so **staff can't get sign-in codes on staging** yet; health, the seed and the app shell work. Never enter this parameter by hand: the stack owns it and the next apply would fail on a parameter that already exists.
+**Fixed (2026-12-20):** the stack always writes it: the domain, else the placeholder `email.invalid`. While `WEDDING_DOMAIN` is unset, SES refuses every send, so **staff can't get sign-in codes on staging**; health, the seed and the app shell work. Never enter this parameter by hand: the stack owns it and the next apply would fail on a parameter that already exists.
 
 ## A staging deploy fails at `reset-and-seed`: "the environment marker says nothing"
 
@@ -214,9 +214,34 @@ Other failures:
 
 **What you see:** opening a docs link bounces between the docs host and the app host, or a signed-in person gets the friendly "isn't open to you" page.
 
-**Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the wedding domain; the browser drops it). (2) **Clock skew:** the app stamps the pass's expiry and CloudFront judges it, so a skew of a few minutes between the two shortens or lengthens a pass, and a larger one makes every pass look expired the moment it arrives, which loops. AWS keeps both clocks right; suspect it only after the key and cookie domain are ruled out, and compare the app's and the edge's view of the time in `docs-site/edge/edge.test.mjs` (expiry is judged to the second). A reader's own phone clock does not matter. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
+**Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the environment's site host, `thedjwedding.com` or `staging.thedjwedding.com`; the browser drops it). (2) **Clock skew:** the app stamps the pass's expiry and CloudFront judges it, so a skew of a few minutes between the two shortens or lengthens a pass, and a larger one makes every pass look expired the moment it arrives, which loops. AWS keeps both clocks right; suspect it only after the key and cookie domain are ruled out, and compare the app's and the edge's view of the time in `docs-site/edge/edge.test.mjs` (expiry is judged to the second). A reader's own phone clock does not matter. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
 
 **Fix:** check the key-value store holds the key the app signs with ([rotation](features/docs-pass.md#rotating-the-key)), the cookie domain, and `docs-origin`. Work out which side is wrong with `node --test docs-site/edge/edge.test.mjs` and the vectors, which prove the two agree.
+
+## Certificate stuck in Pending validation
+
+**What you see:** a deploy's `apply-infra` runs for a long time and fails after 45 minutes waiting for the certificate; in the ACM console (region **us-east-1**) the certificate is *Pending validation*.
+
+**Why:** ACM can't see its validation records. (1) The nameservers aren't delegated: GoDaddy still points somewhere else. (2) `WEDDING_ZONE_ID` is unset or wrong, so the stack wrote no records, or wrote them in another zone. (3) A CAA record elsewhere forbids Amazon (the bootstrap's apex CAA allows it).
+
+**Fix:** run `dig NS thedjwedding.com +short`: it must show the four `awsdns` names from the bootstrap's `nameservers` output, otherwise fix them at GoDaddy and wait. Check `WEDDING_ZONE_ID` equals the `wedding_zone_id` output. With no zone id, add the records from the `certificate_validation_records` output by hand. Then run the deploy again ([steps](../RUNBOOK.md#move-the-domains-dns-to-route-53)).
+
+## SES still in the sandbox
+
+**What you see:** sign-in codes or invitations reach some addresses and not others; the logs show `sign-in code not sent`; SES → Account dashboard says the account is in the sandbox.
+
+**Why:** a new SES account sends only to verified addresses, at most 200 a day. Production access is requested per region.
+
+**Fix:** request production access in **Mumbai (`ap-south-1`)**: [steps](../RUNBOOK.md#move-the-domains-dns-to-route-53) (step 5). Meanwhile, for staging, verify the family mailbox as an SES email identity (SES → Verified identities → Create identity → Email address, click the link) so staging's codes arrive. See also [Email isn't going out](../RUNBOOK.md#email-isnt-going-out).
+
+## Web tests fail now and then with `SyntaxError: "undefined" is not valid JSON`
+
+**Symptom:** `scripts/dev/test-all.sh` (or CI) fails one web unit test that checks a request body after a click, and it passes when run alone.
+
+**Cause:** the app's fetch wrapper hashes a write's body (`crypto.subtle`, async) before sending it, so the request can be recorded a moment after the click. A test that reads the recorded calls straight after the click finds nothing when the machine is busy.
+
+**Fix:** wait for the request: `const put = await sent(calls, (c) => c.path === "/api/..." && c.init?.method === "PUT");` from `web/src/test-calls.ts` (#177). See [web shell](features/web-shell.md#known-issues).
+
 
 ## Web unit tests fail now and then: `"undefined" is not valid JSON`, or a value the test just changed is old
 

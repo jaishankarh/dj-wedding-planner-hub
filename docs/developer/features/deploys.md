@@ -27,7 +27,7 @@ The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deplo
 
 - `api/src/wedding_api/deploy_plan.py`: `plan(request, facts) -> dict`, pure (no database, network or clock; "today" is a fact), plus the CLI `wedding-deploy-plan` (`[project.scripts]` in `api/pyproject.toml`).
 - Steps always come in this order; a stopped plan has none:
-  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` (with `backup` right before it, see the rules) / `skip-migrations-rollback`, then `ensure-super-admin` (not on a rollback), `switch-api`, `publish-web`, `smoke`.
+  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` (with `backup` right before it, see the rules) / `skip-migrations-rollback`, then `ensure-super-admin` and `translate-catalogue` (neither on a rollback), `switch-api`, `publish-web`, `smoke`.
 
 ### CLI
 
@@ -410,14 +410,16 @@ Production plans leave the step out when the production image for the commit exi
 
 `tofu init -input=false -backend-config=bucket=<state bucket>` (once per run), then `tofu apply -input=false -auto-approve -var image_uri=<registry>:<commit> -var backup_image_uri=<backup registry>:<commit>` in `infra/<env>` (the backup variable only when the root declares it: a rollback applies the target commit's `infra/`, and a root from before Spec 0.3 would refuse it). When `TF_VAR_alert_emails` (the `ALERT_EMAILS` repository variable) is empty it first prints `warning: ALERT_EMAILS is empty: the alerts topic emails nobody`. The image only matters when the functions are first created: `image_uri` and `RELEASE` are in `ignore_changes`, so on every later run the steps below set them. A failing apply stops the run before the database is touched.
 
-### reset-and-seed, migrate, ensure-super-admin
+### reset-and-seed, migrate, ensure-super-admin, translate-catalogue
 
 1. Points the ops function (`ops_function`) at `<registry>:<commit>` with `RELEASE=<commit>`, once per run, so the command runs the Release's code and migrations (`set_function_image`: update the image, wait, set `RELEASE` keeping the other variables, wait).
 2. Invokes it with `{"command": "<step>"}` and prints the report.
 
 A failed invocation (`FunctionError`) fails the run with the report: from `{"statusCode":500,"body":"<report>"}` (the ops handler behind the Web Adapter) it shows the body; from Lambda's own `{"errorMessage", "errorType"}` (a timeout) those. So `reset-and-seed` refused by a production Environment Marker reads `FAIL reset-and-seed: the ops function failed (Unhandled): {"command": "reset-and-seed", "result": "refused", ...}`, and nothing after it runs.
 
-`skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin`.
+`skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin` and `translate-catalogue`.
+
+`translate-catalogue` (Spec 4.2, #165) runs the catalogue sync after the database step and before `switch-api`, so new and changed Catalogue strings are translated before the new API goes live. It succeeds even when the translator fails (strings are left pending and shown in English; the report counts them), so Google being down never stops a deploy. A rollback skips it: the older Release's keys were kept (retired, never deleted), so it finds its text as it is. See [translations.md](translations.md#the-catalogue-sync).
 
 ### backup
 
@@ -500,7 +502,7 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 - **Fixed: "Add the run to the summary" failed when the runner never ran.** The step runs on `always()` and `cat`s `run.txt`, which only "Run the plan" wrote; a run that failed earlier (an OIDC error, a stopped plan's input error) also failed the summary step with `No such file or directory`, burying the real failure. Every deploy job now starts with "Start the runner log" (`: > "$RUNNER_TEMP/run.txt"`), and `test_deploy_production_workflow.py` checks it in all three deploy workflows. See [troubleshooting](../troubleshooting.md#a-deploy-run-also-fails-at-add-the-run-to-the-summary).
 - Until the human setup is done (#96, #68, #80), every push to `main` starts a staging deploy that fails at its first AWS step (OIDC, or the database step without the Supabase credentials). That is expected; the docs job fails the same way until the role works.
 - A stopped `main-to-staging` plan shows as a failed run (the runner refuses a stopped plan), so a red CI on `main` gives a red staging deploy too, whose summary names the checks.
-- The stack's domain variables (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) aren't passed by the workflow yet: they arrive with the domain (#66), until then staging is served on its CloudFront address, which the runner prints at the end (`<url> is staging at Release <commit>`).
+- The stack's domain variables are passed by every deploy workflow and CI's `tofu-plan` step, on the step that runs the plan (like `ALERT_EMAILS`): `TF_VAR_domain` from the repository variable `WEDDING_DOMAIN` and `TF_VAR_zone_id` from `WEDDING_ZONE_ID` (#225, `api/tests/test_wedding_domain_workflows.py`). Unset, the stack has no domain and is served on its CloudFront address. Once set, the stack's `url` output is the domain address, so the smoke check and the line the runner prints at the end (`<url> is staging at Release <commit>`) use it; `cloudfront_url` stays available. Set them only after the nameservers are delegated ([steps](../../RUNBOOK.md#move-the-domains-dns-to-route-53)), or the first apply waits for a certificate that cannot validate.
 - Concurrency queues at most one waiting run per group: a running staging deploy is never cancelled, but a third run started while a second waits cancels the waiting second (GitHub's behaviour with `cancel-in-progress: false`). Start it again afterwards.
 - `scripts/dev/screenshots.sh --base-url` can only take signed-out screens of a deployed stack (no dev outbox to read a code from).
 - The runner's AWS half has only run against fakes, moto and Stubber; the first staging deploy (#104) is its first real run.

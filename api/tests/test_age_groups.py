@@ -3,7 +3,10 @@
 from datetime import date
 
 import pytest
+import sqlalchemy as sa
 
+from conftest import query
+from staff_harness import dev_db  # noqa: F401
 from wedding_api.age_groups import age_group, age_on, first_ceremony_date
 
 EDGES = {"child_from": 5, "teen_from": 13, "adult_from": 18}
@@ -55,6 +58,57 @@ def test_other_band_edges_change_the_groups():
     assert age_group({"child_from": 3, "teen_from": 10, "adult_from": 16}, None, 15, REF) == "teen"
 
 
-def test_the_first_ceremony_date_is_today_until_ceremonies_exist():
-    today = date(2027, 1, 4)
-    assert first_ceremony_date(None, today) == today
+TODAY = date(2027, 1, 4)
+
+
+def engine_of(url):
+    from wedding_api.db import create_engine
+
+    return create_engine(url)
+
+
+def test_the_reference_date_is_the_first_ceremonys_date_from_spec_3_1(dev_db):
+    engine = engine_of(dev_db)
+    with engine.connect() as conn:
+        assert first_ceremony_date(conn, TODAY) == date(2027, 2, 13)  # the seed's C
+    query(dev_db, "UPDATE ceremonies SET date = '2027-04-01' WHERE date = '2027-02-13'")
+    with engine.connect() as conn:
+        assert first_ceremony_date(conn, TODAY) == min(
+            r[0] for r in conn.execute(sa.text("SELECT date FROM ceremonies WHERE date IS NOT NULL AND removed_at IS NULL"))
+        )
+    engine.dispose()
+
+
+def test_a_removed_ceremony_does_not_set_the_reference_date(dev_db):
+    query(dev_db, "UPDATE ceremonies SET removed_at = now(), removed_by = created_by WHERE date = '2027-02-13'")
+    engine = engine_of(dev_db)
+    with engine.connect() as conn:
+        assert first_ceremony_date(conn, TODAY) > date(2027, 2, 13)
+    engine.dispose()
+
+
+def test_with_no_ceremony_or_only_date_to_be_announced_the_reference_date_is_today(dev_db):
+    engine = engine_of(dev_db)
+    query(dev_db, "UPDATE ceremonies SET date = NULL, start_time = NULL")  # every Ceremony Date to be announced
+    with engine.connect() as conn:
+        assert first_ceremony_date(conn, TODAY) == TODAY
+    query(dev_db, "DELETE FROM schedule_changes")
+    query(dev_db, "DELETE FROM ceremonies")
+    with engine.connect() as conn:
+        assert first_ceremony_date(conn, TODAY) == TODAY
+    engine.dispose()
+
+
+def test_a_stated_age_group_follows_the_first_ceremony_date_when_a_ceremony_moves(dev_db):
+    """A birth date that is a Child on today but a Teen by the first Ceremony."""
+    engine = engine_of(dev_db)
+    birth = date(2014, 6, 1)  # 12 on 2027-01-04, 13 on 2027-06-01 or later
+    query(dev_db, "UPDATE ceremonies SET date = '2027-07-01' WHERE date IS NOT NULL")
+    with engine.connect() as conn:
+        on = first_ceremony_date(conn, TODAY)
+        assert on == date(2027, 7, 1)
+        assert age_group(EDGES, birth, None, on) == "teen"
+    query(dev_db, "UPDATE ceremonies SET date = NULL, start_time = NULL")
+    with engine.connect() as conn:
+        assert age_group(EDGES, birth, None, first_ceremony_date(conn, TODAY)) == "child"
+    engine.dispose()

@@ -25,3 +25,19 @@ variable "github_repository_id" {
   type        = string
   default     = "1495441903"
 }
+
+# The wedding domain (#225): registered at GoDaddy, its DNS in the Route 53 zone below
+# (dns.tf). Not secret; the stacks get it from the WEDDING_DOMAIN repository variable.
+variable "domain" {
+  description = "The wedding domain, registered at GoDaddy; its DNS is the Route 53 zone this root makes."
+  type        = string
+  default     = "thedjwedding.com"
+}
+
+# The family mailbox, typed in at apply time (TF_VAR_dmarc_report_email) and never written
+# in the repo. Empty publishes DMARC with no reports.
+variable "dmarc_report_email" {
+  description = "Where DMARC aggregate reports go (the family mailbox); empty means no reports."
+  type        = string
+  default     = ""
+}
