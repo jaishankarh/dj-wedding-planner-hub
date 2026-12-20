@@ -176,13 +176,35 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 - *Stopped: "Change Freeze since …: contract migration … can't ship"*: see [Change freeze](#change-freeze). Forcing doesn't help.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
 - *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable. Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
-- *A step fails* (`FAIL <step>: <why>`): the old Release keeps running unless the failure came after `switch-api`; fix forward, or roll back (below).
+- *A step fails* (`FAIL <step>: <why>`): the run is red. The old Release keeps running unless the failure came at `switch-api` or after (`publish-web`, `smoke`); then the log comment has a ready-to-run **Roll back?** section. Fix forward, or [roll back](#roll-back-a-bad-release).
 - *After the first production deploy*: set the repository variable `PRODUCTION_BASE_URL` to production's address (GitHub → Settings → Secrets and variables → Actions → Variables), so CI's `release-compat` check starts protecting the live Release; until then it passes saying "no production stack yet". If `release-compat` fails on a pull request, see [troubleshooting](developer/troubleshooting.md#ci-release-compat-fails).
 - *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
 
 ## Roll back a bad release
 
-GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main` (the Production deploy log shows which Release was live before). Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
+Rolling back is a [Deploy production](#deploy-production) run with an earlier commit on `main`. It reuses that Release's production image if it still exists (else builds it), skips migrations when the database is newer than that code (`skip-migrations-rollback`, no `ensure-super-admin`) and never touches the database. Migrations are written so the previous Release still works (ADR-020); never roll back the database by hand. Nothing rolls back by itself: a person always starts it.
+
+**Which commit:** when a run fails at `switch-api`, `publish-web` or `smoke`, its Production deploy log comment has a **Roll back?** section naming the Release that was live before, with the full commit and the commands below filled in. Otherwise read the log's earlier comments: the last **Deployed to production** before the bad one.
+
+**The builder:** tell Claude in chat "roll back prod". Claude posts one line (what goes back, which commit) and runs the dispatch below.
+
+**A Tech Deputy, from GitHub mobile:**
+
+1. The GitHub app → the repository → **Actions** → **Deploy production** → **Run workflow**.
+2. Leave "Use workflow from" on `main`. In **commit**, paste the full commit from the log comment. **requested_by** and **reason** are optional (e.g. `Roll back: smoke check failed on abc1234`); **force** stays off.
+3. Press **Run workflow**, open the run and wait for green (about 10 to 20 minutes). Its summary's plan says `skip-migrations-rollback` when the database is newer than that code, and lists no `build-image` when the image was reused.
+4. Check: open the site; the run's last line and the new log comment name the old Release.
+
+**An agent:** the [Deploy production](#deploy-production) dispatch with `inputs[commit]=<previous good commit>` and a reason saying it is a roll back.
+
+**If something goes wrong**
+
+- *Stopped: "production deploys only from a commit on main"*: the commit isn't on `main` (e.g. a branch commit). Pick one from the log.
+- *Stopped: "required checks did not pass"*: the old commit's checks are missing or failed (e.g. too old for its check results to be kept). Only with the builder's "force prod", tick **force**.
+- *The log comment says there is nothing to roll back to*: it was the first Release, or the same commit was redeployed. Fix forward.
+- *The rollback's smoke check fails too*: the fault is probably outside the code (database, AWS, CloudFront): [read the logs](#something-is-failing-read-the-logs) and [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
+
+Staging is only for testing and never holds real Guests.
 
 ## Forced deploy (checks failing, fix is urgent)
 

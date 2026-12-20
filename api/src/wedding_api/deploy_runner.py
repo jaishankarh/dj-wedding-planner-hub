@@ -5,11 +5,14 @@ deploy workflow calls it with the plan's JSON:
 
     wedding-deploy-run PLAN.json --state-bucket BUCKET [--only build-web,publish-web]
                        [--web-bucket B] [--distribution-id D] [--base-url URL]
-                       [--web-dir web] [--api-dir api] [--infra-dir infra] [--dry-run]
+                       [--web-dir web] [--api-dir api] [--infra-dir infra]
+                       [--failed-step-file PATH] [--dry-run]
 
 Steps are run in the plan's order, each by name from STEPS. Before anything runs, every
 step to run must be implemented and its settings given, else nothing runs. A failing
-step stops the run: it prints `FAIL <step>: <why>` and the steps not run, and exits 1.
+step stops the run: it prints `FAIL <step>: <why>` and the steps not run, and exits 1;
+with --failed-step-file it also writes that step's name there (empty after a run where
+none failed), for the Production deploy log's roll back suggestion (#109).
 Usage errors (bad plan, missing settings, unknown steps) exit 2. --dry-run prints what
 each step would do and touches nothing (no commands, no files, no AWS).
 
@@ -175,6 +178,9 @@ class Settings:
     base_url: str | None = None
     smoke_attempts: int = 6
     smoke_interval: float = 10.0
+    # Given: holds the failed step's name after a failed run, else nothing (the Production
+    # deploy log's roll back suggestion, #109).
+    failed_step_file: Path | None = None
 
 
 @dataclass
@@ -587,6 +593,8 @@ def run(
         return INVALID
 
     ctx = Context(environment, release, settings, cloud, commands, out, smoke=smoke, sleep=sleep)
+    if not dry_run:
+        _record_failed_step(settings, "")
     ctx.say(f"{'dry run: ' if dry_run else ''}{environment} at Release {release}: {', '.join(steps)}")
     for i, name in enumerate(steps):
         step = STEPS[name]
@@ -600,11 +608,17 @@ def run(
             step.execute(ctx)
         except StepFailed as error:
             ctx.say(f"FAIL {name}: {error}")
+            _record_failed_step(settings, name)
             if steps[i + 1 :]:
                 ctx.say(f"not run: {', '.join(steps[i + 1 :])}")
             return FAILED
         ctx.say(f"ok   {name}")
     return 0
+
+
+def _record_failed_step(settings: Settings, name: str) -> None:
+    if settings.failed_step_file is not None:
+        settings.failed_step_file.write_text(f"{name}\n" if name else "")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -622,6 +636,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--web-bucket", help="the public bucket (default: stack output public_bucket)")
     parser.add_argument("--distribution-id", help="the CloudFront distribution (default: stack output distribution_id)")
     parser.add_argument("--base-url", help="where the smoke check looks (default: stack output url)")
+    parser.add_argument("--failed-step-file", help="write the failed step's name here (empty when none failed)")
     parser.add_argument("--dry-run", action="store_true", help="print what each step would do; touch nothing")
     args = parser.parse_args(argv)
 
@@ -640,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
         state_bucket=args.state_bucket,
         base_url=args.base_url,
         only=[s.strip() for s in args.only.split(",") if s.strip()] if args.only else None,
+        failed_step_file=Path(args.failed_step_file) if args.failed_step_file else None,
     )
     if args.dry_run:
         cloud = _NoCloud()

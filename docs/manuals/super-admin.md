@@ -151,8 +151,29 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 - *Stopped because a check failed or the commit isn't on `main`*: nothing was changed. Ask Claude to fix the checks or merge the change, then deploy again. If guests are blocked and the failure has nothing to do with the fix, you can force it (below).
 - *Stopped by the Change Freeze*: the change carries a database change that the previous version can't run with, and the wedding is close. It can't be forced; see the Change Freeze below.
-- *Red with a `FAIL <step>` line*: the site keeps the previous version unless the failure came at the very end; ask Claude to read the run (paste the link). To go back to the previous version, roll back (RUNBOOK).
+- *Red with a `FAIL <step>` line*: the site keeps the previous version unless the failure came at the very end (then the Production deploy log comment has a **Roll back?** section); ask Claude to read the run (paste the link). To go back to the previous version, roll back (below).
 - *It waits as "Queued"*: another production deploy is running; yours starts when it ends.
+
+## Rolling back production ("roll back prod")
+
+**What it's for:** putting the previous Release back when a deploy broke the real site, for example when its last check (the smoke check) failed. Nothing rolls back by itself; a person always decides. The database is never touched: the older code runs with it as it is.
+
+**Who can do it:** you (tell Claude "roll back prod") and the Tech Deputies (by running **Deploy production** in GitHub with an earlier commit).
+
+**Steps**
+
+- **By telling Claude:** say "roll back prod". Claude posts one line saying which Release goes back, starts the run and reports back with the run link and the log comment.
+- **As a Tech Deputy, from the GitHub mobile app:**
+  1. Open the failed run's comment on the **Production deploy log** issue. Its **Roll back?** section names the Release that was live before and gives its full commit; copy it.
+  2. The repository → **Actions** → **Deploy production** → **Run workflow**.
+  3. Keep "Use workflow from" on `main`, paste the commit into **commit**. The other fields can stay empty (a reason such as "Roll back: smoke check failed" helps the log); leave **force** off.
+  4. Press **Run workflow**, open the run and wait for green. The site then runs the old Release, and a new log comment says so.
+
+**If something goes wrong**
+
+- *The comment says there is nothing to roll back to*: this was the first Release (or the same one again); ask Claude to fix forward.
+- *Stopped because checks didn't pass on the old commit*: it can be forced only on your "force prod".
+- *The rollback is red too*: the problem is probably not the code. Ask Claude to read both runs (RUNBOOK, "Roll back a bad release", has the details).
 
 ## Forcing a deploy ("force prod")
 

@@ -191,3 +191,72 @@ def test_a_forced_request_stopped_by_the_change_freeze_is_not_marked_forced():
     assert "FORCED" not in text
     assert "Change Freeze since 2027-01-08" in text
     assert "force was asked for" in text
+
+
+# #109: a production smoke check that failed leaves the new Release live; the log names the
+# Release that was live before and how to put it back. Nothing rolls back by itself.
+
+PREVIOUS = "0ld0001aaaabbbbccccddddeeeeffff00001111"
+
+
+def test_a_failed_smoke_check_suggests_rolling_back_to_the_previous_release():
+    text = render(go_plan(previous_release=PREVIOUS), deploy_result="failure", failed_step="smoke")
+
+    assert "Failed while deploying" in text
+    assert "failed step: `smoke`" in text
+    assert "Nothing has been rolled back" in text
+    assert '"roll back prod"' in text, "the builder's phrase in chat"
+    assert f"`{PREVIOUS}`" in text, "the full commit to enter"
+    assert "Actions → **Deploy production** → **Run workflow**" in text, "the GitHub mobile steps"
+    dispatch = (
+        "gh api -X POST repos/owner/wedding/actions/workflows/deploy-production.yml/dispatches "
+        f'-f ref=main -f "inputs[commit]={PREVIOUS}"'
+    )
+    assert dispatch in text
+    assert "inputs[reason]=Roll back: smoke check failed on abc1234" in text
+
+
+def test_a_failure_after_the_api_switched_also_suggests_rolling_back():
+    text = render(go_plan(previous_release=PREVIOUS), deploy_result="failure", failed_step="publish-web")
+
+    assert "failed step: `publish-web`" in text
+    assert '"roll back prod"' in text
+
+
+def test_a_failure_before_the_api_switched_suggests_no_roll_back():
+    text = render(go_plan(previous_release=PREVIOUS), deploy_result="failure", failed_step="apply-infra")
+
+    assert "failed step: `apply-infra`" in text
+    assert "`0ld0001` is still live" in text
+    assert "roll back prod" not in text
+
+
+def test_a_failed_smoke_check_on_the_first_release_has_nothing_to_roll_back_to():
+    text = render(go_plan(previous_release=None), deploy_result="failure", failed_step="smoke")
+
+    assert "nothing to roll back to" in text
+    assert "roll back prod" not in text and "dispatches" not in text
+
+
+def test_a_failed_smoke_check_redeploying_the_live_release_has_nothing_earlier_to_suggest():
+    text = render(go_plan(previous_release=COMMIT), deploy_result="failure", failed_step="smoke")
+
+    assert "nothing to roll back to" in text
+    assert "dispatches" not in text
+
+
+def test_a_deploy_that_went_out_suggests_no_roll_back():
+    assert "roll back" not in render(go_plan(previous_release=PREVIOUS), failed_step="").lower()
+
+
+def test_the_command_takes_the_failed_step(tmp_path, capsys):
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(go_plan(previous_release=PREVIOUS)))
+
+    code = deploy_log.main(
+        ["--plan", str(plan), "--commit", "main", "--actor", "jaishankarh", "--facts-result", "success",
+         "--deploy-result", "failure", "--failed-step", "smoke", "--run-url", RUN, "--repo-url", REPO]
+    )
+
+    assert code == 0
+    assert f'"inputs[commit]={PREVIOUS}"' in capsys.readouterr().out

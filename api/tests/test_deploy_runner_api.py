@@ -461,3 +461,55 @@ def _stream(data):
     from botocore.response import StreamingBody
 
     return StreamingBody(io.BytesIO(data), len(data))
+
+
+# #109: the runner names the step that failed in a file, for the Production deploy log's
+# roll back suggestion; a run where nothing failed leaves it empty.
+
+
+def test_the_failed_step_is_written_for_the_deploy_log(tmp_path):
+    cloud = a_cloud("production")
+    smoke = FakeSmoke(cloud.calls, failures=["database is down (HTTP 503)"] * 10)
+    result = tmp_path / "failed-step.txt"
+    settings = Settings(
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra",
+        state_bucket=STATE_BUCKET, failed_step_file=result,
+    )
+
+    code, _, _, _ = run(tmp_path, a_plan("production"), cloud=cloud, smoke=smoke, settings=settings)
+
+    assert code == 1
+    assert result.read_text() == "smoke\n"
+
+
+def test_a_run_where_nothing_failed_leaves_the_failed_step_empty(tmp_path):
+    result = tmp_path / "failed-step.txt"
+    result.write_text("smoke\n")  # left from an earlier run
+    settings = Settings(
+        web_dir=tmp_path / "web", api_dir=tmp_path / "api", infra_dir=tmp_path / "infra",
+        state_bucket=STATE_BUCKET, failed_step_file=result,
+    )
+
+    code, out, _, _ = run(tmp_path, a_plan("production"), cloud=a_cloud("production"), settings=settings)
+
+    assert code == 0, out
+    assert result.read_text() == ""
+
+
+def test_a_rollback_to_the_previous_release_reuses_its_image_runs_no_database_command_and_passes_smoke(tmp_path):
+    # Rolling back: the database is at a revision the old code doesn't know. No build, no
+    # migrate, reset or ensure-super-admin: the ops function is never invoked, so the
+    # database revision is what it was. The smoke check runs against the old Release.
+    old = "fedcba9876543210fedcba9876543210fedcba98"
+    plan = a_plan("production", rollback=True, reuse=True)
+    plan["request"]["commit"] = old
+    cloud = a_cloud("production", images={("wedding-production-app", old)})
+
+    code, out, cloud, _ = run(tmp_path, plan, cloud=cloud)
+
+    assert code == 0, out
+    lines = summary(cloud.calls, tmp_path)
+    assert not any(line.startswith("docker") for line in lines)
+    assert not any(line.startswith("invoke") for line in lines)
+    assert ("smoke", "https://d111.cloudfront.net", "production", old) in cloud.calls
+    assert out.rstrip().endswith("ok   smoke")
