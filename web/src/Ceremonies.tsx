@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, mayPropose, timeText, TBA_DATE, TBA_VENUE, whenDone, whenText, whereText } from "./ceremonyText";
+import { CeremonyAssets } from "./CeremonyAssets";
 import { NoPermission } from "./NoPermission";
 import { ChangeLines, ProposeChange } from "./ScheduleChanges";
 import { navigate } from "./router";
@@ -239,6 +240,7 @@ function CeremonyDetail({ id }: { id: string }) {
           </div>
         </form>
       )}
+      <CeremonyAssets ceremonyId={id} />
       <section aria-labelledby="history-heading" className="flex flex-col gap-2">
         <h2 id="history-heading" className="text-lg font-semibold text-stone-900">Schedule history</h2>
         {ceremony.history.length === 0 && <p className="text-sm text-stone-500">No Schedule Change has been confirmed yet.</p>}

@@ -8,9 +8,10 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[] };
+  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[]; upload?: { name: string; mimeType: string; text: string } };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `upload` picks a file in the screen's file input (before the `click`s), e.g. to show a refused upload.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const routes: Record<string, Route> = {
@@ -44,6 +45,14 @@ export const routes: Record<string, Route> = {
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  // Assets & links (Spec 3.2, #178) on the seed's Muhurtham, which has a sample card and clip. The failed one is a web page
+  // renamed .jpg: it uploads, then the API's check of its first bytes refuses it.
+  "assets-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "assets-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  "assets-failed": {
+    path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Upload"],
+    upload: { name: "card.jpg", mimeType: "image/jpeg", text: "<!doctype html><title>not a picture</title>" },
+  },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
 };
 

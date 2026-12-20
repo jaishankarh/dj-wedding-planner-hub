@@ -195,3 +195,29 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"That date has already passed. Check the year."*: dates must be today or later.
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has its own invitation, designed outside the app: a card (a PDF or an image), sometimes extra images, and a short video. Upload them here so everyone sends the same, current files, and so each has a permanent address you can paste into a message.
+
+**Who can do it:** anyone holding **Manage Invitations** (every Admin and the Super Admin) uploads. Inviters can see and copy; Coordinators see nothing.
+
+**Allowed files:** PDF, JPEG, PNG or WebP up to **15 MB** for a Card or an Image; MP4 up to **50 MB** for a Video. SVG, web pages and everything else are refused.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
+2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video.
+3. Tap **Upload**. A progress bar shows while it goes. When it finishes and the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
+4. To use it, tap **Copy address** on the asset and paste the address into a message.
+
+**Read this first: assets are public.** Anyone who has an asset's address can open the file, without signing in. The address is long and can't be guessed, but once it is in a message it can be forwarded. **Never upload anything that holds a Guest's personal details**, such as a guest list, an ID or a phone number. The screen reminds you.
+
+**If something goes wrong**
+
+- *"That kind of file can't be used here"* or *"That file is too big"*: the app refused it before uploading. Export the file as a PDF, JPEG, PNG, WebP (or an MP4 video) within the size limits.
+- *"The upload didn't finish. Check your connection…"*: the file didn't arrive. The unfinished upload is listed under the form as *Not finished*: tap **Remove**, then try again on a better connection.
+- *"Failed: the file's contents don't match its type, so it was removed"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again; tap **Remove** to clear the *Failed* row.
+- *"Failed: the file that arrived is not the size you chose"*: the upload was cut or changed on the way. Remove it and upload again.
+- You can't remove a finished asset yet; ask the Super Admin if a card was uploaded by mistake.
+

@@ -70,7 +70,7 @@ describe("the fetch wrapper", () => {
 // neither a method nor a body, and no other way of sending is allowed.
 describe("no write bypasses the wrapper", () => {
   // Every source file of the app as text, tests and the wrapper itself left out.
-  const all = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./api.ts"], {
+  const all = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./api.ts", "!./storageUpload.ts"], {
     query: "?raw",
     import: "default",
     eager: true,
@@ -103,6 +103,13 @@ describe("no write bypasses the wrapper", () => {
     }
     expect(source).not.toMatch(/XMLHttpRequest|sendBeacon|new Request\(/);
     expect(source).not.toMatch(/<form[^>]*\b(method|action)=/i);
+  });
+
+  it("lets only storageUpload.ts send a file by XMLHttpRequest, and never to an API path", () => {
+    const upload = import.meta.glob<string>("./storageUpload.ts", { query: "?raw", import: "default", eager: true });
+    const text = Object.values(upload)[0];
+    expect(text).toMatch(/XMLHttpRequest/);
+    expect(text).not.toMatch(/["'`]\/api/);
   });
 
   it("would catch a write that bypassed it", () => {
