@@ -56,8 +56,9 @@ def _s3_storage(settings):
 
 def _ses_email(settings):
     from .aws import build_ses_sender
+    from .email_failures import FailureLoggingEmailSender
 
-    return build_ses_sender(settings.email_from_domain)
+    return FailureLoggingEmailSender(build_ses_sender(settings.email_from_domain))
 
 
 def _fake_sealed_data(settings):

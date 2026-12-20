@@ -304,6 +304,37 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
 
+## Error Alarms
+
+**What it's for:** when something breaks and nobody reports it (a broken RSVP page on a Bulk send evening, invitations that never left), the app emails you within about 5 minutes. One topic per Environment sends every alarm: production's emails go to you and the Tech Deputies, staging's to you only. The emails come from Amazon ("ALARM: wedding-production-api-errors in Asia Pacific (Mumbai)") and carry no names or phone numbers, only what fired and which saved query to open.
+
+**Who can do it:** the Super Admin (and Tech Deputies, who read the same emails). Not an in-app screen: the alarms live in AWS and are set up by the deploy.
+
+**What each email means**
+
+| Alarm (`wedding-<env>-…`) | Fires when | First thing to do |
+| :-- | :-- | :-- |
+| `api-error-lines` | 5 or more error lines from the API in 5 minutes | Open the saved query "errors in the last hour by route" in CloudWatch → Logs Insights. One route failing for everyone after a deploy: roll back (RUNBOOK, Roll back a bad release). |
+| `api-lambda-errors` / `ops-lambda-errors` | a function invocation failed | Same query; for `ops`, look at the last deploy's run. |
+| `api-lambda-throttles` / `ops-lambda-throttles` | Lambda turned visitors away (too many at once) | Turn on a Hot Period; check the concurrency limit (RUNBOOK, Guests say the site is slow). |
+| `email-send-failed` | an email (a sign-in code, an invitation, an update) could not be sent | RUNBOOK, Email isn't going out. |
+| `client-errors` | browsers reported 10 or more broken screens in 5 minutes | Open the saved query "client errors by screen and Release": one screen and one Release points at a deploy. |
+
+When the problem is fixed the alarm returns to OK by itself (AWS sends no email for that). Step-by-step on a phone: RUNBOOK, "Error Alarms".
+
+**Setting who receives them (once per Environment)**
+
+1. In GitHub → Settings → Secrets and variables → Actions → **Variables**, add `ALARM_RECIPIENTS_PRODUCTION` (your address and each Tech Deputy's, separated by commas) and `ALARM_RECIPIENTS_STAGING` (your address). They are repository variables, outside the repo's files, so addresses are never committed; anyone with access to the repository's settings can read them. (They are variables, not secrets, because the deploy workflows may not use secrets.)
+2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy creates one subscription per address.
+3. Each person opens the email "AWS Notification - Subscription Confirmation" and taps **Confirm subscription**. Until they do, they receive nothing. Check in AWS → SNS → Subscriptions that every address shows *Confirmed*.
+4. To change who receives them, edit the variable and deploy again; anyone removed stops receiving alarms, anyone added confirms as above.
+
+**If something goes wrong**
+
+- *Nobody got an alarm email*: the address was never confirmed, or the variable is empty (a stack with no recipients still deploys, silently). Check SNS → Subscriptions for *Pending confirmation*, and look in spam for the AWS confirmation email.
+- *Too many emails*: alarms repeat only when they return to OK and fire again. A noisy one points at a real fault; fix that first.
+- *An alarm sits in INSUFFICIENT_DATA*: nothing has logged since the stack was created; that is normal on a quiet staging.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.
