@@ -6,7 +6,14 @@ import time
 import pytest
 
 from wedding_api import logs
-from wedding_api.providers import ObjectNotFound, ProviderError
+from wedding_api.providers import (
+    PRIVATE_LINK_SECONDS,
+    PRIVATE_UPLOAD_PREFIXES,
+    ObjectNotFound,
+    ProviderError,
+    check_upload_path,
+    private_upload_key,
+)
 
 
 def test_put_then_get_returns_the_same_bytes(storage):
@@ -227,3 +234,172 @@ def test_storage_logs_carry_no_key_file_name_or_form_field(provider_harness):
     text = json.dumps(lines)
     for secret in ["0f3c9a7e21d84b6f9e0a1b2c3d4e5f60", "wedding-card", *form.fields.values()]:
         assert secret not in text
+
+
+# --- Private uploads and short-lived links (Spec 7.1, #238) ------------------------------------
+
+INVOICE_KEY = "invoices/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/hotel-folio.pdf"
+BILL_KEY = "bills/1a2b3c4d5e6f47a8b9c0d1e2f3a4b5c6/cab-bill.jpg"
+PDF = b"%PDF-1.7\n" + b"0" * 55  # 64 bytes, starts like a PDF
+
+
+def private_form(storage, key=INVOICE_KEY, content_type="application/pdf", max_size=1000):
+    return storage.upload_form(
+        "private", key, content_type=content_type, content_disposition='attachment; filename="invoice.pdf"',
+        max_size=max_size,
+    )
+
+
+def link_lifetime(url: str) -> int:
+    """Seconds a link works for, read from the link itself (the fake's or S3's own form)."""
+    from urllib.parse import parse_qs, urlparse
+
+    query = {k.lower(): v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    if "x-amz-expires" in query:
+        return int(query["x-amz-expires"])
+    return int(query["expires"]) - int(time.time())
+
+
+@pytest.mark.parametrize("key, content_type", [(INVOICE_KEY, "application/pdf"), (BILL_KEY, "image/jpeg")])
+def test_a_direct_upload_to_a_private_upload_prefix_is_stored(provider_harness, key, content_type):
+    storage = provider_harness.storage
+
+    status = provider_harness.upload(private_form(storage, key, content_type), PDF)
+
+    assert 200 <= status < 300
+    assert storage.get("private", key) == PDF
+    assert storage.stat("private", key).content_type == content_type
+    with pytest.raises(ObjectNotFound):
+        storage.stat("public", key)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "proofs/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/proof.jpg",  # not a private upload prefix
+        "tickets/t1.pdf",
+        "invoices/hotel-folio.pdf",  # no random id
+        "invoices/9b1e4c2a/hotel-folio.pdf",  # id too short
+        "invoices/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/",  # no name
+        "invoices/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/a/b.pdf",  # nested
+        "invoices/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/hotel folio.pdf",  # not ascii-safe
+        "invoices/9B1E4C2A7D3F48E6A0B5C1D2E3F40516/hotel-folio.pdf",  # id not lower-case hex
+        "ceremony-assets/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/card.png",  # a public path, in the private bucket
+    ],
+)
+def test_private_upload_forms_are_refused_outside_the_private_upload_keys(storage, key):
+    with pytest.raises(ProviderError):
+        private_form(storage, key)
+
+
+def test_public_upload_forms_are_refused_for_private_upload_prefixes(storage):
+    with pytest.raises(ProviderError):
+        storage.upload_form("public", INVOICE_KEY, content_type="application/pdf", content_disposition="inline", max_size=10)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"key": "invoices/9b1e4c2a7d3f48e6a0b5c1d2e3f40516/other.pdf"},
+        {"key": BILL_KEY},
+        {"Content-Type": "text/html"},
+        {"Content-Disposition": "inline"},
+    ],
+    ids=["another-key", "another-prefix", "another-type", "another-disposition"],
+)
+def test_a_private_upload_that_changes_its_form_is_refused_and_stores_nothing(provider_harness, change):
+    storage = provider_harness.storage
+
+    status = provider_harness.upload(private_form(storage), PDF, change=change)
+
+    assert status in (400, 403)
+    for key in {INVOICE_KEY, change.get("key", INVOICE_KEY)}:
+        with pytest.raises(ObjectNotFound):
+            storage.stat("private", key)
+
+
+@pytest.mark.parametrize("data", [b"", PDF + b"x" * 1000], ids=["empty", "over-the-cap"])
+def test_a_private_upload_outside_the_size_range_is_refused(provider_harness, data):
+    storage = provider_harness.storage
+
+    status = provider_harness.upload(private_form(storage, max_size=1000), data)
+
+    assert status in (400, 403)
+    with pytest.raises(ObjectNotFound):
+        storage.stat("private", INVOICE_KEY)
+
+
+def test_a_private_upload_form_lasts_five_minutes_then_is_refused(provider_harness):
+    storage = provider_harness.storage
+    form = private_form(storage)
+
+    assert 295 <= form.expires_at - time.time() <= 305
+    assert provider_harness.upload(form, PDF, at=time.time() + 301) in (400, 403)
+    with pytest.raises(ObjectNotFound):
+        storage.stat("private", INVOICE_KEY)
+
+
+@pytest.mark.parametrize("asked", [60, 300, 900, 86_400])
+def test_links_to_private_uploads_last_at_most_five_minutes(provider_harness, asked):
+    storage = provider_harness.storage
+    storage.put("private", INVOICE_KEY, PDF, content_type="application/pdf")
+
+    url = storage.link("private", INVOICE_KEY, expires_in=asked)
+
+    assert link_lifetime(url) <= min(asked, PRIVATE_LINK_SECONDS)
+    assert link_lifetime(url) >= min(asked, PRIVATE_LINK_SECONDS) - 5
+    assert provider_harness.fetch(url) == (200, PDF)
+
+
+def test_public_addresses_are_refused_for_private_uploads(storage):
+    storage.put("private", INVOICE_KEY, PDF, content_type="application/pdf")
+
+    with pytest.raises(ProviderError):
+        storage.public_address("private", INVOICE_KEY)
+
+
+def test_private_storage_logs_carry_no_key_or_file_name(provider_harness):
+    storage = provider_harness.storage
+
+    with logs.capture() as lines:
+        form = private_form(storage)
+        provider_harness.upload(form, PDF)
+        provider_harness.upload(private_form(storage), PDF, change={"Content-Type": "text/html"})
+        storage.stat("private", INVOICE_KEY)
+        storage.link("private", INVOICE_KEY, expires_in=60)
+        storage.delete("private", INVOICE_KEY)
+
+    text = json.dumps(lines)
+    for secret in ["9b1e4c2a7d3f48e6a0b5c1d2e3f40516", "hotel-folio", "invoice.pdf", *form.fields.values()]:
+        assert secret not in text
+
+
+# The key maker (not a provider method): the one way domain code names a private upload.
+
+
+@pytest.mark.parametrize(
+    "prefix, name, safe",
+    [
+        ("invoices/", "Hotel Folio (final).PDF", "Hotel-Folio-final-.PDF"),
+        ("bills/", "ಬಿಲ್ 12.jpg", "12.jpg"),
+        ("bills/", "../../etc/passwd", "etc-passwd"),
+        ("invoices/", "ಬಿಲ್", "file"),
+    ],
+)
+def test_private_upload_keys_are_a_prefix_a_random_id_and_an_ascii_safe_name(prefix, name, safe):
+    import re
+
+    key = private_upload_key(prefix, name)
+
+    assert re.fullmatch(re.escape(prefix) + r"[0-9a-f]{32}/" + re.escape(safe), key)
+    assert key != private_upload_key(prefix, name)
+    check_upload_path("private", key)
+
+
+def test_private_upload_keys_only_for_named_prefixes():
+    with pytest.raises(ProviderError):
+        private_upload_key("proofs/", "a.pdf")
+
+
+def test_the_private_upload_prefixes_are_invoices_and_bills():
+    assert PRIVATE_UPLOAD_PREFIXES == ("invoices/", "bills/")

@@ -10,7 +10,7 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
 signature and expiry. Direct upload forms post to `/api/dev/uploads/<bucket>`,
-signed and expiring the same way, and public addresses point at
+signed and expiring the same way (public asset paths and private upload keys), and public addresses point at
 `/api/dev/public/<key>`, which serves public asset paths with the headers
 CloudFront adds to them. Only `create_app` in dev mounts those routes.
 """
@@ -40,6 +40,8 @@ from . import (
     check_bucket,
     check_key,
     check_public_asset,
+    check_upload_path,
+    link_seconds,
     check_storage_purpose,
     check_stream,
     check_translation,
@@ -101,12 +103,12 @@ class FakeStorage:
 
     def link(self, bucket, key, expires_in=900):
         self._path(bucket, key)
-        expires = int(self._now()) + int(expires_in)
+        expires = int(self._now()) + link_seconds(bucket, key, expires_in)
         query = urlencode({"expires": expires, "signature": self._sign(bucket, key, expires)})
         return f"{FILES_ROUTE}/{bucket}/{quote(key)}?{query}"
 
     def upload_form(self, bucket, key, content_type, content_disposition, max_size, min_size=1):
-        check_public_asset(bucket, key)
+        check_upload_path(bucket, key)
         expires = int(self._now()) + UPLOAD_FORM_SECONDS
         fields = {
             "key": key,
@@ -123,9 +125,9 @@ class FakeStorage:
 
         Returns why it was refused, or None once stored. Used by the dev upload route."""
         try:
-            check_public_asset(bucket, fields.get("key", ""))
+            check_upload_path(bucket, fields.get("key", ""))
         except Exception:
-            return "not a public asset path"
+            return "not an upload path"
         if not hmac.compare_digest(self._sign_form(bucket, fields), fields.get(SIGNATURE, "")):
             return "form does not match its signature"
         if self._now() >= int(fields[EXPIRES]):

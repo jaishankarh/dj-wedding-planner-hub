@@ -24,6 +24,8 @@ from . import (
     check_bucket,
     check_key,
     check_public_asset,
+    check_upload_path,
+    link_seconds,
     check_storage_purpose,
     check_stream,
 )
@@ -81,12 +83,13 @@ class S3Storage:
 
     def link(self, bucket, key, expires_in=900):
         return self._s3.generate_presigned_url(
-            "get_object", Params={"Bucket": self._name(bucket, key), "Key": key}, ExpiresIn=int(expires_in)
+            "get_object", Params={"Bucket": self._name(bucket, key), "Key": key},
+            ExpiresIn=link_seconds(bucket, key, expires_in),
         )
 
 
     def upload_form(self, bucket, key, content_type, content_disposition, max_size, min_size=1):
-        check_public_asset(bucket, key)
+        check_upload_path(bucket, key)
         name = self._name(bucket, key)
         fields = {"Content-Type": content_type, "Content-Disposition": content_disposition}
         post = self._s3.generate_presigned_post(

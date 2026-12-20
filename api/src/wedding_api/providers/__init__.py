@@ -1,7 +1,8 @@
 """Provider-neutral interfaces (ADR-012). Domain code depends on these, never on an SDK.
 
 - `ObjectStorage`: files in the `private` or `public` bucket, direct browser uploads to the
-  public bucket, and permanent public addresses for the public asset paths (Spec 3.2).
+  public asset paths with permanent public addresses (Spec 3.2), and direct uploads to the
+  private upload prefixes with links of at most five minutes (Spec 7.1).
 - `EmailSender`: one email from a named stream, sent from `<stream>@<domain>`.
 - `SealedData`: seal and open bytes for a named purpose (`id_proofs`, `health_notes`),
   each with its own key, the context bound to the sealed bytes (Spec 0.2, #158).
@@ -16,6 +17,8 @@ that builds them.
 
 from __future__ import annotations
 
+import re
+import secrets
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -31,6 +34,16 @@ MAX_TRANSLATION_BATCH = 128
 # nothing may be uploaded into it directly, and no address is handed out for it.
 PUBLIC_ASSET_PREFIXES = ("ceremony-assets/",)
 UPLOAD_FORM_SECONDS = 300  # a direct upload form works for five minutes
+
+# Paths of the private bucket a browser may upload into directly (Spec 7.1): Expense invoice
+# files and Submitted Bills. Keys are `<prefix><128-bit random id as 32 hex>/<ascii-safe name>`
+# (`private_upload_key`), and a link to one works for at most `PRIVATE_LINK_SECONDS`.
+PRIVATE_UPLOAD_PREFIXES = ("invoices/", "bills/")
+PRIVATE_LINK_SECONDS = 300
+_SAFE_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}"
+_PRIVATE_UPLOAD_KEY = re.compile(
+    "(?:" + "|".join(re.escape(p) for p in PRIVATE_UPLOAD_PREFIXES) + r")[0-9a-f]{32}/" + _SAFE_NAME
+)
 
 
 class ProviderError(RuntimeError):
@@ -78,7 +91,9 @@ class ObjectStorage(Protocol):
         ...
 
     def link(self, bucket: str, key: str, expires_in: int = 900) -> str:
-        """A URL that serves the file for `expires_in` seconds, then stops."""
+        """A URL that serves the file for `expires_in` seconds, then stops.
+
+        Private upload keys: at most `PRIVATE_LINK_SECONDS`, whatever is asked (`link_seconds`)."""
         ...
 
     def upload_form(
@@ -87,7 +102,8 @@ class ObjectStorage(Protocol):
         """A form for one browser upload straight to the bucket, for `UPLOAD_FORM_SECONDS`.
 
         Only this key, exactly this content type and disposition, and a file of `min_size` to
-        `max_size` bytes are accepted. Public asset paths only (`PUBLIC_ASSET_PREFIXES`)."""
+        `max_size` bytes are accepted. Public asset paths (`PUBLIC_ASSET_PREFIXES`) and private
+        upload keys (`PRIVATE_UPLOAD_PREFIXES`) only (`check_upload_path`)."""
         ...
 
     def stat(self, bucket: str, key: str) -> ObjectInfo:
@@ -178,6 +194,34 @@ def check_public_asset(bucket: str, key: str) -> None:
     check_key(key)
     if bucket != "public" or not key.startswith(PUBLIC_ASSET_PREFIXES):
         raise ProviderError("only public asset paths have uploads and public addresses")
+
+
+def check_upload_path(bucket: str, key: str) -> None:
+    """Where a direct browser upload may go: a public asset path, or a private upload key."""
+    check_bucket(bucket)
+    check_key(key)
+    if bucket == "public":
+        check_public_asset(bucket, key)
+    elif not _PRIVATE_UPLOAD_KEY.fullmatch(key):
+        raise ProviderError("only private upload keys (invoices/, bills/) take direct uploads in the private bucket")
+
+
+def link_seconds(bucket: str, key: str, expires_in: int) -> int:
+    """How long a link may work: private upload keys are capped at `PRIVATE_LINK_SECONDS`."""
+    if bucket == "private" and key.startswith(PRIVATE_UPLOAD_PREFIXES):
+        return min(int(expires_in), PRIVATE_LINK_SECONDS)
+    return int(expires_in)
+
+
+def private_upload_key(prefix: str, file_name: str) -> str:
+    """A new key for a private upload: the prefix, a 128-bit random id and an ASCII-safe name.
+
+    The original name may hold anything (a person's name, Kannada script); only letters, digits,
+    `.`, `_` and `-` survive, and the stored original name lives in the database, not the key."""
+    if prefix not in PRIVATE_UPLOAD_PREFIXES:
+        raise ProviderError(f"unknown private upload prefix {prefix!r}; expected one of {', '.join(PRIVATE_UPLOAD_PREFIXES)}")
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", file_name).lstrip(".-")[:100] or "file"
+    return f"{prefix}{secrets.token_hex(16)}/{name}"
 
 
 def check_stream(stream: str) -> None:
