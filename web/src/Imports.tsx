@@ -121,7 +121,10 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
     if (response.status === 409) return setProblem("This preview has expired or was already used. Upload the file again.");
     if (response.ok) setPreview(await response.json());
   }, [id, filter, page, onRefused]);
-  useEffect(() => { load().catch(() => undefined); }, [load]);
+  useEffect(() => {
+    const timer = setTimeout(() => load().catch(() => undefined), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
 
   async function finish(verb: "apply" | "cancel") {
     setBusy(true);
