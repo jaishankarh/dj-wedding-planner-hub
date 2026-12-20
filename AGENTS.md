@@ -74,6 +74,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
   - `scripts/dev/test-all.sh`: run every test CI runs (API, backup job, web type-check, lint, unit and Playwright). Run it before every commit you hand over.
   - `scripts/dev/run.sh`: run the API and web app together against the seed data (web on `http://127.0.0.1:5173`, API under `/api` on the same origin).
   - `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]`: write 390 px screenshots of named routes (`web/e2e/routes.ts`; add new screens there) into `out-dir` (default `.dev/screenshots`). Send the PNGs of screens you changed. `--base-url` photographs a deployed stack (staging) instead, signed-out routes only.
+  - `scripts/dev/status.sh [--all]`: where the build stands, live from GitHub (progress per epic and spec, building, ready, blocked, human work, open PRs, next steps). The `/status` skill runs it and reports; start any session that continues the build with `/status`.
   - `scripts/dev/api.sh`: run the API alone on port 8000 (`/api/health`).
   - `scripts/dev/pg.sh start|stop|status|url`: the session's Postgres (port 54316, data in `/tmp`).
   - `uv run --project api wedding-ops migrate|seed|reset-and-seed|ensure-super-admin|sign-out-person --email <address>`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
@@ -91,6 +92,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
 
 The builder works from a phone in many short sessions, so every session ends ready for the next.
 
+- **Build sessions label their spec `in-progress`** when they start and remove it when they finish or hand off, and work on a `claude/spec-<x>-<y>` branch, so `/status` can see them.
 - **End every reply that finishes a piece of work with "Next step"**: one line on what to do next and why, and, when it needs a new session or a slash command, a ready-to-paste prompt in a code block (for example `/to-spec` on the next spec issue, `/to-tickets`, implement-spec, a deploy). Offer one, not a menu, unless there's a real choice to make.
 - **Suggest moving to a new chat** when any of these is true:
   - the conversation has been compacted or summarised, or early details are getting hazy;
