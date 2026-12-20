@@ -116,7 +116,32 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 ## Households
 
-The Households screens are for Admins and the Super Admin. Proposing Households and seeing the Households in your Circle come in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
+The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below); seeing the Households in your Circle comes in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
+
+## Proposing a Household
+
+**What it's for:** to put a family you want invited in front of your reporting Admin. Nobody may invite on their own: your Admin accepts or rejects each proposal, and only an accepted Household can ever be sent anything.
+
+**Who can do it:** you, an Admin and the Super Admin, with **Propose Households**. A Coordinator has no Propose button.
+
+**Steps**
+1. On Home, tap **My proposals**, then **Propose a Household**.
+2. Type the family's name and at least one Contact: a phone number (any way you'd write it: it is saved as +91… by default) or an email address. As you type, the app tells you if someone already proposed that family ("Already proposed by Ravi on 12 Jan") or it is already invited ("Already invited (accepted under Lakshmi)"). You can still save: your proposal is joined with theirs for your Admin to see.
+3. Choose the Default Side, Preferred Language and Preferred Channel, list the Guests you know of (one name per line) and add a short note for your Admin ("my college friend's family, they live in Pune", at most 500 characters).
+4. Tap **Propose Household**.
+
+**If it goes wrong:** "A Contact is needed" means no phone or email was typed; "can take at most N Guests" is the Household Size Cap, so split the family or list fewer names; ages need Enter RSVPs, so leave them out.
+
+## My proposals
+
+**What it's for:** to see where each family you proposed stands. Each shows **Proposed**, **Accepted**, **Rejected** or **Withdrawn** and when it last changed. The screen says it plainly: nothing has been sent to these families yet. Tell no one to expect an Invitation before the proposal is accepted.
+
+**Steps**
+- Open a proposal that is still **Proposed** to remove or add a phone, email or Guest, or tap **Withdraw this proposal** if you put the family forward by mistake.
+- A **Rejected** proposal shows your Admin's note, if they left one. You may propose the same family again later; your Admin will see the earlier Rejection.
+- An **Accepted** proposal shows only that it was accepted. It is in hand.
+
+**If it goes wrong:** "This proposal has already been decided or withdrawn" means your Admin acted first; refresh the list. A proposal you can't open is not yours or doesn't exist.
 
 ## "Something went wrong"
 

@@ -45,7 +45,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 
 | Kind | Accepts | Fields today |
 | :-- | :-- | :-- |
-| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal is about, Spec 2.2), `target` (the person an Override is about) |
+| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `target` (the person an Override is about) |
 | `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result` |
 | `http_method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` | `method` |
 | `route` | a route template (`/api/access/people/{person_id}`) or `unmatched` | `route` |
@@ -98,6 +98,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `unhandled error` | error | exception | API |
 | `permission refused` | warning | `user`, `permission`, `route` | `route_policy.refuse` |
 | `household refused` | warning | `user`, `permission`, `route`, `household` (a Household outside the person's reach: answered 404, Spec 2.2) | `route_policy.require_household` |
+| `household proposed` / `proposal edited` / `proposal withdrawn` / `household accepted` / `household rejected` | info | `household`, `by` (and `person`: the Proposer chosen at Acceptance); never a name, Contact, Guest or note (the note is a database value, Spec 2.2 #127) | `proposals_routes.py` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |

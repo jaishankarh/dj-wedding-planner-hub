@@ -347,6 +347,16 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
 
+## Accepting for anyone
+
+**What it's for:** so no family waits on one Admin. The **Acceptance Queue** (Home) shows you every Proposed Household, from every Inviter and Admin, oldest first, and you may accept or reject any of them under any of its proposers, exactly as an Admin does for theirs (see the Admin manual, "The Acceptance Queue").
+
+**Accept for Anyone** is a Permission you hold and can grant to one person, for example a trusted Admin who covers while another is away: Settings is not needed, use **Granting and revoking Permissions**. Only you can grant it. Revoke it the same way; it ends on their next tap.
+
+Your own proposals follow the same path (**My proposals**); you may accept them yourself. When you change who an Inviter reports to (**Managing people**), their waiting proposals move to the new Admin's queue on the next screen load. A deactivated Inviter's waiting proposals stay in their Admin's queue.
+
+**If it goes wrong:** the same messages as for Admins: "already decided or withdrawn" means someone got there first.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.

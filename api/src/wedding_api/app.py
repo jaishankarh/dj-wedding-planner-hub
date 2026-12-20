@@ -33,6 +33,7 @@ from .overrides import overrides_router
 from .people import people_router
 from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
+from .proposals_routes import proposals_router
 from .providers.registry import build_providers
 from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
 from .settings import Settings, check_sign_in_secrets, load_settings
@@ -108,6 +109,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
         api.include_router(households_router(engine, clock))
+        api.include_router(proposals_router(engine, clock))
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))

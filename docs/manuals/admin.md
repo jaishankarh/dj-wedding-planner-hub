@@ -134,6 +134,21 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
 - *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.
 
+## The Acceptance Queue
+
+**What it's for:** to decide which Households are put forward. The queue lists, oldest first, the **Proposed Households** of the Inviters who report to you, and your own. Accepting turns one into a Household with a **Proposer**; rejecting stops it counting for anyone and tells the proposers.
+
+**Who can do it:** an Admin, with **Accept Households**. You can't accept for an Inviter who reports to another Admin. If someone else's Inviter's proposal ever shows here (the Super Admin moved them to you), it is yours to decide from that moment.
+
+**Steps**
+1. On Home, tap **Acceptance Queue**, then a proposal.
+2. Read the proposers' notes, the phone numbers and Guests, and any **earlier Rejection** of the same family (matched by phone or email).
+3. Tap **Accept**. If several people proposed it, first choose **Accept under** whom: the Proposer is the person who will follow up with the family. Or tap **Reject**, type an optional note the proposers read, and tap **Confirm Reject**.
+
+An accepted Household appears at once in Households and in its Proposer's Circle. Nothing is emailed to the proposers: they see the result in **My proposals**.
+
+**If it goes wrong:** "This proposal has already been decided or withdrawn" means the proposer withdrew it or someone else decided it first. A proposal that isn't there is one you may not decide (another Admin's Inviter) or that doesn't exist.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.

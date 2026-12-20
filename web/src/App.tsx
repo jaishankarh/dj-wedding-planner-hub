@@ -7,11 +7,13 @@ import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { Home } from "./Home";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
+import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
 import { IdProofs } from "./IdProofs";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
 import { People } from "./People";
+import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
@@ -50,6 +52,19 @@ function HouseholdsScreen({ path }: { path: string }) {
   return <HouseholdDetail key={path} id={path.slice("/households/".length)} />;
 }
 
+/** `/proposals` (My proposals), `/proposals/new` and `/proposals/<id>` (Propose Households). */
+function ProposalsScreen({ path }: { path: string }) {
+  if (path === "/proposals") return <MyProposals />;
+  if (path === "/proposals/new") return <ProposeHousehold />;
+  return <ProposalDetail key={path} id={path.slice("/proposals/".length)} />;
+}
+
+/** `/acceptance-queue` and `/acceptance-queue/<id>` (Accept Households or Accept for Anyone). */
+function AcceptanceScreen({ path }: { path: string }) {
+  if (path === "/acceptance-queue") return <AcceptanceQueue />;
+  return <AcceptanceDetail key={path} id={path.slice("/acceptance-queue/".length)} />;
+}
+
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
@@ -58,6 +73,8 @@ export function App() {
     name === "ceremonies" ? () => <Ceremonies path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
+    : name === "proposals" ? () => <ProposalsScreen path={path} />
+    : name === "acceptance-queue" ? () => <AcceptanceScreen path={path} />
     : SCREENS[name] ?? (() => <Home />);
   return (
     <>

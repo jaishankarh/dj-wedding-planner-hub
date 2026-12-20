@@ -16,5 +16,7 @@
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",
   "/translations": "translations",
-  "/dev/guest-text": "guest-text"
+  "/dev/guest-text": "guest-text",
+  "/proposals": "proposals",
+  "/acceptance-queue": "acceptance-queue"
 }

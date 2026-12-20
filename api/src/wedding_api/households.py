@@ -440,6 +440,21 @@ class Households:
                 {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
             )
             self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
+            # Proposed and accepted by its creator in one step (Spec 2.2, story 38): every Household has a Proposer.
+            conn.execute(
+                sa.text(
+                    "INSERT INTO proposals (id, household_id, proposer_id, proposed_at, how) VALUES (:id, :h, :actor, :now, 'direct')"
+                ),
+                {"id": uuid.uuid4(), "h": household_id, "actor": actor_id, "now": now},
+            )
+            for event in ("proposed", "accepted"):
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO planning_history (id, household_id, event, actor_id, proposers, at)"
+                        " VALUES (:id, :h, :event, :actor, ARRAY[CAST(:actor AS uuid)], :now)"
+                    ),
+                    {"id": uuid.uuid4(), "h": household_id, "event": event, "actor": actor_id, "now": now},
+                )
             self.add_guests(conn, household_id, actor_id, how, guests, now)
             for kind, value, apps in contacts:
                 contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
@@ -734,12 +749,14 @@ class Households:
         if live + count > cap:
             raise HouseholdFull(cap, live)
 
-    def add_guests(self, conn: sa.Connection, household_id, actor_id, how, guests: list[dict], now: datetime) -> list[uuid.UUID]:
+    def add_guests(
+        self, conn: sa.Connection, household_id, actor_id, how, guests: list[dict], now: datetime, proposer=None
+    ) -> list[uuid.UUID]:
         """The only way a Guest is added: `require_room` for all of them, then insert each, with its history
         entry, in the caller's transaction. Staff routes call it through `create` and `add_guest`; Bulk
         Import (Spec 2.3) and the Household Link (Spec 4.3) call it directly with `guests` already validated."""
         self.require_room(conn, household_id, len(guests))
-        return [self._insert_guest(conn, household_id, actor_id, how, guest, now) for guest in guests]
+        return [self._insert_guest(conn, household_id, actor_id, how, guest, now, proposer) for guest in guests]
 
     # --- reads ----------------------------------------------------------------------------------
 
@@ -1042,7 +1059,7 @@ class Households:
             raise Invalid({"owner_guest_id": "minor_cannot_own_contact"})
 
     @staticmethod
-    def _link(conn, household_id, actor_id, kind: str, value: dict, apps: list[str], owner, now: datetime) -> uuid.UUID:
+    def _link(conn, household_id, actor_id, kind: str, value: dict, apps: list[str], owner, now: datetime, proposer=None) -> uuid.UUID:
         """Link the Contact of this value to the Household: the existing phone or email Contact if
         there is one (gaining `apps`), else a new Contact. `Conflict("already_linked")` if linked."""
         if kind == "postal":
@@ -1079,10 +1096,10 @@ class Households:
                 raise Conflict("already_linked")
         conn.execute(
             sa.text(
-                "INSERT INTO household_contacts (id, household_id, contact_id, owner_guest_id, created_by, created_at, updated_at)"
-                " VALUES (:id, :h, :c, :owner, :actor, :now, :now)"
+                "INSERT INTO household_contacts (id, household_id, contact_id, owner_guest_id, created_by, created_at, updated_at,"
+                " added_by_proposer) VALUES (:id, :h, :c, :owner, :actor, :now, :now, :proposer)"
             ),
-            {"id": uuid.uuid4(), "h": household_id, "c": contact_id, "owner": owner, "actor": actor_id, "now": now},
+            {"id": uuid.uuid4(), "h": household_id, "c": contact_id, "owner": owner, "actor": actor_id, "now": now, "proposer": proposer},
         )
         return contact_id
 
@@ -1093,17 +1110,17 @@ class Households:
             {"id": link_id, "now": now, "actor": actor_id},
         )
 
-    def _insert_guest(self, conn, household_id, actor_id, how, guest: dict, now: datetime) -> uuid.UUID:
+    def _insert_guest(self, conn, household_id, actor_id, how, guest: dict, now: datetime, proposer=None) -> uuid.UUID:
         guest_id = uuid.uuid4()
         conn.execute(
             sa.text(
                 "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, birth_date,"
-                " stated_age, origin, added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
+                " stated_age, origin, added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at, added_by_proposer)"
                 " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, :birth_date,"
                 " :stated_age, 'staff',"
-                " :actor, :actor, :how, :now, :now, :now)"
+                " :actor, :actor, :how, :now, :now, :now, :proposer)"
             ),
-            {"id": guest_id, "household": household_id, "actor": actor_id, "how": how, "now": now, **guest},
+            {"id": guest_id, "household": household_id, "actor": actor_id, "how": how, "now": now, "proposer": proposer, **guest},
         )
         self._record(conn, household_id, actor_id, how, "guest_added", {k: [None, v] for k, v in guest.items()}, now, guest_id=guest_id)
         return guest_id

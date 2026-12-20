@@ -102,6 +102,15 @@ register("manage_invitations", "Invitations", "Prepare and send Invitations.", d
 register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
 register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
 register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter", "admin"))
+# Planning (Spec 2.2, #127). Who they reach is proposal reach in access.py, not by Role name.
+register(
+    "accept_households", "Households",
+    "Accept or reject the Proposed Households of the Inviters who report to you, and your own.",
+    default_roles=("admin",),
+)
+register(
+    "accept_for_anyone", "Households", "Accept or reject any Proposed Household, under any of its proposers.",
+)
 register("send_to_circle", "Invitations", "Send Invitations to the Households in your Circle.", default_roles=("inviter",))
 register(
     "fix_contacts", "Households", "Correct the Contact details of a Household in your Circle.",

@@ -101,6 +101,7 @@ export const AGE_GROUP_LABELS: Record<string, string> = { infant: "Infant", chil
 const CONFLICTS: Record<string, string> = {
   already_linked: "This Household already has that Contact.",
   already_removed: "This Household was already removed.",
+  not_proposed: "This proposal has already been decided or withdrawn.",
 };
 
 /** The Size Cap refusal (409 household_full) with the real numbers: at the cap, over it after the cap was lowered, or a new Household with too many. */

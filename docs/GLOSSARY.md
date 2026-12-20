@@ -125,6 +125,14 @@ _Avoid_: Draft guest, pending invite
 **Acceptance**:
 An Admin approving a Proposed Household, turning it into a Household.
 
+**Acceptance Queue**:
+The Proposed Households a person may accept or reject: with Accept Households those of the Inviters who currently report to them and their own; with Accept for Anyone (the Super Admin, or one person the Super Admin grants it to) every one. Oldest first.
+_Avoid_: inbox, approvals list
+
+**Rejection**:
+An Admin declining a Proposed Household, with an optional note its proposers see. It stops counting against any Quota; the family can be proposed again, and the next acceptor sees the earlier Rejection.
+_Avoid_: denial, refusal
+
 **Invitation Quota**:
 How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins and the Super Admin included; Coordinators have none, and 0 means may not propose. A Household counts once, against whoever it was accepted under. Each proposing Role has a **Default Quota** (20 Households at first) that its people start with; a person's own Quota, set by the Super Admin, replaces it until cleared, and survives a change between proposing Roles. Lowering a Quota removes no Household; it only stops further proposals. The **worst case** is every active proposer's Quota added up, times the Household Size Cap: the ceiling given to venues and caterers.
 

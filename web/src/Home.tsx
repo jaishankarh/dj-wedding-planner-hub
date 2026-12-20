@@ -94,6 +94,16 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
+        {access?.permissions.includes("propose_households") && (
+          <a href="/proposals" onClick={(e) => { e.preventDefault(); navigate("/proposals"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            My proposals
+          </a>
+        )}
+        {access?.permissions.some((p) => ["accept_households", "accept_for_anyone"].includes(p)) && (
+          <a href="/acceptance-queue" onClick={(e) => { e.preventDefault(); navigate("/acceptance-queue"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Acceptance Queue
+          </a>
+        )}
         {access?.permissions.includes("manage_households") && (
           <a href="/households" onClick={(e) => { e.preventDefault(); navigate("/households"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Households

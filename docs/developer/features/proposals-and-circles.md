@@ -64,3 +64,79 @@ The Admin Household list (`/households`) shows **Proposer: name** on each row; t
 ### Known issues
 
 - The reach check and the write it guards are separate statements: a Circle change between them lets one in-flight request finish. The next request is refused.
+
+## Propose and the Acceptance Queue (#127)
+
+### Data (migration `0018`, phase `expand`, no downgrade)
+
+- `proposals`: one row per proposer per Proposed Household (unique on `household_id, proposer_id`): `note` (at most 500), `proposed_at`, `withdrawn_at` (the proposer's own withdrawal; null while live) and `how` (`direct`, `merged`, `joined`, `bulk_import`; #129 and Spec 2.3 use the last three).
+- `planning_history`: append-only (`seq` identity): `event` (`proposed`, `merged`, `split`, `joined`, `edited`, `accepted`, `rejected`, `withdrawn`, `proposer_changed`), `actor_id`, `proposers uuid[]` (the live proposers concerned), `note`, `at`. **A Rejection's note lives here only** (no column on `households`); "when it last changed" is `max(at)` for the Household. Never deleted.
+- `household_contacts.added_by_proposer` and `guests.added_by_proposer`: which proposer added each Contact link and Guest on a Proposed Household (null: not added through a proposal, or added by an acceptor). A proposer sees and edits only their own; #129 merges and splits by it.
+- Existing Households are backfilled with a `direct` proposal by their Proposer and `proposed` and `accepted` history.
+
+A Proposed Household is a `households` row with `planning_status = 'proposed'` and **no Proposer yet** (set at Acceptance, with `accepted_by` and `accepted_at`). Withdrawing sets the proposer's `withdrawn_at`; the Household becomes `withdrawn` when no live proposer is left. `rejected` is the Household's.
+
+### The Planning module (`planning.py`)
+
+One interface; each operation checks its rules and writes its `planning_history` row in the same transaction. It writes Households, Contacts and Guests through `households.py` internals (Contact normalisation, `add_guests` and the Size Cap, `household_history`), so Spec 2.1's rules apply unchanged.
+
+| Call | Does |
+| :-- | :-- |
+| `propose(actor, body, enter_rsvps, how)` | a Household with name, at least one Contact, Preferred Channel and Language, Guests and a note; `proposed` history. `422` per field (`contacts: required`), `409 household_full`, ages need Enter RSVPs |
+| `edit(actor, id, body, enter_rsvps, reach=None)` | `name`/Side/Language/Channel/`note`, `add_contacts`, `remove_contacts`, `add_guests`, `update_guests`, `remove_guests`; a proposer's edit touches only what they added; with an `AcceptReach` (an acceptor's edit before deciding) anything. Never leaves no Contact. `409 not_proposed` once decided or withdrawn. `edited` history when something changed |
+| `withdraw(actor, id)` | while Proposed; `withdrawn` history |
+| `accept(actor, id, {proposer_id}, reach)` | the chosen Proposer must be a live proposer the acceptor may accept for (`422 proposer_id: not_a_proposer`); sets status, Proposer, `accepted_by/at`; `accepted` history. The Household is then in the Proposer's Circle |
+| `reject(actor, id, {note?}, reach)` | status `rejected`, `rejected` history with the note |
+| `mine`, `view_own`, `queue`, `detail`, `contact_check` | the reads below |
+
+Quota counting (#128), merge, split and join (#129) and Change Proposer (#131) will be added here; Bulk Import (Spec 2.3) calls `propose` and `accept`, so an import can't bypass Acceptance. **Not in this ticket: Quotas** (a proposal over Quota is not refused yet).
+
+### Proposal reach (`access.py`)
+
+Not the Circle reach above: it answers "which proposals?", read fresh on every request (a Reporting Admin change moves the queue on the next one). Exposed as SQL to join, like `reach()`:
+
+- `proposer_reach(user)` (`ProposerReach`): Households the person has a `proposals` row on, in any status (so My proposals can show where each stands; only a Proposed, live one shows details). Needs Propose Households.
+- `accept_reach(user)` (`AcceptReach`): with **Accept for Anyone** every Proposed Household with a live proposer; with **Accept Households** those with a live proposer who is the person or whose current `users.reports_to` is the person. `clause(alias, decided=True)` also includes decided ones, so a late second click is `409 not_proposed`, not `404`; `proposers_clause()` is who they may accept *for*.
+- `may_propose(user, household)` and `may_accept(user, household)` answer for one Household.
+
+`accept_households` and `accept_for_anyone` are **not** `household_scoped` (that flag means accepted-Household reach and puts a route in `STAFF_CATALOGUE`). Their routes use `route_policy.require_proposal("own" | "accept")`: `401`, the fixed `403`, or `404 {"error": "not_found"}` outside reach, identical to a missing id, logged as `household refused`. `proposal_routes(app)` lists them.
+
+### Endpoints (`proposals_routes.py`)
+
+| Route | Needs | |
+| :-- | :-- | :-- |
+| `POST /api/proposals` | Propose Households | propose; `201` with the proposer's view |
+| `GET /api/proposals/mine` | Propose Households | My proposals (status Proposed, Accepted, Rejected, Withdrawn; `changed_at`; `rejection_note`) and the `notice` that nothing has been sent |
+| `GET /api/proposals/contact-check?kind=&value=` | Propose Households | the live warning: `matches` of `{status, by, on, household_name}` for Proposed (live) and accepted Households sharing that phone or email; never other details |
+| `GET`/`PATCH /api/proposals/{household_id}`, `POST …/withdraw` | proposer reach | own proposal; only what the caller added; Accepted/Rejected/Withdrawn show status only |
+| `GET /api/acceptance-queue` | Accept Households or Accept for Anyone | oldest first by first live proposal |
+| `GET`/`PATCH /api/acceptance-queue/{household_id}` | accept reach | details, every proposer with note, who added what, `history`, `earlier_rejections` (another Rejected Household sharing a phone or email), edit before deciding |
+| `POST …/accept` (`{proposer_id}`), `POST …/reject` (`{note?}`) | accept reach | decide; `409 not_proposed` if already decided |
+
+Logs: `household proposed`, `proposal edited`, `proposal withdrawn`, `household accepted`, `household rejected` with `household`, `by` (and `person`) only.
+
+### Direct create
+
+Spec 2.1's `households.create` (an Admin's Add a Household) also writes a `direct` proposal and `proposed` and `accepted` history for the creator, in the same transaction.
+
+### Seed
+
+`seed_proposals.py`: Proposed Households in each Admin's queue (`inviter-1`, `inviter-2` → `admin-1`; `inviter-3` → `admin-2`; each Admin's own) and one Rejected (with its note). See [seed-data.md](seed-data.md).
+
+### Web
+
+`Proposals.tsx` (My proposals `/proposals`, Propose a Household `/proposals/new` with the live Contact warning, one proposal `/proposals/<id>`) and `AcceptanceQueue.tsx` (`/acceptance-queue`, `/acceptance-queue/<id>` with one-tap Accept and Reject). Home shows the links by Permission. The acceptor's edit-before-deciding is in the API (`PATCH /api/acceptance-queue/{id}`) but has no screen yet.
+
+### Tests
+
+- `api/tests/test_proposals.py`: propose (normalised Contacts, validation, Size Cap, Enter RSVPs, note length), a Proposed Household invisible to every Household route and search, My proposals, edit and withdraw, the queue per Admin and for the Super Admin (oldest first), a Reporting Admin change moving the queue, accept (Circle, own proposal, chosen Proposer, Accept for Anyone granted by the Super Admin only), reject with note and propose again, the planning history, the contact check, ids-only logs (a proposal note and the Known Seed Guest never reach a line), the seed.
+- `api/tests/test_proposal_access.py`: `PROPOSAL_CATALOGUE`, one entry per `require_proposal` route: the rightful caller (live probe), another proposer or another Admin (`404`, none of the data), Inviter and Coordinator (`403`), signed out (`401`), a missing id (`404` like outside reach); a proposal route with no entry fails the build.
+- `api/tests/test_migrations.py`: `0018` backfill, expand, no downgrade, the constraints.
+- `web/src/Proposals.test.tsx`, `web/src/AcceptanceQueue.test.tsx`.
+
+**Adding a proposal route (later tickets):** use `require_proposal`, add a `PROPOSAL_CATALOGUE` entry.
+
+### Known issues
+
+- A merged proposal (two proposers) can't be created yet: #129 adds merge on propose; the data model and views already carry several proposers.
+- The acceptor's screen can't edit before deciding yet (the API can).

@@ -173,6 +173,41 @@ def require_household(permission: str):
     return Depends(check)
 
 
+def require_proposal(kind: str):
+    """A dependency for a route about one proposal (`{household_id}` in its path), Spec 2.2 #127.
+
+    `kind="own"`: Propose Households, and the person has a proposal on that Household (proposer reach).
+    `kind="accept"`: Accept Households or Accept for Anyone, and it is a Proposed Household they may
+    accept or reject (accept reach). Outside reach answers `404 {"error": "not_found"}` exactly like
+    a Household that isn't there, logged as `household refused` with ids only. Both are read from the
+    database on every request (access.py). `proposal_routes(app)` lists them; the proposal catalogue
+    test (api/tests/test_proposal_access.py) must cover each."""
+    if kind not in ("own", "accept"):
+        raise ValueError(kind)
+    permissions = ("propose_households",) if kind == "own" else ("accept_households", "accept_for_anyone")
+
+    def check(request: Request, household_id: str):
+        user = signed_in_user(request)
+        access = request.app.state.access
+        if not any(access.may(user, name) for name in permissions):
+            refuse(request, user, permissions[0])
+            raise Forbidden
+        hid = parse_uuid(household_id)
+        if hid is not None and not (access.may_propose if kind == "own" else access.may_accept)(user, hid):
+            route = request.scope.get("route")
+            logs.event(
+                "household refused", level="warning", user=user.id, permission=permissions[0],
+                route=getattr(route, "path", "unmatched"), household=hid,
+            )
+            raise OutsideReach
+        return user
+
+    check.required_permission = permissions[0]  # what the inventory looks for
+    check.required_permissions = permissions
+    check.proposal_scoped = kind
+    return Depends(check)
+
+
 def require_any(*permissions: str):
     """A dependency: the signed-in User if they hold any one of these Permissions, or 401 / the fixed 403.
 
@@ -249,6 +284,16 @@ def household_routes(app: FastAPI) -> list[tuple[str, str]]:
             continue
         names = [n for c in _scoped_checks(dependant) for n in getattr(c, "required_permissions", (c.required_permission,))]
         if any(REGISTRY[n].household_scoped for n in names if n in REGISTRY):
+            found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
+    return found
+
+
+def proposal_routes(app: FastAPI) -> list[tuple[str, str]]:
+    """(METHOD, path) of every route that checks proposal reach (`require_proposal`)."""
+    found = []
+    for route in _flat_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is not None and any(getattr(c, "proposal_scoped", None) for c in _scoped_checks(dependant)):
             found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
     return found
 
