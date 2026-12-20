@@ -13,3 +13,5 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the right-hand column to match whatever vocabulary you actually use.
+
+Besides the triage roles, `in-progress` marks a spec (or ticket) a build session is working on right now. The session adds it when it starts and removes it when it finishes or hands off; `scripts/dev/status.sh` and the `/status` skill read it.
