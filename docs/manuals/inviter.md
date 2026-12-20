@@ -143,3 +143,5 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **Steps:** tap **Ceremonies** on the home screen; tap a Ceremony to see its schedule.
 
 **If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them, through a Schedule Change; tell an Admin or the Super Admin. *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
+
+**Proposing a Schedule Change:** if the Super Admin gave you **Manage Setup**, you can also propose a new date, start time, venue or city for a Ceremony: open it, tap **Propose a Schedule Change**, change what's new, give a reason and tap **Propose**. The Super Admin confirms it before anything changes; **Schedule Changes** on your home screen shows its status. Without Manage Setup, tell an Admin instead.

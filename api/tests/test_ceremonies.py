@@ -163,7 +163,12 @@ def test_an_empty_edit_is_nothing_to_change(setup_holder):
 # ---- Reading ---------------------------------------------------------------------------------------
 
 
+def undate_the_seed(dev_db):
+    query(dev_db, "UPDATE ceremonies SET date = NULL, start_time = NULL")
+
+
 def test_the_list_is_in_programme_order_dated_by_date_and_time_then_to_be_announced(setup_holder, dev_db):
+    undate_the_seed(dev_db)
     late, early_evening, early_morning, undated = (add(setup_holder, n).json()["id"] for n in ("Late", "Evening", "Morning", "Later"))
     # The schedule is only ever written by a confirmed Schedule Change (#184); set it here directly to test the order.
     query(dev_db, f"UPDATE ceremonies SET date = '2027-03-02' WHERE id = '{late}'")
@@ -183,7 +188,8 @@ def test_the_list_is_in_programme_order_dated_by_date_and_time_then_to_be_announ
     assert undated
 
 
-def test_with_nothing_dated_there_is_no_first_ceremony_date(setup_holder):
+def test_with_nothing_dated_there_is_no_first_ceremony_date(setup_holder, dev_db):
+    undate_the_seed(dev_db)
     listing = setup_holder.get("/api/ceremonies").json()
 
     assert listing["first_ceremony_date"] is None

@@ -187,7 +187,7 @@ def test_the_spec_1_2_revisions_are_expands_that_keep_existing_data_working(empt
     engine.dispose()
 
 
-SPEC_3_1_REVISIONS = ("ceremonies", "ceremony_kind_history")
+SPEC_3_1_REVISIONS = ("ceremonies", "ceremony_kind_history", "schedule_changes")
 
 
 def test_the_spec_3_1_revisions_are_expands_that_upgrade_a_database_with_people_on_it(empty_db, app_env):

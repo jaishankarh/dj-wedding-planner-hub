@@ -5,6 +5,8 @@ A staff route says what it needs with a dependency:
     @router.get("/api/things")
     def things(user=Depends(require("manage_things"))): ...
 
+`require_any("a", "b")` passes when the person holds either (Spec 3.1: proposing a Schedule Change).
+
 `require` answers 401 (bare, as `/api/auth/me` does) when nobody is signed in, and 403 with a fixed
 body that names no data when the person lacks the Permission; each refusal is logged with the User
 id, the Permission and the route template only. A route that deliberately needs no Permission is
@@ -116,6 +118,28 @@ def require(permission: str, scope: str | None = None):
         return user
 
     check.required_permission = permission  # what the inventory looks for
+    return Depends(check)
+
+
+def require_any(*permissions: str):
+    """A dependency: the signed-in User if they hold any one of these Permissions, or 401 / the fixed 403.
+
+    For "any Admin or anyone holding Manage Setup" (Spec 3.1): one declaration instead of a special Role
+    check. A refusal is logged like `require`'s, naming the first Permission. Counts as declared in the
+    route inventory, like `require`."""
+    if not permissions:
+        raise ValueError("require_any needs at least one Permission")
+
+    def check(request: Request):
+        user = signed_in_user(request)
+        access = request.app.state.access
+        if not any(access.may(user, name) for name in permissions):
+            refuse(request, user, permissions[0])
+            raise Forbidden
+        return user
+
+    check.required_permission = permissions[0]  # what the inventory looks for
+    check.required_permissions = permissions
     return Depends(check)
 
 

@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 
 from .access import Access
 from .ceremonies import ceremonies_router
+from .schedule_changes import schedule_changes_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import create_engine, current_revision
 from .directory_routes import directory_router
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))
         api.include_router(ceremonies_router(engine))
+        api.include_router(schedule_changes_router(engine, clock))
 
     @api.get("/api/health")
     def health():

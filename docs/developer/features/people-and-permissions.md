@@ -196,3 +196,6 @@ Both are fixed queries that can only name `view_id_proofs`; a test puts notes on
 ### Setup Permissions (Spec 3.1)
 
 - **`set_ceremony_kind_city`** (group Setup, #182): change a Ceremony Kind's default city. `grantable_by=()` and in no Role's bundle, so only the Super Admin holds it (like `manage_settings`); a grant naming it is `400 not_grantable`. Guards `PATCH /api/ceremony-kinds/{kind}` and `GET /api/ceremony-kinds/history`; a Manage Setup holder is refused with the fixed `403`. See [Ceremonies](ceremonies.md).
+- **`propose_schedule_change`** (group Setup, #184): propose a Schedule Change and see the ones waiting. Admin Role default; grantable by the Super Admin.
+- **`confirm_schedule_change`** (group Setup, #184): confirm (and, with #186, decline) Schedule Changes and remove Ceremonies. `grantable_by=()`: only the Super Admin.
+- **`require_any(*names)`** (`route_policy.py`, #184): a dependency that passes when the person holds **any one** of the named Permissions, else `401` / the fixed `403`, logging the refusal with the **first** name like `require` does. It sets `required_permission` (the first name) and `required_permissions`, so the route inventory counts it as declared. Used for "any Admin or anyone holding Manage Setup": `require_any("propose_schedule_change", "manage_setup")`.

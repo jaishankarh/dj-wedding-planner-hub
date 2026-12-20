@@ -116,7 +116,7 @@ _Avoid_: Function, event
 A Household-level Guest Notice telling Households already sent an Invitation to a Ceremony that its schedule has been set or changed, with the Household Link and any updated Ceremony Asset. Not a new Invitation. Emailed automatically when the Super Admin confirms the Schedule Change; every Household it did not reach (no email, bounced, postal only) stays marked as needing one until it is sent from a Notice Run or marked done.
 
 **Schedule Change**:
-Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out.
+Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out. It is **Proposed** while it waits for the Super Admin (at most one per Ceremony) and **Confirmed** once the Super Admin applies it; confirmed ones are the Ceremony's schedule history. Its **reach** is the number of Households already sent an Invitation to the Ceremony: the people a confirmed change will need to tell.
 _Avoid_: Reschedule, date change
 
 **Ceremony Kind**:

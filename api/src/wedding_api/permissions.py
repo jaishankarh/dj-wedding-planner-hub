@@ -73,6 +73,11 @@ register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Sche
 
 # Setup decisions that stay the Super Admin's (Spec 3.1): never granted
 register("set_ceremony_kind_city", "Setup", "Change a Ceremony Kind's default city (it pre-fills new Ceremonies only).", grantable_by=())
+register("confirm_schedule_change", "Setup", "Confirm or decline Schedule Changes and remove Ceremonies (ADR-019).", grantable_by=())
+register(
+    "propose_schedule_change", "Setup", "Propose and withdraw Schedule Changes, and see the ones waiting.",
+    default_roles=("admin",),
+)
 register("view_developer_docs", "Docs", "Read the developer manual, runbook and decision records on the docs site.")
 register("view_health_notes", "Guests", "See Health Notes (every view is logged).")
 register(

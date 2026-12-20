@@ -2,7 +2,7 @@
 
 **What it does:** records the wedding's **Ceremonies** (glossary): each with a name, a **Ceremony Kind**, a city, and a schedule that starts as **Date to be announced** and *Venue to be announced*. Every staff person reads the programme; Manage Setup holders add Ceremonies and change their name and Kind. A Ceremony's **schedule** (date, start time, venue, city) is never written by these routes: only a confirmed **Schedule Change** sets it (#184). This module is the only writer of Ceremony rows and the one read interface later specs use; the Household Link, Invitations and Bookings never query its tables.
 
-Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a Kind's default city). Decisions: [ADR-019](../../adr/019-invitations-before-ceremony-dates.md) (Date to be announced, only the Super Admin confirms a schedule), [ADR-004](../../adr/004-domain-travel-and-costs.md) (Kind default cities).
+Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a Kind's default city), #184 (Schedule Changes: propose, confirm, reach, reactions). Decisions: [ADR-019](../../adr/019-invitations-before-ceremony-dates.md) (Date to be announced, only the Super Admin confirms a schedule), [ADR-004](../../adr/004-domain-travel-and-costs.md) (Kind default cities).
 
 ## How it works
 
@@ -10,6 +10,7 @@ Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a 
 
 - `ceremony_kinds`: the fixed pair, inserted by the migration so every environment (production included) has them: `key` (`marriage`, `reception_party`; text with a `CHECK` so a later expand can extend it), `label` (Marriage; Reception & Party), `default_city` (Bengaluru; Puducherry), `updated_at`, `updated_by`.
 - `ceremonies`: `id` (UUID), `name` (1–80 characters), `kind` (references `ceremony_kinds`), `city` (1–60, required, pre-filled from the Kind), `date` (null is Date to be announced; a calendar date in India), `start_time` (null, or a time in Indian Standard Time; only with a date, by a `CHECK`), `venue` (null is Venue to be announced; up to 120 characters, plain text until Places arrive in Epic 6), `created_by`, `created_at`, `removed_at`, `removed_by` (soft removal, #186). Index on `(date, start_time)` for live rows.
+- `schedule_changes` (migration `0012`, #184, expand): `id`, `ceremony_id`, `proposed_by`, `proposed_at`, `reason` (1–300 or null), the schedule it was **proposed against** (`against_date`, `against_start_time`, `against_venue`, `against_city`), `changes` (JSONB object: the changed fields among `date`, `start_time`, `venue`, `city`, each a new value or `null` to clear; a field not named is unchanged), `status` (`proposed`, `confirmed`, `declined`, `withdrawn`, `superseded`; text with a `CHECK`), `decided_by`, `decided_at` (null exactly while Proposed), `decision_note`, `reach_seen`. A partial unique index allows **one Proposed per Ceremony**. Never deleted: the Confirmed rows are the schedule history.
 - `ceremony_kind_history` (migration `0011`, #182, expand): append-only, one row per change to a Kind's default city: `kind`, `old_city`, `new_city`, `changed_by`, `changed_at`.
 
 ### Module (`api/src/wedding_api/ceremonies.py`)
@@ -22,42 +23,66 @@ Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a 
 | `is_dated(conn, id)` | whether it has a date (ADR-019: the Household Link opens travel and stay questions only then; Venue to be announced doesn't hold them back). |
 | `kinds(conn)`, `city_suggestions(conn)` | both Kinds; the Kinds' default cities then every city in use, one spelling per city (case-insensitive). |
 | `set_kind_city(conn, kind, body, by)`, `kind_history(conn)` | change a Kind's default city (trimmed, 1–60; writes one history row when it changes; **no existing Ceremony moves**, only new ones take it); the history newest first. |
+| `apply_schedule(conn, id, schedule)`, `locked_schedule(conn, id)` | internal, for the Schedule Change module only: write a whole schedule; read it with the row locked. No route calls `apply_schedule`. |
 | `add(conn, body, by)`, `edit(conn, id, body, by)` | the only Ceremony writes here; raise `CeremonyError(code, status)` and change nothing. |
 
-Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("HH:MM"), venue, dated}`.
+Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("HH:MM"), venue, dated, has_proposed_change}`.
 
 ### Endpoints
 
 | Method and path | Needs | Notes |
 | :-- | :-- | :-- |
 | `GET /api/ceremonies` | signed in (`SIGNED_IN_ONLY`) | `{ceremonies, first_ceremony_date, undated_count}`. |
-| `GET /api/ceremonies/{ceremony_id}` | signed in | one Ceremony plus `history` (its confirmed Schedule Changes; empty until #184). `404 not_found` for an unknown, removed or malformed id. |
+| `GET /api/ceremonies/{ceremony_id}` | signed in | one Ceremony plus `proposed_change_id` (the waiting one, or null) and `history`: its confirmed Schedule Changes newest first, `{id, before, after, changed, proposed_by, proposed_at, confirmed_by, confirmed_at, reason}` (`reason` only for its proposer and the Super Admin). `404 not_found` for an unknown, removed or malformed id. |
 | `GET /api/ceremony-kinds` | signed in | `{kinds: [{key, label, default_city}], city_suggestions}`. |
 | `POST /api/ceremonies` | `manage_setup` | `{name, kind}`; `201` with the Ceremony: city from the Kind, nothing announced. `422 schedule_change_required` if the body names `date`, `start_time`, `venue` or `city`; `422 invalid_name` (1–80 after trimming), `unknown_kind`, `invalid_request` (any other field, or not an object). Values are never echoed. |
 | `PATCH /api/ceremony-kinds/{kind}` | `set_ceremony_kind_city` (the Super Admin) | `{default_city}`; answers with the Kind. `422 invalid_city` (1–60 after trimming), `422 invalid_request` (any other field), `404 not_found` (unknown Kind). The same city again records nothing. |
 | `GET /api/ceremony-kinds/history` | `set_ceremony_kind_city` | `{changes: [{kind, kind_label, old, new, by, at}]}`, newest first. |
+| `POST /api/ceremonies/{ceremony_id}/schedule-changes` | `propose_schedule_change` or `manage_setup` (`require_any`) | any of `{date, start_time, venue, city}` (each a value, `null` to clear, or omitted to leave) and `reason` (required, 1–300, except from the Super Admin). `201` with the change. `422 date_in_past`, `invalid_date` (`YYYY-MM-DD`), `invalid_time` (`HH:MM`), `time_without_date`, `invalid_venue` (≤120), `invalid_city` (1–60; can't be cleared), `nothing_changes`, `reason_required`, `invalid_reason`, `invalid_request`; `409 change_already_proposed` with `change_id`; `404 not_found`. |
+| `GET /api/schedule-changes` | `propose_schedule_change` or `manage_setup` | `{changes: [{id, ceremony, status, before, after, changed, proposed_by, proposed_at, reason, mine, decided_by, decided_at, decision_note, reach_seen}]}`; `?status=`, `?ceremony=<id>`. |
+| `GET /api/schedule-changes/{change_id}/preview` | `confirm_schedule_change` | the confirm screen's data (above). `404 not_found`. |
+| `POST /api/schedule-changes/{change_id}/confirm` | `confirm_schedule_change` | `{reach_seen}` (a whole number ≥ 0, else `422 invalid_request`). `409 reach_changed` with `reach`, `409 not_proposed`, `409 schedule_moved_since_proposal`, `404 not_found`, `500 reaction_failed`. |
 | `PATCH /api/ceremonies/{ceremony_id}` | `manage_setup` | any of `{name, kind}`; answers with the Ceremony and `kind_city_differs` (true when the new Kind's default city isn't the Ceremony's city: the city never moves; the screen points to a Schedule Change). Same `422`s, plus `nothing_changes` for an empty body and `404 not_found`. |
+
+### Schedule Changes (`api/src/wedding_api/schedule_changes.py`, #184)
+
+| Call | Does |
+| :-- | :-- |
+| `propose(conn, ceremony_id, body, by, now)` | validates and records a Proposed change against the current schedule (locked). Only the fields that actually change are stored. The Super Admin's own proposal supersedes a waiting one (`superseded`, decided by them); anyone else gets `change_already_proposed`. |
+| `changes(conn, viewer, status=, ceremony_id=)` | Proposed ones oldest first (the queue), then decided ones newest first. The Super Admin sees all; others every Proposed one and their own decided ones. Reasons and decision notes only for the proposer and the Super Admin. |
+| `preview(conn, change_id, viewer)` | `before` (the Ceremony's schedule now), `after`, `changed`, proposer, reason, `reach`, `no_invitations_sent_yet`, `stale` (the schedule moved since the proposal). |
+| `confirm(conn, change_id, reach_seen, by, now)` | in the caller's transaction: refuses `not_proposed`, `schedule_moved_since_proposal` (schedule ≠ proposed against), `reach_changed` (the reach provider's count ≠ `reach_seen`); applies the schedule through `ceremonies.apply_schedule`, marks it Confirmed with `reach_seen`, then calls every reaction. |
+| `history(conn, ceremony_id, viewer)` | the Ceremony's confirmed changes. |
+
+**Dates** are calendar dates in India: "in the past" means before today in India (UTC + 5:30) by the app clock; today is allowed. A start time needs a date (`time_without_date`), so postponing to Date to be announced clears the time too.
+
+**Extension points** (each set once in code by a later spec, never by configuration):
+
+- **Reach provider:** `schedule_changes.set_reach_provider(fn)`, where `fn(conn, ceremony_id) -> {"households": n, "no_invitations_sent_yet": bool}` counts Households already sent an Invitation to the Ceremony. The default (`no_invitations_yet`) answers 0 with `no_invitations_sent_yet`. Spec 4.4 (#25, via the Dispatch log's `status_query`, #214) replaces it; Spec 5.4 marks the same set.
+- **Confirmed-change reactions:** `schedule_changes.register_reaction(fn)`, where `fn(conn, change_id, ceremony_id, before, after)` runs inside the confirm transaction (`before` and `after` are schedules as text). One that raises rolls the whole confirm back: the API answers `500 reaction_failed` and nothing changes. None is registered yet: Spec 5.4 (#31) marks Households as needing a Ceremony Update; Epic 6 re-derives Required Nights, Legs and Transfers. Register at import in your own module and import it from `app.py`.
 
 ### Permissions and access checks
 
 - Reads are `SIGNED_IN_ONLY` (listed explicitly): they hold no personal data and every staff Role, Inviters and Coordinators included, needs the programme.
 - Writes need `manage_setup` (granted by the Super Admin; the seed grants it to `admin-2`). A Kind's default city needs `set_ceremony_kind_city`, never granted, so only the Super Admin (ADR-004); Manage Setup holders and Admins are refused.
+- Proposing needs `propose_schedule_change` (every Admin by Role) or `manage_setup` (so an Inviter or Coordinator granted Manage Setup may propose); one declaration with `require_any`. Preview and confirm need `confirm_schedule_change`, never granted: nobody but the Super Admin confirms, whatever they hold (ADR-019 amendment).
 - No Household data is exposed, so nothing is added to the cross-Household suite; every endpoint has cross-person tests instead.
-- Logs: `ceremony added ceremony=<id> by=<id>`, `ceremony edited ceremony=<id> fields=<names> by=<id>`, `ceremony refused code=<code> by=<id>`, `ceremony kind city changed kind=<key> by=<id>`. Never names, venues or cities (ADR-021).
+- Logs: `ceremony added ceremony=<id> by=<id>`, `ceremony edited ceremony=<id> fields=<names> by=<id>`, `ceremony refused code=<code> by=<id>`, `ceremony kind city changed kind=<key> by=<id>`, `schedule change proposed|confirmed|superseded change=<id> ceremony=<id> [reach=<n>] by=<id>`, `schedule change refused code=<code> by=<id>`, `schedule change reaction failed change=<id> error=<exception type> by=<id>` (never the exception's message). Never names, venues or cities (ADR-021).
 
 ### Seed
 
-`seed_ceremonies.py` (dev and staging only; production gets the two Kinds and no Ceremonies): Haldi, Mehendi & Sangeet, Muhurtham (Marriage), Reception and Beach Party (Reception & Party), all Date to be announced, added by `admin-2`, ids `uuid5(SEED_NAMESPACE, "ceremony:<key>")`. A rename in the app survives a re-seed.
+`seed_ceremonies.py` (dev and staging only; production gets the two Kinds and no Ceremonies): Haldi, Mehendi & Sangeet, Muhurtham (Marriage), Reception and Beach Party (Reception & Party), Mehendi & Sangeet (13 Feb 2027, 6 pm, so C is 13 Feb), Muhurtham (14 Feb, 7:30 am) and Reception (16 Feb, 7 pm) dated with invented venues, Haldi and Beach Party Date to be announced, added by `admin-2`, plus one Proposed change waiting (the Haldi's first date, by `admin-1`), ids `uuid5(SEED_NAMESPACE, "ceremony:<key>")`. A rename in the app survives a re-seed.
 
 ### Web
 
-`web/src/Ceremonies.tsx`: `/ceremonies` (the programme, for everyone; **Add a Ceremony** for Manage Setup holders), `/ceremonies/new` (name and Kind; shows the city it will get), `/ceremonies/<id>` (the schedule read-only; **Edit name and Kind** for Manage Setup holders, with a note when the new Kind's default city differs). `web/src/CeremonyKinds.tsx` (`/ceremony-kinds`, the **Ceremony Kinds** Setup section): both Kinds for everyone; **Change default city** (with city suggestions) and the history for the Super Admin only. Formatting in `web/src/ceremonyText.ts` (staff screens, English only; Guest-facing Ceremony text is #190 through Spec 4.2).
+`web/src/Ceremonies.tsx`: `/ceremonies` (the programme, for everyone; **Add a Ceremony** for Manage Setup holders), `/ceremonies/new` (name and Kind; shows the city it will get), `/ceremonies/<id>` (the schedule read-only; **Edit name and Kind** for Manage Setup holders, with a note when the new Kind's default city differs). `web/src/ScheduleChanges.tsx` (#184): `/ceremonies/<id>/propose` (the form starts from the current schedule with Date/Venue to be announced boxes and city suggestions, and sends only what changed; for the Super Admin, **Check and confirm** goes straight to the confirm screen), `/schedule-changes` (the Super Admin's queue, oldest first, with **Check and confirm**; for others what is waiting and their own proposals' status), `/schedule-changes/<id>` (the confirm screen: Now and After with changed rows highlighted, proposer, reason, reach; a changed reach reloads it with a warning). The Ceremony screen shows the waiting change, **Propose a Schedule Change** (or **Change the schedule** for the Super Admin) and the schedule history. Home shows **Schedule Changes** to anyone who may propose or confirm. `web/src/CeremonyKinds.tsx` (`/ceremony-kinds`, the **Ceremony Kinds** Setup section): both Kinds for everyone; **Change default city** (with city suggestions) and the history for the Super Admin only. Formatting in `web/src/ceremonyText.ts` (staff screens, English only; Guest-facing Ceremony text is #190 through Spec 4.2).
 
 ## Tests
 
 - `api/tests/test_ceremonies.py`: both Kinds from a bare migrate; add with the Kind's city and nothing announced; names trimmed, 1–80; schedule fields refused on create and edit with nothing written; Kind change keeps the city and reports `kind_city_differs`; programme order, C and `undated_count`; every Role reads; Inviter, Coordinator and an Admin without Manage Setup get the fixed `403`; an Inviter granted Manage Setup may add; signed out `401`; route inventory; seed has both Kinds and re-seeding adds none; logs never carry a name or city.
 - `api/tests/test_ceremony_kinds.py` (#182): the Permission is never grantable; a new city pre-fills new Ceremonies and moves no existing one; history and no-op saves; city validation; suggestions de-duplicated case-insensitively; Admin, Manage Setup holder, Inviter and Coordinator refused with no data; signed out `401`; logs carry the Kind key, never a city.
-- `web/src/Setup.test.tsx`, `web/e2e/ceremonies.e2e.ts`; screenshots `ceremonies`, `ceremony-add`, `ceremony-edit`, `ceremonies-coordinator`, `ceremony-kinds`, `ceremony-kinds-admin`.
+- `api/tests/test_schedule_changes.py` (#184): `require_any` passes with either, refuses with neither (logging the first name), counts in the inventory; the two Permissions; first date, partial change, clearing back to Date to be announced; every `422`; India dates; reason rules; one waiting, the Super Admin's supersedes; who may propose (an Inviter or Coordinator with Manage Setup may); the list's visibility and order; preview; confirm applies and records reach; `reach_changed`; `not_proposed`; stale proposal refused; a test reaction runs in the transaction and a failing one rolls everything back; nobody else confirms even holding every grantable Permission; no route but confirm writes a schedule; seed; logs never carry a reason, venue, city or date.
+- `web/src/Setup.test.tsx`, `web/src/ScheduleChanges.test.tsx`, `web/e2e/ceremonies.e2e.ts`; screenshots `ceremonies`, `ceremony-add`, `ceremony-edit`, `ceremonies-coordinator`, `ceremony-kinds`, `ceremony-kinds-admin`, `schedule-propose`, `schedule-changes`, `schedule-changes-admin`, `schedule-confirm`.
 
 ## Known issues
 

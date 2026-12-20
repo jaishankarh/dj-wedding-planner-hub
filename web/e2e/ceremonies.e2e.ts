@@ -9,7 +9,7 @@ test("a Manage Setup holder opens Setup, adds a Ceremony with the Kind's city, a
   await expect(page).toHaveURL("/setup");
   await expect(page.getByTestId("setup-c")).toBeVisible();
   await page.getByRole("link", { name: /Ceremonies/ }).click();
-  await expect(page.getByTestId("ceremony").filter({ hasText: "Muhurtham" })).toContainText("Date to be announced");
+  await expect(page.getByTestId("ceremony").filter({ hasText: "Beach Party" })).toBeVisible();
 
   const name = `Sangeet ${Date.now() % 100000}`;
   await page.getByRole("link", { name: "Add a Ceremony" }).click();
@@ -69,4 +69,40 @@ test("the Super Admin changes a Kind's default city: new Ceremonies take it, exi
   await reception.getByLabel("Default city for Reception & Party").fill("Puducherry");
   await reception.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("kind-change").first()).toContainText("Chennai → Puducherry");
+});
+
+test("an Admin proposes a Schedule Change; the Super Admin checks before, after and reach, confirms, and everyone sees it", async ({ page, browser }) => {
+  const venue = `Seed Dunes ${Date.now() % 100000}`;
+  const admin = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAsSeed(admin, "admin-1", "/ceremonies");
+  await admin.getByTestId("ceremony").filter({ hasText: "Beach Party" }).click();
+  await admin.getByRole("link", { name: "Propose a Schedule Change" }).click();
+  await admin.getByLabel("Venue to be announced").uncheck();
+  await admin.getByLabel("Venue", { exact: true }).fill(venue);
+  await admin.getByLabel("Reason").fill("The families picked the beach lawn");
+  await admin.getByRole("button", { name: "Propose" }).click();
+  await expect(admin.getByRole("status")).toContainText("Proposed. The Super Admin will confirm it");
+
+  await signIn(page);
+  await page.getByRole("link", { name: "Schedule Changes" }).click();
+  const card = page.getByTestId("schedule-change").filter({ hasText: venue });
+  await expect(card).toContainText("Arvind Seedwell");
+  await card.getByRole("link", { name: "Check and confirm" }).click();
+  await expect(page.getByTestId("field-venue")).toHaveAttribute("data-changed", "true");
+  await expect(page.getByTestId("field-venue")).toContainText(venue);
+  await expect(page.getByTestId("reach")).toContainText("reaches no Household");
+  await page.getByRole("button", { name: "Confirm Schedule Change" }).click();
+
+  await expect(page.getByRole("heading", { name: "Beach Party" })).toBeVisible();
+  await expect(page.getByTestId("schedule")).toContainText(venue);
+  await expect(page.getByTestId("schedule-history").first()).toContainText(`→ ${venue}`);
+  await admin.goto(new URL(page.url()).pathname);
+  await expect(admin.getByTestId("schedule")).toContainText(venue);
+
+  // Back to Venue to be announced, through the Super Admin's own change, so the test can run again.
+  await page.getByRole("link", { name: "Change the schedule" }).click();
+  await page.getByLabel("Venue to be announced").check();
+  await page.getByRole("button", { name: "Check and confirm" }).click();
+  await page.getByRole("button", { name: "Confirm Schedule Change" }).click();
+  await expect(page.getByTestId("schedule")).toContainText("Venue to be announced");
 });

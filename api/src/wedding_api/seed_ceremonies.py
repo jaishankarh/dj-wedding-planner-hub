@@ -1,27 +1,38 @@
-"""Seed step: invented Ceremonies for the seed wedding (Spec 3.1, #181).
+"""Seed step: invented Ceremonies for the seed wedding (Spec 3.1, #181, #184).
 
-Both Ceremony Kinds, all Date to be announced at first (later tickets date some through a confirmed
-Schedule Change). Dev and staging only: production never runs a seed, and gets just the two Kinds
-from the migration. Ids are fixed (UUIDv5) so a second run adds nothing, and a rename made in the app
-survives a re-seed. Added by the seeded Admin who holds Manage Setup. Never commits.
+Both Ceremony Kinds; some dated (C is 13 Feb 2027), some Date to be announced, and one Schedule Change
+waiting for the Super Admin (the Haldi's first date, proposed by an Admin). Dev and staging only:
+production never runs a seed, and gets just the two Kinds from the migration. Ids are fixed (UUIDv5)
+so a second run adds nothing, and a change made in the app survives a re-seed. Added by the seeded
+Admin who holds Manage Setup. A seed is not a route: it writes the schedule directly. Never commits.
 """
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
 from .seed_data import SEED_NAMESPACE, staff_id
 
-# (key, name, Kind)
+# (key, name, Kind, date, start time, venue); the city comes from the Kind.
 CEREMONIES = [
-    ("haldi", "Haldi", "marriage"),
-    ("mehendi", "Mehendi & Sangeet", "marriage"),
-    ("muhurtham", "Muhurtham", "marriage"),
-    ("reception", "Reception", "reception_party"),
-    ("beach-party", "Beach Party", "reception_party"),
+    ("haldi", "Haldi", "marriage", None, None, None),
+    ("mehendi", "Mehendi & Sangeet", "marriage", "2027-02-13", "18:00", "Seed Garden Hall"),
+    ("muhurtham", "Muhurtham", "marriage", "2027-02-14", "07:30", "Seed Palace Grounds"),
+    ("reception", "Reception", "reception_party", "2027-02-16", "19:00", "Seaside Seed Hall"),
+    ("beach-party", "Beach Party", "reception_party", None, None, None),
 ]
+WAITING = {
+    "key": "haldi-first-date",
+    "ceremony": "haldi",
+    "by": "admin-1",
+    "reason": "Seed example: the priest fixed the Haldi for the morning before the Mehendi",
+    "changes": {"date": "2027-02-13", "start_time": "10:00"},
+}
+PROPOSED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)  # fixed, in the past
 
 
 def ceremony_id(key: str) -> uuid.UUID:
@@ -29,13 +40,29 @@ def ceremony_id(key: str) -> uuid.UUID:
 
 
 def ceremonies_step(conn: sa.Connection, ctx) -> None:
-    for key, name, kind in CEREMONIES:
+    for key, name, kind, day, start, venue in CEREMONIES:
         conn.execute(
             sa.text(
-                "INSERT INTO ceremonies (id, name, kind, city, created_by)"
-                " SELECT :id, :name, :kind, k.default_city, :by FROM ceremony_kinds k"
-                " WHERE k.key = :kind AND EXISTS (SELECT 1 FROM users WHERE id = :by)"
+                "INSERT INTO ceremonies (id, name, kind, city, date, start_time, venue, created_by)"
+                " SELECT :id, :name, :kind, k.default_city, CAST(:day AS date), CAST(:start AS time), :venue, :by"
+                " FROM ceremony_kinds k WHERE k.key = :kind AND EXISTS (SELECT 1 FROM users WHERE id = :by)"
                 " ON CONFLICT DO NOTHING"
             ),
-            {"id": ceremony_id(key), "name": name, "kind": kind, "by": staff_id("admin-2")},
+            {"id": ceremony_id(key), "name": name, "kind": kind, "day": day, "start": start, "venue": venue, "by": staff_id("admin-2")},
         )
+    # One proposal waiting, made against the Ceremony's current schedule; skipped if any change exists for it.
+    conn.execute(
+        sa.text(
+            "INSERT INTO schedule_changes (id, ceremony_id, proposed_by, proposed_at, reason, against_date, against_start_time,"
+            " against_venue, against_city, changes)"
+            " SELECT :id, c.id, :by, :at, :reason, c.date, c.start_time, c.venue, c.city, CAST(:changes AS jsonb)"
+            " FROM ceremonies c WHERE c.id = :c AND c.date IS NULL AND c.removed_at IS NULL"
+            " AND EXISTS (SELECT 1 FROM users WHERE id = :by)"
+            " AND NOT EXISTS (SELECT 1 FROM schedule_changes s WHERE s.ceremony_id = c.id)"
+            " ON CONFLICT DO NOTHING"
+        ),
+        {
+            "id": uuid.uuid5(SEED_NAMESPACE, f"schedule-change:{WAITING['key']}"), "c": ceremony_id(WAITING["ceremony"]),
+            "by": staff_id(WAITING["by"]), "at": PROPOSED_AT, "reason": WAITING["reason"], "changes": json.dumps(WAITING["changes"]),
+        },
+    )

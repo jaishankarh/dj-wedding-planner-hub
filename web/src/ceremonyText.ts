@@ -38,3 +38,32 @@ export function whenText(c: { date: string | null; start_time: string | null }):
 export function whereText(c: { venue: string | null; city: string }): string {
   return `${c.venue ?? TBA_VENUE}, ${c.city}`;
 }
+
+export type Schedule = { date: string | null; start_time: string | null; venue: string | null; city: string };
+export const SCHEDULE_FIELDS = ["date", "start_time", "venue", "city"] as const;
+export type ScheduleField = (typeof SCHEDULE_FIELDS)[number];
+export const FIELD_LABELS: Record<ScheduleField, string> = { date: "Date", start_time: "Start time", venue: "Venue", city: "City" };
+
+/** One schedule field as staff read it. */
+export function fieldText(field: ScheduleField, s: Schedule): string {
+  if (field === "date") return s.date ? dayText(s.date) : TBA_DATE;
+  if (field === "start_time") return s.start_time ? timeText(s.start_time) : "Not set";
+  if (field === "venue") return s.venue ?? TBA_VENUE;
+  return s.city;
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  proposed: "Proposed",
+  confirmed: "Confirmed",
+  declined: "Declined",
+  withdrawn: "Withdrawn",
+  superseded: "Superseded",
+};
+
+export function whenDone(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** Who may propose a Schedule Change: any Admin (by Role) or anyone holding Manage Setup. */
+export const mayPropose = (permissions: string[] | undefined) =>
+  !!permissions && (permissions.includes("propose_schedule_change") || permissions.includes("manage_setup"));

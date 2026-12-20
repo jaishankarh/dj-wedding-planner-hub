@@ -172,6 +172,26 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 **Steps:** tap **Ceremonies** on the home screen; tap a Ceremony to see its schedule.
 
-**If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them, through a Schedule Change; tell an Admin or the Super Admin. *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
+**If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them; propose a Schedule Change (below). *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
 
 **Ceremony Kinds:** each Ceremony is a Marriage (default city Bengaluru) or a Reception & Party (default Puducherry); a new Ceremony starts in its Kind's city. If you hold Manage Setup you can see them under **Setup** → **Ceremony Kinds**, but only the Super Admin changes a default city: ask them. Changing it never moves an existing Ceremony.
+
+## Proposing a Schedule Change
+
+**What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
+
+**Who can do it:** every Admin, and anyone the Super Admin gave Manage Setup. Only the Super Admin confirms.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and tap **Propose a Schedule Change**.
+2. The form starts with the schedule as it is. Change only what's new: the **Date** and **Start time**, the **Venue**, the **City** (pick a suggested one so a city isn't spelt two ways). Tick **Date to be announced** if it's postponed with no new date, or **Venue to be announced** to clear the venue.
+3. Write a short **Reason** (for the Super Admin) and tap **Propose**.
+4. **Schedule Changes** on the home screen shows what's waiting and the status of your proposals: **Proposed**, **Confirmed**, **Declined** (with the Super Admin's note), **Withdrawn** or **Superseded** (the Super Admin made a change themselves).
+
+**If something goes wrong**
+
+- *"…already has a Schedule Change waiting…"*: only one can wait per Ceremony. Tap **See the waiting change**; if it's wrong, tell the Super Admin.
+- *"That date has already passed. Check the year."*: dates must be today or later.
+- *"A start time needs a date."*: set a date, or clear the time too.
+- *"Nothing has changed."*: change at least one field.

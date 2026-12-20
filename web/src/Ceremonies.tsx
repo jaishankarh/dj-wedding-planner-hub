@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { type Ceremony, type Programme, dayText, timeText, TBA_DATE, TBA_VENUE, whenText, whereText } from "./ceremonyText";
+import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, mayPropose, timeText, TBA_DATE, TBA_VENUE, whenDone, whenText, whereText } from "./ceremonyText";
 import { NoPermission } from "./NoPermission";
+import { ChangeLines, ProposeChange } from "./ScheduleChanges";
 import { navigate } from "./router";
 import { Go, Page, card, input, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
@@ -11,7 +12,8 @@ import { useMyAccess } from "./useMyAccess";
 // here: only a confirmed Schedule Change sets it.
 
 type Kind = { key: string; label: string; default_city: string };
-type Detail = Ceremony & { history: unknown[] };
+type HistoryEntry = { id: string; before: Schedule; after: Schedule; changed: ScheduleField[]; proposed_by: string; proposed_at: string; confirmed_by: string; confirmed_at: string; reason: string | null };
+type Detail = Ceremony & { proposed_change_id: string | null; history: HistoryEntry[] };
 
 const PROBLEMS: Record<string, string> = {
   invalid_name: "A name must be 1 to 80 characters.",
@@ -36,12 +38,14 @@ function useKinds(): Kind[] | null {
   return kinds;
 }
 
-/** `/ceremonies`, `/ceremonies/new` and `/ceremonies/<id>`. */
+/** `/ceremonies`, `/ceremonies/new`, `/ceremonies/<id>` and `/ceremonies/<id>/propose`. */
 export function Ceremonies({ path }: { path: string }) {
   const rest = path.replace(/^\/ceremonies\/?/, "");
   if (rest === "") return <CeremonyList />;
   if (rest === "new") return <NewCeremony />;
-  return <CeremonyDetail id={rest.split("/")[0]} />;
+  const [id, action] = rest.split("/");
+  if (action === "propose") return <ProposeChange ceremonyId={id} />;
+  return <CeremonyDetail id={id} />;
 }
 
 function CeremonyList() {
@@ -175,6 +179,7 @@ function CeremonyDetail({ id }: { id: string }) {
   if (missing) return <Page eyebrow="Ceremony" title="Not found" back={{ to: "/ceremonies", label: "Ceremonies" }}><p role="alert">{PROBLEMS.not_found}</p></Page>;
   if (!ceremony) return <Page eyebrow="Ceremony" title="…" back={{ to: "/ceremonies", label: "Ceremonies" }}>{null}</Page>;
   const maySetUp = access?.permissions.includes("manage_setup");
+  const boss = access?.role === "super_admin";
 
   function startEditing() {
     setName(ceremony!.name);
@@ -208,6 +213,17 @@ function CeremonyDetail({ id }: { id: string }) {
         <ScheduleRow label="City" value={ceremony.city} muted={false} />
       </dl>
       {message && <p role={message.kind} className={message.kind === "alert" ? "text-sm text-red-700" : "rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-800"}>{message.text}</p>}
+      {ceremony.has_proposed_change && (
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm text-amber-900">A Schedule Change is waiting for the Super Admin.</p>
+          <Go to={boss && ceremony.proposed_change_id ? `/schedule-changes/${ceremony.proposed_change_id}` : "/schedule-changes"} className="text-sm font-medium text-rose-700">
+            {boss ? "Check and confirm it" : "See it"}
+          </Go>
+        </div>
+      )}
+      {(boss || (mayPropose(access?.permissions) && !ceremony.has_proposed_change)) && (
+        <Go to={`/ceremonies/${id}/propose`} className={secondary}>{boss ? "Change the schedule" : "Propose a Schedule Change"}</Go>
+      )}
       {maySetUp && !editing && <button type="button" onClick={startEditing} className={secondary}>Edit name and Kind</button>}
       {editing && kinds && (
         <form onSubmit={save} className={card}>
@@ -223,6 +239,17 @@ function CeremonyDetail({ id }: { id: string }) {
           </div>
         </form>
       )}
+      <section aria-labelledby="history-heading" className="flex flex-col gap-2">
+        <h2 id="history-heading" className="text-lg font-semibold text-stone-900">Schedule history</h2>
+        {ceremony.history.length === 0 && <p className="text-sm text-stone-500">No Schedule Change has been confirmed yet.</p>}
+        {ceremony.history.map((h) => (
+          <article key={h.id} data-testid="schedule-history" className={`${card} gap-1`}>
+            <ChangeLines change={h} />
+            <p className="text-sm text-stone-500">Proposed by {h.proposed_by} · Confirmed by {h.confirmed_by} · {whenDone(h.confirmed_at)}</p>
+            {h.reason && <p className="text-sm text-stone-700">Reason: {h.reason}</p>}
+          </article>
+        ))}
+      </section>
     </Page>
   );
 }

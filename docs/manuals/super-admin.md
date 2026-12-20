@@ -452,3 +452,24 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 **What it does not do:** it never moves a Ceremony that already exists. Only Ceremonies added afterwards start in the new city. To move an existing Ceremony, make a Schedule Change.
 
 **If something goes wrong:** *"A city must be 1 to 60 characters."*: type a shorter name. *You meant to move existing Ceremonies*: change each one with a Schedule Change.
+
+## Schedule Changes: confirming dates, times, venues and cities
+
+**What it's for:** a Ceremony's **schedule** (date, start time, venue, city) changes only when you confirm a **Schedule Change**. A wrong date sent to hundreds of families can't be taken back, so you see exactly what will change, and how many Households it reaches, before it does.
+
+**Who can do it:** only you confirm (the `confirm_schedule_change` Permission, which can't be granted). Every Admin, and anyone you gave Manage Setup, can *propose* one with a short reason.
+
+**Confirming a proposal**
+
+1. On the home screen tap **Schedule Changes**. **Waiting for you** lists proposals oldest first.
+2. Tap **Check and confirm**. The confirm screen shows each field **Now** and **After**, with the changed rows highlighted, who proposed it and why, and its **reach**: how many Households were already sent an Invitation to this Ceremony. Until Invitations go out it says the change reaches no Household.
+3. Tap **Confirm Schedule Change**. The Ceremony changes at once for everyone and the change is kept in its **Schedule history**. (Telling the Households who were already invited is a later part of the app, Spec 5.4.)
+
+**Making your own change:** open the Ceremony and tap **Change the schedule**. Change what's needed (tick *Date to be announced* to postpone with no new date; tick *Venue to be announced* to clear the venue), add a reason if you like, and tap **Check and confirm**: you get the same confirm screen. If someone's proposal was waiting for that Ceremony, yours replaces it (it shows as **Superseded**).
+
+**If something goes wrong**
+
+- *"The number of Households this reaches has changed…"*: an Invitation went out while you were looking. The screen has refreshed; check the new number and confirm again.
+- *"The schedule has changed since this was proposed…"*: the Ceremony was changed after the proposal was made, so confirming it could undo a newer decision. Make the change yourself, or ask for a new proposal.
+- *"This change has already been decided."*: it was confirmed or replaced already.
+- *"Something went wrong while confirming, so nothing changed."*: nothing was applied. Try again; if it keeps happening, ask a Tech Deputy to read the logs.

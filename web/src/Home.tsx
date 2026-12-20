@@ -99,6 +99,11 @@ export function Home() {
             Setup
           </a>
         )}
+        {access?.permissions.some((p) => ["propose_schedule_change", "manage_setup", "confirm_schedule_change"].includes(p)) && (
+          <a href="/schedule-changes" onClick={(e) => { e.preventDefault(); navigate("/schedule-changes"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Schedule Changes
+          </a>
+        )}
         <a href="/ceremonies" onClick={(e) => { e.preventDefault(); navigate("/ceremonies"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           Ceremonies
         </a>

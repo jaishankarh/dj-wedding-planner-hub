@@ -13,11 +13,11 @@ interface later specs use (the Household Link, Invitations, Bookings never query
     kind_history(conn)              every Kind default-city change, newest first
 
 A Ceremony's **schedule** is its date, start time, venue and city. No route writes it: a create or
-edit naming any of them is `schedule_change_required`. Only a confirmed Schedule Change does (#184),
-through `apply_schedule`. Writes raise `CeremonyError` (a code and an HTTP status) and change nothing.
+edit naming any of them is `schedule_change_required`. Only a confirmed Schedule Change does
+(`schedule_changes.py`, #184), through `apply_schedule`. Writes raise `CeremonyError` (a code and an HTTP status) and change nothing.
 
     GET   /api/ceremonies                   the programme (signed in: every staff Role)
-    GET   /api/ceremonies/{ceremony_id}     one Ceremony with its schedule history (signed in)
+    GET   /api/ceremonies/{ceremony_id}     one Ceremony with its schedule history and waiting proposal (signed in)
     GET   /api/ceremony-kinds               the Kinds and city suggestions (signed in)
     POST  /api/ceremonies                   add one (manage_setup)
     PATCH /api/ceremonies/{ceremony_id}     rename it or change its Kind (manage_setup)
@@ -57,7 +57,8 @@ class CeremonyError(Exception):
 # ---- Reads ---------------------------------------------------------------------------------------
 
 _SELECT = (
-    "SELECT c.id, c.name, c.kind, k.label AS kind_label, k.default_city, c.city, c.date, c.start_time, c.venue"
+    "SELECT c.id, c.name, c.kind, k.label AS kind_label, k.default_city, c.city, c.date, c.start_time, c.venue,"
+    " (SELECT s.id FROM schedule_changes s WHERE s.ceremony_id = c.id AND s.status = 'proposed') AS proposed_change_id"
     " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind WHERE c.removed_at IS NULL"
 )
 PROGRAMME_ORDER = " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
@@ -78,6 +79,17 @@ def _shape(row) -> dict:
         "start_time": _time(row.start_time),
         "venue": row.venue,
         "dated": row.date is not None,
+        "has_proposed_change": row.proposed_change_id is not None,
+    }
+
+
+def schedule_of(row) -> dict:
+    """A Ceremony's schedule as text: {date, start_time, venue, city} (null date: Date to be announced)."""
+    return {
+        "date": row.date.isoformat() if row.date is not None else None,
+        "start_time": _time(row.start_time),
+        "venue": row.venue,
+        "city": row.city,
     }
 
 
@@ -114,6 +126,23 @@ def _row(conn: sa.Connection, ceremony_id, lock: bool = False):
 def ceremony(conn: sa.Connection, ceremony_id) -> dict | None:
     row = _row(conn, ceremony_id)
     return _shape(row) if row is not None else None
+
+
+def locked_schedule(conn: sa.Connection, ceremony_id) -> dict | None:
+    """The Ceremony's schedule, locking its row until the transaction ends (for the Schedule Change module)."""
+    row = _row(conn, ceremony_id, lock=True)
+    return schedule_of(row) if row is not None else None
+
+
+def apply_schedule(conn: sa.Connection, ceremony_id, schedule: dict) -> None:
+    """Write a whole schedule. Internal: only a confirmed Schedule Change calls this (no route does)."""
+    conn.execute(
+        sa.text(
+            "UPDATE ceremonies SET date = CAST(:date AS date), start_time = CAST(:start_time AS time), venue = :venue, city = :city"
+            " WHERE id = :id AND removed_at IS NULL"
+        ),
+        {**schedule, "id": ceremony_id},
+    )
 
 
 def first_ceremony_date(conn: sa.Connection) -> date | None:
@@ -269,12 +298,19 @@ def ceremonies_router(engine: sa.Engine) -> APIRouter:
 
     @router.get("/api/ceremonies/{ceremony_id}")
     def one(ceremony_id: str, request: Request):
-        signed_in_user(request)
+        from . import schedule_changes  # it builds on this module
+
+        viewer = signed_in_user(request)
         with engine.connect() as conn:
-            found = ceremony(conn, parse_uuid(ceremony_id))
-        if found is None:
-            return JSONResponse(NOT_FOUND, status_code=404)
-        return {**found, "history": []}
+            row = _row(conn, parse_uuid(ceremony_id))
+            if row is None:
+                return JSONResponse(NOT_FOUND, status_code=404)
+            history = schedule_changes.history(conn, row.id, viewer)
+        return {
+            **_shape(row),
+            "proposed_change_id": str(row.proposed_change_id) if row.proposed_change_id else None,
+            "history": history,
+        }
 
     @router.get("/api/ceremony-kinds")
     def the_kinds(request: Request):
