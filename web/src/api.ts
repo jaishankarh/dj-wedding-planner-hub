@@ -18,10 +18,33 @@ export function signInPathFor(here: string): string {
 export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string; headers?: Record<string, string> };
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const OWN_HEADERS = new Set(["x-amz-content-sha256", "x-request-id"]);
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+let lastId: string | null = null;
+
+/** The request ID of the last API call (for error reports' reference), or null before any. */
+export function lastRequestId(): string | null {
+  return lastId;
+}
+
+/** For tests: as if no API call was made yet. */
+export function forgetLastRequestId() {
+  lastId = null;
+}
+
+/** A fresh request ID (a v4 UUID); also an error report's reference when no API call was made yet. */
+export function newRequestId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /**
@@ -29,16 +52,21 @@ async function sha256Hex(text: string): Promise<string> {
  * Lambda Function URL through origin access control, which needs the SHA-256 of the
  * body from the viewer on every write: without x-amz-content-sha256 the write is
  * refused before it reaches the API (#101). Reads carry no hash.
+ *
+ * Every call also carries a fresh `X-Request-ID` (ADR-021, #148): the API logs it on every
+ * line of that call and echoes it; `lastRequestId()` remembers it for error reports.
  */
-async function send(path: string, init: ApiInit): Promise<Response> {
+async function send(path: string, init: ApiInit, reportFor?: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  // The caller's headers, except a hash of its own (in any letter case): the body's hash wins.
+  // The caller's headers, except a hash or request ID of its own (in any letter case).
   for (const [name, value] of Object.entries(init.headers ?? {})) {
-    if (name.toLowerCase() !== "x-amz-content-sha256") headers[name] = value;
+    if (!OWN_HEADERS.has(name.toLowerCase())) headers[name] = value;
   }
   if (WRITES.has(method)) headers["x-amz-content-sha256"] = await sha256Hex(init.body ?? "");
+  if (reportFor) headers["X-Request-ID"] = reportFor;
+  else headers["X-Request-ID"] = lastId = newRequestId();
   return fetch(`/api${path}`, { ...init, method, credentials: "same-origin", headers });
 }
 
@@ -51,7 +79,36 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
   return response;
 }
 
+/**
+ * An error report (#149): sent under the request ID it names, so `lastRequestId()` keeps naming
+ * the call before the failure. `keepalive` lets it finish while the page reloads. Never throws.
+ */
+export async function postReport(path: string, body: unknown, requestId: string): Promise<void> {
+  try {
+    await send(path, { method: "POST", body: JSON.stringify(body), keepalive: true }, requestId);
+  } catch {
+    // Reporting must never cause another error.
+  }
+}
+
 /** A call that is allowed to answer 401 itself (the sign-in calls). */
 export function postJson(path: string, body: unknown): Promise<Response> {
   return send(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+/**
+ * A call made with a Magic Link (Spec 0.2, #155; ADR-030). The token travels only in the
+ * `X-Link-Token` header: never in the API address, a query string or a cookie, so it can't
+ * reach a log, a CloudFront log or a Referer. No sign-in redirect: link pages have no staff session.
+ */
+export function linkFetch(path: string, token: string, init: ApiInit = {}): Promise<Response> {
+  return send(path, { ...init, headers: { ...init.headers, "X-Link-Token": token } });
+}
+
+const LINK_TOKEN = /^[A-Za-z0-9_-]{22}$/; // 128 random bits, base64url
+
+/** The Magic Link token in a `#<token>` fragment, or null when there is none or it isn't token-shaped. */
+export function linkToken(hash: string): string | null {
+  const value = hash.startsWith("#") ? hash.slice(1) : hash;
+  return LINK_TOKEN.test(value) ? value : null;
 }

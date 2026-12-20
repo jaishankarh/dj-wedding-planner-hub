@@ -219,7 +219,10 @@ Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city,
 ## Links & RSVP
 
 **Magic Link**:
-A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household.
+A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household. Its secret part comes after a `#` in the address, so it never reaches a server's logs; a revoked or replaced link simply stops working (ADR-024, ADR-030).
+
+**Link Scope**:
+What a Magic Link lets a request reach: one Household (a Household Link), or one Guest in it (a Guest Link). Every Guest-facing request is limited to its Link Scope, checked in one place.
 
 **Household Link**:
 The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone, adds people, and gives details, notes and uploads for any of its Guests.
@@ -427,9 +430,29 @@ _Avoid_: Mail log, sent folder
 The commit SHA a running API, ops function and web bundle were built from; reported by the health endpoint. Each deploy ships one Release, and its image and web bundle are tagged with that SHA. Rolling back means deploying an earlier Release from `main`: it reuses that Release's production image if it still exists and skips migrations, never downgrading the database.
 _Avoid_: Version, build number, rollback deploy
 
+**Request ID**:
+The id (a UUID) one request carries from the browser through the API into any job it starts, written in every log line so one failure can be followed across components; returned on every API response as `X-Request-ID`. Its first 8 characters are the reference shown on the "Something went wrong" screen.
+_Avoid_: Trace id, correlation id, error code
+
+**Error Alarm**:
+A CloudWatch alarm on API errors, Lambda errors or throttles, failed email sends or a burst of client errors, emailed through the Environment's one alerts topic, to the builder and the Tech Deputies (the `ALERT_EMAILS` list, the same for staging and production). Each email names the saved Logs Insights query to open.
+_Avoid_: alert, error alert
+
+**Client Error Report**:
+What the web app sends to `POST /api/client-errors` when a screen breaks (an uncaught error, an unhandled rejection) or the browser blocks something under the Content Security Policy: the kind, the screen's name and path, the Release, the last Request ID, the error's type and message, browser and OS, and its stack; never form values, page text, the query string or the `#` fragment. The API scrubs the message with the logging module's pattern net (ADR-021, amended 2026-12-20). Logged as one `client error` line with component `web`; a breaking error also shows "Something went wrong" with the reference.
+_Avoid_: Crash report, bug report, telemetry, Sentry event
+
+**Content Security Policy**:
+The browser rule, written once in `security/headers.json` and served by CloudFront and by the web app's dev and preview servers, that the app and the docs site load scripts, styles, fonts and data only from their own origin (no inline script, no third-party script). A screen that needs more gets a named, ADR-referenced widening, never a quiet edit; a violation fails a Playwright test and, on a phone, is reported as a Client Error Report of kind `csp_violation`.
+_Avoid_: CSP file, security headers file
+
 **Forced Deploy**:
 A production deploy that goes ahead even though required checks failed or are missing, because the builder said "force prod" (or "bypass checks") or the builder or a Tech Deputy set **force** themselves. The checks still run; the run is marked FORCED with the failed checks listed, the Tech Deputies are notified and a `forced-deploy` issue stays open until every required check passes on `main` again. It never overrides the Change Freeze or the rule that production deploys only from `main`.
 _Avoid_: Hotfix, override, skip checks, emergency deploy
+
+**Accepted Finding**:
+A high or critical vulnerability that the dependency or image scan reports and that has no fix yet, written into the one reviewed file `security/accepted-findings.yaml` with its id, package, reason, who accepted it and an expiry date at most 30 days ahead, so the scan passes meanwhile. After its expiry day it suppresses nothing and fails the scan until it is fixed, removed or renewed with a new review. A secret is never an Accepted Finding: it is rotated (ADR-020, ADR-024; Spec 0.2).
+_Avoid_: Ignored vulnerability, waiver, exception, suppression
 
 **Change Freeze**:
 From 7 days before the first Ceremony (the date the Super Admin sets in `CHANGE_FREEZE_FROM`), production takes only changes the previous Release's database can run with: any pending contract migration stops the deploy, even a Forced Deploy. Expand migrations and rollbacks still go. Staging is not frozen.

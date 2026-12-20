@@ -26,7 +26,6 @@ Logs carry kind names and ids only, never reasons, notes or values (ADR-021).
 from __future__ import annotations
 
 import json
-import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -37,12 +36,11 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import grants
+from . import grants, logs
 from .permissions import SUPER_ADMIN
 from .route_policy import parse_uuid, require_super_admin
 from .seed_data import staff_id
 
-log = logging.getLogger("wedding_api.overrides")
 
 REASON_MAX = 200
 
@@ -392,7 +390,7 @@ def overrides_router(engine: sa.Engine) -> APIRouter:
                 done = action(conn)
         except OverrideError as error:
             return JSONResponse({"error": error.code}, status_code=error.status)
-        log.info("override %s kind=%s target=%s by=%s", what, kind, target, by.id)
+        logs.event(f"override {what}", kind=kind, target=target, by=by.id)
         return JSONResponse(done, status_code=status)
 
     def read(action):

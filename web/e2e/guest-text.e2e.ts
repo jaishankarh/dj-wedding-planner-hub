@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Spec 4.2 (#164): the Guest page frame through the dev-only preview.
 

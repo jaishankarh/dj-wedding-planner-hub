@@ -2,11 +2,12 @@
 are shaped as Google expects, placeholders travel inside translate="no" spans, HTML entities are
 decoded, and errors and rate limits become the provider's own error. No key or text is logged."""
 
-import logging
+import json
 
 import pytest
 
 from translator_harness import StubGoogle, build
+from wedding_api import logs
 from wedding_api.providers import ProviderError
 from wedding_api.providers.google import ENDPOINT, GoogleTranslator, build_google_translator
 
@@ -93,14 +94,14 @@ def test_a_network_failure_is_the_providers_own_error():
         GoogleTranslator("wedding-test", Unreachable(), token=lambda: "t").translate(["Attending"], "kn")
 
 
-def test_nothing_is_logged_with_the_key_the_token_or_the_text(google, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_nothing_is_logged_with_the_key_the_token_or_the_text(google):
+    with logs.capture() as lines:
+        google.translate(["Secret wording {x}"], "kn")
+        with pytest.raises(ProviderError):
+            GoogleTranslator("wedding-test", StubGoogle(status=500), token=lambda: "test-access-token").translate(["Secret wording"], "kn")
 
-    google.translate(["Secret wording {x}"], "kn")
-    with pytest.raises(ProviderError):
-        GoogleTranslator("wedding-test", StubGoogle(status=500), token=lambda: "test-access-token").translate(["Secret wording"], "kn")
-
-    assert "Secret wording" not in caplog.text and "test-access-token" not in caplog.text
+    text = json.dumps(lines)
+    assert "Secret wording" not in text and "test-access-token" not in text
 
 
 def test_the_builder_checks_the_key_is_a_service_account_key_and_needs_no_network():

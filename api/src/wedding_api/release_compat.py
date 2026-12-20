@@ -91,10 +91,22 @@ def _code_from(text: str) -> str | None:
     return next((word for word in text.split() if len(word) == 6 and word.isdigit()), None)
 
 
+def _dev_link_header(client) -> dict:
+    """A fresh Household Link for the first seed Household, for the Magic Link routes (Spec 0.2, #155).
+    Issued in-process (the smoke runs only in dev); the token is never printed."""
+    links = getattr(client.app.state, "links", None)
+    if links is None:
+        return {}
+    from .magic_links import HEADER
+    from .seed_data import build_cast
+
+    return {HEADER: links.reissue(household=build_cast().households[0].id)}
+
+
 def smoke(client, email: str) -> list[tuple[str, str | None]]:
     """The Release's smoke: health, sign in as the Super Admin, every parameterless GET route
-    the app declares, sign out. Returns (check, failure or None); route paths only, never data."""
-    from .route_policy import _flat_routes  # the app's routes, routers included (FastAPI 0.16x)
+    the app declares (Magic Link routes with a dev Household Link), sign out. Returns (check, failure or None); route paths only, never data."""
+    from .route_policy import MAGIC_LINK, _flat_routes  # the app's routes, routers included (FastAPI 0.16x)
 
     results: list[tuple[str, str | None]] = []
 
@@ -123,8 +135,10 @@ def smoke(client, email: str) -> list[tuple[str, str | None]]:
             and route.path != "/api/health"
             and not route.path.startswith(SKIPPED_PREFIXES)
         )
+        link = _dev_link_header(client)
         for path in paths:
-            record(f"GET {path}", client.get(path, follow_redirects=False))
+            headers = link if ("GET", path) in MAGIC_LINK else {}
+            record(f"GET {path}", client.get(path, headers=headers, follow_redirects=False))
         record("sign out", client.post("/api/auth/sign-out"))
     return results
 

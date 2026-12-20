@@ -3,11 +3,17 @@
     TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:54316/postgres uv run pytest
 
 `scripts/dev/test-all.sh` starts the local cluster and sets it for you. Each test
-that asks for `empty_db` gets its own freshly created database, dropped after.
+that asks for `empty_db` gets its own freshly created database, dropped after, with the
+two database roles set up in it (`api/sql/database-roles.sql`, #157). `empty_db` is the
+admin's URL (for checks from outside); give the app its two role URLs with
+`app_env(app_env="dev", **roles_env(empty_db))`, so the API runs as `wedding_app` and
+migrations and seed as `wedding_migrator`, as in every Environment.
 """
 
 import json
 import os
+import re
+import pathlib
 import uuid
 
 import boto3
@@ -15,11 +21,14 @@ import pytest
 import sqlalchemy as sa
 from moto import mock_aws
 
+from wedding_api import logs
+from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, staff_roster
 from wedding_api.db import script_directory
 
 HEAD = script_directory().get_current_head()  # the newest migration; tests compare against it, never a literal
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54316/postgres")
+ROLES_SQL = pathlib.Path(__file__).resolve().parents[1] / "sql" / "database-roles.sql"
 
 
 def _sa_url(url: str) -> str:
@@ -33,11 +42,70 @@ def _admin(sql: str) -> None:
     engine.dispose()
 
 
+# --- No seed person in any log line (ADR-021, ticket #148) -------------------------------
+
+
+def _seed_details() -> list[str]:
+    """The Known Seed Guest's and every seed staff person's name, email, phone and address."""
+    guest = KNOWN_SEED_GUEST
+    digits = re.sub(r"\D", "", guest["phone"])
+    details = [guest["name"], guest["email"], guest["phone"], "+" + digits, digits[-10:], guest["address"], guest["address"].split(",")[0]]
+    details += [KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"]]
+    for person in staff_roster():
+        details += [person["name"], person["email"]]
+    return sorted({d.lower() for d in details})
+
+
+SEED_DETAILS = _seed_details()
+SUITE_LOG = {"lines": 0, "leaks": []}
+
+
+def seed_details_in(text: str) -> list[str]:
+    """Which seed person's details appear in this written line (case-insensitive)."""
+    lowered = text.lower()
+    return [detail for detail in SEED_DETAILS if detail in lowered]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_seed_person_in_any_log_line():
+    """Watches every line the logging module writes during the whole test run; at the end,
+    fails the run if any held a seed person's name, email, phone or address."""
+    logs.configure(component="api", environment="dev", release="test")
+
+    def check(line: dict) -> None:
+        SUITE_LOG["lines"] += 1
+        found = seed_details_in(json.dumps(line))
+        if found:
+            SUITE_LOG["leaks"].append((line.get("event"), line.get("logger"), found))
+
+    with logs.watch(check):
+        yield
+    assert not SUITE_LOG["leaks"], f"seed person details in log lines (event, logger, details): {SUITE_LOG['leaks'][:20]}"
+def role_url(url: str, role: str) -> str:
+    """The same database as `url`, connected as `role` (dev and CI trust local connections)."""
+    scheme, rest = url.split("://", 1)
+    return f"{scheme}://{role}@{rest.split('@', 1)[-1]}"
+
+
+def roles_env(url: str) -> dict:
+    """Settings for the app on this database: the API as the app role, ops as the migrator."""
+    return {"database_url": role_url(url, "wedding_app"), "migrator_database_url": role_url(url, "wedding_migrator")}
+
+
+def apply_roles(url: str) -> None:
+    """Run the roles script in this database as the admin (idempotent)."""
+    engine = sa.create_engine(_sa_url(url), isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.exec_driver_sql(ROLES_SQL.read_text())
+    engine.dispose()
+
+
 @pytest.fixture
 def empty_db():
-    """URL of a new, empty database."""
+    """Admin URL of a new, empty database with the two roles set up in it."""
     name = f"t_{uuid.uuid4().hex[:10]}"
     _admin(f'CREATE DATABASE "{name}"')
+    apply_roles(f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}")
     yield f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}"
     _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
@@ -47,8 +115,9 @@ def app_env(monkeypatch):
     """Set the environment the app reads its settings from; returns a setter."""
     for key in (
         "APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX",
-        "STORAGE_PROVIDER", "EMAIL_PROVIDER", "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
-        "CODE_HASH_KEY", "DOCS_PASS_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
+        "STORAGE_PROVIDER", "EMAIL_PROVIDER", "SEALED_DATA_PROVIDER", "ID_PROOFS_KEY_ARN", "HEALTH_NOTES_KEY_ARN",
+        "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
+        "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
         "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
     ):
@@ -107,6 +176,19 @@ def email_sender(provider_harness):
     return provider_harness.email
 
 
+@pytest.fixture(params=["fake", "aws"])
+def sealed_data(request, tmp_path, monkeypatch, app_env):
+    """The sealed data provider from the fake and from KMS under moto (#158)."""
+    from providers_harness import aws_harness, fake_harness
+
+    if request.param == "fake":
+        yield fake_harness(tmp_path).sealed_data
+    else:
+        harness, mock = aws_harness(monkeypatch)
+        try:
+            yield harness.sealed_data
+        finally:
+            mock.stop()
 # An obviously fake Google service account key: the right shape, no real key material. Staging and
 # production need GOOGLE_PROJECT_ID and GOOGLE_TRANSLATION_KEY to start (Spec 4.2, #166).
 FAKE_GOOGLE_KEY = json.dumps(

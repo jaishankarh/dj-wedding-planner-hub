@@ -28,8 +28,9 @@ BRANCH_TO_STAGING = "branch-to-staging"
 KINDS = (MAIN_TO_STAGING, BRANCH_TO_STAGING, PRODUCTION)
 
 # The named required checks (CI job names). docs-build and api-image joined in #105,
-# release-compat (the Release in production works on the candidate schema) in #110;
-# #6 extends this list with scans and cross-Household access tests.
+# release-compat (the Release in production works on the candidate schema) in #110, the
+# scans (dependency-scan, image-scan, secret-scan) in #154; #6 adds cross-Household
+# access tests.
 REQUIRED_CHECKS = (
     "api-tests",
     "web-tests",
@@ -39,6 +40,9 @@ REQUIRED_CHECKS = (
     "docs-build",
     "api-image",
     "release-compat",
+    "dependency-scan",
+    "image-scan",
+    "secret-scan",
 )
 CHECK_RESULTS = ("pass", "fail", "missing")
 

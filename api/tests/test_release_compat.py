@@ -74,7 +74,7 @@ def test_a_production_base_url_that_does_not_name_a_production_release_fails_rat
 
 from alembic import command  # noqa: E402
 
-from conftest import HEAD, query  # noqa: E402
+from conftest import HEAD, query, role_url  # noqa: E402
 from wedding_api.db import alembic_config, create_engine, script_directory  # noqa: E402
 from staff_harness import clock, dev_db  # noqa: E402,F401
 
@@ -106,8 +106,9 @@ def test_the_smoke_fails_when_a_contract_migration_dropped_a_column_the_release_
 
 def test_migrate_brings_the_releases_database_up_to_the_candidate_schema(dev_db, capsys):
     previous = script_directory().get_revision(HEAD).down_revision  # as if the Release were one migration behind
-    query(dev_db, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-    engine = create_engine(dev_db)
+    # What reset-and-seed does: a fresh `public` owned by the migrator, open to the app's role (#157)
+    query(dev_db, "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION wedding_migrator; GRANT USAGE ON SCHEMA public TO PUBLIC")
+    engine = create_engine(role_url(dev_db, "wedding_migrator"))
     command.upgrade(alembic_config(engine, "dev"), previous)
     engine.dispose()
 

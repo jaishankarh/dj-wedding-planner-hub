@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // The smoke check (`wedding-smoke-check`, #63) against the real dev stack that
 // playwright.config.ts starts, with RELEASE set to E2E_RELEASE.

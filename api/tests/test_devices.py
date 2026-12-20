@@ -12,7 +12,7 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import KNOWN_SEED_STAFF
 
-from conftest import query
+from conftest import query, roles_env
 from test_staff_sign_in import COOKIE, EMAIL, Clock, last_code, request_code
 
 PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -26,7 +26,7 @@ def clock():
 
 @pytest.fixture
 def dev_db(empty_db, app_env, tmp_path):
-    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
     assert ops.main(["migrate"]) == 0
     assert ops.main(["seed"]) == 0
     return empty_db
@@ -205,11 +205,15 @@ def test_the_ops_lambda_handler_refuses_sign_out_without_an_email_and_never_echo
     assert "missing-email" in str(failed.value)
 
 
-def test_the_ops_report_and_logs_carry_no_address(device, capsys, caplog):
+def test_the_ops_report_and_logs_carry_no_address(device, capsys):
+    from wedding_api import logs
+
     device(PHONE)
-    caplog.set_level("DEBUG")
+    with logs.capture() as lines:
+        run_ops(capsys, "sign-out-person", "--email", EMAIL)
 
-    run_ops(capsys, "sign-out-person", "--email", EMAIL)
-
-    assert EMAIL not in caplog.text
-    assert KNOWN_SEED_STAFF["name"] not in caplog.text
+    assert [(line["component"], line["command"], line["result"]) for line in lines if line["event"] == "ops command"] == [
+        ("ops", "sign-out-person", "signed-out")
+    ]
+    assert EMAIL not in json.dumps(lines)
+    assert KNOWN_SEED_STAFF["name"] not in json.dumps(lines)

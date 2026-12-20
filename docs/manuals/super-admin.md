@@ -193,6 +193,12 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 **If something goes wrong**
 
 - *Stopped because a check failed or the commit isn't on `main`*: nothing was changed. Ask Claude to fix the checks or merge the change, then deploy again. If guests are blocked and the failure has nothing to do with the fix, you can force it (below).
+- *Stopped because a scan failed* (`dependency-scan`, `image-scan` or `secret-scan` in the list): a security scan found a serious problem; nothing was changed. The scan's run summary in GitHub (Actions → the CI or "Scans daily" run → the scan) names it. What to do depends on the scan:
+  - *A vulnerability with a fix* (the summary shows "Fixed in"): ask Claude to upgrade the package or image, then deploy again.
+  - *A vulnerability with no fix yet*: if it can't hurt the site meanwhile, it can be accepted for up to 30 days as an **Accepted Finding**: ask Claude to propose the entry with its reason, and merge it once you agree (Tech Deputies can review). It blocks again when it expires.
+  - *A secret* (`secret-scan`): a password or key was committed. It can never be accepted: follow the RUNBOOK ("A key or password leaked") to change it at once, then remove it from the code.
+  - *Guests are blocked and the fix is urgent*: you can force it (below); the scan stays red and the forced-deploy issue stays open until it is fixed.
+  - A scan can turn red on a commit that passed before: the scans run again every morning on `main` (00:41 UTC, 06:11 in India), so a newly published vulnerability stops the next deploy.
 - *Stopped by the Change Freeze*: the change carries a database change that the previous version can't run with, and the wedding is close. It can't be forced; see the Change Freeze below.
 - *Red with a `FAIL <step>` line*: the site keeps the previous version unless the failure came at the very end (then the Production deploy log comment has a **Roll back?** section); ask Claude to read the run (paste the link). To go back to the previous version, roll back (below).
 - *It waits as "Queued"*: another production deploy is running; yours starts when it ends.
@@ -467,6 +473,53 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"Home location is a short link we can't read"*: links that start `maps.app.goo.gl` or `goo.gl` (what **Share** in the Maps app gives) hide the place. Open the short link in a browser, then copy the long link from the address bar, or copy the coordinates, and paste that. *"Home location needs a Google Maps link with the pin in it"*: a link to a place name or a search has no coordinates; drop a pin first. *"Home location is off the map"*: the numbers are the wrong way round or mistyped; latitude comes first (India's are between about 6 and 37).
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
+
+## Error Alarms
+
+**What it's for:** when something breaks and nobody reports it (a broken RSVP page on a Bulk send evening, invitations that never left), the app emails you within about 5 minutes. One alerts topic per Environment sends every alarm (the backup alerts use it too), to you and every Tech Deputy; staging's alarms reach the same people. The emails come from Amazon ("ALARM: wedding-production-api-errors in Asia Pacific (Mumbai)") and carry no names or phone numbers, only what fired and which saved query to open.
+
+**Who can do it:** the Super Admin (and Tech Deputies, who read the same emails). Not an in-app screen: the alarms live in AWS and are set up by the deploy.
+
+**What each email means**
+
+| Alarm (`wedding-<env>-…`) | Fires when | First thing to do |
+| :-- | :-- | :-- |
+| `api-error-lines` | 5 or more error lines from the API in 5 minutes | Open the saved query "errors in the last hour by route" in CloudWatch → Logs Insights. One route failing for everyone after a deploy: roll back (RUNBOOK, Roll back a bad release). |
+| `api-lambda-errors` / `ops-lambda-errors` | a function invocation failed | Same query; for `ops`, look at the last deploy's run. |
+| `api-lambda-throttles` / `ops-lambda-throttles` | Lambda turned visitors away (too many at once) | Turn on a Hot Period; check the concurrency limit (RUNBOOK, Guests say the site is slow). |
+| `email-send-failed` | an email (a sign-in code, an invitation, an update) could not be sent | RUNBOOK, Email isn't going out. |
+| `client-errors` | browsers reported 10 or more broken screens in 5 minutes | Open the saved query "client errors by screen and Release": one screen and one Release points at a deploy. |
+
+When the problem is fixed the alarm returns to OK by itself (AWS sends no email for that). Step-by-step on a phone: RUNBOOK, "Error Alarms".
+
+**Setting who receives them (once per Environment)**
+
+1. In GitHub → Settings → Secrets and variables → Actions → **Variables**, set `ALERT_EMAILS` (your address and each Tech Deputy's, separated by commas). It is a repository variable, outside the repo's files, so addresses are never committed; anyone with access to the repository's settings can read it. (It is a variable, not a secret, because the deploy workflows may not use secrets.) One variable serves both Environments.
+2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy creates one subscription per address.
+3. Each person opens the email "AWS Notification - Subscription Confirmation" and taps **Confirm subscription**. Until they do, they receive nothing. Check in AWS → SNS → Subscriptions that every address shows *Confirmed*.
+4. To change who receives them, edit the variable and deploy again; anyone removed stops receiving alarms, anyone added confirms as above.
+
+**If something goes wrong**
+
+- *Nobody got an alarm email*: the address was never confirmed, or the variable is empty (a stack with no recipients still deploys, silently). Check SNS → Subscriptions (topic `wedding-<env>-alerts`) for *Pending confirmation*, and look in spam for the AWS confirmation email.
+- *Too many emails*: alarms repeat only when they return to OK and fire again. A noisy one points at a real fault; fix that first.
+- *An alarm sits in INSUFFICIENT_DATA*: nothing has logged since the stack was created; that is normal on a quiet staging.
+
+## "Something went wrong"
+
+**What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.
+
+**Who sees it:** anyone, on any screen, signed in or not. Nothing to set up.
+
+**Steps**
+
+1. Tap **Reload**. Most faults are passing (a weak signal, an update arriving) and the screen works again.
+2. If it comes back, write down or screenshot the reference and send it to a Tech Deputy if you want them to look (or look yourself: RUNBOOK → Find a "Something went wrong" reference), with roughly when it happened and what you were doing (the screen's name, the button you pressed). Don't send names, phone numbers or other people's details: the reference is enough.
+
+**If something goes wrong**
+
+- *Reload shows the same message every time*: carry on from another screen or another device if you can, and send the reference as above. The builder or a Tech Deputy follows it in the logs (RUNBOOK, "Find a Something went wrong reference").
+- *There is no reference on the screen*: update the app or browser and try again; send the time it happened instead.
 
 ## Settings: the planning rules
 

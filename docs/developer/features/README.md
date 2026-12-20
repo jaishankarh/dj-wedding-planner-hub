@@ -11,8 +11,9 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 ## Pages
 
 - [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
-- [providers.md](providers.md): object storage and email interfaces, their fakes and AWS adapters, the provider registry and its startup refusals; how to add a kind.
-- [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, functions, CloudFront, email, scheduler, parameters), state and plans on pull requests.
+- [providers.md](providers.md): object storage, email and sealed data interfaces, their fakes and AWS adapters, the storage purpose, the provider registry and its startup refusals; how to add a kind.
+- [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, keys, functions, CloudFront, email, scheduler, parameters, backups, alerts), state and plans on pull requests.
+- [security-baseline.md](security-baseline.md): Spec 0.2's security controls: Keys (the ID Proofs and Health Notes KMS keys and who can use them) and least privilege (the `wedding_app` and `wedding_migrator` database roles, the start-up role check, IAM policy tests) and Scans (dependency, image and secret scans as required checks, Accepted Findings, canaries).
 - [backups.md](backups.md): hourly database backups (the OpenTofu backup module, Object Lock bucket, schedule, alarms), the per-stack alerts topic and `ALERT_EMAILS`.
 - [logs.md](logs.md): Read logs, the workflow and read-only roles that let agents and the builder read one Environment's scrubbed CloudWatch logs without AWS credentials.
 - [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).
@@ -22,6 +23,8 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [docs-pass.md](docs-pass.md): the Docs Pass (15-minute signed cookie for the docs site), its endpoint, the edge function, contract vectors and key rotation.
 - [staging-safety.md](staging-safety.md): staging can't email a real person: the email allow-list guard, `[TEST]` subjects, the TEST/DEV banner, noindex.
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
+- [logging-and-alarms.md](logging-and-alarms.md): the one logging module (JSON lines, field kinds, the pattern net), Request IDs from browser to API to the ops function, the request line, the suite-wide no-seed-person test.
+- [magic-links.md](magic-links.md): the one Magic Link check (tokens, `magic_links`, the `link_scope` dependency, `GET /api/link`), the cross-Household test catalogue and how later specs add entries, `wedding-ops issue-link`, the `/h` and `/g` landing.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
 - [households.md](households.md): Households and their Guests (Spec 2.1): the Households module (the only writer), the data model with Contacts, the endpoints, the Household history, the screens.
 - [super-admin-settings.md](super-admin-settings.md): the planning rules (Household Size Cap, Age Group bands, Invitation Quotas), the settings service later specs call, its history (Spec 1.2).

@@ -1,6 +1,6 @@
-# Providers: object storage and email
+# Providers: object storage, email and sealed data
 
-**What it does:** lets domain code store files and send email without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3 and SES in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61. Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177.
+**What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177.
 
 ## How it works
 
@@ -8,19 +8,20 @@ Code lives in `api/src/wedding_api/providers/`:
 
 | File | Holds |
 | :-- | :-- |
-| `__init__.py` | The interfaces `ObjectStorage` and `EmailSender`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`) and the errors `ProviderError`, `ObjectNotFound` |
-| `fake.py` | `FakeStorage` and `FakeEmailSender`: everything on local disk |
-| `aws.py` | `S3Storage` and `SesEmailSender` (SES v2 API), always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
+| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender` and `SealedData`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
+| `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
+| `fake.py` | `FakeStorage`, `FakeEmailSender` and `FakeSealedData`: everything on local disk |
+| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API) and `KmsSealedData`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
 | `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError` |
 
 `api/src/wedding_api/dev_routes.py` holds the dev-only routes for the fakes.
 
 ### Interfaces
 
-Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email` and `.translation`) and uses only these methods:
+Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.sealed_data` and `.translation`) and uses only these methods:
 
 - **Object storage** (`ObjectStorage`), for the `private` and the `public` bucket:
-  - `put(bucket, key, data, content_type=...)`
+  - `put(bucket, key, data, content_type=..., purpose=None)`: with `purpose="id_proofs"` (private bucket only) the file is encrypted with the ID Proofs KMS key (**storage purpose**, below); any other purpose, or `id_proofs` in the public bucket, raises `ProviderError` and stores nothing. Without a purpose the bucket's own encryption applies, also when the same key was stored for a purpose before.
   - `get(bucket, key) -> bytes`; raises `ObjectNotFound` when missing
   - `delete(bucket, key)`; deleting a missing file is not an error
   - `link(bucket, key, expires_in=900) -> str`: a URL that serves the file for `expires_in` seconds
@@ -33,7 +34,28 @@ Domain code receives the providers from `app.state.providers` (a `Providers` wit
 - **Email sender** (`EmailSender`):
   - `send(stream, to, subject, text, html=None) -> SentEmail(provider, provider_message_id)`
   - `stream` is one of the four Email Streams; the message goes from `<stream>@<EMAIL_FROM_DOMAIN>`, matching the SES addresses in the architecture diagram. Any other stream raises `ProviderError` and sends nothing.
+  - A failed send on a real sender (SES, later Gmail) is logged as `email send failed` (Email Stream and error type only) by `FailureLoggingEmailSender`, which the registry wraps around it, and raised again; this line feeds the failed-email Error Alarm ([logging and alarms](logging-and-alarms.md#error-alarms)).
   - Store `provider` (`fake` or `ses`) and `provider_message_id` with whatever records the send, so history survives a provider change.
+- **Sealed data** (`SealedData`), see below:
+  - `seal(purpose, context, plaintext) -> bytes`
+  - `open(purpose, context, sealed) -> bytes`; raises `SealRefused` (a `ProviderError`) for another purpose or context, tampered bytes or bytes never sealed.
+
+### Sealed data
+
+For the few things that must be encrypted with their own key beyond the database's own encryption: Health Notes (Spec 2.4) and anything about an ID Proof kept outside its file (Spec 9.1). The keys and who may use them: [security baseline → Keys](security-baseline.md#keys).
+
+- **Purposes:** `id_proofs` and `health_notes`, each with its own key. Anything else raises `ProviderError`.
+- **Context:** a small `dict[str, str]` naming what the bytes belong to, e.g. `{"record": "<health note id>"}`. Opening needs the very same dict. Names can't be empty, `purpose` or start with `aws:`; values must be strings. Never put personal data in it: KMS logs the context to CloudTrail.
+- **Format** (`sealed_format.py`): `b"WS1"`, the wrapped data key's length (2 bytes) and the wrapped data key, a 12-byte nonce, then AES-256-GCM ciphertext and tag. Each seal uses a fresh 256-bit data key, so sealing the same bytes twice gives different results. The binding `{"purpose": <purpose>, **context}` is the KMS encryption context and, as canonical JSON, the GCM associated data. Store the sealed bytes in a `bytea` column.
+- **AWS (`KmsSealedData`):** `GenerateDataKey` with the purpose's key and the binding as encryption context; `open` calls `Decrypt` with the same context and the purpose's key id. KMS refusals (`InvalidCiphertextException`, `IncorrectKeyException`) become `SealRefused`; any other KMS error is a `ProviderError` naming only its code.
+- **Fake (`FakeSealedData`):** the same format, with a local random key per purpose (`sealed-keys/<purpose>` under `FAKE_PROVIDER_DIR`) wrapping each data key, bound to the same context; it refuses exactly what KMS refuses.
+
+### Storage purpose
+
+`put(..., purpose="id_proofs")` in the private bucket:
+
+- **S3:** `ServerSideEncryption=aws:kms` with `ID_PROOFS_KEY_ARN`, `{"purpose": "id_proofs"}` as the extra encryption context (the key policy requires it) and no bucket key, so each object is its own audited KMS call. Reading it back is an ordinary `get`: S3 decrypts with the stored context.
+- **Fake:** stores the file as usual and records the purpose next to it (`<key>.~purpose`); `FakeStorage.purpose(bucket, key)` returns it (or `None`) so tests can check.
 - **Translator** (`Translator`, Spec 4.2), called **only by the translation store** (`translations.py`; an import guard test enforces it) and only with fixed text, never Guest data:
   - `translate(texts, target_language) -> list[str]`: up to `MAX_TRANSLATION_BATCH` (128) short English texts into `kn`, `ta` or `hi`, one result per text, in order, every `{placeholder}` kept as it was.
   - More than 128 texts, an unknown target (English included), an unreachable service or a rate limit raises `ProviderError`. The store then leaves the strings pending (shown in English) and retries them; a result that lost a placeholder is rejected by the store, not the provider ([translations.md](translations.md#the-catalogue-sync)).
@@ -43,9 +65,10 @@ Domain code receives the providers from `app.state.providers` (a `Providers` wit
 Everything lives under `FAKE_PROVIDER_DIR` (default `/tmp/wedding-fakes`):
 
 ```
-storage/<bucket>/<key>      stored files (plus a .~content-type file each)
+storage/<bucket>/<key>      stored files (plus a .~content-type file each, and .~purpose when put for one)
 outbox/<seq>-<id>.json      one file per email "sent"
 link-secret                 signs time-limited links, made on first use
+sealed-keys/<purpose>       the fake sealed data's key per purpose, made on first use
 translator/calls.jsonl      one line per translate() call: the language and the texts sent
 ```
 
@@ -60,7 +83,9 @@ translator/calls.jsonl      one line per translate() call: the language and the 
 ### AWS adapters (staging and production)
 
 - `S3Storage` maps `private` and `public` to `PRIVATE_BUCKET` and `PUBLIC_BUCKET`; links are S3 presigned `GET` URLs.
-- Direct upload forms are S3 **presigned POSTs** with the conditions `Content-Type`, `Content-Disposition` and `content-length-range` (the key is fixed by boto3), posted to the bucket's **regional** endpoint `https://<bucket>.s3.ap-south-1.amazonaws.com/`: a new bucket's global name can answer with a redirect, which a browser's cross-origin POST won't follow, and the regional host is the one the app's Content Security Policy allows (`upload_endpoint` stack output). The public bucket allows `POST` from the app's own origin only (CORS, [infrastructure](infrastructure.md)).
+- `S3Storage` writes files put for a purpose with that purpose's KMS key (storage purpose, above).
+- `KmsSealedData` uses `ID_PROOFS_KEY_ARN` and `HEALTH_NOTES_KEY_ARN` (sealed data, above).
+- Direct upload forms are S3 **presigned POSTs** with the conditions `Content-Type`, `Content-Disposition` and `content-length-range` (the key is fixed by boto3), posted to the bucket's **regional** endpoint `https://<bucket>.s3.ap-south-1.amazonaws.com/`: a new bucket's global name can answer with a redirect, which a browser's cross-origin POST won't follow, (`upload_endpoint` stack output). The app's Content Security Policy (`connect-src 'self'`) does not allow that host yet: the first screen that uploads straight to S3 adds it as a named entry in `security/headers.json` ([widening process](security-baseline.md#widening-the-policy-for-one-screen)). The public bucket allows `POST` from the app's own origin only (CORS, [infrastructure](infrastructure.md)).
 - `stat` is `HeadObject`; `first_bytes` is a ranged `GetObject` (skipped for an empty object, where S3 refuses a range).
 - Public addresses are `APP_ORIGIN` plus the URL-quoted key; `public_address` raises `ProviderError` if `APP_ORIGIN` is missing (staging and production refuse to start without it anyway).
 - `SesEmailSender` calls SES v2 `SendEmail` from `<stream>@<EMAIL_FROM_DOMAIN>`, tagging each message `stream=<stream>`. The domain must be a verified SES identity (infrastructure, #64).
@@ -84,7 +109,10 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | :-- | :-- | :-- |
 | `STORAGE_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
 | `EMAIL_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
+| `SEALED_DATA_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
 | `PRIVATE_BUCKET`, `PUBLIC_BUCKET` | S3 bucket names | required when `STORAGE_PROVIDER=aws` |
+| `ID_PROOFS_KEY_ARN` | the ID Proofs KMS key; the stack writes `/wedding/<env>/id-proofs-key-arn` | required when `STORAGE_PROVIDER=aws` or `SEALED_DATA_PROVIDER=aws` |
+| `HEALTH_NOTES_KEY_ARN` | the Health Notes KMS key; the stack writes `/wedding/<env>/health-notes-key-arn` | required when `SEALED_DATA_PROVIDER=aws` |
 | `EMAIL_FROM_DOMAIN` | e.g. the wedding domain | required when `EMAIL_PROVIDER=aws`; `dev.invalid` for the fake |
 | `TRANSLATION_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
@@ -117,7 +145,8 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 
 ## Tests
 
-- `api/tests/test_storage_contract.py`: put/get, missing file, delete (twice), separate buckets, a link serving the file, bad buckets and keys; direct uploads (a matching upload stored with its type; another key, the app shell's key, another type, an empty or oversized file, or a form older than 5 minutes refused and nothing stored), `stat`, `first_bytes`, permanent public addresses, both refused outside the public asset paths, and no key, file name or form field in a log line; each against the fake and S3 under moto.
+- `api/tests/test_storage_contract.py`: put/get, missing file, delete (twice), separate buckets, a link serving the file, bad buckets and keys; the storage purpose (a file put for `id_proofs` is stored with the ID Proofs key, none without a purpose, other purposes and the public bucket refused); direct uploads (a matching upload stored with its type; another key, the app shell's key, another type, an empty or oversized file, or a form older than 5 minutes refused and nothing stored), `stat`, `first_bytes`, permanent public addresses, both refused outside the public asset paths, and no key, file name or form field in a log line; each against the fake and S3 (with a KMS key) under moto.
+- `api/tests/test_sealed_data_contract.py`: round-trip for both purposes, sealed bytes never contain the plaintext and differ each time, wrong purpose or context refused, tampered and foreign bytes refused, unknown purpose and bad context names refused; against the fake and KMS under moto (`sealed_data` fixture).
 - `api/tests/s3_post_policy.py`: moto stores any POST without checking its policy, so the moto harness checks each upload the way S3 does first (SigV4 signature over the policy, expiration, every condition, no field outside the policy).
 - `api/tests/test_email_contract.py`: each stream delivers with the right sender, `provider` and distinct `provider_message_id`, unknown stream refused and nothing sent; against the fake and SES under moto.
 - `api/tests/test_fake_providers.py`: fake files on disk, expired and tampered links refused, deleted file `404`, outbox readable in tests and on the dev page; the upload route storing a matching upload and refusing a tampered signature; public files served with CloudFront's asset headers and only on asset paths; `APP_ORIGIN` in the fake's public addresses.
@@ -126,12 +155,13 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - `api/tests/test_translator_contract.py` (fixture `translator`: the fake through the registry, and the Google adapter against `StubGoogle`): results in order, placeholders kept, a full batch of 128, more refused, unknown target refused, empty input.
 - `api/tests/test_google_translator.py`: request shape (URL, model, mime type, spans, bearer token), only the texts sent, escaping and entity decoding, `429` and other statuses, unexpected answers, token and network failures, nothing logged, the key's shape checked without echoing it.
 - `api/tests/test_provider_startup.py` also: `google` refused in dev, `fake` refused in staging and production, missing project or key refused, `google` by default, settings from SSM, and the `unset` placeholder starting the API with every translation failing.
-- `api/tests/providers_harness.py` and the `provider_harness`, `storage` and `email_sender` fixtures in `conftest.py` build each implementation for the contract suites.
+- `api/tests/providers_harness.py` and the `provider_harness`, `storage`, `email_sender` and `sealed_data` fixtures in `conftest.py` build each implementation for the contract suites.
 
 ## Known issues
 
 - `EMAIL_FROM_DOMAIN` is written by the stack (`/wedding/<env>/email-from-domain`): the wedding domain, else `email.invalid` while `WEDDING_DOMAIN` is unset. The domain is wired (#225): the bootstrap makes the SES identity, so with it set codes can go out (to verified addresses until SES production access is granted: [troubleshooting](../troubleshooting.md#ses-still-in-the-sandbox)). With the placeholder the API starts but SES refuses every send. Before 2026-12-20 the stack wrote nothing without a domain and the API refused to start.
 - Link expiry is tested only on the fake; moto doesn't enforce presigned URL expiry.
+- moto's KMS doesn't enforce key policies, so the contract tests prove the format and refusals but not who may use a key; the key policy tests in `infra/modules/keys/tests` do that ([security baseline](security-baseline.md#keys)).
 - moto doesn't enforce presigned POST policies either; the S3 upload contract tests rely on `api/tests/s3_post_policy.py`, our model of S3's check. A real S3 refusal that model misses would only show on staging.
 - Fixed in #177: the public bucket had no permanent (CloudFront) URL helper; `public_address` is it, for public asset paths only.
 - Inbound email (the receiver half of ADR-012's Email Channel) is not built here.

@@ -1,0 +1,4 @@
+{#- Replaces the theme's inline scripts (Spec 0.2, #152), as base.html does. The theme's
+    "content.tabs.link" script is not copied: that feature is off. Turning it on needs its script
+    as a file here too, or the policy blocks it. -#}
+<script src="{{ 'assets/javascripts/md-tabbed-target.js' | url }}"></script>

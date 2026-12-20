@@ -20,7 +20,59 @@ For the builder and the **Tech Deputies** (ADR-017). Everything runs in AWS **Mu
 
 ## Something is failing: read the logs
 
-All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries ("errors in the last hour by page", "one request ID across components"). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
+All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries (CloudWatch → Logs Insights → **Queries**; the next section names them). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
+
+Every line is one JSON object, so Logs Insights finds its fields by name:
+
+- `level` (`info`, `warning`, `error`), `event` (a fixed name such as `request`, `permission refused`, `sign-in code not sent`, `ops command`, `unhandled error`), `environment` (`staging` or `production`), `component` (`api`, `ops`, or `web` for a browser's error report), `release` (the commit) and `request_id`.
+- Then ids and other safe fields: `user`, `person`, `by`, `permission`, `route` (a template such as `/api/access/people/{person_id}`, never the real address), `status`, `duration_ms`, `command`, `result`. Anything else shows as `[masked]`; an error shows its `exception.type` and code locations, never its message.
+
+**Follow one request.** Take its request ID: from the deploy run's output (`request ID <uuid>`), from a response's `X-Request-ID` header (browser developer tools → Network), or from an error line. Select both log groups (`/aws/lambda/wedding-<env>-api` and `…-ops`), the right time range, and run:
+
+```
+fields @timestamp, component, level, event, route, status, result, exception.type
+| filter request_id = "<the uuid>"
+| sort @timestamp asc
+```
+
+**Recent errors by route:** `filter level = "error" or status >= 500 | stats count(*) by event, route`.
+
+## Error Alarms
+
+An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means a threshold was crossed in 5 minutes. One alerts topic per Environment sends them (the builder and the Tech Deputies, for staging too: one `ALERT_EMAILS` variable). The email names the saved query to open; the queries are prefixed `wedding-<env>-` in **CloudWatch → Logs Insights → Queries** (Mumbai). Run one, set the time range (1 hour unless the email says otherwise) and press **Run**.
+
+| Alarm (`wedding-<env>-…`) | Threshold per 5 minutes | Saved query | First steps |
+| :-- | :-- | :-- | :-- |
+| `api-error-lines` | 5 error lines (component `api`) | "errors in the last hour by route" | One route, started at a deploy: [roll back](#roll-back-a-bad-release). A database error on every route: check Supabase status ([slow or blank](#guests-say-the-site-is-slow-or-blank)). Follow one failure with "one request ID across components" (paste a `request_id` from an error line over `REQUEST-ID-OR-REFERENCE`). |
+| `api-lambda-errors`, `ops-lambda-errors` | 1 failed invocation | same | `ops` failing: the last deploy's run summary names the step. `api` failing: the function crashed before logging; read its log group's newest stream. |
+| `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. |
+| `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
+| `client-errors` | 10 `client error` lines (component `web`) | "client errors by screen and Release" | One screen and Release: a deploy broke it, roll back. Many screens: check the CSP violations (`kind` = `csp_violation`) and the CDN. Then [Find a reference](#find-a-something-went-wrong-reference). |
+
+The fourth saved query, "refused Permission checks" (`event = "permission refused"` by `permission` and `route`), has no alarm: run it when staff say a button is missing or after a Permission change.
+
+- **An alarm that never fires can't be told from a quiet system.** After the first deploy to a stack, test it: in staging, run `curl -s -X POST https://staging.<domain>/api/client-errors -H 'content-type: application/json' -d '{"kind":"error","app":"web","screen":"home","release":"local","error_type":"TypeError","frames":[]}'` ten times in a minute, and expect the `client-errors` alarm email in a few minutes.
+- **No email came?** SNS → Subscriptions: every address must show *Confirmed*. A pending one never receives anything ([Super Admin manual → Error Alarms](manuals/super-admin.md#error-alarms)).
+- **An alarm in `INSUFFICIENT_DATA`** has seen no data yet, which is normal until something logs.
+- **Silence an alarm** you've acted on by fixing the cause; don't disable it. The backup alarms use the same topic.
+
+## Find a "Something went wrong" reference
+
+Someone sends an 8-character reference (such as `3f2b8f0e`) from a **Something went wrong** screen. It is the start of the request ID the browser's error report names: the last API call before the fault, or a fresh ID when there was none. The report itself is a `client error` line with `component` `web` in the API's log group (the browser can't write to CloudWatch, so `POST /api/client-errors` writes it for it).
+
+1. **CloudWatch → Logs Insights**, Mumbai. Select `/aws/lambda/wedding-<env>-api` (and `…-ops` if a deploy or job might be involved), a time range around when it happened, and run:
+
+   ```
+   fields @timestamp, component, level, event, kind, screen, path, message, browser, os, release, route, status, exception.type
+   | filter request_id like /^3f2b8f0e/
+   | sort @timestamp asc
+   ```
+
+2. Read it: the `client error` line says what broke (`kind`: `error`, `unhandled_rejection` or `csp_violation`; `message`, scrubbed of emails, phones and tokens), on which `screen` and `path` (never the query string or `#` fragment), on which `browser` and `os`, in which `release` of the web app, and `exception.type` plus `exception.frames` (file, line, column and function; the app's own in the built bundle `assets/index-….js`, third-party ones as full addresses). Any lines before it with the same request ID are the API call the screen made just before (its `route` and `status`).
+3. **Many people at once?** `filter event = "client error" | stats count(*) by screen, release, kind, exception.type` over the last hour. One screen and one Release failing for everyone points at a deploy: consider [Roll back a bad release](#roll-back-a-bad-release).
+4. **No line found?** Reports are limited to 30 a minute per client address (more answer `429`, and a page sends at most 10), and a phone that was offline sends nothing. Ask for the time and the screen and look for `client error` lines then.
+
+A frame's line and column point into the minified bundle of that Release: build the same commit with source maps (`npm --prefix web run build -- --sourcemap`) to read the code there. A message may happen to contain a name (the scrubber can't recognise names; ADR-021 amendment): don't copy it anywhere outside the logs, and look the person up in the app.
 
 Without the AWS console (from a phone, or as an agent), use **Read logs** below.
 
@@ -207,11 +259,14 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates. In the sandbox, SES sends only to verified addresses (200 a day): request production access in Mumbai, and meanwhile verify the family mailbox as an email identity so staging's codes arrive ([steps](#move-the-domains-dns-to-route-53), step 5).
 2. **SES → Verified identities:** the wedding domain must show *Verified*, with DKIM *Successful*.
 3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
-4. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
+4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
+5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
 
 ## Suspected data breach
 
 1. **Contain:** turn off the affected path (e.g. revoke Magic Links for affected Households, disable the leaked staff login, or take the API down by setting its reserved concurrency to 0).
+   - **Magic Links:** a revoked link stops working on the next request, and a reissued one works at once ([Magic Links](developer/features/magic-links.md)). Until Spec 4.3 adds the Admin screens, revoke a Household's links in the Supabase SQL editor (production project): `UPDATE magic_links SET revoked_at = now() WHERE household_id = '<household id>' AND revoked_at IS NULL;`. New links are then issued and sent from the app (Spec 4.3).
+   - **If the link hash key (`/wedding/<env>/link-hash-key`) or the database with it may have leaked:** set a new random key of 32+ characters in SSM and redeploy. Every link already sent stops working at once (the stored hashes no longer match), so every Household needs a new link: only do this when the key itself is at risk.
 2. **Rotate** any key involved (below) and **tell the builder** at once, even on a Ceremony day.
 3. Use the access logs (ID Proof and Health Note views, exports) and CloudWatch to find what was reached and whose.
 4. The Super Admin notifies the affected Households and, as the law requires, the Data Protection Board (ADR-024). Do not post about it anywhere else.
@@ -221,6 +276,21 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 1. Rotate it at the provider (AWS access key, Supabase password, Google Maps key).
 2. Update the value in **SSM Parameter Store**. Never paste it into chat or the repo.
 3. Redeploy the API so it reads the new value.
+4. If it was committed (a red `secret-scan` names the rule, file, line and commit, never the secret): after rotating, remove it from the code in a pull request. The old value stays in the git history, which is why rotating comes first; `secret-scan` stays red on the history until the builder decides with the Tech Deputies how to clean it (rewriting `main`'s history needs everyone to re-clone, so it's a builder decision). Never add it to `.gitleaksignore`, an allow comment or the Accepted Findings: a secret is rotated, never accepted. Until then, production deploys need "force prod".
+
+## A scan failed
+
+`dependency-scan`, `image-scan` or `secret-scan` is red on a pull request, on `main`, or in the daily "Scans daily" run, and Deploy production stops naming it. Nothing was deployed.
+
+1. Open the run's summary (GitHub → Actions → the run → the scan job): it lists each finding with its package, installed and fixed versions and where, or the Accepted Findings file's problem.
+2. **A finding with a fix:** upgrade the package (`uv lock --project <dir> --upgrade-package <name>`, `npm --prefix web update <name>`) or the base image, run `scripts/dev/scan.sh dependency` (or `image`) and `scripts/dev/test-all.sh`, merge.
+3. **No fix yet:** decide whether it can hurt the site until a fix exists. If not, add an **Accepted Finding** to `security/accepted-findings.yaml` (id, package, reason, who accepts it, `expires` at most 30 days ahead) in a pull request the builder or a Tech Deputy reviews. If it can hurt, remove or replace the package.
+4. **"expired" or "malformed" in the summary:** an Accepted Finding ran out or is wrong. Fix the finding and delete the entry, or renew it (new date and reason) with review.
+5. **A secret:** go to "A key or password leaked" above. Never accept it.
+6. **The canary failed** ("the scanner missed the planted …"): the scanner itself is broken or its database didn't download; re-run the job. If it fails again, ask the builder: do not remove the canary.
+7. If guests are blocked and the fix can't wait, the builder can "force prod" (Forced deploy, below); the scan still has to be fixed.
+
+Details: [security baseline → Scans](developer/features/security-baseline.md#scans).
 
 ## Rotate the Docs Pass key
 

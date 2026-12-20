@@ -3,6 +3,9 @@
 # exist, the fake providers): the web app on http://127.0.0.1:${WEB_PORT:-5173},
 # the API on ${API_PORT:-8000}, reached through the web app under /api (same
 # origin, as CloudFront serves it). /config.json reports APP_ENV and RELEASE.
+# WEB_MODE=preview builds the web app and serves the production build under the exact
+# Content Security Policy CloudFront sends (security/headers.json); the end-to-end tests use it.
+# The default, `vite` dev, adds only what hot reload needs to the policy.
 # Ctrl-C stops both.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -23,4 +26,9 @@ trap 'kill "$API_PID" 2>/dev/null || true' EXIT INT TERM
 
 echo "dev stack: web http://127.0.0.1:$WEB_PORT (API under /api, port $API_PORT), APP_ENV=$APP_ENV RELEASE=$RELEASE"
 cd "$REPO/web"
-npx vite --clearScreen false
+if [ "${WEB_MODE:-dev}" = "preview" ]; then
+  npx vite build --logLevel warn
+  npx vite preview --clearScreen false
+else
+  npx vite --clearScreen false
+fi

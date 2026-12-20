@@ -16,7 +16,6 @@ request without its grant. Reasons and notes are never logged (ADR-021).
 
 from __future__ import annotations
 
-import logging
 import uuid
 
 import sqlalchemy as sa
@@ -24,11 +23,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from . import logs
 from . import grants
 from .permissions import ASSIGNABLE_ROLES, ROLES, SUPER_ADMIN
 from .route_policy import parse_uuid, refuse, require, signed_in_user
 
-log = logging.getLogger("wedding_api.rsvp_access")
 
 PERMISSION = "enter_rsvps"
 REASON_MAX = grants.NOTE_MAX  # the reason becomes the grant's note, which has this limit
@@ -234,7 +233,7 @@ def rsvp_access_router(engine: sa.Engine) -> APIRouter:
                 rules = write_rules(conn, body, actor)
         except Refusal as error:
             return refused(request, actor, error)
-        log.info("enter rsvps rules changed by=%s", actor.id)
+        logs.event("enter rsvps rules changed", by=actor.id)
         return rules
 
     @router.get("/api/rsvp-access/requests")
@@ -253,7 +252,7 @@ def rsvp_access_router(engine: sa.Engine) -> APIRouter:
                 done = decide(conn, rid, approve, actor, body.note if body else None)
         except Refusal as error:
             return refused(request, actor, error)
-        log.info("enter rsvps request %s id=%s by=%s", done["status"], done["id"], actor.id)
+        logs.event("enter rsvps request decided", outcome=done["status"], rsvp_request=done["id"], by=actor.id)
         return done
 
     @router.post("/api/rsvp-access/requests/{request_id}/approve")
@@ -278,7 +277,7 @@ def rsvp_access_router(engine: sa.Engine) -> APIRouter:
                 made = file_request(conn, user, body.reason, request.app.state.access)
         except Refusal as error:
             return refused(request, user, error)
-        log.info("enter rsvps requested id=%s by=%s", made["id"], user.id)
+        logs.event("enter rsvps requested", rsvp_request=made["id"], by=user.id)
         return JSONResponse(made, status_code=201)
 
     return router

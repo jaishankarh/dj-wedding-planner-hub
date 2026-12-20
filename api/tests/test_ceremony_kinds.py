@@ -1,12 +1,12 @@
 """Ceremony Kinds: the Super Admin changes a default city (Spec 3.1, #182), through the HTTP API against
 a real PostgreSQL with the seed wedding. admin-2 holds Manage Setup in the seed."""
 
-import logging
+import json
 
 import pytest
 
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api import permissions
+from wedding_api import logs, permissions
 from wedding_api.seed_data import KNOWN_SEED_STAFF, staff_id
 
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
@@ -114,12 +114,14 @@ def test_a_signed_out_caller_gets_401(client):
         assert response.status_code == 401
 
 
-def test_kind_changes_log_ids_and_the_kind_only_never_a_city(boss, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_kind_changes_log_ids_and_the_kind_only_never_a_city(boss):
+    with logs.capture() as lines:
+        boss.patch("/api/ceremony-kinds/marriage", json={"default_city": "Zebracornpur"})
 
-    boss.patch("/api/ceremony-kinds/marriage", json={"default_city": "Zebracornpur"})
-
-    lines = [r.getMessage() for r in caplog.records if r.name.startswith("wedding_api")]
-    assert f"ceremony kind city changed kind=marriage by={staff_id('super-admin')}" in lines
+    assert any(
+        line["event"] == "ceremony kind city changed" and line.get("kind") == "marriage" and line.get("by") == str(staff_id("super-admin"))
+        for line in lines
+    )
+    text = json.dumps(lines)
     for secret in ("Zebracornpur", "Bengaluru"):
-        assert secret not in caplog.text
+        assert secret not in text

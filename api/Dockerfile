@@ -29,6 +29,9 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM ${PYTHON_IMAGE}
+# The runtime installs nothing: drop pip, whose vendored libraries (urllib3, msgpack,
+# setuptools) the image scan reports (#154).
+RUN python -m pip uninstall --yes --quiet pip
 COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
 COPY --from=build /opt/venv /opt/venv
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

@@ -19,13 +19,17 @@ export type Route =
       fillFirst?: [string, string][];
       fill?: [string, string][];
       thenClick?: string[];
+      link?: { household: string; guest?: string };
+      fail?: boolean;
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
+// `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
+// `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
 
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 // The seed Household filled to exactly the default Size Cap (#141).
@@ -61,6 +65,11 @@ export const routes: Record<string, Route> = {
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
   },
+  "something-went-wrong": { path: "/status", fail: true },
+  // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
+  "link-household": { path: "/h", link: { household: "household-001" } },
+  "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },
+  "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued
   settings: { path: "/settings", signedIn: true },
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
   "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },

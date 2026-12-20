@@ -25,6 +25,14 @@ variable "email_from_domain" {
   type        = string
 }
 
+variable "id_proofs_key_arn" {
+  type = string
+}
+
+variable "health_notes_key_arn" {
+  type = string
+}
+
 variable "app_origin" {
   description = "The app's public origin: https://<domain> (staging.<domain>), else the cloudfront.net name."
   type        = string
@@ -62,6 +70,20 @@ resource "aws_ssm_parameter" "email_from_domain" {
   name  = "${local.prefix}/email-from-domain"
   type  = "String"
   value = var.email_from_domain
+}
+
+# The ID Proofs and Health Notes keys (#158): with the AWS storage and sealed data providers
+# the API refuses to start without them. ARNs are not secret; using a key needs its key policy.
+resource "aws_ssm_parameter" "id_proofs_key_arn" {
+  name  = "${local.prefix}/id-proofs-key-arn"
+  type  = "String"
+  value = var.id_proofs_key_arn
+}
+
+resource "aws_ssm_parameter" "health_notes_key_arn" {
+  name  = "${local.prefix}/health-notes-key-arn"
+  type  = "String"
+  value = var.health_notes_key_arn
 }
 
 # The API refuses to start without these two (settings.py). Only the stack knows them,
@@ -128,6 +150,7 @@ output "entered_by_hand" {
     migrator_url       = "${local.prefix}/ops/migrator-database-url"
     docs_pass_key      = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
     code_hash_key      = "${local.prefix}/code-hash-key (SecureString, 32+ characters, never reused)"
+    link_hash_key      = "${local.prefix}/link-hash-key (SecureString, 32+ characters, not the code hash key, never changed once links are sent)"
     super_admin        = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
     backup_url         = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
     staging_mailboxes  = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"

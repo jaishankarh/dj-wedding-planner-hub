@@ -55,6 +55,11 @@ variable "parameter_prefix" {
 data "aws_caller_identity" "current" {}
 
 locals {
+  # The docs site's own browser security policy (Spec 0.2, #152): security/headers.json, "docs" entry.
+  headers_policy     = jsondecode(file("${path.module}/../../../security/headers.json"))
+  csp                = join("; ", [for name, sources in local.headers_policy.docs.csp : join(" ", concat([name], sources))])
+  permissions_policy = join(", ", [for feature in local.headers_policy.permissions_policy_denied : "${feature}=()"])
+
   bucket_name = "${var.prefix}docs-${data.aws_caller_identity.current.account_id}"
   has_domain  = var.docs_domain != null
   # The certificate is made in the same apply (unknown at plan), so only the domain decides.
@@ -149,12 +154,26 @@ resource "aws_cloudfront_response_headers_policy" "docs" {
       referrer_policy = "same-origin"
       override        = true
     }
+    content_security_policy {
+      content_security_policy = local.csp
+      override                = true
+    }
   }
 
-  dynamic "custom_headers_config" {
-    for_each = var.noindex ? [1] : []
-    content {
-      items {
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = local.permissions_policy
+      override = true
+    }
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = local.headers_policy.cross_origin_opener_policy
+      override = true
+    }
+    dynamic "items" {
+      for_each = var.noindex ? [1] : []
+      content {
         header   = "X-Robots-Tag"
         value    = "noindex, nofollow"
         override = true

@@ -1,13 +1,13 @@
 """Super Admin settings: the planning rules (Spec 1.2, #132 Size Cap, #135 Age Group bands, #137 Quotas),
 through the HTTP API against a real PostgreSQL with the seed wedding."""
 
-import logging
+import json
 
 import pytest
 
-from conftest import query
+from conftest import query, roles_env
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api import ops, permissions
+from wedding_api import logs, ops, permissions
 from wedding_api.seed_data import KNOWN_SEED_STAFF, staff_id
 
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
@@ -29,7 +29,7 @@ def boss(make_client):
 
 
 def test_a_fresh_migrate_without_seed_has_the_default_size_cap(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT household_size_cap FROM planning_settings") == [(8,)]
@@ -118,18 +118,21 @@ def test_every_staff_role_reads_the_planning_rules_which_carry_no_quotas(make_cl
     assert "quota" not in rules.text.lower()
 
 
-def test_settings_changes_and_refusals_log_ids_and_setting_names_only(make_client, boss, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_settings_changes_and_refusals_log_ids_and_counts_only(make_client, boss):
     admin = signed_in(make_client, "admin-1")
 
-    assert admin.put("/api/settings", json={"size_cap": 9}).status_code == 403
-    assert boss.put("/api/settings", json={"size_cap": 9}).status_code == 200
+    with logs.capture() as lines:
+        assert admin.put("/api/settings", json={"size_cap": 9}).status_code == 403
+        assert boss.put("/api/settings", json={"size_cap": 9}).status_code == 200
 
-    lines = [r.getMessage() for r in caplog.records if r.name.startswith("wedding_api")]
-    assert f"permission refused user={staff_id('admin-1')} permission=manage_settings route=/api/settings" in lines
-    assert f"settings changed settings=size_cap by={staff_id('super-admin')}" in lines
+    def logged(event, **fields):
+        return any(line["event"] == event and all(line.get(k) == v for k, v in fields.items()) for line in lines)
+
+    assert logged("permission refused", user=str(staff_id("admin-1")), permission="manage_settings", route="/api/settings")
+    assert logged("settings changed", count=1, by=str(staff_id("super-admin")))
+    text = json.dumps(lines)
     for secret in (KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "Arvind Seedwell", "admin-1@seed.invalid"):
-        assert secret not in caplog.text, secret
+        assert secret not in text, secret
 
 
 # ---- #135: Age Group bands ----------------------------------------------------------------------
@@ -142,7 +145,7 @@ def age_group(who, age):
 
 
 def test_a_fresh_migrate_without_seed_has_the_default_bands(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT child_from, teen_from, adult_from FROM planning_settings") == [(5, 13, 18)]
@@ -248,7 +251,7 @@ def clear_quota(who, key):
 
 
 def test_a_fresh_migrate_without_seed_has_default_quotas_of_20_and_no_own_quotas(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert sorted(query(empty_db, "SELECT role, quota FROM default_quotas")) == [("admin", 20), ("inviter", 20), ("super_admin", 20)]
@@ -393,10 +396,12 @@ def test_signed_out_callers_get_401_on_the_quota_routes(client):
         assert response.status_code == 401
 
 
-def test_quota_changes_log_ids_only(boss, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_quota_changes_log_ids_only(boss):
+    with logs.capture() as lines:
+        set_quota(boss, "inviter-3", 33)
 
-    set_quota(boss, "inviter-3", 33)
-
-    assert f"quota set person={staff_id('inviter-3')} by={staff_id('super-admin')}" in [r.getMessage() for r in caplog.records]
-    assert "Rohan" not in caplog.text and "Makebelieve" not in caplog.text
+    assert any(
+        line["event"] == "quota set" and line["person"] == str(staff_id("inviter-3")) and line["by"] == str(staff_id("super-admin"))
+        for line in lines
+    )
+    assert "Rohan" not in json.dumps(lines) and "Makebelieve" not in json.dumps(lines)

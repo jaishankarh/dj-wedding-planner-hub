@@ -17,14 +17,15 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "translation")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
-PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "translation": "google"}
+PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google"}
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
+DEV_LINK_HASH_KEY = "dev-only-link-hash-key-not-a-secret"
 DEV_DOCS_ORIGIN = "http://127.0.0.1:8002"  # scripts/dev/docs.sh preview
-MIN_KEY_LENGTH = 32  # code hashing key and Docs Pass signing key, in staging and production
+MIN_KEY_LENGTH = 32  # code hashing, link hashing and Docs Pass signing keys, in staging and production
 
 
 class SettingsError(RuntimeError):
@@ -41,16 +42,22 @@ class Settings:
     private_bucket: str | None = None
     public_bucket: str | None = None
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
+    # The ID Proofs and Health Notes KMS keys (Spec 0.2, #158), written to SSM by the stack.
+    id_proofs_key_arn: str | None = None
+    health_notes_key_arn: str | None = None
     fake_provider_dir: str = DEFAULT_FAKE_PROVIDER_DIR
     # Staff sign-in. The key hashes One-Time Codes; dev gets an obviously fake one.
     # `check_sign_in_secrets` refuses to start staging and production without them.
     code_hash_key: str | None = None
     docs_pass_key: str | None = None  # signs Docs Passes; dev gets an obviously fake one
+    # Hashes Magic Link tokens (Spec 0.2, #155); its own key, never the code hash key.
+    link_hash_key: str | None = None
     super_admin_email: str | None = None  # the Super Admin account, created by `wedding-ops ensure-super-admin`
     super_admin_name: str | None = None
     app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
     code_requests_per_address: int = 5
     code_requests_per_client: int = 30
+    client_errors_per_minute: int = 30  # reports to /api/client-errors per client address (#149)
     # The Docs Pass (ADR-028). Key: signs the pass; the edge also holds the previous key during
     # rotation. Origin: the docs host, the only place a pass may send a reader.
     docs_origin: str | None = None
@@ -100,14 +107,18 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         private_bucket=env.get("PRIVATE_BUCKET") or None,
         public_bucket=env.get("PUBLIC_BUCKET") or None,
         email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
+        id_proofs_key_arn=env.get("ID_PROOFS_KEY_ARN") or None,
+        health_notes_key_arn=env.get("HEALTH_NOTES_KEY_ARN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
         code_hash_key=env.get("CODE_HASH_KEY") or (DEV_CODE_HASH_KEY if app_env == "dev" else None),
         docs_pass_key=env.get("DOCS_PASS_KEY") or (DEV_DOCS_PASS_KEY if app_env == "dev" else None),
+        link_hash_key=env.get("LINK_HASH_KEY") or (DEV_LINK_HASH_KEY if app_env == "dev" else None),
         super_admin_email=env.get("SUPER_ADMIN_EMAIL") or (_dev_super_admin("email") if app_env == "dev" else None),
         super_admin_name=env.get("SUPER_ADMIN_NAME") or (_dev_super_admin("name") if app_env == "dev" else None),
         app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
         code_requests_per_address=int(env.get("CODE_REQUESTS_PER_ADDRESS") or 5),
         code_requests_per_client=int(env.get("CODE_REQUESTS_PER_CLIENT") or 30),
+        client_errors_per_minute=int(env.get("CLIENT_ERRORS_PER_MINUTE") or 30),
         docs_origin=(env.get("DOCS_ORIGIN") or (DEV_DOCS_ORIGIN if app_env == "dev" else "")).rstrip("/") or None,
         docs_cookie_domain=env.get("DOCS_COOKIE_DOMAIN") or None,
         family_mailbox=(env.get("FAMILY_MAILBOX") or "").strip() or None,
@@ -132,11 +143,18 @@ def check_sign_in_secrets(settings: Settings) -> None:
     if settings.app_env == "dev":
         return
     problems = []
-    for name, value in (("CODE_HASH_KEY", settings.code_hash_key), ("DOCS_PASS_KEY", settings.docs_pass_key)):
+    keys = (
+        ("CODE_HASH_KEY", settings.code_hash_key),
+        ("DOCS_PASS_KEY", settings.docs_pass_key),
+        ("LINK_HASH_KEY", settings.link_hash_key),
+    )
+    for name, value in keys:
         if not value:
             problems.append(f"{name} is missing")
         elif len(value) < MIN_KEY_LENGTH:
             problems.append(f"{name} is too short (needs at least {MIN_KEY_LENGTH} characters)")
+    if settings.link_hash_key and settings.link_hash_key == settings.code_hash_key:
+        problems.append("LINK_HASH_KEY must not be the same as CODE_HASH_KEY")
     if not settings.app_origin:
         problems.append("APP_ORIGIN is missing")
     elif not settings.app_origin.startswith("https://"):

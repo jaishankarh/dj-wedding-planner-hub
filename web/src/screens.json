@@ -1,0 +1,20 @@
+{
+  "/": "home",
+  "/sign-in": "sign-in",
+  "/status": "status",
+  "/people": "people",
+  "/my-access": "my-access",
+  "/rsvp-access": "rsvp-access",
+  "/id-proofs": "id-proofs",
+  "/settings": "settings",
+  "/overrides": "overrides",
+  "/h": "link-household",
+  "/g": "link-guest",
+  "/households": "households",
+  "/setup": "setup",
+  "/ceremony-kinds": "ceremony-kinds",
+  "/ceremonies": "ceremonies",
+  "/schedule-changes": "schedule-changes",
+  "/translations": "translations",
+  "/dev/guest-text": "guest-text"
+}

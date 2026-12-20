@@ -23,13 +23,12 @@ Two extension points, each set once in code by a later spec:
     GET  /api/schedule-changes/{change_id}/preview        the confirm screen (confirm_schedule_change)
     POST /api/schedule-changes/{change_id}/confirm        confirm (confirm_schedule_change)
 
-Logs carry ids, codes and the reach count only: never reasons, notes, venues, cities or dates (ADR-021).
+Logs (one `logs.event` each) carry ids, codes and the reach count only: never reasons, notes, venues, cities or dates (ADR-021).
 """
 
 from __future__ import annotations
 
 import json
-import logging
 import re
 import uuid
 from collections.abc import Callable
@@ -39,12 +38,15 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import ceremonies
+from . import ceremonies, logs
 from .ceremonies import CITY_MAX, SCHEDULE_FIELDS, VENUE_MAX, CeremonyError
 from .permissions import SUPER_ADMIN
 from .route_policy import parse_uuid, require, require_any
 
-log = logging.getLogger("wedding_api.schedule_changes")
+logs.register_field("code", "enum")
+logs.register_field("ceremony", "id")
+logs.register_field("change", "id")
+logs.register_field("reach", "count")
 
 IST = timedelta(hours=5, minutes=30)  # dates are local calendar dates in India; no other time zone
 REASON_MAX = 300
@@ -292,7 +294,7 @@ def propose(conn: sa.Connection, ceremony_id, body, by, now: datetime) -> dict:
             sa.text("UPDATE schedule_changes SET status = 'superseded', decided_by = :by, decided_at = :now WHERE id = :id"),
             {"by": by.id, "now": now, "id": waiting},
         )
-        log.info("schedule change superseded change=%s by=%s", waiting, by.id)
+        logs.event("schedule change superseded", change=waiting, by=by.id)
     only_changed = {f: after[f] for f in changed_fields(current, after)}
     new_id = uuid.uuid4()
     conn.execute(
@@ -379,9 +381,9 @@ def schedule_changes_router(engine: sa.Engine, clock: Callable[[], datetime]) ->
             with engine.begin() as conn:
                 made = propose(conn, parse_uuid(ceremony_id), body, actor, clock())
         except CeremonyError as error:
-            log.info("schedule change refused code=%s by=%s", error.code, actor.id)
+            logs.event("schedule change refused", code=error.code, by=actor.id)
             return _refusal(error)
-        log.info("schedule change proposed change=%s ceremony=%s by=%s", made["id"], made["ceremony"]["id"], actor.id)
+        logs.event("schedule change proposed", change=made["id"], ceremony=made["ceremony"]["id"], by=actor.id)
         return JSONResponse(made, status_code=201)
 
     @router.get("/api/schedule-changes")
@@ -408,15 +410,13 @@ def schedule_changes_router(engine: sa.Engine, clock: Callable[[], datetime]) ->
             with engine.begin() as conn:
                 done = confirm(conn, parse_uuid(change_id), seen, actor, clock())
         except CeremonyError as error:
-            log.info("schedule change refused code=%s by=%s", error.code, actor.id)
+            logs.event("schedule change refused", code=error.code, by=actor.id)
             return _refusal(error)
         except Exception as error:  # a reaction failed: the transaction rolled back, nothing changed
             # The exception's type only: its message could carry what a reaction was working on (ADR-021).
-            log.error("schedule change reaction failed change=%s error=%s by=%s", change_id, type(error).__name__, actor.id)
+            logs.event("schedule change reaction failed", level="error", exc=error, change=parse_uuid(change_id), by=actor.id)
             return JSONResponse({"error": "reaction_failed"}, status_code=500)
-        log.info(
-            "schedule change confirmed change=%s ceremony=%s reach=%s by=%s", done["id"], done["ceremony"]["id"], done["reach_seen"], actor.id
-        )
+        logs.event("schedule change confirmed", change=done["id"], ceremony=done["ceremony"]["id"], reach=done["reach_seen"], by=actor.id)
         return done
 
     return router

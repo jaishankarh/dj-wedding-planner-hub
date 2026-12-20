@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn } from "./helpers";
 
 test("the Super Admin opens ID Proofs access, gives it for chosen hotels and revokes it", async ({ page }) => {

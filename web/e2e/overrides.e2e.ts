@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn, signInAsSeed } from "./helpers";
 
 const NAME = "Shruti Pretendia"; // seeded Inviter (api/src/wedding_api/seed_data.py)

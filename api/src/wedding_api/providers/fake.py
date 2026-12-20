@@ -2,7 +2,8 @@
 
 Layout under the fake directory (`FAKE_PROVIDER_DIR`):
 
-    storage/<bucket>/<key>      stored files
+    storage/<bucket>/<key>      stored files (each with .~content-type, and .~purpose when put for one)
+    sealed-keys/<purpose>       the fake sealed data's local key per purpose (made on first use)
     outbox/<seq>-<id>.json      one file per email "sent"
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
     link-secret                 signs time-limited links (made on first use)
@@ -26,18 +27,24 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import quote, urlencode
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from . import (
     UPLOAD_FORM_SECONDS,
     ObjectInfo,
     ObjectNotFound,
+    SealRefused,
     SentEmail,
     UploadForm,
     check_bucket,
     check_key,
     check_public_asset,
+    check_storage_purpose,
     check_stream,
     check_translation,
 )
+from . import sealed_format
 
 FILES_ROUTE = "/api/dev/files"
 UPLOADS_ROUTE = "/api/dev/uploads"
@@ -60,11 +67,21 @@ class FakeStorage:
         check_key(key)
         return self.root / bucket / key
 
-    def put(self, bucket, key, data, content_type="application/octet-stream"):
+    def put(self, bucket, key, data, content_type="application/octet-stream", purpose=None):
         path = self._path(bucket, key)
+        check_storage_purpose(bucket, purpose)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         _meta(path).write_text(content_type)
+        if purpose is None:
+            _purpose_file(path).unlink(missing_ok=True)
+        else:
+            _purpose_file(path).write_text(purpose)
+
+    def purpose(self, bucket, key) -> str | None:
+        """The purpose the file was put for (whose key would encrypt it in S3), or None."""
+        marker = _purpose_file(self._path(bucket, key))
+        return marker.read_text() if marker.is_file() else None
 
     def get(self, bucket, key):
         path = self._path(bucket, key)
@@ -80,6 +97,7 @@ class FakeStorage:
         path = self._path(bucket, key)
         path.unlink(missing_ok=True)
         _meta(path).unlink(missing_ok=True)
+        _purpose_file(path).unlink(missing_ok=True)
 
     def link(self, bucket, key, expires_in=900):
         self._path(bucket, key)
@@ -157,6 +175,43 @@ class FakeStorage:
 
 def _meta(path: Path) -> Path:
     return path.with_name(path.name + ".~content-type")
+
+
+def _purpose_file(path: Path) -> Path:
+    return path.with_name(path.name + ".~purpose")
+
+
+class FakeSealedData:
+    """The sealed format of the KMS adapter, with a local key per purpose wrapping each data key."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._keys = Path(root) / "sealed-keys"
+
+    def seal(self, purpose, context, plaintext):
+        bound = sealed_format.binding(purpose, context)
+        data_key = AESGCM.generate_key(bit_length=256)
+        nonce = secrets.token_bytes(sealed_format.NONCE_BYTES)
+        wrapped = nonce + AESGCM(self._key(purpose)).encrypt(nonce, data_key, sealed_format.associated_data(bound))
+        return sealed_format.pack(wrapped, data_key, plaintext, bound)
+
+    def open(self, purpose, context, sealed):
+        bound = sealed_format.binding(purpose, context)
+        parts = sealed_format.unpack(sealed)
+        nonce, wrapped = parts.wrapped_key[:sealed_format.NONCE_BYTES], parts.wrapped_key[sealed_format.NONCE_BYTES:]
+        try:
+            data_key = AESGCM(self._key(purpose)).decrypt(nonce, wrapped, sealed_format.associated_data(bound))
+        except (InvalidTag, ValueError):
+            raise SealRefused("sealed data did not open") from None
+        return sealed_format.decrypt(parts, data_key, bound)
+
+    def _key(self, purpose: str) -> bytes:
+        path = self._keys / purpose
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(AESGCM.generate_key(bit_length=256))
+        return path.read_bytes()
 
 
 class FakeEmailSender:

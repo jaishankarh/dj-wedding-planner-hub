@@ -14,13 +14,13 @@ import pytest
 from wedding_api import ops_lambda
 from wedding_api.settings import load_settings
 
-from conftest import HEAD, query
+from conftest import HEAD, query, role_url
 
 
 @pytest.fixture
 def staging_ops(empty_db, app_env, ssm):
     """Staging as deployed: the migrator URL under the ops path, the function pointed at it."""
-    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
     app_env(app_env="staging", ssm_prefix="/wedding/staging/ops/")
     return empty_db
 
@@ -45,7 +45,7 @@ def test_reset_and_seed_rebuilds_staging(staging_ops, monkeypatch):
 
 
 def test_a_refusal_fails_the_invocation_with_the_reason(empty_db, app_env, ssm):
-    ssm.put_parameter(Name="/wedding/production/ops/migrator-database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/production/ops/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
     app_env(app_env="production", ssm_prefix="/wedding/production/ops/")
     ops_lambda.handler({"command": "migrate"}, None)
     query(empty_db, "CREATE TABLE precious (id int)")
@@ -68,13 +68,13 @@ def test_only_the_three_ops_commands_are_accepted(event, staging_ops):
 
 
 def test_the_api_path_never_returns_the_migrator_credential(empty_db, app_env, ssm):
-    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=empty_db, Type="SecureString")
-    ssm.put_parameter(Name="/wedding/staging/database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/database-url", Value=role_url(empty_db, "wedding_app"), Type="SecureString")
     app_env(app_env="staging")  # the API: default prefix /wedding/staging/
 
     settings = load_settings()
 
-    assert settings.database_url == empty_db
+    assert settings.database_url == role_url(empty_db, "wedding_app")
     assert settings.migrator_database_url is None
 
 
@@ -87,3 +87,45 @@ def test_a_missing_migrator_credential_is_a_clean_failure_not_a_crash(app_env, s
     report = json.loads(str(failure.value))
     assert report["result"] == "not-configured"
     assert "postgres" not in str(failure.value).lower(), "never echo a connection URL"
+
+
+# --- Log lines (ticket #148) ------------------------------------------------------------
+
+RUN_ID = "7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+
+
+def test_the_ops_lines_carry_the_request_id_the_deploy_step_passed(staging_ops):
+    from wedding_api import logs
+
+    with logs.capture() as lines:
+        ops_lambda.handler({"command": "migrate", "request_id": RUN_ID}, None)
+
+    [line] = [line for line in lines if line["event"] == "ops command"]
+    assert (line["component"], line["environment"], line["request_id"]) == ("ops", "staging", RUN_ID)
+    assert (line["command"], line["result"]) == ("migrate", "upgraded")
+    assert all(line["request_id"] == RUN_ID for line in lines)
+    assert logs.current_request_id() is None  # nothing leaks into the next invocation
+
+
+@pytest.mark.parametrize("given", [None, "not-a-uuid"])
+def test_an_invocation_without_a_valid_request_id_gets_one(staging_ops, given):
+    from wedding_api import logs
+
+    with logs.capture() as lines:
+        ops_lambda.handler({"command": "migrate", "request_id": given}, None)
+
+    ids = {line["request_id"] for line in lines}
+    assert len(ids) == 1 and None not in ids and "not-a-uuid" not in ids
+
+
+def test_a_refused_command_is_logged_as_a_warning_without_its_reason(empty_db, app_env, ssm):
+    from wedding_api import logs
+
+    ssm.put_parameter(Name="/wedding/production/ops/migrator-database-url", Value=empty_db, Type="SecureString")
+    app_env(app_env="production", ssm_prefix="/wedding/production/ops/")
+    with logs.capture() as lines, pytest.raises(ops_lambda.OpsFailed):
+        ops_lambda.handler({"command": "reset-and-seed", "request_id": RUN_ID}, None)
+
+    [line] = [line for line in lines if line["event"] == "ops command"]
+    assert (line["level"], line["result"], line["environment"]) == ("warning", "refused", "production")
+    assert "reason" not in line

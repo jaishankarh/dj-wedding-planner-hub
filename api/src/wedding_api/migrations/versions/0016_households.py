@@ -1,7 +1,7 @@
 """Households, Contacts and Guests, and the Household history (Spec 2.1, #134).
 
-Revision ID: 0014
-Revises: 0013
+Revision ID: 0016
+Revises: 0015
 
 The whole of Spec 2.1's data model in one additive migration (new tables only), so the previous
 API version still works and the spec's later tickets (#136 Contacts, #138 Guest details) need no
@@ -29,8 +29,8 @@ app: removal is a mark (`removed_at`, `removed_by`), and only Closing (Spec 9.2)
 
 from alembic import op
 
-revision = "0014"
-down_revision = "0013"
+revision = "0016"
+down_revision = "0015"
 branch_labels = None
 depends_on = None
 

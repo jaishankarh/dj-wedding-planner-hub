@@ -23,7 +23,7 @@ Fallback is per string: an unknown language, a missing translation, a machine te
 English, or a translation whose placeholders differ from the English all give the English. Logs
 carry keys, languages and counts only, never text or values (ADR-021).
 
-    GET  /api/translations/{language}                  public: the bundle, ETag, cacheable for 5 minutes
+    GET  /api/translations/{language}                  public: the bundle, with an ETag (answered no-store like every /api response, #152)
     GET  /api/staff/translations                       edit_translations: every string, filters, paged
     PUT  /api/staff/translations/{key}/{language}      edit_translations: a Translation Correction
     POST /api/staff/translations/{key}/{language}/revert   back to the machine text
@@ -40,7 +40,6 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
-import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,14 +49,18 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from . import logs
 from .providers import MAX_TRANSLATION_BATCH, ProviderError
 
-log = logging.getLogger("wedding_api.translations")
+# Fields of the translation events: Catalogue keys, languages and counts only, never text (ADR-021).
+for _name, _kind in (("key", "enum"), ("language", "enum"), ("code", "enum"), ("texts", "count"), ("translated", "count"),
+                     ("keys", "count"), ("unchanged", "count"), ("pending", "count"), ("failed", "count"),
+                     ("retired", "count"), ("unretired", "count"), ("flagged", "count")):
+    logs.register_field(_name, _kind)
 
 CATALOGUE_PATH = Path(__file__).parent / "catalogue" / "en.json"
 LANGUAGES = ("en", "kn", "ta", "hi")
 TRANSLATED = ("kn", "ta", "hi")  # English is the source, never stored per language
-BUNDLE_MAX_AGE = 300
 
 _PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 _CATALOGUE_KEY = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)+$")
@@ -198,7 +201,7 @@ def text(conn: sa.Connection, key: str, language: str | None, *, english: str | 
     served = _served(rows[0], english) if rows else None
     if served is None:
         if rows:  # there is a translation, but it can't be used: say which, never what it says
-            log.info("translation fallback key=%s language=%s", key, language)
+            logs.event("translation fallback", key=key, language=language)
         return english
     return served
 
@@ -207,7 +210,7 @@ def fill(template: str, values: dict) -> str:
     """Fill `{name}` placeholders in one pass (a value is never filled into); a missing value is empty."""
     missing = [name for name in placeholders(template) if name not in values]
     if missing:
-        log.info("placeholder values missing names=%s", ",".join(missing))
+        logs.event("placeholder values missing", count=len(missing))
     return _PLACEHOLDER.sub(lambda m: str(values.get(m.group(1), "")), template)
 
 
@@ -288,7 +291,7 @@ def machine_translate(engine: sa.Engine, translator, work: dict[str, list[tuple[
                 if not isinstance(results, list) or len(results) != len(batch):
                     raise ProviderError("the translator returned the wrong number of texts")
             except Exception as error:  # noqa: BLE001 - any failure leaves the batch pending
-                log.warning("translation failed language=%s texts=%d error=%s", language, len(batch), type(error).__name__)
+                logs.event("translation failed", level="warning", language=language, texts=len(batch), exc=error)
                 with engine.begin() as conn:
                     for key, _ in batch:
                         _mark(conn, key, language, "pending")
@@ -302,7 +305,7 @@ def machine_translate(engine: sa.Engine, translator, work: dict[str, list[tuple[
                     else:
                         _mark(conn, key, language, "failed", english)
                         counts["failed"] += 1
-            log.info("translated language=%s texts=%d", language, len(batch))
+            logs.event("translated", language=language, texts=len(batch))
     return counts
 
 
@@ -381,7 +384,7 @@ def sync_catalogue(engine: sa.Engine, translator, entries: dict[str, Entry] | No
                 work[language].append((key, entry.english))
     for name, count in machine_translate(engine, translator, work).items():
         report[name] += count
-    log.info("catalogue sync %s", " ".join(f"{name}={value}" for name, value in report.items()))
+    logs.event("catalogue sync", **report)
     return report
 
 
@@ -579,7 +582,7 @@ def retry(engine: sa.Engine, translator, key: str, language: str) -> dict:
     if state not in ("pending", "failed"):
         raise EditError("not_pending", 409)
     counts = machine_translate(engine, translator, {language: [(key, source["english"])]})
-    log.info("translation retried key=%s language=%s translated=%d", key, language, counts["translated"])
+    logs.event("translation retried", key=key, language=language, translated=counts["translated"])
     with engine.connect() as conn:
         return string_view(conn, key)
 
@@ -662,9 +665,9 @@ def translations_router(engine, translator=None) -> APIRouter:
                 check_legal(request, user, conn, key)
                 view = correct(conn, key, language, body.text, user.id)
         except EditError as error:
-            log.info("translation correction refused key=%s language=%s error=%s", key, language, error.code)
+            logs.event("translation correction refused", key=key, language=language, code=error.code)
             return failed(error)
-        log.info("translation corrected key=%s language=%s by=%s", key, language, user.id)
+        logs.event("translation corrected", key=key, language=language, by=user.id)
         return view
 
     @router.post("/api/staff/translations/{key}/{language}/revert")
@@ -675,7 +678,7 @@ def translations_router(engine, translator=None) -> APIRouter:
                 view = revert(conn, key, language, user.id)
         except EditError as error:
             return failed(error)
-        log.info("translation reverted key=%s language=%s by=%s", key, language, user.id)
+        logs.event("translation reverted", key=key, language=language, by=user.id)
         return view
 
     @router.post("/api/staff/translations/{key}/{language}/retry")
@@ -707,7 +710,7 @@ def translations_router(engine, translator=None) -> APIRouter:
                 rules = write_rules(conn, body.default_roles, user.id)
         except EditError as error:
             return failed(error)
-        log.info("edit translations rules changed by=%s", user.id)
+        logs.event("edit translations rules changed", by=user.id)
         return rules
 
     @router.get("/api/translations/{language}")
@@ -718,7 +721,7 @@ def translations_router(engine, translator=None) -> APIRouter:
         with engine.connect() as conn:
             body = json.dumps(bundle(conn, language), ensure_ascii=False, sort_keys=True).encode()
         etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
-        headers = {"ETag": etag, "Cache-Control": f"public, max-age={BUNDLE_MAX_AGE}"}
+        headers = {"ETag": etag}  # the API-wide middleware adds Cache-Control: no-store (#152)
         if etag in [tag.strip() for tag in request.headers.get("if-none-match", "").split(",")]:
             return Response(status_code=304, headers=headers)
         return Response(body, media_type="application/json", headers=headers)
