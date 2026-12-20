@@ -261,6 +261,32 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
 
+## Importing a guest list
+
+**What it's for:** to load a family's guest list from a spreadsheet instead of typing hundreds of Guests one at a time. You upload a file, read a **preview** of exactly what would be created, and only then press **Apply**. Nothing is saved before that.
+
+**Who can do it:** you, an Admin, and the Super Admin, with **Import Households**. Inviters and Coordinators don't see **Import a guest list**; if the Super Admin has granted it to one of them they do.
+
+**Steps**
+
+1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The first row must stay exactly: `Household name`, `Guest name`, `Side`, `phone`, `email`.
+2. Fill it in with **one row per Guest**. Rows with the same Household name become one Household (capitals and extra spaces don't matter). **Side** is `bride` or `groom` (also "Bride's side" and the like); the Household's default Side is the first Side given in its rows. Put a phone number or email on any row of the Household: the same number typed twice is one Contact. Phones can be typed any way (`98450 12345`, `+91-9845012345`, `09845012345`); a number abroad needs its `+` country code.
+3. Save as **CSV (UTF-8)**, back on **Import a guest list** choose the file. The file may use commas or semicolons. Up to 5,000 rows and 5 MB; only `.csv` for now.
+4. Read the preview. The summary says how many Households will be created and how many Guests are in them. **Households with errors come first**, each saying the sheet row and what is wrong ("Row 14: Phone isn't a valid phone number"). Use **Error** or **Create** to filter. A Household with any error is left out as a whole; the others are still applied.
+5. Tap **Apply** to create the Households (all or none: if anything fails nothing is saved), or **Cancel** to throw the preview away. A preview you leave alone is deleted after 24 hours.
+
+**If it goes wrong**
+
+- "The first row must be exactly…": the headings differ from the template; download it again and paste your rows under its headings.
+- A Household in error: fix the row in your sheet and upload it again. An error never half-creates a Household.
+- A Household over the **Household Size Cap** is an error too ("has more Guests than the Household Size Cap allows").
+- "Nothing was saved because a Household couldn't be added": something changed since the preview (for example the Size Cap was lowered). Upload the file again.
+- "This preview has expired or was already used": upload the file again.
+- Uploading the same sheet twice creates the Households twice for now: re-uploads that update instead come later. Check **Households** before importing a list you may have loaded already.
+- Health notes in a family sheet are never read: columns that aren't the five above are ignored and never stored. The file itself is never kept, and the preview holds only what is shown on screen.
+
+Imported Households show in each one's **Household history** as "From the family's list".
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

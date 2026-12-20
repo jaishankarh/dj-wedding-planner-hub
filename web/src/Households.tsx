@@ -8,6 +8,7 @@ import {
 import { input, label, Link, primary, secondary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
+import { useMyAccess } from "./useMyAccess";
 
 // Households (Spec 2.1, #134): the list with search and filters at /households, one Household at
 // /households/<id> with its Guests, and the add and edit forms. Staff screen: English only, laid
@@ -148,6 +149,7 @@ export function Households() {
   const [unreachable, setUnreachable] = useState(false);
   const [overCap, setOverCap] = useState(false);
   const [adding, setAdding] = useState(false);
+  const mayImport = useMyAccess()?.permissions.includes("import_households") ?? false;
 
   const load = useCallback(async (offset: number, live: () => boolean = () => true) => {
     const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
@@ -189,6 +191,7 @@ export function Households() {
           {adding ? <AddHousehold onCancel={() => setAdding(false)} /> : (
             <button type="button" onClick={() => setAdding(true)} className={primary}>Add a Household</button>
           )}
+          {mayImport && !adding && <Link to="/imports" className={`${secondary} text-center`}>Import a guest list</Link>}
 
           <section aria-label="Find a Household" className="flex flex-col gap-3">
             <label className={label}>

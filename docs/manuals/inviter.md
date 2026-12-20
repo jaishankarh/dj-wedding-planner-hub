@@ -118,6 +118,10 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 The Households screens are for Admins and the Super Admin. Proposing Households and seeing the Households in your Circle come in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
 
+## Imported Households
+
+An Admin may load a family's guest list from a spreadsheet (see the Admin manual, "Importing a guest list"). You have no Import screen and the app refuses imports from you. Households imported this way appear among the Households you can see exactly as ones added by hand; in this version an import doesn't name a Proposer (that arrives with proposals in Spec 2.2).
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

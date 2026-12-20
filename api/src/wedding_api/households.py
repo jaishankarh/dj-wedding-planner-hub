@@ -389,6 +389,14 @@ class Households:
         return self._clock().astimezone(WEDDING_TZ).date()
 
     def create(self, actor_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
+        with self._engine.begin() as conn:
+            household_id = self.create_on(conn, actor_id, body, enter_rsvps)
+        return self.get(household_id)
+
+    def create_on(self, conn: sa.Connection, actor_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> uuid.UUID:
+        """`create` on the caller's connection and transaction, returning the new id. Bulk Import (Spec 2.3)
+        writes a whole batch this way so that it is one transaction; a refusal (`Invalid`, `HouseholdFull`)
+        raises and leaves the caller to roll back."""
         errors: dict[str, str] = {}
         values = _household_values(body, errors, partial=False)
         how = _how(body, errors)
@@ -409,22 +417,21 @@ class Households:
         _needs_enter_rsvps(guests, enter_rsvps)
         now = self._clock()
         household_id = uuid.uuid4()
-        with self._engine.begin() as conn:
-            conn.execute(
-                sa.text(
-                    "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-                    " home_lat, home_lng, created_by, created_at, updated_at)"
-                    " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
-                    " :home_lat, :home_lng, :actor, :now, :now)"
-                ),
-                {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
-            )
-            self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
-            self.add_guests(conn, household_id, actor_id, how, guests, now)
-            for kind, value, apps in contacts:
-                contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
-                self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, None, now, contact_id)
-        return self.get(household_id)
+        conn.execute(
+            sa.text(
+                "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
+                " home_lat, home_lng, created_by, created_at, updated_at)"
+                " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
+                " :home_lat, :home_lng, :actor, :now, :now)"
+            ),
+            {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
+        )
+        self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
+        self.add_guests(conn, household_id, actor_id, how, guests, now)
+        for kind, value, apps in contacts:
+            contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
+            self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, None, now, contact_id)
+        return household_id
 
     @staticmethod
     def _new_contact(raw, errors: dict, prefix: str) -> tuple:

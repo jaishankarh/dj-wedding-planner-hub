@@ -21,12 +21,14 @@ export type Route =
       thenClick?: string[];
       link?: { household: string; guest?: string };
       fail?: boolean;
+      upload?: { label: string; name: string; text: string };
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
+// `upload` picks a text file (name, contents) in the file field with that label, after `click` and before the screenshot (Import, #142).
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
@@ -34,6 +36,14 @@ export type Route =
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
+
+export const IMPORT_SHEET = [
+  "Household name,Guest name,Side,phone,email",
+  "Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test",
+  "Rao family Mysuru,Padma Rao,bride,,",
+  "Iyer household,Gopal Iyer,groom,12345,",
+  "Menon family,Latha Menon,groom,09845099999,",
+].join("\n");
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -65,6 +75,10 @@ export const routes: Record<string, Route> = {
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
   },
+  // Spec 2.3 (#142): Import a guest list; the preview of a small sheet with one Household in error.
+  import: { path: "/imports", signedIn: true },
+  "import-preview": { path: "/imports", signedIn: true, upload: { label: "Guest list (CSV file)", name: "guest-list.csv", text: IMPORT_SHEET } },
+  "import-admin": { path: "/households", signedIn: true, as: "admin-1" },
   "something-went-wrong": { path: "/status", fail: true },
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h", link: { household: "household-001" } },

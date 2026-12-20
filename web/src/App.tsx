@@ -8,6 +8,7 @@ import { Home } from "./Home";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
 import { IdProofs } from "./IdProofs";
+import { Imports } from "./Imports";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
@@ -36,6 +37,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   overrides: () => <Overrides />,
+  imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   translations: () => <Translations />,

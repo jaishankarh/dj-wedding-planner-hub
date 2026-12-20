@@ -58,6 +58,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `enum` (registered by `client_errors.py`, `ceremonies.py`, `schedule_changes.py`) | as `enum` | `kind`, `app`, `screen`, `code` (a refusal's code) |
 | `id` (registered by `ceremonies.py`, `schedule_changes.py`) | as `id` | `ceremony`, `change` |
 | `count` (registered by `schedule_changes.py`) | as `count` | `reach` (Households a confirmed change reached) |
+| `id` / `count` (registered by `imports_routes.py`) | as `id` / `count` | `batch` (an Import Batch), `households`, `guests`, `errors` (counts) |
 | `reported_message` | any string: the net, then the first 1,000 characters. **Client error reports only** (free text; ADR-021 amendment 2026-12-20) | `message` |
 | `reported_path` | any string: cut at the first `?` or `#`, the net, then 300 characters. Client error reports only | `path` |
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |
@@ -113,6 +114,9 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `quota set` / `quota cleared` | info | `person`, `by` | `planning_settings.py` |
 | `override set` / `override changed` / `override lifted` | info | `kind`, `target`, `by` | `overrides.py` |
 | `override refused` | info | `kind`, `target`, `by` | `override_lock.py` |
+| `import previewed` | info | `batch`, `by`, `kind` (`csv`), `households`, `guests`, `errors` (counts only: never the file name, headings or any cell) | `imports_routes.py` |
+| `import applied` | info | `batch`, `by`, `households`, `guests` | `imports_routes.py` |
+| `import cancelled` | info | `batch`, `by` | `imports_routes.py` |
 | `ceremony added` / `ceremony edited` | info | `ceremony`, `by` (+ `count` of fields changed, on edit) | `ceremonies.py` |
 | `ceremony refused` / `ceremony kind refused` | info | `code`, `by` | `ceremonies.py` |
 | `ceremony kind city changed` | info | `kind`, `by` (never the city) | `ceremonies.py` |

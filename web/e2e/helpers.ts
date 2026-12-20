@@ -56,7 +56,7 @@ const ANDROID_PHONE =
  * error, as the route says.
  */
 export async function openRoute(page: Page, browser: Browser, route: Route) {
-  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false } =
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false, upload } =
     typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
   for (let n = 0; n < otherDevices; n++) {
     const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
@@ -72,6 +72,10 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
   for (const [field, value] of select) await page.getByLabel(field).first().selectOption(value);
   for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
   for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();
+  if (upload) {
+    await page.getByLabel(upload.label).setInputFiles({ name: upload.name, mimeType: "text/csv", buffer: Buffer.from(upload.text) });
+    await expect(page.getByTestId("summary")).toBeVisible();
+  }
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
   if (fail) {
     await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));

@@ -89,6 +89,9 @@ register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf."
 # Role-default abilities (stories 40-42); each later slice registers the ones it introduces.
 register("view_staff_directory", "People", "See the staff directory (name, Role, who reports to whom).", default_roles=("admin",))
 register("manage_households", "Households", "Create and edit Households and Guests.", default_roles=("admin",))
+register(
+    "import_households", "Households", "Load Households and Guests from a spreadsheet.", default_roles=("admin",),
+)
 register("manage_invitations", "Invitations", "Prepare and send Invitations.", default_roles=("admin",))
 register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
 register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
