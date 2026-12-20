@@ -233,3 +233,12 @@ Other failures:
 **Why:** a new SES account sends only to verified addresses, at most 200 a day. Production access is requested per region.
 
 **Fix:** request production access in **Mumbai (`ap-south-1`)**: [steps](../RUNBOOK.md#move-the-domains-dns-to-route-53) (step 5). Meanwhile, for staging, verify the family mailbox as an SES email identity (SES → Verified identities → Create identity → Email address, click the link) so staging's codes arrive. See also [Email isn't going out](../RUNBOOK.md#email-isnt-going-out).
+
+## Web tests fail now and then with `SyntaxError: "undefined" is not valid JSON`
+
+**Symptom:** `scripts/dev/test-all.sh` (or CI) fails one web unit test that checks a request body after a click, and it passes when run alone.
+
+**Cause:** the app's fetch wrapper hashes a write's body (`crypto.subtle`, async) before sending it, so the request can be recorded a moment after the click. A test that reads the recorded calls straight after the click finds nothing when the machine is busy.
+
+**Fix:** wait for the request: `const put = await sent(calls, (c) => c.path === "/api/..." && c.init?.method === "PUT");` from `web/src/test-calls.ts` (#177). See [web shell](features/web-shell.md#known-issues).
+

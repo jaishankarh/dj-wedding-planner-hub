@@ -157,8 +157,9 @@ module "backup_registry" {
 }
 
 module "storage" {
-  source = "../storage"
-  prefix = local.prefix
+  source     = "../storage"
+  prefix     = local.prefix
+  app_origin = local.app_origin
 }
 
 module "email" {
@@ -299,6 +300,11 @@ output "ops_function" {
 
 output "public_bucket" {
   value = module.storage.public_bucket
+}
+
+output "upload_endpoint" {
+  description = "Where staff browsers upload Ceremony Assets (Spec 3.2); the CSP's connect-src allows it."
+  value       = module.storage.public_upload_endpoint
 }
 
 output "distribution_id" {

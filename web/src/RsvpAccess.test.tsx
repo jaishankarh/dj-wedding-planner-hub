@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sent } from "./test-calls";
 
 const config = { "/config.json": { body: { environment: "dev", release: "x", apiBase: "/api" } } };
 const mineOf = (extra: object) => ({ may_ask: false, in_rules: true, holds: false, request: null, ...extra });
@@ -32,7 +33,7 @@ describe("asking for Enter RSVPs on My access", () => {
     await userEvent.type(await screen.findByLabelText("Why do you need it?"), "Phones");
     await userEvent.click(screen.getByRole("button", { name: "Ask for Enter RSVPs" }));
 
-    const post = calls.find((c) => c.path === "/api/rsvp-access/requests");
+    const post = await sent(calls, (c) => c.path === "/api/rsvp-access/requests");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ reason: "Phones" });
   });
 
