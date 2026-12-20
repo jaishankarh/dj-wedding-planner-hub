@@ -10,6 +10,11 @@ The AWS deploy roles (`infra/bootstrap`, ADR-027) trust a workflow only if its O
 repo:jaishankarh/dj-wedding-planner-hub:ref:refs/heads/main:job_workflow_ref:jaishankarh/dj-wedding-planner-hub/.github/workflows/deploy-production.yml@refs/heads/main
 ```
 
+**First, read what GitHub sent.** Every job that signs in to AWS has a step **Show the OIDC subject** right before the sign-in (`scripts/ci/oidc-subject.py`, #80). It prints the `sub` claim and the subject the role trusts, never the token, and says whether they match:
+
+- *"DOES NOT MATCH … default format"* (e.g. `sub: repo:<owner>/<repo>:pull_request`, with no `job_workflow_ref`): the repository's subject claim template isn't applied. Set it (RUNBOOK → [Fix the AWS sign-in](../RUNBOOK.md#fix-the-aws-sign-in-oidc-subject-claim)) or re-run the bootstrap.
+- *"matches"* yet the sign-in fails: the AWS side differs from `infra/bootstrap/`: the role's trust policy or the identity provider. Re-run the bootstrap.
+
 Usual causes:
 
 - **The workflow ran from the wrong branch.** Production runs only from `main`; Deploy to staging only from `main`.

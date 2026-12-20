@@ -96,3 +96,20 @@ def test_without_id_token_permission_it_says_so_and_does_not_fail():
     result = run({})
     assert result.returncode == 0
     assert "id-token: write" in result.stdout
+
+
+def test_every_aws_sign_in_in_a_workflow_is_preceded_by_the_subject_step():
+    import yaml
+
+    workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    signed_in = 0
+    for path in workflows.glob("*.yml"):
+        for name, job in (yaml.safe_load(path.read_text())["jobs"] or {}).items():
+            steps = job.get("steps", [])
+            for i, step in enumerate(steps):
+                if "configure-aws-credentials" in step.get("uses", ""):
+                    signed_in += 1
+                    before = steps[i - 1]
+                    assert before.get("name") == "Show the OIDC subject", f"{path.name}:{name}"
+                    assert f".github/workflows/{path.name}@" in before["env"]["TRUSTED_SUBJECT"], f"{path.name}:{name}"
+    assert signed_in >= 4

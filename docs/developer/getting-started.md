@@ -44,6 +44,21 @@ How these work, and the rules for migrations: [features/dev-environment.md](feat
 
 Open the repo in GitHub Codespaces: `.devcontainer/devcontainer.json` runs the same `scripts/dev/setup.sh` when the codespace is created and `scripts/dev/session-start.sh` each time it starts. Then use the commands above; port 5173 is forwarded for `scripts/dev/run.sh`.
 
+## First-time setup, in order
+
+The steps only a person can do, in the order that unblocks the rest. Each has a phone checklist on its issue; the details stay in this page and the RUNBOOK.
+
+| # | Step | Unblocks | Where |
+| :-- | :-- | :-- | :-- |
+| 1 | Bootstrap the AWS account (#65, done) | everything on AWS | [below](#bootstrap-the-aws-account) |
+| 2 | Fix the AWS sign-in: OIDC subject claim (#80) | every deploy and the `tofu-plan` comment | [RUNBOOK](../RUNBOOK.md#fix-the-aws-sign-in-oidc-subject-claim) |
+| 3 | Supabase projects, database roles and SSM values (#68), with the staging sign-in parameters | the first staging deploy | [below](#create-the-supabase-projects-and-database-roles) |
+| 4 | Repository variables and the pinned Production deploy log (#71) | Deploy production's log and mentions; `release-compat` once production exists | [below](#repository-variables) |
+| 5 | First staging deploy, tried on a phone (#106) | the first production deploy | [RUNBOOK](../RUNBOOK.md#try-a-branch-on-staging) |
+| 6 | First production deploy and rollback drill (#111) | going Live | [RUNBOOK](../RUNBOOK.md#deploy-production) |
+
+Steps 2, 3 and 4 don't depend on each other. The wedding domain (certificates, DNS: #96) can come later: until it exists each stack answers on its `cloudfront.net` address.
+
 ## Check the infrastructure code
 
 The OpenTofu code lives in `infra/` (ADR-027). The checks need no AWS credentials:
@@ -116,6 +131,28 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 - **Migration compatibility (#110):** CI's required check `release-compat` reads the repository variable `PRODUCTION_BASE_URL`, production's address (`https://<domain>`, no trailing path). Leave it empty until production first answers; while empty the check passes with "no production stack yet". Set it right after the first production deploy, or the check keeps passing without checking anything. See [deploys](features/deploys.md#migration-compatibility-release-compat).
 - **Known gap:** CloudFront key-value stores are named by id, so the staging role can edit any of them. CloudFront origin access controls, cache policies and response-headers policies have neither names nor tags that IAM can match, so the staging role can edit any of them. The production stack's `tofu plan` shows drift if one changes.
 
+### Create the Supabase projects and database roles
+
+One project per environment, both in **South Asia (Mumbai)**; production in **its own Supabase organisation** (ADR-020). Per project, in the Supabase dashboard (works in a phone browser):
+
+1. **New project** (`wedding-staging` or `wedding-production`), region Mumbai, a generated database password kept in a password manager.
+2. **Turn off the Data API** (Project Settings → Data API). The app talks plain Postgres only; nothing in `public` may be reachable over Supabase's REST API.
+3. In the **SQL editor**, create the two login roles with two new passwords of letters and digits only (symbols break URLs), then clear the editor without saving:
+
+    ```sql
+    CREATE ROLE wedding_migrator LOGIN PASSWORD '<migrator password>';
+    CREATE ROLE wedding_app LOGIN PASSWORD '<app password>';
+    GRANT wedding_migrator TO postgres;
+    GRANT CREATE ON DATABASE postgres TO wedding_migrator;
+    ALTER SCHEMA public OWNER TO wedding_migrator;
+    GRANT USAGE ON SCHEMA public TO wedding_app;
+    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wedding_app;
+    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT USAGE, SELECT ON SEQUENCES TO wedding_app;
+    ```
+
+    Why this shape: the migrator owns `public`, so it can migrate and, in staging only, `reset-and-seed` (which drops and recreates the schema, then grants `USAGE` to everyone). The default privileges are not tied to the schema, so they survive that reset: every table the migrator creates is readable and writable by the app, which can't change the schema.
+4. **Connect** → URI: the **transaction pooler** (port 6543) with user `wedding_app.<project-ref>` is the app URL, and the **session pooler** (port 5432) with `wedding_migrator.<project-ref>` is the migrator URL, each with `?sslmode=require`. Enter them as the SecureStrings below.
+
 ### Stacks and the SSM parameters you enter by hand
 
 The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/stack`) create the parameters that aren't secret. The two database URLs are secrets, so OpenTofu never creates them: after a stack exists, enter each as a **SecureString** in SSM Parameter Store (Mumbai), with the same names in both environments (`<env>` is `staging` or `production`):
@@ -142,3 +179,15 @@ Enter `super-admin-email` and `super-admin-name` again under `/wedding/<env>/ops
 The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at least 32 random characters, different in each environment), `/wedding/<env>/docs-origin` (the docs host's origin, written by the stack, see above) and, so the pass reaches the docs host, `/wedding/<env>/docs-cookie-domain` (the wedding domain, e.g. `<domain>`). In staging and production the API refuses to start without the key and the origin (in dev they have fixed values); `docs-cookie-domain` is not checked, but without it the pass never reaches the docs host. The stack writes `docs-origin` (and, once it has a `domain`, `docs-cookie-domain`) itself; only `docs-pass-key` (and `docs-pass-previous-key` during a rotation) is entered by hand. Pushing to `main` (staging) or running **Deploy production** copies the key into the docs site's key-value store ([hosting](features/docs-site.md#hosting)). See [Docs Pass](features/docs-pass.md), including key rotation.
 
 The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
+
+### Repository variables
+
+GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.
+
+| Variable | Set by | Value | Read by |
+| :-- | :-- | :-- | :-- |
+| `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`, `TOFU_STATE_BUCKET` | the bootstrap's outputs (#65) | role ARNs, bucket name | CI's `tofu-plan`, every deploy |
+| `TECH_DEPUTIES` | #71 | GitHub usernames, comma-separated, no `@` | Deploy production (mentions, forced-deploy issue) |
+| `DEPLOY_LOG_ISSUE` | #71 | the Production deploy log issue's number (`77`) | Deploy production's log comment |
+| `CHANGE_FREEZE_FROM` | #71, once Ceremony dates are known | `YYYY-MM-DD` (C − 7), else empty or unset | Deploy production ([Change freeze](../RUNBOOK.md#change-freeze)) |
+| `PRODUCTION_BASE_URL` | right after the first production deploy (#111) | production's address, e.g. `https://<domain>` | CI's `release-compat` |

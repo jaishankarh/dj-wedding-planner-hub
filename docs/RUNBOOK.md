@@ -203,6 +203,28 @@ Forcing never overrides the Change Freeze or the rule that only commits on `main
 
 AWS is defined as OpenTofu code in `infra/` (ADR-027). Change it through a pull request: read the `tofu plan` comment, merge, and let the deploy workflow apply it. If you had to fix something by hand in the AWS console in an emergency, tell the builder so it goes into code, or the next apply will undo it.
 
+## Fix the AWS sign-in (OIDC subject claim)
+
+Every job that signs in to AWS fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity` (`tofu-plan` on pull requests, the staging and production deploys).
+
+1. **See what GitHub sent** (GitHub mobile): open the failed job → step **Show the OIDC subject**. It prints `sub: …` and either *matches* or *DOES NOT MATCH* the role's trust.
+2. **DOES NOT MATCH, "default format"**: the repository's subject claim template isn't set. GitHub has no screen for it, so from AWS CloudShell (Mumbai), with a fine-grained GitHub token for this repository only, **Actions: Read and write**, expiring in 1 day:
+
+    ```bash
+    read -rs GITHUB_TOKEN; export GITHUB_TOKEN
+    curl -sS -X PUT -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+      https://api.github.com/repos/jaishankarh/dj-wedding-planner-hub/actions/oidc/customization/sub \
+      -d '{"use_default":false,"include_claim_keys":["repo","ref","job_workflow_ref"]}'
+    curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" \
+      https://api.github.com/repos/jaishankarh/dj-wedding-planner-hub/actions/oidc/customization/sub
+    ```
+
+    The second command must show `"use_default": false` and `["repo", "ref", "job_workflow_ref"]`. Delete the token afterwards. Re-running the bootstrap (`bash cloudshell.sh`) sets the same template.
+3. **Matches, yet refused**: AWS differs from `infra/bootstrap/`. Check IAM → Identity providers (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`) and each role's Trust relationships against `infra/bootstrap/locals.tf`, then re-run the bootstrap. Never widen a trust policy by hand to make a run pass.
+4. **Check:** re-run the failed job (⋯ → Re-run failed jobs). *Show the OIDC subject* says *matches* and the sign-in step is green.
+
+Details: [troubleshooting](developer/troubleshooting.md#a-deploy-fails-with-not-authorized-to-perform-stsassumerolewithwebidentity).
+
 ## Rebuild the AWS account from code
 
 Use this if the AWS account is lost or compromised, or the app must move to a new account. Everything in AWS is code (ADR-027). The database is in Supabase and is not affected; if it is, see [Restore the latest backup into a new database](#restore-the-latest-backup-into-a-new-database). You need a phone browser, your own admin user in the (new) account, and the builder or another Tech Deputy on the phone.
