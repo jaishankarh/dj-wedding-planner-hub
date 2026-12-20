@@ -418,3 +418,46 @@ def test_the_contact_lookup_finds_every_live_household_with_a_phone_or_email_typ
     admin.post(f"/api/households/{one['id']}/remove")
     assert households.lookup("phone", "9845012345") == [{"id": two["id"], "name": "Lookup two"}]
     engine.dispose()
+
+
+# --- Contacts given when the Household is created (spec: POST /households takes optional Contacts) ----
+
+
+def test_a_household_can_be_created_with_its_contacts_each_in_the_history(admin):
+    other = create(admin, name="Other family")
+    add(admin, other, kind="phone", value="98450 12345")
+    made = admin.post(
+        "/api/households",
+        json={
+            "name": "New family", "default_side": "groom", "preferred_channel": "email",
+            "contacts": [
+                {"kind": "phone", "value": "098450 12345", "apps": ["signal"]},
+                {"kind": "email", "value": "New@Example.com"},
+                {"kind": "postal", "address_lines": "1 Main Road", "city": "Mysuru", "postal_code": "570004"},
+            ],
+        },
+    )
+    assert made.status_code == 201, made.text
+    contacts = read(admin, made.json())["contacts"]
+    assert [(c["kind"], c["value"]) for c in contacts] == [("phone", "+919845012345"), ("email", "new@example.com"), ("postal", None)]
+    assert [s["name"] for s in contacts[0]["shared_with"]] == ["Other family"]
+    assert "unreachable_on_preferred_channel" not in made.json()["warnings"]
+    assert sorted(e["action"] for e in history(admin, made.json())) == ["contact_added"] * 3 + ["household_created"]
+
+
+def test_bad_or_repeated_contacts_on_create_are_refused_without_echo_and_nothing_is_made(admin):
+    before = admin.get("/api/households", params={"limit": 200}).json()["total"]
+    for contacts, fields in (
+        ([{"kind": "phone", "value": "12345"}], {"contacts.0.value": "invalid_phone"}),
+        ([{"kind": "fax", "value": "1"}], {"contacts.0.kind": "invalid_kind"}),
+        ("nope", {"contacts": "invalid_contacts"}),
+    ):
+        response = admin.post("/api/households", json={"name": "X", "default_side": "bride", "contacts": contacts})
+        assert response.status_code == 422 and response.json()["fields"] == fields, response.text
+        assert "12345" not in response.text
+    twice = admin.post(
+        "/api/households",
+        json={"name": "X", "default_side": "bride", "contacts": [{"kind": "email", "value": "a@b.co"}, {"kind": "email", "value": "A@B.co"}]},
+    )
+    assert twice.status_code == 409 and twice.json()["error"] == "already_linked"
+    assert admin.get("/api/households", params={"limit": 200}).json()["total"] == before

@@ -400,6 +400,11 @@ class Households:
             _guest_values(g, errors, f"guests.{i}.", values.get("default_side"), False, self._today())
             for i, g in enumerate(guests_in)
         ]
+        contacts_in = body.get("contacts") or []
+        if not isinstance(contacts_in, list):
+            errors["contacts"] = "invalid_contacts"
+            contacts_in = []
+        contacts = [self._new_contact(c, errors, f"contacts.{i}.") for i, c in enumerate(contacts_in)]
         _check(errors)
         _needs_enter_rsvps(guests, enter_rsvps)
         now = self._clock()
@@ -416,7 +421,32 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
             self.add_guests(conn, household_id, actor_id, how, guests, now)
+            for kind, value, apps in contacts:
+                contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
+                self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, None, now, contact_id)
         return self.get(household_id)
+
+    @staticmethod
+    def _new_contact(raw, errors: dict, prefix: str) -> tuple:
+        """One Contact given at creation: (kind, normalised value fields, apps). Errors are `contacts.<n>.<field>`."""
+        if not isinstance(raw, dict) or raw.get("kind") not in CONTACT_KINDS:
+            errors[f"{prefix}kind"] = "invalid_kind"
+            return None, {}, []
+        kind = raw["kind"]
+        inner: dict[str, str] = {}
+        value = _contact_value(kind, raw, inner)
+        apps = _apps(kind, raw, inner, ["whatsapp"] if kind == "phone" else []) or []
+        errors.update({f"{prefix}{k}": v for k, v in inner.items()})
+        return kind, value, apps
+
+    @staticmethod
+    def _record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id) -> None:
+        Households._record(
+            conn, household_id, actor_id, how, "contact_added",
+            {"kind": [None, kind], **{k: [None, v] for k, v in _shown(kind, value).items()},
+             **({"apps": [None, apps]} if kind == "phone" else {}), "owner_guest_id": [None, _str(owner)]},
+            now, contact_id=contact_id,
+        )
 
     def update(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         errors: dict[str, str] = {}
@@ -580,12 +610,7 @@ class Households:
             self._lock_household(conn, household_id)
             self._check_owner(conn, household_id, owner)
             contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
-            self._record(
-                conn, household_id, actor_id, how, "contact_added",
-                {"kind": [None, kind], **{k: [None, v] for k, v in _shown(kind, value).items()},
-                 **({"apps": [None, apps]} if kind == "phone" else {}), "owner_guest_id": [None, _str(owner)]},
-                now, contact_id=contact_id,
-            )
+            self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
         household = self.get(household_id)
         household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
         return household
