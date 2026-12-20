@@ -17,6 +17,7 @@ import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
 import { Hotels } from "./Hotels";
 import { Places } from "./Places";
+import { VehicleTypes, Vendors } from "./Vendors";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -40,6 +41,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   overrides: () => <Overrides />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
+  vendors: () => <Vendors />,
+  "vehicle-types": () => <VehicleTypes />,
   translations: () => <Translations />,
   hotels: () => <Hotels />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.

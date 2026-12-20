@@ -3,7 +3,7 @@ specs use (Room Drafting 6a.2, bookings 6.3, ID Proofs 9.1 never query the table
 
     list_hotels(conn, city=None, costs=False)            Hotels (live Places), by city then name
     get_hotel(conn, hotel_id, costs=False)               one Hotel with its Room Types, or None
-    create_hotel(conn, body, by) / edit_hotel(conn, hotel_id, body)
+    create_hotel(conn, body, by) / edit_hotel(conn, hotel_id, body)   `vendor_id`: an optional Vendor (422 `unknown_vendor`)
     id_required_at_check_in(conn, hotel_id)              Spec 9.1: True / False, or None for an unknown Hotel
     list_room_types(conn, hotel_id, costs=False)         active and inactive
     create_room_type(conn, hotel_id, body, costs)        `costs` = the caller holds View Costs
@@ -30,7 +30,7 @@ from datetime import date, time, timedelta
 
 import sqlalchemy as sa
 
-from . import places
+from . import places, vendors
 
 FEATURES = ("ground_floor_or_lift", "accessible_bathroom", "western_toilet", "ac", "extra_bed_allowed")
 NAME_MAX, NOTE_MAX, OCCUPANCY_MAX, ROOMS_MAX, RUN_MAX_NIGHTS, PRICE_MAX = 100, 1000, 50, 1000, 60, 10_000_000
@@ -51,9 +51,9 @@ def _bad(field: str, code: str | None = None) -> HotelError:
 
 _HOTEL = (
     "SELECT h.id, h.place_id, h.id_required_at_check_in, h.check_in_time, h.check_out_time, h.note,"
-    " p.name, p.city, p.address, p.lat IS NULL AS unpinned,"
+    " h.vendor_id, v.name AS vendor_name, p.name, p.city, p.address, p.lat IS NULL AS unpinned,"
     " (SELECT count(*) FROM room_types r WHERE r.hotel_id = h.id AND r.active) AS active_room_types"
-    " FROM hotels h JOIN places p ON p.id = h.place_id"
+    " FROM hotels h JOIN places p ON p.id = h.place_id LEFT JOIN vendors v ON v.id = h.vendor_id"
 )
 
 
@@ -64,7 +64,8 @@ def _hhmm(value: time | None) -> str | None:
 def _hotel_shape(row) -> dict:
     return {
         "id": str(row.id), "place_id": str(row.place_id), "name": row.name, "city": row.city, "address": row.address,
-        "unpinned": row.unpinned, "id_required_at_check_in": row.id_required_at_check_in,
+        "unpinned": row.unpinned, "vendor_id": str(row.vendor_id) if row.vendor_id else None, "vendor_name": row.vendor_name,
+        "id_required_at_check_in": row.id_required_at_check_in,
         "check_in_time": _hhmm(row.check_in_time), "check_out_time": _hhmm(row.check_out_time), "note": row.note,
         "active_room_types": row.active_room_types,
     }
@@ -189,10 +190,11 @@ def _bool(value, field: str) -> bool:
 
 
 def create_hotel(conn: sa.Connection, body, by) -> dict:
-    body = _only(body, ("place_id", "id_required_at_check_in", "check_in_time", "check_out_time", "note"))
+    body = _only(body, ("place_id", "vendor_id", "id_required_at_check_in", "check_in_time", "check_out_time", "note"))
     place_id = _uuid(body.get("place_id"), "place_id")
     id_required = _bool(body.get("id_required_at_check_in", False), "id_required_at_check_in")
     check_in, check_out, note = _time(body.get("check_in_time"), "check_in_time"), _time(body.get("check_out_time"), "check_out_time"), _note(body.get("note"))
+    vendor_id = _vendor(conn, body.get("vendor_id"))
     place = conn.execute(sa.text("SELECT id, merged_into, scope FROM places WHERE id = :id FOR UPDATE"), {"id": place_id}).one_or_none()
     if place is None or place.merged_into is not None or place.scope != "shared":
         raise _bad("place_id", "unknown_place")
@@ -202,22 +204,25 @@ def create_hotel(conn: sa.Connection, body, by) -> dict:
     new_id = uuid.uuid4()
     conn.execute(
         sa.text(
-            "INSERT INTO hotels (id, place_id, id_required_at_check_in, check_in_time, check_out_time, note, created_by)"
-            " VALUES (:id, :p, :idr, :ci, :co, :note, :by)"
+            "INSERT INTO hotels (id, place_id, vendor_id, id_required_at_check_in, check_in_time, check_out_time, note, created_by)"
+            " VALUES (:id, :p, :v, :idr, :ci, :co, :note, :by)"
         ),
-        {"id": new_id, "p": place_id, "idr": id_required, "ci": check_in, "co": check_out, "note": note, "by": by.id},
+        {"id": new_id, "p": place_id, "v": vendor_id, "idr": id_required, "ci": check_in, "co": check_out, "note": note, "by": by.id},
     )
     return get_hotel(conn, new_id)
 
 
 def edit_hotel(conn: sa.Connection, hotel_id, body) -> tuple[dict, list[str]]:
-    body = _only(body, ("id_required_at_check_in", "check_in_time", "check_out_time", "note"))
+    body = _only(body, ("vendor_id", "id_required_at_check_in", "check_in_time", "check_out_time", "note"))
     row = conn.execute(sa.text("SELECT id FROM hotels WHERE id = :id FOR UPDATE"), {"id": hotel_id}).one_or_none() if hotel_id else None
     if row is None:
         raise HotelError("not_found", 404)
     if not body:
         raise HotelError("nothing_changes")
     sets, params = [], {"id": hotel_id}
+    if "vendor_id" in body:
+        sets.append("vendor_id = :v")
+        params["v"] = _vendor(conn, body["vendor_id"])
     if "id_required_at_check_in" in body:
         sets.append("id_required_at_check_in = :idr")
         params["idr"] = _bool(body["id_required_at_check_in"], "id_required_at_check_in")
@@ -232,6 +237,16 @@ def edit_hotel(conn: sa.Connection, hotel_id, body) -> tuple[dict, list[str]]:
         params["note"] = _note(body["note"])
     conn.execute(sa.text(f"UPDATE hotels SET {', '.join(sets)}, updated_at = now() WHERE id = :id"), params)
     return get_hotel(conn, hotel_id), sorted(body)
+
+
+def _vendor(conn, value) -> uuid.UUID | None:
+    """The Vendor a Hotel links to: None to have none, else an existing Vendor (`unknown_vendor` otherwise)."""
+    if value is None:
+        return None
+    vendor_id = _uuid(value, "vendor_id")
+    if vendors.vendor_get(conn, vendor_id) is None:
+        raise _bad("vendor_id", "unknown_vendor")
+    return vendor_id
 
 
 def _uuid(value, field: str) -> uuid.UUID:

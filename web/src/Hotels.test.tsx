@@ -28,8 +28,9 @@ const room = (over: Record<string, unknown> = {}) => ({
 });
 const hotel = (over: Record<string, unknown> = {}) => ({
   id: "h1", place_id: "p1", name: "Promenade Heritage Hotel", city: "Puducherry", address: null, unpinned: false,
-  id_required_at_check_in: true, check_in_time: "14:00", check_out_time: "11:00", note: null, active_room_types: 1, ...over,
+  vendor_id: null, vendor_name: null, id_required_at_check_in: true, check_in_time: "14:00", check_out_time: "11:00", note: null, active_room_types: 1, ...over,
 });
+const vendorList = { "/api/vendors?active=true": { body: { vendors: [{ id: "v1", name: "Lotus Hotels Group" }] } } };
 const list = { "/api/hotels": { body: { hotels: [hotel()] } } };
 const detail = (rooms = [room()]) => ({ "/api/hotels/h1": { body: { ...hotel(), room_types: rooms } } });
 const blocks = { "/api/room-types/r1/blocks": { body: { blocks: [{ night: "2027-02-11", rooms_held: 12, release_date: "2027-01-20" }, { night: "2027-02-12", rooms_held: 12, release_date: "2027-01-20" }] } } };
@@ -84,17 +85,18 @@ describe("the Hotels screen", () => {
   });
 
   it("edits ID required, times and the note", async () => {
-    const calls = serve({ ...config, ...access(["manage_setup"]), ...list, ...detail(), "/api/hotels/h1": () => ({ body: { ...hotel(), room_types: [room()] } }) });
+    const calls = serve({ ...config, ...access(["manage_setup"]), ...list, ...vendorList, ...detail(), "/api/hotels/h1": () => ({ body: { ...hotel(), room_types: [room()] } }) });
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Open Promenade Heritage Hotel" }));
 
     await userEvent.click(await screen.findByLabelText("ID required at check-in"));
+    await userEvent.selectOptions(await screen.findByLabelText("Vendor (optional)"), "Lotus Hotels Group");
     await userEvent.type(screen.getByLabelText("Note"), "Ask for Rao");
     await userEvent.click(screen.getByRole("button", { name: "Save Hotel" }));
 
     const patch = await sent(calls, (c) => c.init?.method === "PATCH");
     expect(patch.path).toBe("/api/hotels/h1");
-    expect(JSON.parse(String(patch.init?.body))).toEqual({ id_required_at_check_in: false, check_in_time: "14:00", check_out_time: "11:00", note: "Ask for Rao" });
+    expect(JSON.parse(String(patch.init?.body))).toEqual({ vendor_id: "v1", id_required_at_check_in: false, check_in_time: "14:00", check_out_time: "11:00", note: "Ask for Rao" });
   });
 
   it("with View Costs shows and sets prices, and says why a refused Room Type was refused", async () => {

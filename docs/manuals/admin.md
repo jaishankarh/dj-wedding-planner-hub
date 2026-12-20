@@ -350,7 +350,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps**
 
 1. **Add a Hotel:** **Hotels** → **Add a Hotel**, search for the Place (or **Can't find it** and type it), tap it. A Place can have only one Hotel.
-2. **Set the Hotel's details:** tap **Open** on the Hotel, tick **ID required at check-in** if the Hotel asks every Guest for ID (ID Proofs are collected only for Hotels that need them), set the check-in and check-out times and a note, then **Save Hotel**.
+2. **Set the Hotel's details:** tap **Open** on the Hotel, tick **ID required at check-in** if the Hotel asks every Guest for ID (ID Proofs are collected only for Hotels that need them), optionally choose the **Vendor** that runs the Hotel (add it first under **Setup** → **Vendors**), set the check-in and check-out times and a note, then **Save Hotel**.
 3. **Add a Room Type:** **Add a Room Type**, give it a name, how many it **sleeps** and its **Max occupancy** with extra beds (never lower than sleeps), tick its **features** (ground floor or lift access, accessible bathroom, western toilet, AC, extra bed allowed) and, with View Costs, the usual price per night and the extra-bed price in rupees, then **Add Room Type**. The features are what room drafting matches Guests' Access Needs against, so tick what the Hotel really offers.
 4. **Change or retire a Room Type:** **Edit** → change the fields → **Save Room Type**. To stop using one, untick **Active**; Room Types are never deleted, so old bookings keep pointing at them.
 5. **Hold rooms for a run of nights:** **Room Block** on the Room Type, then under *Hold rooms for a run of nights* enter the **first night** and **last night** (the night you sleep, so 11 to 13 Feb is three nights), **rooms held each night** and the **release date**, then **Hold these nights**. Each night is saved on its own. Entering a run that overlaps nights already held overwrites those nights.
@@ -384,6 +384,26 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"That date has already passed. Check the year."*: dates must be today or later.
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
+
+## Vendors and Vehicle Types
+
+**What it's for:** a list of the businesses the families hire (caterers, event organizers, decorators, hotels, cab agencies) and of the kinds of cab (Sedan, SUV, Tempo Traveller), so bookings and later costs can name them. Nothing is booked from here.
+
+**Who can:** anyone holding **Manage Setup** (the Super Admin grants it). Holders of **Manage Bookings** can read these lists elsewhere in the app but not change them. The usual price per trip is shown and typed only by someone who also holds **View Costs**; without it you never see a price.
+
+**Steps:**
+
+1. On the home screen tap **Setup**, then **Vendors** or **Vehicle Types**.
+2. Tap **Add a vendor** (name, kind, the cities it serves or **All cities**, a business phone and email, a note) or **Add a vehicle type** (name, seats, step-free, wheelchair-ready, cities, and the usual price per trip if you may see costs). Tap the add button at the bottom of the form.
+3. To change one, tap **Edit** on its card, change it and tap **Save**.
+4. To stop using one, tap **Edit**, then **Deactivate**. It stays on record (marked Inactive) and **Reactivate** brings it back. Nothing is ever deleted.
+
+**If it goes wrong:**
+
+- *"A vehicle needs at least 1 seat."* Type a seat count of 1 or more.
+- *"A wheelchair-ready vehicle must also be step-free."* Tick Step-free as well, or untick Wheelchair-ready.
+- *"Only people who can see costs may set a price."* Leave the price empty, or ask the Super Admin for View Costs.
+- *"You don't have permission to do this."* You don't hold Manage Setup. Ask the Super Admin.
 
 ## Correcting a translation
 

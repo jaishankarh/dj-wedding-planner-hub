@@ -7,6 +7,8 @@ export type HotelRow = {
   city: string;
   address: string | null;
   unpinned: boolean;
+  vendor_id: string | null;
+  vendor_name: string | null;
   id_required_at_check_in: boolean;
   check_in_time: string | null;
   check_out_time: string | null;

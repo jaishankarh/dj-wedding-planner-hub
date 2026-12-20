@@ -61,6 +61,29 @@ describe("proposing a Schedule Change", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Proposed. The Super Admin will confirm it");
   });
 
+  it("sends a venue Place picked with the place picker and shows it to the Super Admin on the confirm screen", async () => {
+    const hall = { id: "p9", name: "Seed Lakeside Mandapa", city: "Bengaluru", kind: "venue", lat: 12.97, lng: 77.59, pin_source: "google", unpinned: false };
+    const calls = serve({
+      ...config, ...access("admin", ["propose_schedule_change"]),
+      "/api/ceremony-kinds": { body: kinds },
+      "/api/ceremonies/c2": { body: muhurtham },
+      "/api/places/search?q=lake&session=SESSION&city=Bengaluru": { body: { suggestions: [{ place_ref: "fake:lake", name: hall.name, secondary: "Bengaluru", city: "Bengaluru" }] } },
+      "/api/places": { status: 201, body: hall },
+      "/api/ceremonies/c2/schedule-changes": { status: 201, body: change },
+    });
+    vi.spyOn(crypto, "randomUUID").mockReturnValue("SESSION" as `${string}-${string}-${string}-${string}-${string}`);
+    render(<App />);
+
+    await userEvent.type(await screen.findByLabelText("Choose the venue on the map (optional)"), "lake");
+    await userEvent.click(await screen.findByRole("button", { name: /Seed Lakeside Mandapa/ }));
+    expect(screen.getByText(/Venue place:/)).toHaveTextContent("Seed Lakeside Mandapa");
+    await userEvent.type(screen.getByLabelText("Reason"), "Better hall");
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+
+    const post = await sent(calls, (c) => c.path === "/api/ceremonies/c2/schedule-changes");
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ venue_place_id: "p9", reason: "Better hall" });
+  });
+
   it("puts a dated Ceremony back to Date to be announced, clearing the time too", async () => {
     const calls = serve({
       ...config, ...access("admin", ["propose_schedule_change"]),
@@ -165,6 +188,24 @@ describe("the confirm screen", () => {
     render(<App />);
 
     expect(await screen.findByText(/You don't have permission to do this/)).toBeInTheDocument();
+  });
+});
+
+describe("the confirm screen shows a venue Place", () => {
+  it("shows the venue Place now and after with where its pin came from", async () => {
+    window.history.replaceState(null, "", "/schedule-changes/s1");
+    const hall = { id: "p9", name: "Seed Lakeside Mandapa", city: "Bengaluru", lat: 12.97, lng: 77.59, pin_source: "hand" };
+    serve({
+      ...config, ...access("super_admin", ["confirm_schedule_change"]),
+      "/api/schedule-changes/s1/preview": {
+        body: { ...change, changed: ["venue_place_id"], after: { ...after, venue_place_id: "p9" }, before_venue_place: null, after_venue_place: hall, reach: 0, no_invitations_sent_yet: true, stale: false },
+      },
+    });
+    render(<App />);
+
+    const row = await screen.findByTestId("field-venue_place_id");
+    expect(row).toHaveAttribute("data-changed", "true");
+    expect(within(row).getByText("Seed Lakeside Mandapa, Bengaluru · Hand pin")).toBeInTheDocument();
   });
 });
 

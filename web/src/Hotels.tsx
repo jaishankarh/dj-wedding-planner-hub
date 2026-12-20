@@ -140,6 +140,7 @@ function HotelFacts({ hotel }: { hotel: HotelRow }) {
       <li>{hotel.id_required_at_check_in ? "ID is required at check-in." : "ID is not required at check-in."}</li>
       {hotel.check_in_time && <li>Check-in from {hotel.check_in_time}</li>}
       {hotel.check_out_time && <li>Check-out by {hotel.check_out_time}</li>}
+      {hotel.vendor_name && <li>Run by {hotel.vendor_name}</li>}
       {hotel.note && <li>{hotel.note}</li>}
     </ul>
   );
@@ -150,6 +151,17 @@ function HotelForm({ hotel, onSaved }: { hotel: HotelRow; onSaved: () => void })
   const [checkIn, setCheckIn] = useState(hotel.check_in_time ?? "");
   const [checkOut, setCheckOut] = useState(hotel.check_out_time ?? "");
   const [note, setNote] = useState(hotel.note ?? "");
+  const [vendorId, setVendorId] = useState(hotel.vendor_id ?? "");
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    let live = true;
+    apiFetch("/vendors?active=true")
+      .then(async (r) => (live && r.ok ? setVendors((await r.json()).vendors) : undefined))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
 
@@ -157,7 +169,7 @@ function HotelForm({ hotel, onSaved }: { hotel: HotelRow; onSaved: () => void })
     e.preventDefault();
     setSaved("");
     const done = await call(`/hotels/${hotel.id}`, "PATCH", {
-      id_required_at_check_in: idRequired, check_in_time: checkIn || null, check_out_time: checkOut || null, note: note.trim() || null,
+      vendor_id: vendorId || null, id_required_at_check_in: idRequired, check_in_time: checkIn || null, check_out_time: checkOut || null, note: note.trim() || null,
     });
     if (!done.ok) return setError(problem(done.body.error));
     setError("");
@@ -170,6 +182,13 @@ function HotelForm({ hotel, onSaved }: { hotel: HotelRow; onSaved: () => void })
       <label className="flex items-center gap-3 text-base text-stone-800">
         <input type="checkbox" className="h-5 w-5" checked={idRequired} onChange={(e) => setIdRequired(e.target.checked)} />
         ID required at check-in
+      </label>
+      <label className={label}>Vendor (optional)
+        <select className={input} value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+          <option value="">No Vendor</option>
+          {hotel.vendor_id && !vendors.some((v) => v.id === hotel.vendor_id) && <option value={hotel.vendor_id}>{hotel.vendor_name}</option>}
+          {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+        </select>
       </label>
       <label className={label}>Check-in time
         <input type="time" className={input} value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />

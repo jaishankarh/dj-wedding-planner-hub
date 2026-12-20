@@ -42,7 +42,7 @@ from .route_policy import parse_uuid, require, signed_in_user
 logs.register_field("code", "enum")
 logs.register_field("ceremony", "id")
 
-SCHEDULE_FIELDS = ("date", "start_time", "venue", "city")
+SCHEDULE_FIELDS = ("date", "start_time", "venue", "venue_place_id", "city")
 EDITABLE_FIELDS = ("name", "kind")
 NAME_MAX = 80
 CITY_MAX = 60
@@ -59,14 +59,29 @@ class CeremonyError(Exception):
 
 _SELECT = (
     "SELECT c.id, c.name, c.kind, k.label AS kind_label, k.default_city, c.city, c.date, c.start_time, c.venue,"
+    " c.venue_place_id, vp.name AS venue_place_name, vp.lat AS venue_place_lat, vp.lng AS venue_place_lng,"
+    " vp.pin_source AS venue_place_pin_source,"
     " (SELECT s.id FROM schedule_changes s WHERE s.ceremony_id = c.id AND s.status = 'proposed') AS proposed_change_id"
-    " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind WHERE c.removed_at IS NULL"
+    " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind LEFT JOIN places vp ON vp.id = c.venue_place_id WHERE c.removed_at IS NULL"
 )
 PROGRAMME_ORDER = " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
 
 
 def _time(value: time | None) -> str | None:
     return value.strftime("%H:%M") if value is not None else None
+
+
+def _venue_place(row) -> dict | None:
+    """The venue Place for staff reads only (#308): never part of anything a Magic Link returns."""
+    if row.venue_place_id is None:
+        return None
+    return {
+        "id": str(row.venue_place_id),
+        "name": row.venue_place_name,
+        "lat": float(row.venue_place_lat) if row.venue_place_lat is not None else None,
+        "lng": float(row.venue_place_lng) if row.venue_place_lng is not None else None,
+        "pin_source": row.venue_place_pin_source,
+    }
 
 
 def _shape(row) -> dict:
@@ -79,6 +94,7 @@ def _shape(row) -> dict:
         "date": row.date.isoformat() if row.date is not None else None,
         "start_time": _time(row.start_time),
         "venue": row.venue,
+        "venue_place": _venue_place(row),
         "dated": row.date is not None,
         "has_proposed_change": row.proposed_change_id is not None,
     }
@@ -90,6 +106,7 @@ def schedule_of(row) -> dict:
         "date": row.date.isoformat() if row.date is not None else None,
         "start_time": _time(row.start_time),
         "venue": row.venue,
+        "venue_place_id": str(row.venue_place_id) if row.venue_place_id is not None else None,
         "city": row.city,
     }
 
@@ -139,7 +156,7 @@ def apply_schedule(conn: sa.Connection, ceremony_id, schedule: dict) -> None:
     """Write a whole schedule. Internal: only a confirmed Schedule Change calls this (no route does)."""
     conn.execute(
         sa.text(
-            "UPDATE ceremonies SET date = CAST(:date AS date), start_time = CAST(:start_time AS time), venue = :venue, city = :city"
+            "UPDATE ceremonies SET date = CAST(:date AS date), start_time = CAST(:start_time AS time), venue = :venue, venue_place_id = CAST(:venue_place_id AS uuid), city = :city"
             " WHERE id = :id AND removed_at IS NULL"
         ),
         {**schedule, "id": ceremony_id},

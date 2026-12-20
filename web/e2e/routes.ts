@@ -86,6 +86,7 @@ export const routes: Record<string, Route> = {
   "ceremony-kinds-admin": { path: "/ceremony-kinds", signedIn: true, as: "admin-2" },
   // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
+  "schedule-propose-venue": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1", fillFirst: [["Choose the venue on the map", "Seed"]] },
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
@@ -101,6 +102,12 @@ export const routes: Record<string, Route> = {
   "hotel-room-block": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel", "Room Block for Deluxe Double"] },
   "hotel-room-type-costs": { path: "/hotels", signedIn: true, click: ["Open Promenade Heritage Hotel", "Edit Garden Suite"] },
   "hotel-add": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Add a Hotel"] },
+  // Spec 6.1 (#306): Vendors and Vehicle Types (admin-2 holds Manage Setup but not View Costs; the Super Admin sees prices).
+  vendors: { path: "/vendors", signedIn: true, as: "admin-2" },
+  "vendor-add": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Add a vendor"] },
+  "vehicle-types": { path: "/vehicle-types", signedIn: true, as: "admin-2" },
+  "vehicle-types-costs": { path: "/vehicle-types", signedIn: true },
+  "vehicle-type-edit": { path: "/vehicle-types", signedIn: true, click: ["Edit Tempo Traveller"] },
   "setup-bookings": { path: "/setup", signedIn: true, as: "admin-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.

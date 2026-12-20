@@ -32,6 +32,8 @@ from wedding_api import places
 places.register_reference_mover(lambda conn, from_id, into_id: conn.execute(...))  # re-point your rows
 ```
 
+Registered so far: `schedule_changes.py` (#308) moves `ceremonies.venue_place_id`, `schedule_changes.against_venue_place_id` and a waiting proposal's `changes.venue_place_id`. A Ceremony's venue Place is set only by a confirmed Schedule Change; the staff Ceremonies read returns it as `venue_place`, never a link response. The Schedule Change form uses `PlacePicker` in create mode with `kind="venue"`.
+
 `merge` runs every mover inside its own transaction, so a failure leaves nothing half moved. A mover must tolerate unique constraints (two Gateways for one city, for instance) by dropping the duplicate row.
 
 ## Data
@@ -56,6 +58,19 @@ All need `manage_setup` or `manage_bookings` (`require_any`), except merge (`man
 
 Search text, typed addresses and pins are personal data. The access log carries only the route template (`request_ids.py`), so a `GET` with `q` in its query string is safe; the module's own lines carry ids, counts, enums and codes only. `test_places.py` proves a search text, a typed address and the known seed Guest's name never reach a log line.
 
+## Vendors and Vehicle Types (#306)
+
+Self-contained in `vendors.py` (the only writer; reads below), `vendors_routes.py` and migration `0018_vendors.py` (expand; no Guest or Household data, so no eraser for #213).
+
+- **Tables.** `vendors`: name, `kind` (`caterer`, `event_organizer`, `decorator`, `hotel`, `cab_agency`, `other`), `cities text[]` plus `all_cities` (true means `cities` is empty), `contact_phone`, `contact_email` (business data), `note`, `active`. `vehicle_types`: name, `seats` (check ≥ 1), `usual_price_per_trip` (whole INR, optional), `step_free`, `wheelchair_ready` (check: implies `step_free`), cities as above, `active`. Never deleted: deactivate with `active: false`.
+- **Reads for other modules** (Hotels link `vendor_id`; Travel Options link both): `vendor_get(conn, id)`, `vendor_list(conn, active=None, kind=None, city=None)`, `vehicle_type_get(conn, id, costs=False)`, `vehicle_type_list(conn, active=None, city=None, costs=False)`. A `city` filter matches `all_cities` rows too. Vehicle Type reads omit the price unless `costs=True` (the caller holds `view_costs`).
+- **Routes.** `GET/POST /api/vendors`, `GET/PATCH /api/vendors/{id}`, `GET/POST /api/vehicle-types`, `GET/PATCH /api/vehicle-types/{id}`. Writes need `manage_setup`; reads `manage_setup` or `manage_bookings`; Coordinators and Inviters get the fixed 403. List filters: `active`, `kind` (vendors), `city`. Unknown id: `404 not_found`.
+- **Prices.** `usual_price_per_trip` is absent from every read for callers without `view_costs`; any write that mentions it without `view_costs` is `422 price_needs_view_costs`.
+- **Validation.** `422 seats_below_one`, `422 wheelchair_needs_step_free` (checked on the merged result of a PATCH), otherwise `422 invalid_request` with `fields`. No error echoes a value.
+- **Logs.** `vendor added/edited/refused`, `vehicle type added/edited/refused` with ids, a field count, the code and the actor only; never a name, phone, email or price.
+- **Screens.** `/vendors` and `/vehicle-types` (`Vendors.tsx`), sections **Vendors** and **Vehicle Types**, `manage_setup`; the price field and line show only with `view_costs`.
+- **Tests.** `api/tests/test_vendors.py`, `test_migrations.py` (upgrade from `0017`), `web/src/Vendors.test.tsx`, `web/e2e/vendors.e2e.ts`; screenshots `vendors`, `vendor-add`, `vehicle-types`, `vehicle-types-costs`, `vehicle-type-edit`.
+
 ## The place picker (`web/src/PlacePicker.tsx`)
 
 One component for every screen that needs a Place (staff screens now, link pages later). Search as you type (250 ms debounce, a session token per search, stale answers ignored), pick, or **Can't find it** → name, address, city, kind and an optional pasted map link. Props: `mode` (`"create"` default: a pick or typed Place is created and `onPicked(place)` called; `"choose"`: `onChosen({place_ref, session})`, for pinning an existing Place), `apiBase` (default `/places`; link pages pass `/link/places`), `fetcher` (default `apiFetch`; link pages pass one that carries the link), `city` (suggestions there first), `kind`, `label`.
@@ -70,9 +85,9 @@ One component for every screen that needs a Place (staff screens now, link pages
 
 ## Hotels, Room Types and Room Blocks (#305)
 
-Module `api/src/wedding_api/hotels.py` (the only writer; routes in `hotels_routes.py`; migration `0019`, phase `expand`, `down_revision` `0017`, re-chained by the merge with the parallel tickets' migrations).
+Module `api/src/wedding_api/hotels.py` (the only writer; routes in `hotels_routes.py`; migration `0019`, phase `expand`, `down_revision` `0018`; the chain is 0017 → 0020 → 0018 → 0019).
 
-**Data:** `hotels` (`place_id` unique: one Hotel per Place, `id_required_at_check_in`, `check_in_time`, `check_out_time`, `note`; the optional Vendor link arrives with #306), `room_types` (`hotel_id`, `name` unique per Hotel ignoring case, `sleeps` >= 1, `max_occupancy` >= sleeps, `usual_price_per_night` and `extra_bed_price` as whole-rupee integers or null, `features text[]`, `active`; never deleted), `room_block_nights` (primary key `room_type_id, night`; `rooms_held` >= 0; `release_date` <= `night`). The checks live in the database too. No Guest or Household data, so no eraser (#213).
+**Data:** `hotels` (`place_id` unique: one Hotel per Place, `id_required_at_check_in`, `check_in_time`, `check_out_time`, `note`, `vendor_id` an optional link to `vendors` (#306): any existing Vendor, `422 invalid_request` with `fields.vendor_id = unknown_vendor` otherwise, `null` clears it; reads carry `vendor_id` and `vendor_name`), `room_types` (`hotel_id`, `name` unique per Hotel ignoring case, `sleeps` >= 1, `max_occupancy` >= sleeps, `usual_price_per_night` and `extra_bed_price` as whole-rupee integers or null, `features text[]`, `active`; never deleted), `room_block_nights` (primary key `room_type_id, night`; `rooms_held` >= 0; `release_date` <= `night`). The checks live in the database too. No Guest or Household data, so no eraser (#213).
 
 **Feature codes** (Spec 6a.2 maps Access Needs onto these; the web labels are in `hotelTypes.ts`): `ground_floor_or_lift`, `accessible_bathroom`, `western_toilet`, `ac`, `extra_bed_allowed`. Wheelchair maps to `accessible_bathroom` and `ground_floor_or_lift`; "Can't manage stairs" and "Needs help walking" to `ground_floor_or_lift`.
 
@@ -81,7 +96,7 @@ Module `api/src/wedding_api/hotels.py` (the only writer; routes in `hotels_route
 | Route | Who | Notes |
 | :-- | :-- | :-- |
 | `GET /api/hotels?city=` | `manage_setup` or `manage_bookings` | Hotel with Place name and city; no Room Types. |
-| `POST /api/hotels` | `manage_setup` | `{place_id, id_required_at_check_in?, check_in_time?, check_out_time?, note?}`; `409 hotel_exists` (with `hotel_id`); a merged or unknown Place is `422`. |
+| `POST /api/hotels` | `manage_setup` | `{place_id, vendor_id?, id_required_at_check_in?, check_in_time?, check_out_time?, note?}`; `409 hotel_exists` (with `hotel_id`); a merged or unknown Place is `422`. |
 | `GET`, `PATCH /api/hotels/{id}` | read: either; write: `manage_setup` | Detail includes `room_types`. The Place is fixed. |
 | `GET`, `POST /api/hotels/{id}/room-types` | as above | `{name, sleeps, max_occupancy?, features?, usual_price_per_night?, extra_bed_price?, active?}`; `max_occupancy` defaults to sleeps; `409 room_type_name_taken`. |
 | `PATCH /api/room-types/{id}` | `manage_setup` | Any of those; `active: false` deactivates. There is no DELETE. |

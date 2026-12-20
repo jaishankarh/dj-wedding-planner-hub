@@ -128,6 +128,29 @@ def test_unknown_and_malformed_ids_are_404(setup_holder):
         assert call.status_code == 404 and call.json() == {"error": "not_found"}
 
 
+def test_a_hotel_can_link_an_existing_vendor_and_clear_it(setup_holder):
+    vendor = setup_holder.post("/api/vendors", json={"name": "Lotus Hotels Group", "kind": "hotel", "cities": ["Puducherry"]}).json()
+    hotel = new_hotel(setup_holder, vendor_id=vendor["id"])
+    assert (hotel["vendor_id"], hotel["vendor_name"]) == (vendor["id"], "Lotus Hotels Group")
+    assert setup_holder.get(f"/api/hotels/{hotel['id']}").json()["vendor_id"] == vendor["id"]
+
+    cleared = setup_holder.patch(f"/api/hotels/{hotel['id']}", json={"vendor_id": None})
+    assert (cleared.json()["vendor_id"], cleared.json()["vendor_name"]) == (None, None)
+    assert setup_holder.patch(f"/api/hotels/{hotel['id']}", json={"vendor_id": vendor["id"]}).json()["vendor_id"] == vendor["id"]
+    assert new_hotel(setup_holder)["vendor_id"] is None
+
+
+def test_an_unknown_or_malformed_vendor_is_422_unknown_vendor(setup_holder):
+    hotel = new_hotel(setup_holder)
+    place = new_place(setup_holder)
+    for bad in (str(uuid.uuid4()), "not-a-uuid", 7):
+        made = setup_holder.post("/api/hotels", json={"place_id": place["id"], "vendor_id": bad})
+        assert (made.status_code, made.json()["error"]) == (422, "invalid_request")
+        edited = setup_holder.patch(f"/api/hotels/{hotel['id']}", json={"vendor_id": bad})
+        assert (edited.status_code, edited.json()["error"]) == (422, "invalid_request")
+    assert setup_holder.patch(f"/api/hotels/{hotel['id']}", json={"vendor_id": str(uuid.uuid4())}).json()["fields"] == {"vendor_id": "unknown_vendor"}
+
+
 # ---- Room Types ------------------------------------------------------------------------------------
 
 

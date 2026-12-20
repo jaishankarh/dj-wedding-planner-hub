@@ -1,14 +1,13 @@
 """Hotels, Room Types and Room Blocks (Spec 6.1, #305).
 
 Revision ID: 0019
-Revises: 0017
+Revises: 0018
 
-Additive only (new tables), so the previous API version still works. (0018 belongs to a parallel ticket
-of the same spec; the merge re-chains the revisions.)
+Additive only (new tables), so the previous API version still works.
 
 - `hotels`: a Hotel is a Place (`place_id`, unique: one Hotel per Place) with *ID required at check-in*
-  (what Spec 9.1 reads), check-in and check-out times and a note. The Vendor link arrives with the
-  Vendors ticket (#306).
+  (what Spec 9.1 reads), check-in and check-out times and a note, and an optional `vendor_id` (the
+  Vendor that runs it, from #306).
 - `room_types`: name (once per Hotel, whatever its case), `sleeps` (>= 1), `max_occupancy` (>= sleeps),
   the usual price per night and the extra-bed price (INR, whole rupees, shown only with View Costs),
   `features` (a set of fixed codes) and `active`. Never deleted, only deactivated.
@@ -20,7 +19,7 @@ of the same spec; the merge re-chains the revisions.)
 from alembic import op
 
 revision = "0019"
-down_revision = "0017"
+down_revision = "0018"
 branch_labels = None
 depends_on = None
 
@@ -33,6 +32,7 @@ def upgrade(app_env: str) -> None:
         CREATE TABLE hotels (
             id uuid PRIMARY KEY,
             place_id uuid NOT NULL UNIQUE REFERENCES places (id),
+            vendor_id uuid REFERENCES vendors (id),
             id_required_at_check_in boolean NOT NULL DEFAULT false,
             check_in_time time,
             check_out_time time,
