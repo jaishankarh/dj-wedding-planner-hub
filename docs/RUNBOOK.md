@@ -102,6 +102,21 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 1. Rotate it at the provider (AWS access key, Supabase password, Google Maps key).
 2. Update the value in **SSM Parameter Store**. Never paste it into chat or the repo.
 3. Redeploy the API so it reads the new value.
+4. If it was committed (a red `secret-scan` names the rule, file, line and commit, never the secret): after rotating, remove it from the code in a pull request. The old value stays in the git history, which is why rotating comes first; `secret-scan` stays red on the history until the builder decides with the Tech Deputies how to clean it (rewriting `main`'s history needs everyone to re-clone, so it's a builder decision). Never add it to `.gitleaksignore`, an allow comment or the Accepted Findings: a secret is rotated, never accepted. Until then, production deploys need "force prod".
+
+## A scan failed
+
+`dependency-scan`, `image-scan` or `secret-scan` is red on a pull request, on `main`, or in the daily "Scans daily" run, and Deploy production stops naming it. Nothing was deployed.
+
+1. Open the run's summary (GitHub → Actions → the run → the scan job): it lists each finding with its package, installed and fixed versions and where, or the Accepted Findings file's problem.
+2. **A finding with a fix:** upgrade the package (`uv lock --project <dir> --upgrade-package <name>`, `npm --prefix web update <name>`) or the base image, run `scripts/dev/scan.sh dependency` (or `image`) and `scripts/dev/test-all.sh`, merge.
+3. **No fix yet:** decide whether it can hurt the site until a fix exists. If not, add an **Accepted Finding** to `security/accepted-findings.yaml` (id, package, reason, who accepts it, `expires` at most 30 days ahead) in a pull request the builder or a Tech Deputy reviews. If it can hurt, remove or replace the package.
+4. **"expired" or "malformed" in the summary:** an Accepted Finding ran out or is wrong. Fix the finding and delete the entry, or renew it (new date and reason) with review.
+5. **A secret:** go to "A key or password leaked" above. Never accept it.
+6. **The canary failed** ("the scanner missed the planted …"): the scanner itself is broken or its database didn't download; re-run the job. If it fails again, ask the builder: do not remove the canary.
+7. If guests are blocked and the fix can't wait, the builder can "force prod" (Forced deploy, below); the scan still has to be fixed.
+
+Details: [security baseline → Scans](developer/features/security-baseline.md#scans).
 
 ## Rotate the Docs Pass key
 

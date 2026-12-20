@@ -1,0 +1,13 @@
+# The secret-scan check's gitleaks config (Spec 0.2, #154): gitleaks' default rules, plus
+# one allowlisted path, the planted canary secret in security/fixtures/. A real secret is
+# never allowlisted here, in a .gitleaksignore or with a gitleaks:allow comment (the scan
+# runs with --ignore-gitleaks-allow): it is rotated (docs/RUNBOOK.md, "A key or password
+# leaked"). api/tests/test_scan_workflows.py keeps it that way.
+title = "dj-wedding-planner-hub secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The planted canary secret only (security/fixtures/secret/), never a real one"
+paths = ['''^security/fixtures/''']

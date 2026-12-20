@@ -1,0 +1,115 @@
+# Accepted Findings (Spec 0.2, #154; glossary: Accepted Finding)
+#
+# High or critical vulnerability findings that have no fix yet, accepted for a while so
+# dependency-scan and image-scan can pass. Changed only through a reviewed pull request.
+# Each entry has exactly:
+#   id           the finding's id as the scan names it (CVE-…, GHSA-…, PYSEC-…)
+#   package      the package it was found in, as the scan names it
+#   reason       why it can wait: no fix yet, and why it can't hurt us meanwhile
+#   accepted_by  who accepted it
+#   expires      YYYY-MM-DD, at most 30 days ahead; after that day the entry suppresses
+#                nothing and fails the scan until it is removed or renewed (new review)
+# A secret can never be accepted: it is rotated (docs/RUNBOOK.md, "A key or password
+# leaked"). `wedding-scan-gate check-accepted` checks this file;
+# docs/developer/features/security-baseline.md explains the rules.
+#
+# First scan (2026-12-20): the API image's Debian 12 base (python:3.13-slim-bookworm)
+# carries these packages with no Debian fix released. Proposed in #154; the builder
+# accepts them by merging it. Re-check when they expire: a newer base image may fix them.
+
+findings:
+  - id: CVE-2026-91094
+    package: dpkg
+    reason: "No Debian 12 fix yet (fix deferred). Base-image package; the API never runs dpkg or installs packages at runtime."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-41992
+    package: gzip
+    reason: "No Debian 12 fix yet (fix deferred). Base-image tool; the API never runs gzip or decompresses LZH input."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-54369
+    package: libacl1
+    reason: "No Debian 12 fix yet (fix deferred). Base-image library; the API runs as nobody on Lambda's read-only file system and sets no ACLs."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2025-69720
+    package: libncursesw6
+    reason: "No Debian 12 fix yet. Base-image terminal library; the API has no terminal and never runs a curses program."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2025-69720
+    package: libtinfo6
+    reason: "No Debian 12 fix yet. Base-image terminal library; the API has no terminal and never runs a curses program."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2025-69720
+    package: ncurses-base
+    reason: "No Debian 12 fix yet. Base-image terminal library; the API has no terminal and never runs a curses program."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2025-69720
+    package: ncurses-bin
+    reason: "No Debian 12 fix yet. Base-image terminal library; the API has no terminal and never runs a curses program."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2025-7458
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-11822
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-11824
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-119373
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-119379
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-119586
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-154739
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-154740
+    package: libsqlite3-0
+    reason: "No Debian 12 fix yet. Base-image library behind Python's sqlite3 module, which the API never imports (it uses PostgreSQL); no SQLite file or query reaches it."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-16742
+    package: libsystemd0
+    reason: "No Debian 12 fix yet (fix deferred). Base-image library; the flaw is in systemd-homed, which never runs in a container or on Lambda."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-16742
+    package: libudev1
+    reason: "No Debian 12 fix yet (fix deferred). Base-image library; the flaw is in systemd-homed, which never runs in a container or on Lambda."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2026-9538
+    package: perl-base
+    reason: "No Debian 12 fix yet (fix deferred). The flaw is in perl's Archive::Tar; the API runs no Perl and reads no tar files."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
+  - id: CVE-2023-45853
+    package: zlib1g
+    reason: "Debian will not fix: the flaw is in zlib's minizip (zipOpenNewFileInZip4_6), which Debian's zlib1g does not build; the API writes no zip files."
+    accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
+    expires: 2027-01-19
