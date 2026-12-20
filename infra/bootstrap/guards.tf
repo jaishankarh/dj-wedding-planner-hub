@@ -78,6 +78,53 @@ data "aws_iam_policy_document" "guard_common" {
     resources = ["*"]
   }
 
+  # The wedding domain's DNS (#225, dns.tf). Deploys add their hosts' alias records and
+  # their certificates' validation records (A, AAAA, CNAME) in the wedding zone and
+  # nowhere else; the zone, its CAA and the mail records (email.tf) are the bootstrap's.
+  statement {
+    sid           = "DnsOnlyInTheWeddingZone"
+    effect        = "Deny"
+    actions       = ["route53:ChangeResourceRecordSets"]
+    not_resources = [local.wedding_zone_arn]
+  }
+
+  statement {
+    sid    = "DnsZonesAreTheBootstraps"
+    effect = "Deny"
+    actions = [
+      "route53:CreateHostedZone", "route53:DeleteHostedZone", "route53:UpdateHostedZoneComment",
+      "route53:AssociateVPCWithHostedZone", "route53:DisassociateVPCFromHostedZone",
+      "route53:EnableHostedZoneDNSSEC", "route53:DisableHostedZoneDNSSEC",
+      "route53:CreateKeySigningKey", "route53:DeleteKeySigningKey",
+      "route53:ActivateKeySigningKey", "route53:DeactivateKeySigningKey",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "DnsOnlyHostAndCertificateRecordTypes"
+    effect    = "Deny"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = ["*"]
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["CAA", "MX", "TXT", "NS", "SOA", "SPF", "SRV", "PTR", "NAPTR", "DS", "TLSA", "SSHFP", "SVCB", "HTTPS"]
+    }
+  }
+
+  statement {
+    sid       = "DnsKeepTheMailRecords"
+    effect    = "Deny"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = ["*"]
+    condition {
+      test     = "ForAnyValue:StringLike"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["*._domainkey.${var.domain}", "_dmarc.${var.domain}", "mail.${var.domain}"]
+    }
+  }
+
   statement {
     sid       = "NeverDropABoundary"
     effect    = "Deny"
