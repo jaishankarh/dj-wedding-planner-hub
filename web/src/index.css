@@ -1,1 +1,7 @@
 @import "tailwindcss";
+
+/* Guest pages (src/guest): Kannada, Tamil and Devanagari from the self-hosted Noto Sans faces, Latin
+   from the system font. Each face's unicode-range covers only its script. */
+.guest-text {
+  font-family: "Noto Sans Kannada", "Noto Sans Tamil", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+}

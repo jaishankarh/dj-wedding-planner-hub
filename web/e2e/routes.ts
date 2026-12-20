@@ -32,6 +32,11 @@ export const routes: Record<string, Route> = {
   "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
   "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
   overrides: { path: "/overrides", signedIn: true },
+  // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
+  "guest-text": "/dev/guest-text",
+  "guest-text-kn": "/dev/guest-text?lang=kn",
+  "guest-text-ta": "/dev/guest-text?lang=ta",
+  "guest-text-hi": "/dev/guest-text?lang=hi",
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

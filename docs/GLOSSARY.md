@@ -138,6 +138,10 @@ _Avoid_: Medium, method
 **Preferred Language**:
 The language a Household reads best: English, Kannada, Tamil or Hindi. Its Household Link, Guest Links and the messages sent to it use that language; anyone on the link can switch it. Staff screens are English only.
 
+**Catalogue**:
+The English source of every fixed Guest-facing string (labels, help, errors, message templates), each with a key, a note on where it appears and named placeholders for anything that comes from data. Guest pages and Guest messages take their words only from it; each string is machine-translated once into Kannada, Tamil and Hindi, and shows in English until it is.
+_Avoid_: String table, locale file, i18n file
+
 **Preferred Channel**:
 The Channel a Household is best reached on; the default suggestion when sending.
 

@@ -38,6 +38,8 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/code"),
         ("POST", "/api/auth/verify"),
         ("GET", "/api/auth/docs-pass"),  # reads the session itself and redirects to sign-in
+        # The Guest text bundle (Spec 4.2): catalogue text only, which holds no Guest data by construction.
+        ("GET", "/api/translations/{language}"),
         # Dev-only routes for the fake providers (mounted only when APP_ENV=dev):
         ("GET", "/api/dev/files/{bucket}/{key:path}"),
         ("GET", "/api/dev/outbox.json"),

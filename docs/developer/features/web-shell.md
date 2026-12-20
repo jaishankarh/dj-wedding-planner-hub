@@ -11,6 +11,7 @@ Spec 0.1 (issue #5), ticket #59. Decisions: [ADR-013](../../adr/013-aws-mumbai-a
 `web/`: Vite + React 19 + TypeScript + Tailwind CSS 4 (`@tailwindcss/vite`).
 
 - `src/EnvBanner.tsx`: the TEST banner (staging) or DEV marker (dev) above every screen, from `/config.json` ([staging-safety.md](staging-safety.md)).
+- `src/guest/`: **Guest pages**, which sit in their own frame (`GuestFrame`: the page's language, `<html lang>`, the Kannada, Tamil and Devanagari fonts) instead of the staff chrome, and take every word from the Catalogue through `useT()`; a lint rule refuses literal text there. Staff screens (everything else in `src/`) are English only and never use the translation layer. See [translations.md](translations.md).
 - `src/Shell.tsx`: the system status page, shown at `/status`. `src/App.tsx` picks the screen from the path (`/` signed-in home, `/sign-in`, `/status`) and `src/main.tsx` mounts it. The sign-in screens are described in [staff-sign-in.md](staff-sign-in.md).
 - `vite.config.ts`: dev server (port `WEB_PORT`, default 5173), the `/api` proxy and the dev `/config.json` (below); Vitest settings.
 - `e2e/`: Playwright tests (`*.e2e.ts`), `routes.ts` (named routes for screenshots) and `screenshots.ts`.
