@@ -27,3 +27,4 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [super-admin-override.md](super-admin-override.md): Super Admin Override: the Override registry, the lock check, `SUPER_ADMIN_ONLY` routes, lifting, the marker (Spec 1.2).
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
+- [ceremony-assets.md](ceremony-assets.md): Ceremony Assets and External Links (Photo Album and Live Stream per Ceremony), the read interface later specs use (Spec 3.2).

@@ -32,6 +32,10 @@ WAITING = {
     "reason": "Seed example: the priest fixed the Haldi for the morning before the Mehendi",
     "changes": {"date": "2027-02-13", "start_time": "10:00"},
 }
+SEED_LINKS = [
+    ("photo_album", "https://photos.seed-wedding.invalid/album/muhurtham"),
+    ("live_stream", "https://stream.seed-wedding.invalid/live/muhurtham"),
+]
 PROPOSED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)  # fixed, in the past
 
 
@@ -66,3 +70,14 @@ def ceremonies_step(conn: sa.Connection, ctx) -> None:
             "by": staff_id(WAITING["by"]), "at": PROPOSED_AT, "reason": WAITING["reason"], "changes": json.dumps(WAITING["changes"]),
         },
     )
+
+    # Invented External Links on the Muhurtham (a seed is not a route; `.invalid` never resolves). Never overwrites.
+    for kind, address in SEED_LINKS:
+        conn.execute(
+            sa.text(
+                "INSERT INTO ceremony_external_links (ceremony_id, kind, url, set_by) SELECT :c, :k, :u, :by"
+                " WHERE EXISTS (SELECT 1 FROM ceremonies WHERE id = :c) AND EXISTS (SELECT 1 FROM users WHERE id = :by)"
+                " ON CONFLICT DO NOTHING"
+            ),
+            {"c": ceremony_id("muhurtham"), "k": kind, "u": address, "by": staff_id("admin-1")},
+        )

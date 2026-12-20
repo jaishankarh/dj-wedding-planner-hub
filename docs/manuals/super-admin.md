@@ -477,3 +477,13 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *"The schedule has changed since this was proposed…"*: the Ceremony was changed after the proposal was made, so confirming it could undo a newer decision. Make the change yourself, or ask for a new proposal.
 - *"This change has already been decided."*: it was confirmed or replaced already.
 - *"Something went wrong while confirming, so nothing changed."*: nothing was applied. Try again; if it keeps happening, ask a Tech Deputy to read the logs.
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony's **Assets & links** section holds its **External Links**: one **Photo album** link and one **Live stream** link. You hold every Permission, so you can set, change and clear them, as any Admin (**Manage Invitations**) can; Inviters see them read-only with a copy button, Coordinators not at all.
+
+**Steps:** tap **Ceremonies**, open the Ceremony, paste the full `https://` address into **Photo album link** or **Live stream link** and tap **Set**. **Clear** removes it. A new address of the same kind replaces the old one; the screen shows who set it.
+
+**Good to know:** the app stores a link and never opens, previews or checks it, and never writes it into a log. Any address starting `https://` is accepted, whatever the site.
+
+**If something goes wrong:** *"Use a full address that starts with https://…"*: the address was `http://`, relative, or over 2,000 characters. *Guests say the link doesn't open*: open it yourself on a phone; fix the album or stream's sharing setting, or paste a new address.

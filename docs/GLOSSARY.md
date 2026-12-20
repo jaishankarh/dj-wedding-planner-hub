@@ -125,6 +125,10 @@ What sort of Ceremony it is, with a default city that only the Super Admin can c
 **Ceremony Asset**:
 An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
 
+**External Link**:
+An address (absolute `https`, up to 2,000 characters) a Ceremony carries for something hosted elsewhere: at most one **Photo Album** and one **Live Stream** per Ceremony. An Admin sets, changes and clears them; the app stores and shows them but never fetches, previews or checks them. Not a Ceremony Asset.
+_Avoid_: Ceremony Link, media link
+
 **Invitation**:
 Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). People a Household adds itself inherit its Household Invitations, never anyone's Individual Invitations.
 

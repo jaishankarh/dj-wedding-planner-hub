@@ -195,3 +195,19 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"That date has already passed. Check the year."*: dates must be today or later.
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has an **Assets & links** section. It holds the Ceremony's **External Links**: one **Photo album** link and one **Live stream** link (for example a Google Photos album and a YouTube or Zoom address), so anyone who asks "where's the stream?" gets one answer.
+
+**Who can do it:** you (**Manage Invitations**) set, change and clear the links. Inviters see them read-only with a copy button; Coordinators don't see the section.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony, and find **Assets & links**.
+2. Paste the full address (it must start with `https://`) into **Photo album link** or **Live stream link** and tap **Set**. A second address of the same kind replaces the first.
+3. To take a link away, tap **Clear**. Changing a stream address on the day works the same way: paste the new one and tap **Set**.
+
+The app never opens, previews or checks a link, and anyone who has an address can open it, so don't use one that must stay private.
+
+**If something goes wrong:** *"Use a full address that starts with https://…"*: you pasted something else (a link starting `http://`, a bare name, or one over 2,000 characters); copy the address again from the album or stream's Share button. *Guests say the link doesn't open*: the app doesn't check links, so open the saved address yourself on a phone; if it fails, fix the sharing setting on the album or stream, or paste a new address.

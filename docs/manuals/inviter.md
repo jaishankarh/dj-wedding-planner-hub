@@ -145,3 +145,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them, through a Schedule Change; tell an Admin or the Super Admin. *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
 
 **Proposing a Schedule Change:** if the Super Admin gave you **Manage Setup**, you can also propose a new date, start time, venue or city for a Ceremony: open it, tap **Propose a Schedule Change**, change what's new, give a reason and tap **Propose**. The Super Admin confirms it before anything changes; **Schedule Changes** on your home screen shows its status. Without Manage Setup, tell an Admin instead.
+
+## Ceremony Assets and links
+
+**What it's for:** when a relative asks "where's the photo album?" or "where can I watch the stream?", open the Ceremony and read its **External Links**.
+
+**Who can do it:** you can see them (**Send to Circle**) but not change them; an Admin sets them. Coordinators don't see this section.
+
+**Steps:** tap **Ceremonies**, open the Ceremony, and look under **Assets & links** for **Photo album** and **Live stream**. Tap **Copy** to copy an address, then paste it into your message. If a link isn't there yet it says *No … link has been added*.
+
+**If something goes wrong:** *a link is missing or doesn't open*: tell an Admin; they can change it at any time.
