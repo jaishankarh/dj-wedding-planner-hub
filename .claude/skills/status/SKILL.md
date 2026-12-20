@@ -28,7 +28,7 @@ Use the glossary's terms. Don't paste the whole script output unless asked.
 
 ```
 Read AGENTS.md. Add the `in-progress` label to Spec X.Y (#N) now; remove it when you finish or hand off.
-Run the implement-spec skill on Spec X.Y (#N) with integration branch claude/spec-x-y. Every ticket test-first with tdd; follow the Docs rule; 390 px screenshots of changed screens.
+Run the implement-spec skill on Spec X.Y (#N) with integration branch claude/spec-x-y. Every ticket test-first with tdd; follow the Docs rule; 390 px screenshots of changed screens. Any subagent you launch uses model "sonnet", never Opus.
 Build only tickets whose blockers are closed; if the rest wait on another spec, stop after the unblocked ones with a Handoff.
 Run scripts/dev/test-all.sh, push, and open one PR to main that closes the finished tickets (do not merge it).
 The builder accepts your defaults: never stop to ask him; only decisions that need him (hard to reverse, costly, legal/privacy, family choices, or a new ADR) go as a comment on #120.

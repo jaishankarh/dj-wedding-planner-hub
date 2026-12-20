@@ -320,8 +320,12 @@ What one Side owes the other once every Expense's Payers are compared with its B
 **Ops Event**:
 A permanent, timestamped fact a Coordinator records, such as picked up, no-show, arrived or checked in (with the room number the Hotel gave). A Guest's on-the-ground status is derived from these and never overwritten.
 
+**Installable Web App**:
+The web app added to a phone's home screen from the browser, so it opens like an app and its Coordinator screens work without signal. The same app as in the browser, with every feature; a Capacitor Android build is deferred (ADR-003).
+_Avoid_: PWA, native app, mobile app
+
 **Offline Action Queue**:
-Ops Events recorded without signal, held on the Coordinator's phone until they reconnect.
+Ops Events recorded without signal, held on the Coordinator's phone (in the browser's storage) until they reconnect.
 
 **Ops Conflict**:
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.

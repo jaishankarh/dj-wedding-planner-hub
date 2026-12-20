@@ -72,7 +72,7 @@ Requests for these get a polite no; each has a simpler outside answer.
 6. **A vendor payments ledger:** payment schedules, balances due, reminders to pay vendors, or invoices raised by the families. Expenses record actual bills, Payers and Advances only.
 7. **Online payments of any kind.** Guests are never billed; the app never takes or sends money.
 8. **Booking through the app.** No ticket, hotel or cab purchases (ADR-014).
-9. **A native iOS app.** iPhone users use the web app; only Coordinators need the Android build.
+9. **A native iOS app.** iPhone users use the web app, in the browser or installed to the home screen (the Installable Web App). A Capacitor Android build for Coordinators is deferred, not ruled out (ADR-003, 2026-12-20).
 10. **More than one wedding per install.** No multi-tenancy.
 
 ## Proposed Stack (India-First, On-Demand / Low-Cost)
@@ -92,4 +92,4 @@ Everything that can be kept in India is kept in India (ADR-012); providers are s
 - **Staff sign-in:** email One-Time Code (6 digits, 10 minutes, one use, 5 tries, rate-limited), no passwords; server-side Sessions of exactly 30 days with only a hash of the token stored, a list of my devices and sign-out-others, and an ops command to sign a person out (ADR-024, 028). The Super Admin is created from deployment settings, never through the app. Dev and staging hold an invented Seed Wedding with staff in every Role; staging emails only the allow-listed family mailbox, marks subjects `[TEST]` and shows a TEST banner (ADR-020)
 - **Docs site:** generated from `docs/` Markdown by MkDocs Material in GitHub Actions as two strict builds (manuals alone; everything else); private S3 + CloudFront in Mumbai at `docs.<domain>`, where an edge function checks a 15-minute **Docs Pass** issued by the app from the live Session (manuals for any staff login, the rest for the Super Admin and, from Spec 1.1, View Developer Docs holders) (ADR-026, 028)
 - **Logging & error alerts:** one central log service, CloudWatch Logs in Mumbai, fed by every component (Lambdas directly; web and Coordinator apps via `/client-errors`); one scrubbing logging module with request IDs; CloudWatch alarms emailed to the builder and Tech Deputies; 30-day retention; no Sentry (ADR-021)
-- **Client:** React + TypeScript + Tailwind wrapped in **Capacitor** (Web + Android APK)
+- **Client:** React + TypeScript + Tailwind, served as an **Installable Web App** (web app manifest and service worker; works in the browser too). A **Capacitor** Android build is deferred: decided before Epic 8 is specced (ADR-003, 2026-12-20)
