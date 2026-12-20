@@ -25,10 +25,14 @@ variable "email_from_domain" {
   default     = null
 }
 
-variable "docs_origin" {
-  description = "The docs site's origin (https://docs.<domain>); null until the domain exists."
+variable "app_origin" {
+  description = "The app's public origin: https://<domain> (staging.<domain>), else the cloudfront.net name."
   type        = string
-  default     = null
+}
+
+variable "docs_origin" {
+  description = "The docs site's origin: https://docs.<site host>, else the placeholder https://docs.invalid."
+  type        = string
 }
 
 variable "cookie_domain" {
@@ -60,8 +64,15 @@ resource "aws_ssm_parameter" "email_from_domain" {
   value = var.email_from_domain
 }
 
+# The API refuses to start without these two (settings.py). Only the stack knows them,
+# so it writes them: they are never entered by hand (#106).
+resource "aws_ssm_parameter" "app_origin" {
+  name  = "${local.prefix}/app-origin"
+  type  = "String"
+  value = var.app_origin
+}
+
 resource "aws_ssm_parameter" "docs_origin" {
-  count = var.docs_origin == null ? 0 : 1
   name  = "${local.prefix}/docs-origin"
   type  = "String"
   value = var.docs_origin
