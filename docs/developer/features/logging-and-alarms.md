@@ -63,6 +63,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |
 | `email_stream` | an Email Stream: `invites`, `rsvp`, `codes`, `updates` | `stream` |
 | `logger` | a dotted logger name | `logger` (library lines) |
+| `enum`, `count` (Bill Reading, #256) | as `enum`, `count` | `provider`, `error_kind`; `files`, `pages`, `input_tokens`, `output_tokens` |
 
 **Logging a new event:** pick a fixed name in the words of the glossary, use existing field names where they fit, and add any new field to `FIELDS` (or `logs.register_field(name, kind)` from a later module) **and to the table above** in the same change. Never add a free-text kind: names, notes, reasons and addresses can't be recognised by pattern, so they are never written. Log ids and look the rest up in the app.
 
@@ -121,6 +122,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `schedule change refused` | info | `code`, `by` | `schedule_changes.py` |
 | `schedule change reaction failed` | error | `change`, `by` + `exception` (type, frames) | `schedule_changes.py` |
 | `email send failed` | warning | `stream` + `exception` (type, frames); never the address, subject or text | `providers/email_failures.py`: the real sender (SES, later Gmail) wrapped by the registry; the error is raised again, so callers (`sign-in code not sent`, `welcome_sent: false`) behave as before. Staging's allow-list refusal is not one: it logs `staging email refused` |
+| `bill reading` | info, warning unless read | `provider`, `outcome` (`read`, `unavailable`, `unreadable`), `error_kind`, `files`, `pages`, `input_tokens`, `output_tokens`, `duration_ms`; never anything read from the bill | `providers/bill_reader_log.py` ([bill-reading.md](bill-reading.md#logging)) |
 | `ops command` | info, warning when refused | `command`, `result` | `ops.run` |
 | `client error` | error | `kind`, `app`, `screen`, `path`, `message`, `browser`, `os` + `exception` (type, frames); component `web`, the report's `release` and `request_id` | `client_errors.py` |
 | `library log` | the library's | `logger` (+ exception) | any other logger |

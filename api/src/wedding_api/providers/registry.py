@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data) or `google` (translation). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `BILL_READER_PROVIDER`). It defaults to `fake` in dev and, in staging and
+production, to `aws` (storage, email, sealed data), `google` (translation) or `bedrock` (Bill Reader). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, ObjectStorage, SealedData, Translator
+from . import BillReader, EmailSender, ObjectStorage, ProviderError, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -92,6 +92,26 @@ def _google_translator(settings):
     return build_google_translator(settings.google_project_id, settings.google_translation_key)
 
 
+def _fake_bill_reader(settings):
+    from .bill_reader_log import LoggedBillReader
+    from .fake import FakeBillReader
+
+    return LoggedBillReader(FakeBillReader(_fake_dir(settings)))
+
+
+def _bedrock_bill_reader(settings):
+    """India profile only, no fallback (ADR-025); `unset` until model access is enabled (#258)."""
+    from .bedrock import NOT_SET_UP, NotSetUpBillReader, build_bedrock_bill_reader
+    from .bill_reader_log import LoggedBillReader
+
+    if settings.bill_reader_profile_id == NOT_SET_UP:
+        return LoggedBillReader(NotSetUpBillReader())
+    try:
+        return LoggedBillReader(build_bedrock_bill_reader(settings.bill_reader_profile_id))
+    except ProviderError as error:
+        raise ProviderConfigError(f"refusing to start: bill_reader=bedrock: {error}") from None
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -106,6 +126,11 @@ KINDS = (
         "translation",
         {"fake": _fake_translator, "google": _google_translator},
         {"google": ("google_project_id",)},  # and GOOGLE_TRANSLATION_KEY once the project id is set
+    ),
+    Kind(
+        "bill_reader",
+        {"fake": _fake_bill_reader, "bedrock": _bedrock_bill_reader},
+        {"bedrock": ("bill_reader_profile_id",)},
     ),
 )
 
@@ -125,6 +150,7 @@ class Providers:
     email: EmailSender
     sealed_data: SealedData
     translation: Translator
+    bill_reader: BillReader
 
 
 def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:

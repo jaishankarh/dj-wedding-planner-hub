@@ -11,7 +11,7 @@ from wedding_api.app import create_app
 from wedding_api.seed_data import KNOWN_SEED_STAFF
 from wedding_api.settings import SettingsError, check_sign_in_secrets, load_settings
 
-from conftest import GOOGLE_SETTINGS, query, role_url, roles_env
+from conftest import BILL_READER_SETTINGS, GOOGLE_SETTINGS, query, role_url, roles_env
 from test_provider_startup import AWS_SETTINGS
 
 REFUSED = 2
@@ -151,7 +151,7 @@ SECRET_VALUES = {
 @pytest.mark.parametrize("name", sorted(SECRET_VALUES))
 def test_startup_fails_when_a_sign_in_setting_is_missing(app_env, ssm, environment, name):
     app_env(app_env=environment, **{k: v for k, v in SECRET_VALUES.items() if k != name},
-            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS)
+            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS, **BILL_READER_SETTINGS)
 
     with pytest.raises(SettingsError) as failure:
         create_app()
@@ -163,7 +163,7 @@ def test_startup_fails_when_a_sign_in_setting_is_missing(app_env, ssm, environme
 @pytest.mark.parametrize("name", ["code_hash_key", "docs_pass_key", "link_hash_key"])
 def test_startup_fails_when_a_key_is_too_short_without_echoing_it(app_env, ssm, name):
     app_env(app_env="production", **{**SECRET_VALUES, name: "short-secret-xyz"},
-            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS)
+            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS, **BILL_READER_SETTINGS)
 
     with pytest.raises(SettingsError) as failure:
         create_app()
@@ -174,7 +174,7 @@ def test_startup_fails_when_a_key_is_too_short_without_echoing_it(app_env, ssm, 
 
 def test_startup_fails_when_the_link_hash_key_is_the_code_hash_key(app_env, ssm):
     app_env(app_env="production", **{**SECRET_VALUES, "link_hash_key": SECRET_VALUES["code_hash_key"]},
-            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS)
+            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS, **BILL_READER_SETTINGS)
 
     with pytest.raises(SettingsError) as failure:
         create_app()
@@ -184,7 +184,7 @@ def test_startup_fails_when_the_link_hash_key_is_the_code_hash_key(app_env, ssm)
 
 
 def test_startup_names_every_problem_at_once(app_env, ssm):
-    app_env(app_env="staging", private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS)
+    app_env(app_env="staging", private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS, **BILL_READER_SETTINGS)
 
     with pytest.raises(SettingsError) as failure:
         create_app()
@@ -196,14 +196,14 @@ def test_startup_names_every_problem_at_once(app_env, ssm):
 def test_startup_reads_the_settings_from_ssm(app_env, ssm):
     for name, value in SECRET_VALUES.items():
         ssm.put_parameter(Name=f"/wedding/staging/{name.replace('_', '-')}", Value=value, Type="SecureString")
-    app_env(app_env="staging", private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS)
+    app_env(app_env="staging", private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS, **BILL_READER_SETTINGS)
 
     assert create_app().state.settings.super_admin_email == OWNER
 
 
 def test_startup_rejects_an_app_origin_that_is_not_https(app_env, ssm):
     app_env(app_env="staging", **{**SECRET_VALUES, "app_origin": "http://staging.wedding.test"},
-            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS)
+            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS, **GOOGLE_SETTINGS, **BILL_READER_SETTINGS)
 
     with pytest.raises(SettingsError, match="APP_ORIGIN"):
         create_app()

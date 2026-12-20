@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from wedding_api.app import create_app
 from wedding_api.providers.registry import ProviderConfigError
 
-from conftest import GOOGLE_SETTINGS
+from conftest import BILL_READER_SETTINGS, GOOGLE_SETTINGS
 
 AWS_SETTINGS = dict(
     private_bucket="wedding-private", public_bucket="wedding-public", email_from_domain="wedding.test",
@@ -15,11 +15,12 @@ AWS_SETTINGS = dict(
     code_hash_key="k" * 32, docs_pass_key="d" * 32, link_hash_key="l" * 32, app_origin="https://staging.wedding.test", docs_origin="https://docs.staging.wedding.test",
     super_admin_email="owner@wedding.test", super_admin_name="Owner", email_allow_list="owner@wedding.test",
     **GOOGLE_SETTINGS,
+    **BILL_READER_SETTINGS,
 )
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
-@pytest.mark.parametrize("kind", ["storage", "email", "sealed_data", "translation"])
+@pytest.mark.parametrize("kind", ["storage", "email", "sealed_data", "translation", "bill_reader"])
 def test_startup_refuses_any_fake_provider_in_staging_or_production(app_env, ssm, environment, kind):
     app_env(app_env=environment, **AWS_SETTINGS, **{f"{kind}_provider": "fake"})
 
@@ -154,3 +155,70 @@ def test_before_the_google_setup_the_api_starts_and_every_translation_waits(app_
 
     with pytest.raises(ProviderError, match="not set up yet"):
         translator.translate(["Attending"], "kn")
+
+
+# ---- The Bill Reader (Spec 7.2, #256; ADR-025) ----------------------------------------------------
+
+
+def test_startup_refuses_bedrock_bill_reading_in_dev(app_env, tmp_path):
+    app_env(app_env="dev", fake_provider_dir=str(tmp_path), bill_reader_provider="bedrock",
+            bill_reader_profile_id="in.anthropic.claude-test-v1:0")
+
+    with pytest.raises(ProviderConfigError, match="bill_reader=bedrock is not allowed in dev"):
+        create_app()
+
+
+def test_dev_reads_bills_with_the_fake(app_env, tmp_path):
+    app_env(app_env="dev", fake_provider_dir=str(tmp_path))
+
+    assert create_app().state.providers.bill_reader.provider == "fake"
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_staging_and_production_read_bills_on_bedrock_india_by_default(app_env, ssm, environment):
+    app_env(app_env=environment, **AWS_SETTINGS)
+
+    reader = create_app().state.providers.bill_reader
+
+    assert reader.provider == "bedrock"
+    assert reader.inner.profile_id == "in.anthropic.claude-test-v1:0"
+    assert reader.inner.client.meta.region_name == "ap-south-1"
+
+
+@pytest.mark.parametrize(
+    "profile",
+    ["apac.anthropic.claude-test-v1:0", "global.anthropic.claude-test-v1:0", "us.anthropic.claude-test-v1:0",
+     "anthropic.claude-test-v1:0"],
+)
+def test_startup_refuses_a_profile_that_is_not_the_india_one(app_env, ssm, profile):
+    app_env(app_env="production", **{**AWS_SETTINGS, "bill_reader_profile_id": profile})
+
+    with pytest.raises(ProviderConfigError, match="India"):
+        create_app()
+
+
+def test_startup_refuses_bedrock_without_a_profile(app_env, ssm):
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if k != "bill_reader_profile_id"})
+
+    with pytest.raises(ProviderConfigError, match="BILL_READER_PROFILE_ID"):
+        create_app()
+
+
+def test_the_profile_comes_from_ssm(app_env, ssm):
+    ssm.put_parameter(Name="/wedding/staging/bill-reader-profile-id", Value="in.anthropic.claude-test-v1:0", Type="String")
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if k != "bill_reader_profile_id"})
+
+    assert create_app().state.providers.bill_reader.inner.profile_id == "in.anthropic.claude-test-v1:0"
+
+
+def test_before_model_access_is_enabled_every_bill_waits_for_entry_by_hand(app_env, ssm):
+    """The stack writes the placeholder `unset` until the human step (#258) is done."""
+    from wedding_api.providers import BillReaderUnavailable
+    from wedding_api.seed_bills import SEED_BILLS
+
+    app_env(app_env="staging", **{**AWS_SETTINGS, "bill_reader_profile_id": "unset"})
+    reader = create_app().state.providers.bill_reader
+
+    with pytest.raises(BillReaderUnavailable) as raised:
+        reader.read([SEED_BILLS["hotel-folio.pdf"]])
+    assert raised.value.kind == "not_set_up"

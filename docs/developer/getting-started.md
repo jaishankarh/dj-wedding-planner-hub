@@ -231,6 +231,16 @@ Guest pages and messages are machine-translated into Kannada, Tamil and Hindi by
 
 Once the project id is a real one, the API **refuses to start** without `google-translation-key` (or with a value that isn't a service account JSON key), naming the setting, never the value. Dev never calls Google: it uses the fake translator.
 
+### Bill Reading (Bedrock India profile)
+
+Bills are read by Claude on Amazon Bedrock's India inference profile, never anywhere else (Spec 7.2, [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md)). Until this is done the API still starts (the stack writes the placeholder profile id `unset`) and every bill waits for entry by hand. A person with the wedding's AWS login, once per account (ticket #258 tracks it):
+
+1. Apply the bootstrap from CloudShell in Mumbai, as in [Bootstrap the AWS account](#bootstrap-the-aws-account), so the region guard allows model calls in Hyderabad (`ModelCallsOnlyInIndia`, [bill-reading](features/bill-reading.md#iam-opentofu)).
+2. **Amazon Bedrock (Mumbai) → Model access**: request access to the Anthropic Claude model to use (Anthropic asks for a short use-case form once per account).
+3. **Amazon Bedrock → Cross-region inference**: copy the **India** profile's id for that model. It starts with `in.anthropic.`; never use an `apac.` or `global.` one (the API refuses to start with them).
+4. In SSM Parameter Store (Mumbai), edit `/wedding/<env>/bill-reader-profile-id` (String, created by the stack with `unset`) and replace `unset` with that id, for each Environment. OpenTofu never overwrites it.
+5. Deploy. Check with a seed bill on staging once submitting bills exists (#267); a refusal shows in Read logs as a `bill reading` line with `error_kind`.
+
 ### Repository variables
 
 GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.

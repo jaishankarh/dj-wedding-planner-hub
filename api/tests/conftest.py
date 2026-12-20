@@ -120,6 +120,7 @@ def app_env(monkeypatch):
         "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
         "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
+        "BILL_READER_PROVIDER", "BILL_READER_PROFILE_ID",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -201,6 +202,8 @@ FAKE_GOOGLE_KEY = json.dumps(
     }
 )
 GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY}
+# Bedrock's India inference profile (Spec 7.2, #256): staging and production need it (or `unset`) to start.
+BILL_READER_SETTINGS = {"bill_reader_profile_id": "in.anthropic.claude-test-v1:0"}
 
 
 @pytest.fixture(params=["fake", "google"])
@@ -210,3 +213,12 @@ def translator(request, tmp_path, app_env):
     from translator_harness import build
 
     return build(request.param, tmp_path)
+
+
+@pytest.fixture(params=["fake", "bedrock"])
+def bill_reader(request, tmp_path, monkeypatch, app_env):
+    """Each Bill Reader in turn, for the Bill Reader contract suite (Spec 7.2, #256): the fake
+    through the registry, and the Bedrock adapter on a boto3 client answered by `ModelStandIn`."""
+    from bill_reader_harness import build
+
+    return build(request.param, tmp_path, monkeypatch)

@@ -17,9 +17,11 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "bill_reader")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
-PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google"}
+PROVIDER_DEFAULTS = {
+    "storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google", "bill_reader": "bedrock",
+}
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
@@ -72,6 +74,9 @@ class Settings:
     # project id and the service account's JSON key (`/wedding/<env>/google-translation-key`).
     google_project_id: str | None = None
     google_translation_key: str | None = None
+    # Bill Reading (Spec 7.2, #256): Bedrock's India inference profile id (`in.anthropic.…`), from
+    # SSM; the stack writes the placeholder `unset` until model access is enabled (#258).
+    bill_reader_profile_id: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -126,6 +131,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         seed_size=seed_size,
         google_project_id=(env.get("GOOGLE_PROJECT_ID") or "").strip() or None,
         google_translation_key=env.get("GOOGLE_TRANSLATION_KEY") or None,
+        bill_reader_profile_id=env.get("BILL_READER_PROFILE_ID") or None,
     )
 
 

@@ -6,6 +6,8 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     sealed-keys/<purpose>       the fake sealed data's local key per purpose (made on first use)
     outbox/<seq>-<id>.json      one file per email "sent"
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
+    bill-reader/calls.jsonl     one line per Bill Reader read(): each file's type and SHA-256, the pages
+    bill-reader/unavailable     present while the fake Bill Reader is "down" (`make_unavailable()`)
     link-secret                 signs time-limited links (made on first use)
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
@@ -31,7 +33,9 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import (
+    BILL_FIELDS,
     UPLOAD_FORM_SECONDS,
+    BillReaderUnavailable,
     ObjectInfo,
     ObjectNotFound,
     SealRefused,
@@ -274,3 +278,99 @@ class FakeTranslator:
         if not self._log.is_file():
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines() if line]
+
+
+# --- Bill Reader (Spec 7.2, #256) ------------------------------------------------------------------
+
+def _seed_answers() -> dict[str, dict]:
+    """The model's answer for each seed bill (`seed_bills.py`), keyed by the file's SHA-256: what a
+    good reading of the invented files looks like. The Bedrock contract tests' stand-in model gives
+    the same answers, so the fake and the adapter are held to one contract."""
+    from ..seed_bills import SEED_BILLS, sha256
+
+    sure = {name: "sure" for name in BILL_FIELDS}
+    folio = {
+        "readable": True,
+        "vendor_name": "Hotel Invented Residency",
+        "invoice_number": "HIR-0042",
+        "invoice_date": "2027-02-14",
+        "gstin": "29AAACI1234F1Z5",
+        "base": 18000, "extras": 1000, "tax": 2280, "total": 21280,
+        "line_items": [
+            {"description": "Room 204, 2 nights", "quantity": 2, "rate": 4500, "amount": 9000,
+             "dates": ["2027-02-13", "2027-02-14"], "room_numbers": ["204"], "vehicle_numbers": []},
+            {"description": "Room 205, 2 nights", "quantity": 2, "rate": 4500, "amount": 9000,
+             "dates": ["2027-02-13", "2027-02-14"], "room_numbers": ["205"], "vehicle_numbers": []},
+            {"description": "Extra mattress", "quantity": 2, "rate": 500, "amount": 1000,
+             "dates": [], "room_numbers": ["205"], "vehicle_numbers": []},
+            {"description": "GST 12%", "quantity": None, "rate": None, "amount": 2280,
+             "dates": [], "room_numbers": [], "vehicle_numbers": []},
+        ],
+        "suggested_category": "accommodation",
+        "confidence": {**sure, "gstin": "unsure"},
+    }
+    cab = {
+        "readable": True,
+        "vendor_name": "Invented Cabs",
+        "invoice_number": None,
+        "invoice_date": "2027-02-13",
+        "gstin": None,
+        "base": 3200, "extras": 300, "tax": 175, "total": 3675,
+        "line_items": [
+            {"description": "Airport to hotel, Innova", "quantity": 1, "rate": 3200, "amount": 3200,
+             "dates": ["2027-02-13"], "room_numbers": [], "vehicle_numbers": ["KA01AB1234"]},
+            {"description": "Toll and parking", "quantity": None, "rate": None, "amount": 300,
+             "dates": [], "room_numbers": [], "vehicle_numbers": []},
+        ],
+        "suggested_category": "transport",
+        "confidence": {**sure, "invoice_number": "unsure", "gstin": "unsure"},
+    }
+    unreadable = {"readable": False, "line_items": [], "confidence": {}}
+    answers = {"hotel-folio.pdf": folio, "cab-bill.png": cab, "unreadable-photo.png": unreadable}
+    return {sha256(SEED_BILLS[name][1]): answer for name, answer in answers.items()}
+
+
+SEED_ANSWERS: dict[str, dict] = _seed_answers()
+# A file the fake doesn't know: a reading with nothing filled in, every field unsure.
+UNKNOWN_BILL_ANSWER = {"readable": True, "line_items": [], "confidence": {}}
+
+
+class FakeBillReader:
+    """Deterministic Bill Reading for dev and tests: the seed bills read to fixed answers (the
+    unreadable photo raises `BillUnreadable`), any other bill to an empty, all-unsure reading.
+    `make_unavailable()` makes every later read raise `BillReaderUnavailable`, as Bedrock does when
+    throttled or down. Each read is logged to `bill-reader/calls.jsonl` (types and hashes only)."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._dir = Path(root) / "bill-reader"
+
+    def make_unavailable(self, unavailable: bool = True) -> None:
+        flag = self._dir / "unavailable"
+        if unavailable:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+        else:
+            flag.unlink(missing_ok=True)
+
+    def read(self, files):
+        from .bill_files import check_bill_files
+        from .bill_reading_prompt import parse_answer
+
+        pages = check_bill_files(files)
+        hashes = [hashlib.sha256(data).hexdigest() for _, data in files]
+        self._dir.mkdir(parents=True, exist_ok=True)
+        with (self._dir / "calls.jsonl").open("a", encoding="utf-8") as log:
+            call = {"files": [{"content_type": t, "sha256": h} for (t, _), h in zip(files, hashes)], "pages": pages}
+            log.write(json.dumps(call) + "\n")
+        if (self._dir / "unavailable").exists():
+            raise BillReaderUnavailable("throttled")
+        answer = next((SEED_ANSWERS[h] for h in hashes if h in SEED_ANSWERS), UNKNOWN_BILL_ANSWER)
+        return parse_answer(answer, input_tokens=1100 * pages, output_tokens=350, pages=pages)
+
+    def calls(self) -> list[dict]:
+        log = self._dir / "calls.jsonl"
+        if not log.is_file():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]

@@ -105,6 +105,62 @@ class NoWildcardsOnData(unittest.TestCase):
             self.assertTrue((role.permissions_boundary or "").endswith(":policy/wedding-boundary-staging"), name)
 
 
+
+BEDROCK = f"arn:aws:bedrock:{REGION}:{ACCOUNT_ID}:inference-profile"
+INDIA_PROFILE = f"{BEDROCK}/in.anthropic.claude-test-v1:0"
+
+
+def model(region, name="anthropic.claude-test-v1:0"):
+    return f"arn:aws:bedrock:{region}::foundation-model/{name}"
+
+
+class BillReadingOnlyThroughTheIndiaProfile(unittest.TestCase):
+    """ADR-025, Spec 7.2 (#256): Claude only through the India inference profile, whose models run
+    in Mumbai or Hyderabad; never a model called directly, another profile or another region."""
+
+    def setUp(self):
+        self.api = FUNCTION_ROLES["api"]
+
+    def test_the_api_invokes_the_india_profile(self):
+        self.assertTrue(self.api.can("bedrock:InvokeModel", INDIA_PROFILE))
+
+    def test_the_profile_reaches_its_models_in_mumbai_and_hyderabad(self):
+        via_india = {"bedrock:InferenceProfileArn": INDIA_PROFILE}
+        for region in ("ap-south-1", "ap-south-2"):
+            self.assertTrue(self.api.can("bedrock:InvokeModel", model(region), via_india), region)
+
+    def test_no_model_is_called_directly(self):
+        for region in ("ap-south-1", "ap-south-2"):
+            self.assertFalse(self.api.can("bedrock:InvokeModel", model(region)), region)
+
+    def test_no_other_profile_or_region(self):
+        for profile in ("apac", "global", "us", "eu", "jp", "au"):
+            arn = f"{BEDROCK}/{profile}.anthropic.claude-test-v1:0"
+            self.assertFalse(self.api.can("bedrock:InvokeModel", arn), profile)
+            self.assertFalse(
+                self.api.can("bedrock:InvokeModel", model("ap-south-1"), {"bedrock:InferenceProfileArn": arn}), profile
+            )
+        for region in ("ap-southeast-1", "ap-northeast-1", "us-east-1"):
+            via_india = {"bedrock:InferenceProfileArn": INDIA_PROFILE}
+            self.assertFalse(self.api.can("bedrock:InvokeModel", model(region), via_india), region)
+        self.assertFalse(self.api.can("bedrock:InvokeModel", f"{BEDROCK}/in.openai.gpt-test"))
+
+    def test_the_only_bedrock_action_is_invoke_model(self):
+        actions = {a for s in allows(self.api) for a in s.actions if a.startswith("bedrock:")}
+        self.assertEqual(actions, {"bedrock:InvokeModel"})
+        for statement in allows(self.api):
+            if "bedrock:InvokeModel" in statement.actions:
+                for resource in statement.resources:
+                    self.assertRegex(
+                        resource,
+                        r"^arn:aws:bedrock:(ap-south-1:\d{12}:inference-profile/in\.anthropic\.|ap-south-[12]::foundation-model/anthropic\.)",
+                    )
+
+    def test_the_ops_function_never_calls_a_model(self):
+        ops = FUNCTION_ROLES["ops"]
+        self.assertFalse(ops.can("bedrock:InvokeModel", INDIA_PROFILE))
+        self.assertFalse(ops.can("bedrock:InvokeModel", model("ap-south-1"), {"bedrock:InferenceProfileArn": INDIA_PROFILE}))
+
 class SchedulerOnlyInvokesItsTargets(unittest.TestCase):
     def setUp(self):
         self.role = SCHEDULER.role(f"{PREFIX}scheduler")

@@ -123,6 +123,19 @@ resource "aws_ssm_parameter" "google_project_id" {
   }
 }
 
+# Bill Reading (Spec 7.2, #256; ADR-025): Bedrock's India inference profile id (in.anthropic.…),
+# not secret. Written with the placeholder "unset" (the API starts and every bill waits for entry by
+# hand) and set by hand once Claude is enabled on the India profile (#258); never overwritten here.
+resource "aws_ssm_parameter" "bill_reader_profile_id" {
+  name  = "${local.prefix}/bill-reader-profile-id"
+  type  = "String"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -154,6 +167,7 @@ output "entered_by_hand" {
     super_admin        = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
     backup_url         = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
     staging_mailboxes  = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
+    bill_reading       = "${local.prefix}/bill-reader-profile-id (replace the placeholder unset with the India inference profile id, in.anthropic.…)"
     google_translation = "${local.prefix}/google-project-id (replace the placeholder unset) and google-translation-key (SecureString: the service account's JSON key), and both again under ${local.prefix}/ops/"
   }
 }

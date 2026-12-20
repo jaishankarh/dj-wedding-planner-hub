@@ -207,6 +207,13 @@ FIELDS: dict[str, str] = {
     "permission": "permission",
     "stream": "email_stream",
     "logger": "logger",
+    # Bill Reading (Spec 7.2, #256): never what was read, only how the reading went.
+    "provider": "enum",
+    "error_kind": "enum",
+    "files": "count",
+    "pages": "count",
+    "input_tokens": "count",
+    "output_tokens": "count",
 }
 
 

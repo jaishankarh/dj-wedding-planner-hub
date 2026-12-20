@@ -12,6 +12,7 @@ PACKAGE = Path(wedding_api.__file__).parent
 PROVIDER_SDKS = {"boto3", "botocore", "aiobotocore", "google", "googleapiclient", "anthropic", "openai", "sendgrid"}
 ALLOWED = {
     "providers/aws.py",
+    "providers/bedrock.py",  # Bill Reading on Bedrock's India profile (Spec 7.2, #256)
     "providers/google.py",  # Google Cloud Translation (Spec 4.2, #166): google-auth for the token
     "settings.py",
     "deploy_aws.py",  # deploy tooling's AWS adapter (wedding-deploy-run), never imported by the app
