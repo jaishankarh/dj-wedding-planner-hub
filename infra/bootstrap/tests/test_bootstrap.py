@@ -29,9 +29,14 @@ STAGING_BOUNDARY = f"arn:aws:iam::{ACCOUNT_ID}:policy/wedding-boundary-staging"
 PRODUCTION_BOUNDARY = f"arn:aws:iam::{ACCOUNT_ID}:policy/wedding-boundary-production"
 
 
-def sub(workflow: str, ref: str, repo: str = REPO) -> str:
+# GitHub's subject names the owner and repository with their immutable ids in the `repo`
+# claim (seen in the #80 diagnosis), but by name in `job_workflow_ref`.
+REPO_CLAIM = "jaishankarh@7228666/dj-wedding-planner-hub@1495441903"
+
+
+def sub(workflow: str, ref: str, repo: str = REPO, repo_claim: str = REPO_CLAIM) -> str:
     """The subject claim GitHub sends once the repo's template is repo, ref, job_workflow_ref."""
-    return f"repo:{repo}:ref:{ref}:job_workflow_ref:{repo}/.github/workflows/{workflow}@{ref}"
+    return f"repo:{repo_claim}:ref:{ref}:job_workflow_ref:{repo}/.github/workflows/{workflow}@{ref}"
 
 
 def arn(service: str, resource: str, region: str = "ap-south-1") -> str:
@@ -60,7 +65,10 @@ class ProductionTrust(unittest.TestCase):
         self.assertFalse(self.role.trusts(f"repo:{REPO}:ref:{MAIN}"))
 
     def test_refuses_other_repositories_and_audiences(self):
-        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN, "someone/fork")))
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN, "someone/fork", "someone@1/fork@2")))
+        # Same names, other ids: a deleted and recreated repository or account is not trusted.
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN, REPO, "jaishankarh@7228666/dj-wedding-planner-hub@9")))
+        self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN, REPO, "jaishankarh@1/dj-wedding-planner-hub@1495441903")))
         self.assertFalse(self.role.trusts(sub("deploy-production.yml", MAIN), aud="other"))
 
 

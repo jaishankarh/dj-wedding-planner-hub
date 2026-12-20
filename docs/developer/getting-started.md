@@ -86,17 +86,17 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 3. Paste:
 
     ```bash
-    git clone -b spec/5-deploy-pipeline https://github.com/jaishankarh/dj-wedding-planner-hub.git
+    git clone https://github.com/jaishankarh/dj-wedding-planner-hub.git
     cd dj-wedding-planner-hub/infra/bootstrap
     bash cloudshell.sh
     ```
 
     Paste one line at a time: a line pasted while Git is asking for a username is taken as the answer. Git asks for your GitHub username (for example `jaishankarh`, not your email) and a password: paste the token. If it doesn't ask, the repository is public and no token is needed to clone.
 
-    Until PR #76 merges, the bootstrap code is only on branch `spec/5-deploy-pipeline`, hence `-b`. Once it is on `main`, leave `-b spec/5-deploy-pipeline` out.
+    If an older clone is already in CloudShell's home folder, update it instead: `cd dj-wedding-planner-hub && git checkout main && git pull`, then `cd infra/bootstrap && bash cloudshell.sh`.
 4. The script installs OpenTofu into `/tmp` (CloudShell's home folder is too small for its plugins), then shows the AWS account number. Type `yes` if it is the wedding account.
 5. Paste the token again when asked. The input is hidden and the token is not saved.
-6. Read the plan. The first time, it only **creates** resources: 22 of them, and none to destroy. Type `yes` to apply.
+6. Read the plan. The first time, it only **creates** resources: 22 of them, and none to destroy. Type `yes` to apply. On a re-run (as for #80) it shows **0 to add, a few to change** (the roles' trust policies) **and 0 to destroy**; if it wants to destroy anything, type `no` and ask an agent.
 7. The script copies its state to the bucket and prints the outputs (bucket, key, role ARNs). None of them are secret. Paste them into the bootstrap ticket and set them as repository variables (GitHub → Settings → Secrets and variables → Actions → Variables): `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`, `TOFU_STATE_BUCKET`.
 8. Check the subject claim while the token still works:
 
@@ -119,7 +119,7 @@ Done **once per AWS account**, by hand, by the builder or a Tech Deputy. It work
 | Staging deploy role | `wedding-github-deploy-staging` | `deploy-staging.yml` on `main` and `deploy-branch-staging.yml` on any branch. Only `wedding-staging-*` resources, resources tagged `wedding-env = staging`, `staging.` DNS records, and the staging state file. Denied anything named or tagged production and the other state files |
 | Production deploy role | `wedding-github-deploy-production` | `deploy-production.yml` on `refs/heads/main` only. Administrator of the account, but Mumbai only (plus `us-east-1` for CloudFront certificates), cannot change the bootstrap, other roles, or other state files, and cannot create users or access keys |
 | Boundaries | `wedding-boundary-staging`, `wedding-boundary-production` | Every role a deploy creates must carry its environment's boundary, so it can never do more than the deploy |
-| Repo OIDC subject claim | `repo`, `ref`, `job_workflow_ref` | Lets each role's trust name the exact workflow file and branch |
+| Repo OIDC subject claim | `repo`, `ref`, `job_workflow_ref` | Lets each role's trust name the exact workflow file and branch. GitHub's `repo` claim carries the owner's and repository's ids (`repo:jaishankarh@7228666/dj-wedding-planner-hub@1495441903:…`), set by `github_owner_id` and `github_repository_id` in `infra/bootstrap/variables.tf` |
 
 **Rules for the workflows and stacks that use these roles:**
 

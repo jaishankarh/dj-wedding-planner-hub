@@ -6,7 +6,7 @@ sts:AssumeRoleWithWebIdentity"; it never says which subject it saw. A workflow s
 runs this just before the AWS sign-in, so the job log shows the subject GitHub sends
 and whether it matches the role's trust (infra/bootstrap/locals.tf):
 
-    python3 scripts/ci/oidc-subject.py --expect 'repo:<owner>/<repo>:ref:...'
+    python3 scripts/ci/oidc-subject.py --expect 'repo:<owner>@<id>/<repo>@<id>:ref:...'
 
 Prints the non-secret claims (sub, aud, ref, job_workflow_ref) and a verdict. The
 token itself, its signature and every other claim are never printed. Always exits 0:
@@ -54,7 +54,14 @@ def report(claims: dict, expect: str | None) -> list[str]:
     if fnmatch.fnmatchcase(sub, expect):
         return lines + [f"The subject matches the role's trust ({expect})."]
     lines += [f"The subject DOES NOT MATCH the role's trust: {expect}"]
-    if ":job_workflow_ref:" not in sub:
+    sub_repo, expect_repo = sub.split(":ref:")[0], expect.split(":ref:")[0]
+    if ":job_workflow_ref:" in sub and "@" in sub_repo and "@" not in expect_repo:
+        lines.append(
+            "GitHub names the owner and repository with their ids in the `repo` claim "
+            "(repo:<owner>@<id>/<repo>@<id>); the role trusts names only. Put the ids in "
+            "infra/bootstrap (github_owner_id, github_repository_id) and re-run the bootstrap."
+        )
+    elif ":job_workflow_ref:" not in sub:
         lines.append(
             "It is in GitHub's default format, so the repository's OIDC subject claim template "
             '(use_default false; repo, ref, job_workflow_ref) is not applied. Re-run the bootstrap '

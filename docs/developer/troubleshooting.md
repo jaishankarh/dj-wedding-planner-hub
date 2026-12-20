@@ -7,12 +7,13 @@ Problems met while building and running the app, with what fixed them. Add an en
 The AWS deploy roles (`infra/bootstrap`, ADR-027) trust a workflow only if its OIDC subject claim matches exactly, for example, for production:
 
 ```text
-repo:jaishankarh/dj-wedding-planner-hub:ref:refs/heads/main:job_workflow_ref:jaishankarh/dj-wedding-planner-hub/.github/workflows/deploy-production.yml@refs/heads/main
+repo:jaishankarh@7228666/dj-wedding-planner-hub@1495441903:ref:refs/heads/main:job_workflow_ref:jaishankarh/dj-wedding-planner-hub/.github/workflows/deploy-production.yml@refs/heads/main
 ```
 
 **First, read what GitHub sent.** Every job that signs in to AWS has a step **Show the OIDC subject** right before the sign-in (`scripts/ci/oidc-subject.py`, #80). It prints the `sub` claim and the subject the role trusts, never the token, and says whether they match:
 
 - *"DOES NOT MATCH … default format"* (e.g. `sub: repo:<owner>/<repo>:pull_request`, with no `job_workflow_ref`): the repository's subject claim template isn't applied. Set it (RUNBOOK → [Fix the AWS sign-in](../RUNBOOK.md#fix-the-aws-sign-in-oidc-subject-claim)) or re-run the bootstrap.
+- *"DOES NOT MATCH … ids in the `repo` claim"* (`sub: repo:<owner>@<id>/<repo>@<id>:…`): GitHub names the owner and repository by their immutable ids, and the roles trust something else. **Fixed (#80):** on 2026-12-20 the roles trusted `repo:<owner>/<repo>` while GitHub sent the ids, so every AWS sign-in was refused; `infra/bootstrap` now builds the `repo` part from `github_owner_id` and `github_repository_id` (`gh api repos/<owner>/<repo> --jq '.owner.id, .id'`). If the ids ever change (the repository moved, or was recreated), update those variables and re-run the bootstrap.
 - *"matches"* yet the sign-in fails: the AWS side differs from `infra/bootstrap/`: the role's trust policy or the identity provider. Re-run the bootstrap.
 
 Usual causes:
