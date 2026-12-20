@@ -5,6 +5,14 @@ A staff route says what it needs with a dependency:
     @router.get("/api/things")
     def things(user=Depends(require("manage_things"))): ...
 
+A route about one Household (`{household_id}` in its path) that needs a Household-scoped Permission
+uses `require_household("manage_households")` instead (Spec 2.2, #126): 401, the fixed 403 without
+the Permission, and `404 {"error": "not_found"}` (identical to a Household that isn't there) when the
+Household is outside the person's reach, logged as `household refused` with the User id, the
+Permission, the route template and the Household id only. The inventory fails a `{household_id}`
+route that asks a Household-scoped Permission through plain `require`. List routes use `require`
+and join `access.reach(user, name).clause()` into their query.
+
 `require_any("a", "b")` passes when the person holds either (Spec 3.1: proposing a Schedule Change).
 
 `require` answers 401 (bare, as `/api/auth/me` does) when nobody is signed in, and 403 with a fixed
@@ -28,9 +36,11 @@ from fastapi.responses import JSONResponse
 
 from . import logs
 from .auth import COOKIE, NotSignedIn
-from .permissions import SUPER_ADMIN
+from .permissions import REGISTRY, SUPER_ADMIN
 
 
+NOT_FOUND_BODY = {"error": "not_found"}
+HOUSEHOLD_PARAM = "{household_id}"
 FORBIDDEN_BODY = {"error": "forbidden", "message": "You don't have permission to do this."}
 
 # (METHOD, path template) pairs. A new public route is a visible decision made here.
@@ -132,6 +142,37 @@ def require(permission: str, scope: str | None = None):
     return Depends(check)
 
 
+def require_household(permission: str):
+    """A dependency for a route about one Household: the signed-in User, or 401 / the fixed 403 / 404.
+
+    The Household is the path's `household_id`. Outside the person's reach (the one access check)
+    answers exactly like a Household that doesn't exist, so ids can't be probed. An id that isn't a
+    UUID is left to the handler, which answers 404 too."""
+    entry = REGISTRY.get(permission)
+    if entry is None or not entry.household_scoped:
+        raise ValueError(f"{permission!r} is not a Household-scoped Permission")
+
+    def check(request: Request, household_id: str):
+        user = signed_in_user(request)
+        access = request.app.state.access
+        if not access.may(user, permission):
+            refuse(request, user, permission)
+            raise Forbidden
+        hid = parse_uuid(household_id)
+        if hid is not None and not access.may(user, permission, household=hid):
+            route = request.scope.get("route")
+            logs.event(
+                "household refused", level="warning", user=user.id, permission=permission,
+                route=getattr(route, "path", "unmatched"), household=hid,
+            )
+            raise OutsideReach
+        return user
+
+    check.required_permission = permission  # what the inventory looks for
+    check.household_scoped = True
+    return Depends(check)
+
+
 def require_any(*permissions: str):
     """A dependency: the signed-in User if they hold any one of these Permissions, or 401 / the fixed 403.
 
@@ -177,6 +218,39 @@ class Forbidden(Exception):
 
 def forbidden_response(request: Request, exc: Forbidden) -> JSONResponse:
     return JSONResponse(FORBIDDEN_BODY, status_code=403)
+
+
+class OutsideReach(Exception):
+    pass
+
+
+def outside_reach_response(request: Request, exc: OutsideReach) -> JSONResponse:
+    return JSONResponse(NOT_FOUND_BODY, status_code=404)
+
+
+def _scoped_checks(dependant) -> list:
+    """The access dependencies of a route (with their nested ones)."""
+    found = []
+    for dep in dependant.dependencies:
+        if hasattr(dep.call, "required_permission"):
+            found.append(dep.call)
+        found += _scoped_checks(dep)
+    return found
+
+
+def household_routes(app: FastAPI) -> list[tuple[str, str]]:
+    """(METHOD, path) of every route that asks a Household-scoped Permission: by Household
+    (`require_household`) or as a list (`require` on a Household-scoped Permission). The staff
+    cross-Household catalogue (api/tests/cross_household.py) must cover each."""
+    found = []
+    for route in _flat_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is None:
+            continue
+        names = [n for c in _scoped_checks(dependant) for n in getattr(c, "required_permissions", (c.required_permission,))]
+        if any(REGISTRY[n].household_scoped for n in names if n in REGISTRY):
+            found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
+    return found
 
 
 def _declares_permission(dependant) -> bool:
@@ -226,6 +300,12 @@ def undeclared_routes(app: FastAPI) -> list[str]:
             continue
         boss_only = _uses_super_admin_check(dependant)
         takes_link = _takes_link_scope(dependant)
+        if HOUSEHOLD_PARAM in route.path and any(
+            n in REGISTRY and REGISTRY[n].household_scoped and not getattr(c, "household_scoped", False)
+            for c in _scoped_checks(dependant) for n in getattr(c, "required_permissions", (c.required_permission,))
+        ):
+            missing += [f"{m} {route.path}: a Household route must use require_household" for m in sorted(route.methods - {"HEAD", "OPTIONS"})]
+            continue
         if _declares_permission(dependant) and not boss_only and not takes_link:
             continue
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):

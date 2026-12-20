@@ -190,6 +190,7 @@ FIELDS: dict[str, str] = {
     "person": "id",  # the User it was done to
     "id": "id",  # the row the event made or changed
     "rsvp_request": "id",
+    "household": "id",  # the Household a refusal or planning event is about (Spec 2.2)
     "kind": "enum",  # an Override kind
     "target": "id",  # the person (or item) an Override is about
     "role": "enum",

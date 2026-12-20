@@ -154,6 +154,19 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
 
+### Who sees which Households
+
+**What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.
+
+**Who sees what:**
+
+- You (an Admin) and the Super Admin see **every accepted Household**, through the Permission **Reach every Household** that every Admin has.
+- An Inviter sees only their **Circle**: the Households accepted under them (and, later, their own family and any an Admin adds for them).
+- A Household that is only **proposed** (not accepted yet), or was rejected or withdrawn, is in nobody's list, search or Household screen; it appears only in the proposal screens.
+- A Household you add yourself with **Add a Household** is accepted under you straight away: you are its Proposer.
+
+**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: ask the Super Admin (or, once Circles arrive, add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
+
 ### Guest details: Diet, Food Needs, Access Needs and Staff Notes
 
 **What it's for:** so that caterers' counts, rooms, cabs and pickups can later plan for each Guest: what they eat, any food needs, any help getting about, and a short practical note for the team.

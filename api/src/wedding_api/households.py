@@ -14,6 +14,13 @@
     households.update_contact(actor_id, household_id, contact_id, body) -> Household
     households.remove_contact(actor_id, household_id, contact_id, body) -> Household
     households.lookup(kind, raw_value)                        -> [{id, name}] (the contact lookup)
+    households.within(reach)                                  -> the same, limited to a Reach (access.py)
+
+Planning (Spec 2.2, #126): everything here is about **accepted** Households only; a Proposed,
+Rejected or Withdrawn one is not found, listed, looked up or named as sharing a Contact. A Household
+created here is proposed and accepted by its creator in one step (its Proposer). `within(reach)`
+returns a view whose search, reads and "shared with" lists are limited to the caller's reach, as a
+condition joined into each query; routes always call through it.
 
 Every write runs in one transaction that also appends a `household_history` row per change
 (actor, how, action, fields with old and new values). Later specs (2.2-2.4, 4.3) call this module
@@ -50,6 +57,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
 from . import planning_settings
+from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
 from .home_location import InvalidLocation, parse_home_location
@@ -374,14 +382,26 @@ def _shown(kind: str, value: dict) -> dict:
     return {"value": value.get("value")} if kind != "postal" else {f: value.get(f) for f in POSTAL_FIELDS}
 
 
+def _person(user_id, name) -> dict | None:
+    return {"id": str(user_id), "name": name} if user_id else None
+
+
 def _warnings(unreachable, over_cap) -> list[str]:
     return (["unreachable_on_preferred_channel"] if unreachable else []) + (["over_size_cap"] if over_cap else [])
 
 
+ACCEPTED_SQL = "planning_status = 'accepted'"
+
+
 class Households:
-    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], reach: Reach | None = None):
         self._engine = engine
         self._clock = clock
+        self._reach = reach or Reach(every=True)
+
+    def within(self, reach: Reach) -> Households:
+        """This module limited to `reach`: searches, reads and shared-Contact lists see only it."""
+        return Households(self._engine, self._clock, reach)
 
     # --- writes ---------------------------------------------------------------------------------
 
@@ -413,9 +433,9 @@ class Households:
             conn.execute(
                 sa.text(
                     "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-                    " home_lat, home_lng, created_by, created_at, updated_at)"
+                    " home_lat, home_lng, created_by, created_at, updated_at, planning_status, proposer_id, accepted_by, accepted_at)"
                     " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
-                    " :home_lat, :home_lng, :actor, :now, :now)"
+                    " :home_lat, :home_lng, :actor, :now, :now, 'accepted', :actor, :actor, :now)"
                 ),
                 {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
             )
@@ -544,7 +564,7 @@ class Households:
         now = self._clock()
         with self._engine.begin() as conn:
             row = conn.execute(
-                sa.text("SELECT removed_at FROM households WHERE id = :id FOR UPDATE"), {"id": household_id}
+                sa.text(f"SELECT removed_at FROM households WHERE id = :id AND {ACCEPTED_SQL} FOR UPDATE"), {"id": household_id}
             ).one_or_none()
             if row is None:
                 raise NotFound
@@ -724,14 +744,18 @@ class Households:
     # --- reads ----------------------------------------------------------------------------------
 
     def get(self, household_id: uuid.UUID) -> dict | None:
+        reach_sql, reach_params = self._reach.clause("h")
         with self._engine.connect() as conn:
             row = conn.execute(
                 sa.text(
-                    "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng,"
-                    " created_at, removed_at,"
-                    f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h WHERE id = :id"
+                    "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city, h.home_lat,"
+                    " h.home_lng, h.created_at, h.removed_at, h.planning_status, h.proposer_id, p.name AS proposer_name,"
+                    " h.accepted_at, h.accepted_by, a.name AS accepted_by_name,"
+                    f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h"
+                    " LEFT JOIN users p ON p.id = h.proposer_id LEFT JOIN users a ON a.id = h.accepted_by"
+                    f" WHERE h.id = :id AND {reach_sql}"
                 ),
-                {"id": household_id},
+                {"id": household_id, **reach_params},
             ).one_or_none()
             if row is None:
                 return None
@@ -745,7 +769,7 @@ class Households:
                 ),
                 {"id": household_id},
             ).all()
-            contacts = self._contacts(conn, household_id)
+            contacts = self._contacts(conn, household_id, self._reach)
             edges, reference = self._bands_and_reference(conn)
         return {
             "id": str(row.id),
@@ -757,6 +781,9 @@ class Households:
             "home_location": _stored_location(row),
             "created_at": _iso(row.created_at),
             "removed": row.removed_at is not None,
+            "planning_status": row.planning_status,
+            "proposer": _person(row.proposer_id, row.proposer_name),
+            "accepted": {"by": _person(row.accepted_by, row.accepted_by_name), "at": _iso(row.accepted_at)},
             "guests": [
                 {
                     "id": str(g.id),
@@ -800,8 +827,9 @@ class Households:
         if offset < 0:
             errors["offset"] = "invalid_offset"
         _check(errors)
-        where = ["h.removed_at IS NULL"]
-        params: dict = {"limit": limit, "offset": offset}
+        reach_sql, reach_params = self._reach.clause("h")
+        where = ["h.removed_at IS NULL", reach_sql]
+        params: dict = {"limit": limit, "offset": offset, **reach_params}
         if q and q.strip():
             params["q"] = "%" + q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             matches = [
@@ -834,6 +862,7 @@ class Households:
             rows = conn.execute(
                 sa.text(
                     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city,"
+                    " h.proposer_id, (SELECT u.name FROM users u WHERE u.id = h.proposer_id) AS proposer_name,"
                     " count(g.id) FILTER (WHERE g.side = 'bride') AS bride,"
                     " count(g.id) FILTER (WHERE g.side = 'groom') AS groom,"
                     f" bool_or({UNREACHABLE_SQL}) AS unreachable, bool_or({OVER_CAP_SQL}) AS over_cap"
@@ -851,6 +880,7 @@ class Households:
                     "preferred_language": r.preferred_language,
                     "preferred_channel": r.preferred_channel,
                     "home_city": r.home_city,
+                    "proposer": _person(r.proposer_id, r.proposer_name),
                     "guest_count": r.bride + r.groom,
                     "sides": {"bride": r.bride, "groom": r.groom},
                     "warnings": _warnings(r.unreachable, r.over_cap),
@@ -870,14 +900,15 @@ class Households:
             return []
         if value is None:
             return []
+        reach_sql, reach_params = self._reach.clause("h")
         with self._engine.connect() as conn:
             rows = conn.execute(
                 sa.text(
                     "SELECT h.id, h.name FROM contacts c JOIN household_contacts hc ON hc.contact_id = c.id AND hc.removed_at IS NULL"
                     " JOIN households h ON h.id = hc.household_id AND h.removed_at IS NULL"
-                    " WHERE c.kind = :kind AND c.value = :value ORDER BY lower(h.name), h.id"
+                    f" WHERE c.kind = :kind AND c.value = :value AND {reach_sql} ORDER BY lower(h.name), h.id"
                 ),
-                {"kind": kind, "value": value},
+                {"kind": kind, "value": value, **reach_params},
             ).all()
         return [{"id": str(r.id), "name": r.name} for r in rows]
 
@@ -886,7 +917,9 @@ class Households:
         if not (1 <= limit <= PAGE_MAX) or offset < 0:
             raise Invalid({"limit": "invalid_limit"} if not (1 <= limit <= PAGE_MAX) else {"offset": "invalid_offset"})
         with self._engine.connect() as conn:
-            if conn.execute(sa.text("SELECT 1 FROM households WHERE id = :id"), {"id": household_id}).first() is None:
+            reach_sql, reach_params = self._reach.clause("h")
+            found = conn.execute(sa.text(f"SELECT 1 FROM households h WHERE h.id = :id AND {reach_sql}"), {"id": household_id, **reach_params})
+            if found.first() is None:
                 raise NotFound
             total = conn.execute(
                 sa.text("SELECT count(*) FROM household_history WHERE household_id = :id"), {"id": household_id}
@@ -924,7 +957,7 @@ class Households:
         row = conn.execute(
             sa.text(
                 "SELECT name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng"
-                " FROM households WHERE id = :id AND removed_at IS NULL FOR UPDATE"
+                f" FROM households WHERE id = :id AND removed_at IS NULL AND {ACCEPTED_SQL} FOR UPDATE"
             ),
             {"id": household_id},
         ).one_or_none()
@@ -933,9 +966,10 @@ class Households:
         return row
 
     @staticmethod
-    def _contacts(conn: sa.Connection, household_id: uuid.UUID) -> list[dict]:
+    def _contacts(conn: sa.Connection, household_id: uuid.UUID, reach: Reach) -> list[dict]:
         """This Household's live Contacts (phones, emails, postal; by value), each with the other
-        live Households that share it."""
+        live Households within `reach` that share it (never a Proposed one, never one outside reach)."""
+        reach_sql, reach_params = reach.clause("h")
         rows = conn.execute(
             sa.text(
                 "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, c.country, hc.owner_guest_id"
@@ -951,9 +985,9 @@ class Households:
                 sa.text(
                     "SELECT hc.contact_id, h.id, h.name FROM household_contacts hc JOIN households h ON h.id = hc.household_id"
                     " WHERE hc.contact_id = ANY(:ids) AND hc.household_id <> :id AND hc.removed_at IS NULL"
-                    " AND h.removed_at IS NULL ORDER BY lower(h.name), h.id"
+                    f" AND h.removed_at IS NULL AND {reach_sql} ORDER BY lower(h.name), h.id"
                 ),
-                {"ids": [r.id for r in rows], "id": household_id},
+                {"ids": [r.id for r in rows], "id": household_id, **reach_params},
             ):
                 shared.setdefault(r.contact_id, []).append({"id": str(r.id), "name": r.name})
         return [

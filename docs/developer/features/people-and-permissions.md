@@ -38,6 +38,7 @@ Web: `web/src/People.tsx` at `/people` (Super Admin; linked from Home): the list
 1. Register the Permission in `permissions.py` (name, group, description, who may grant, scope, default Roles).
 2. Put `user=require("<name>")` on the route. A route that needs nothing is added to `PUBLIC` or `SIGNED_IN_ONLY` in `route_policy.py`, in the same change. A route reached with a Magic Link goes in `MAGIC_LINK`, takes `Depends(link_scope)` and gets a cross-Household catalogue entry ([magic-links.md](magic-links.md#the-cross-household-test-catalogue)).
 3. Add a test that a User without it gets `403` and no data. The inventory test fails the build otherwise.
+4. A Permission about Households is registered `household_scoped=True`; its routes use `require_household` (one Household) or join `access.reach(user, name).clause()` (lists), and get a staff cross-Household catalogue entry. See [Household reach](#household-reach-spec-22-126).
 
 ## Tests
 
@@ -209,3 +210,7 @@ Two Permissions in the group **Guests' languages**, registered in `permissions.p
 
 Tests: `api/tests/test_translation_edit.py` (registration and defaults, every staff Role may correct by default, signed out `401` on every route, taking a Role out gives its people the fixed `403`, a revoked grant takes it from one person, only `manage_permissions` changes the rule, legal strings); `test_people.py` and `test_my_access.py` now expect `edit_translations` in the Inviter and Coordinator bundles.
 
+
+### Household reach (Spec 2.2, #126)
+
+The one access check also answers **for a Household**. A Permission registered `household_scoped=True` (`manage_households`, `fix_contacts`) holds only for the Households within the person's **Reach**: every accepted Household with **Reach every Household** (`reach_every_household`, Admin Role default, granted only by the Super Admin), otherwise their Circle. `access.may(user, name, household=H)` checks one; `access.reach(user, name)` returns a `Reach` whose `clause(alias)` callers join into their query. `route_policy.require_household(name)` answers `404 not_found` outside reach, exactly like a missing Household, and logs `household refused` with ids only. Read fresh on every request. Details, data and tests: [proposals-and-circles.md](proposals-and-circles.md#household-reach-126).

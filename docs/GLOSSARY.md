@@ -64,6 +64,10 @@ A family member who accepts proposals and manages guests, Invitations and bookin
 **Inviter**:
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
 
+**Reach**:
+The Households a staff person can see and act on for a Permission: every accepted Household for a holder of Reach every Household, otherwise their Circle. Answered only by the one staff access check; a Household outside it answers "not found", exactly like one that doesn't exist. Proposed, Rejected and Withdrawn Households are in nobody's Reach.
+_Avoid_: visibility scope, my Households
+
 **Reporting Admin**:
 The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.
 _Avoid_: Manager, supervisor

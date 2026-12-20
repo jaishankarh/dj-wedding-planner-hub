@@ -7,7 +7,8 @@ Ids and timestamps are fixed, so a second run adds nothing (`ON CONFLICT DO NOTH
 `reset-and-seed` reproduces identical rows. The creator is the Super Admin found by Role (none yet
 in staging before `ensure-super-admin`: left blank). Writes the tables directly, like every seed
 step, because it must be idempotent with fixed ids; the app's writes go through `households.py`.
-Never commits. Contacts (#136) come from `seed_data.household_contacts`: one `contacts` row per
+Never commits. Each Household is accepted under the seeded staff person `seed_data.household_proposers`
+names (Spec 2.2, #126; the Known Seed Guest's under `inviter-1`). Contacts (#136) come from `seed_data.household_contacts`: one `contacts` row per
 phone or email value (ids from the value, so the shared phone is one row) and one link each,
 with a "contact added" history entry. Postal addresses carry their country (one is abroad);
 some Households have a Home location (`seed_data.home_locations`), in their "created" entry. Guest details (#138) come from `seed_data.guest_details`:
@@ -23,7 +24,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
-from .seed_data import SEED_NAMESPACE, build_cast, full_household_guests, guest_ages, guest_details, home_locations, household_contacts, household_details
+from .seed_data import SEED_NAMESPACE, build_cast, household_proposers, staff_id, full_household_guests, guest_ages, guest_details, home_locations, household_contacts, household_details
 
 SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so real changes sort after it
 
@@ -34,6 +35,7 @@ def households_step(conn: sa.Connection, ctx) -> None:
     extras = guest_details(cast)
     ages = guest_ages(cast)
     pins = home_locations(cast)
+    proposers = household_proposers(cast)
     boss = conn.execute(sa.text("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1")).scalar()
     households, guests, history = [], [], []
     for household in cast.households:
@@ -42,6 +44,8 @@ def households_step(conn: sa.Connection, ctx) -> None:
             {
                 "id": household.id, "name": d.name, "side": household.side, "language": d.preferred_language,
                 "channel": d.preferred_channel, "city": household.city, "by": boss, "at": SEEDED_AT,
+                # The roster's Super Admin isn't seeded in staging: the real one (if any yet) stands in.
+                "proposer": boss if proposers[household.key] == "super-admin" else staff_id(proposers[household.key]),
                 "lat": pins[household.key][0] if household.key in pins else None,
                 "lng": pins[household.key][1] if household.key in pins else None,
             }
@@ -119,8 +123,9 @@ def households_step(conn: sa.Connection, ctx) -> None:
     conn.execute(
         sa.text(
             "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-            " home_lat, home_lng, created_by, created_at, updated_at)"
-            " VALUES (:id, :name, :side, :language, :channel, :city, :lat, :lng, :by, :at, :at) ON CONFLICT DO NOTHING"
+            " home_lat, home_lng, created_by, created_at, updated_at, planning_status, proposer_id, accepted_by, accepted_at)"
+            " VALUES (:id, :name, :side, :language, :channel, :city, :lat, :lng, :by, :at, :at,"
+            " 'accepted', :proposer, :proposer, :at) ON CONFLICT DO NOTHING"
         ),
         households,
     )

@@ -4,6 +4,7 @@ and the chain upgrades cleanly from an empty database."""
 import textwrap
 
 import pytest
+import sqlalchemy as sa
 
 from wedding_api import ops
 from wedding_api.db import MIGRATIONS_DIR, script_directory
@@ -318,4 +319,32 @@ def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_re
     ):
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)
+    engine.dispose()
+
+
+def test_the_planning_status_revision_backfills_existing_households_as_accepted_by_their_creator(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0016")
+    admin = "00000000-0000-0000-0000-000000000001"
+    query(empty_db, f"INSERT INTO users (id, name, email, role) VALUES ('{admin}', 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, f"INSERT INTO households (id, name, default_side, created_by) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride', '{admin}')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT planning_status, proposer_id::text, accepted_by::text, accepted_at IS NOT NULL FROM households") == [
+        ("accepted", admin, admin, True)
+    ]
+    # The previous API version inserts without the new columns: still an accepted Household.
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES (gen_random_uuid(), 'H2', 'groom')")
+    assert query(empty_db, "SELECT count(*) FROM households WHERE planning_status = 'accepted'") == [(2,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0017")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "INSERT INTO households (id, name, default_side, planning_status) VALUES (gen_random_uuid(), 'H', 'bride', 'maybe')")
     engine.dispose()

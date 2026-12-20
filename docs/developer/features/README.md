@@ -27,6 +27,7 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [magic-links.md](magic-links.md): the one Magic Link check (tokens, `magic_links`, the `link_scope` dependency, `GET /api/link`), the cross-Household test catalogue and how later specs add entries, `wedding-ops issue-link`, the `/h` and `/g` landing.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
 - [households.md](households.md): Households and their Guests (Spec 2.1): the Households module (the only writer), the data model with Contacts, the endpoints, the Household history, the screens.
+- [proposals-and-circles.md](proposals-and-circles.md): Household reach in the one staff access check (`may(..., household=)`, `reach()`, `require_household`), planning status and Proposers, the staff cross-Household catalogue; later Proposals, the Acceptance Queue, Quotas, merging and Circles (Spec 2.2).
 - [super-admin-settings.md](super-admin-settings.md): the planning rules (Household Size Cap, Age Group bands, Invitation Quotas), the settings service later specs call, its history (Spec 1.2).
 - [super-admin-override.md](super-admin-override.md): Super Admin Override: the Override registry, the lock check, `SUPER_ADMIN_ONLY` routes, lifting, the marker (Spec 1.2).
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
