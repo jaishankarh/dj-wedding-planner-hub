@@ -22,6 +22,7 @@ from .grants_routes import grants_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp_access import rsvp_access_router
+from .overrides import overrides_router
 from .people import people_router
 from .planning_settings import settings_router
 from .providers.registry import build_providers
@@ -85,6 +86,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
         api.include_router(settings_router(engine))
+        api.include_router(overrides_router(engine))
 
     @api.get("/api/health")
     def health():

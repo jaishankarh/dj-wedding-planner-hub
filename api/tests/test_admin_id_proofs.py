@@ -165,7 +165,7 @@ def test_an_admin_sees_the_staff_directory(make_client):
     inviter = next(p for p in body["people"] if p["id"] == pid("inviter-1"))
     assert inviter["role"] == "inviter"
     assert inviter["reports_to"] == pid("admin-1") and inviter["reports_to_name"]
-    assert set(inviter) == {"id", "name", "role", "reports_to", "reports_to_name"}
+    assert set(inviter) == {"id", "name", "role", "reports_to", "reports_to_name", "override"}  # the Super Admin Override marker (Spec 1.2), never a reason
 
 
 def test_an_admin_sees_the_holders_of_view_id_proofs_and_can_use_them_to_revoke(make_client):

@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import grants, role_defaults
+from .override_lock import OVERRIDDEN_BODY
 from .permissions import REGISTRY, ROLES, SUPER_ADMIN
 from .route_policy import parse_uuid, refuse, require, signed_in_user
 
@@ -42,6 +43,8 @@ class Revocation(BaseModel):
 def _refusal(request: Request, user, error: grants.GrantError, what: str) -> JSONResponse:
     if error.status == 403:
         return refuse(request, user, what)
+    if error.code == "overridden":
+        return JSONResponse(OVERRIDDEN_BODY, status_code=409)
     return JSONResponse({"error": error.code}, status_code=error.status)
 
 

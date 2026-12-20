@@ -315,3 +315,28 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *"The Size Cap must be between 1 and 50."*: nothing was saved. Type a number in that range.
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
+
+## Overriding a value (Super Admin Override)
+
+**What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).
+
+**Who can do it:** only you. Override is not a Permission: it can't be given to anyone, and nobody else sees the button.
+
+**Steps**
+
+1. On the home screen tap **ID Proofs access** and find the person under **Staff directory**.
+2. Tap **Override**. Choose **Not held**, **Held, all hotels** or **Held, chosen hotels** (then type the hotel identifiers, separated by commas). Add a reason if you like (up to 200 characters; only you ever see it). Tap **Save override**.
+3. The change happens at once (the Grant history shows it as given or taken away by you) and the person shows **Set by the Super Admin**. An Admin can no longer give or take away their View ID Proofs.
+4. To correct yourself, tap **Change**: it stays overridden. Your ordinary **Give access** and **Revoke** still work for you too, but only **Override** locks the value.
+
+### Lifting an override
+
+1. Find the person (marked **Set by the Super Admin**) and tap **Lift**, then **Confirm lift**.
+2. The value stays exactly as it is; Admins can give or take it away again from their next tap.
+
+**If something goes wrong**
+
+- *"That person is already overridden. Change it instead."*: tap **Change**.
+- *"That override was already lifted."*: you or another tab lifted it. Reload.
+- *"Give at least one hotel identifier"*: you chose chosen hotels without typing any.
+- *"That person is deactivated"*: reactivate them first if they should hold it.

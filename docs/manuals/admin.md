@@ -143,3 +143,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **Steps:** tap **My access** on the home screen and scroll to **Planning rules**. It shows the current number every time you open it.
 
 **If something goes wrong:** *the number changed*: the Super Admin changed it, and lowering it never removes anyone already in a Household; it only stops a Household above it adding more. Ask the Super Admin if you think it's wrong.
+
+## When the Super Admin set someone's View ID Proofs
+
+**What it's for:** the Super Admin can make the final decision about one person's View ID Proofs (a Super Admin Override). Their name then shows **Set by the Super Admin** with the date, on **ID Proofs access**.
+
+**Who can change it:** only the Super Admin. You see the marker; you don't see why.
+
+**Steps:** nothing to do. For that person, **Revoke** is hidden and they aren't offered under **Give View ID Proofs**. When the Super Admin lifts the override, the marker goes and you can give or take it away again as usual.
+
+**If something goes wrong:** *"The Super Admin set this. Only they can change it."*: the Super Admin overrode it while your screen was open. Reload; ask the Super Admin if it needs to change.

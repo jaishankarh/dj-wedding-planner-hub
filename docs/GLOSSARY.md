@@ -78,7 +78,10 @@ One Permission given to one person by someone allowed to give it, with an option
 _Avoid_: Assignment, role upgrade
 
 **Super Admin Override**:
-The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it.
+The Super Admin changing a value anyone else set. The value becomes read-only to everyone else, marked as set by the Super Admin, until the Super Admin lifts the override. Not a Permission: no one else can ever hold it. It is a deliberate action: the Super Admin's ordinary edits don't lock anything. The Super Admin may change an overridden value again without lifting it. To **Lift** an override is the Super Admin ending it: the value stays as it is (the earlier one is not put back) and becomes editable again by whoever normally may edit it. Every override, change and lift is kept in the override history.
+
+**Override registry**:
+Every value the Super Admin can override, listed once with its plain-English label, how it is read and set, and the routes that write it. A value not in it can't be overridden. The first is a person's View ID Proofs; later slices add theirs (approvals, bookings, Bearing Sides, Headcounts, Exclusions, Expense amounts).
 
 **Enter RSVPs**:
 The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
