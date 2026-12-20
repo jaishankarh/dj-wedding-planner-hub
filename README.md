@@ -10,7 +10,7 @@ All real Guest data stays in Mumbai: the app on AWS (`ap-south-1`) and the datab
 flowchart LR
   subgraph People
     G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
-    S["Admins, Inviters, Coordinators<br/>web app; Coordinators also the Android app"]
+    S["Admins, Inviters, Coordinators<br/>web app, installable on phones"]
     V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
   end
 
