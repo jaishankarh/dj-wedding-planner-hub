@@ -8,7 +8,7 @@
 # Optional: IMAGE_CHECK_PORT (default 18080), IMAGE_TAG (default wedding-api:check),
 # PYTHON_IMAGE and ADAPTER_IMAGE (build args; see api/Dockerfile).
 #
-# It checks: the image builds; it carries the adapter, no test or docs file and no
+# It checks: the image builds; it carries the adapter, no pip, no test or docs file and no
 # AWS credential; the ops command (wedding_api.ops_lambda.handler) answers `migrate`
 # and `reset-and-seed` with the same reports as the `wedding-ops` CLI and fails an
 # unknown command with 500; and the default command serves /api/health from the
@@ -44,7 +44,9 @@ env_names="$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{
 if grep -Eiq '^(AWS_(ACCESS|SECRET|SESSION)|[A-Z_]*(KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL))=' <<< "$env_names"; then
   fail "the image's environment holds a credential"
 fi
-ok "image carries the adapter, no tests, docs, .git or credential"
+docker run --rm --entrypoint sh "$tag" -c '! python -m pip --version > /dev/null 2>&1 && ! command -v pip > /dev/null' \
+  || fail "the image still has pip (the final stage uninstalls it, #154)"
+ok "image carries the adapter, no pip, no tests, docs, .git or credential"
 
 run() {  # run <command...>: start the image on the host network, wait for its port
   stop

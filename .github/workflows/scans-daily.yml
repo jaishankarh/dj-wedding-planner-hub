@@ -1,0 +1,87 @@
+# Scans daily on main (Spec 0.2, #154): the dependency-scan, image-scan and secret-scan
+# jobs of ci.yml, unchanged, once a day, so a vulnerability published after main's tip was
+# tested is still noticed. The check runs land on main's tip under the same names, so the
+# Deploy Plan reads the newest result: a new finding stops Deploy production of that
+# commit until it is fixed, accepted (security/accepted-findings.yaml) or forced. A failure
+# shows in GitHub Actions only; no issue is opened. api/tests/test_scan_workflows.py keeps
+# these jobs equal to ci.yml's. Scheduled runs always use main. There is deliberately no
+# workflow_dispatch: a run started on another branch would put its results on that
+# branch's commit, which can be main's tip too. To scan again, re-run the latest run.
+name: Scans daily
+
+on:
+  schedule:
+    - cron: "41 0 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scans-daily
+  cancel-in-progress: true
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
+jobs:
+  dependency-scan:
+    name: dependency-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scanners/bin
+          key: scanners-${{ runner.os }}-${{ hashFiles('scripts/dev/scan.sh') }}
+      - name: Python and Node dependencies (Trivy)
+        env:
+          SCANNERS_DIR: ${{ runner.temp }}/scanners
+        run: scripts/dev/scan.sh dependency
+
+  image-scan:
+    name: image-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scanners/bin
+          key: scanners-${{ runner.os }}-${{ hashFiles('scripts/dev/scan.sh') }}
+      - name: Every image CI builds (Trivy)
+        env:
+          SCANNERS_DIR: ${{ runner.temp }}/scanners
+        run: scripts/dev/scan.sh image
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scanners/bin
+          key: scanners-${{ runner.os }}-${{ hashFiles('scripts/dev/scan.sh') }}
+      - name: The full git history (gitleaks)
+        env:
+          SCANNERS_DIR: ${{ runner.temp }}/scanners
+        run: scripts/dev/scan.sh secret
