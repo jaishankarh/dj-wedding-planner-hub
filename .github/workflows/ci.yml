@@ -89,8 +89,8 @@ jobs:
       - run: npm test
 
   # Builds the API image (api/Dockerfile) and checks it against PostgreSQL 16: the ops
-  # command migrates and seeds, the default command serves /api/health (#100). Not a
-  # required check yet (#105 decides): REQUIRED_CHECKS names the five jobs of Spec 0.1.
+  # command migrates and seeds, the default command serves /api/health (#100). A required
+  # check since #105.
   api-image:
     name: api-image
     runs-on: ubuntu-24.04
@@ -111,8 +111,8 @@ jobs:
         run: api/image-check.sh
 
   # Both docs builds are strict (a broken link fails) and their tests check the staff
-  # build's search index holds no restricted text (ADR-026, Spec 0.4 #89). Not a required
-  # check yet: the Deploy Plan's REQUIRED_CHECKS names the five jobs of Spec 0.1.
+  # build's search index holds no restricted text (ADR-026, Spec 0.4 #89). A required
+  # check since #105.
   docs-build:
     name: docs-build
     runs-on: ubuntu-24.04
@@ -150,6 +150,48 @@ jobs:
       - name: Playwright end-to-end tests against the dev stack
         working-directory: web
         run: npm run e2e
+
+  # The Release in production keeps working on this commit's schema (#110, ADR-020): the
+  # Release's database is migrated and seeded by its own code, then this commit's migrations
+  # run, then the Release's own smoke (wedding-release-compat smoke) runs against it.
+  # Production's address is a repository variable (CI has no AWS role); empty means no
+  # production stack yet, and the check passes with a note in the job summary.
+  release-compat:
+    name: release-compat
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - run: uv sync --frozen
+      - name: Find the Release in production
+        id: find
+        env:
+          PRODUCTION_BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
+        run: |
+          uv run --frozen wedding-release-compat find --base-url "$PRODUCTION_BASE_URL" --summary "$GITHUB_STEP_SUMMARY" > release.json
+          echo "release=$(jq -r '.release // empty' release.json)" >> "$GITHUB_OUTPUT"
+      - name: Check out the Release
+        if: steps.find.outputs.release != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.find.outputs.release }}
+          path: release-checkout
+      - name: The Release's smoke against this commit's schema
+        if: steps.find.outputs.release != ''
+        env:
+          RELEASE: ${{ steps.find.outputs.release }}
+          RELEASE_COMPAT_ADMIN_URL: postgresql://postgres@127.0.0.1:5432/postgres
+        run: scripts/dev/release-compat.sh --release-dir release-checkout --release "$RELEASE"
 
   tofu-validate:
     name: tofu-validate

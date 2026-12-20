@@ -42,6 +42,22 @@ Usual causes:
 
 Re-running the smoke check by hand is always safe: it only reads.
 
+## CI: `release-compat` fails
+
+**What it means:** the Release now in production would break on this commit's schema. Deploying it would break production during the deploy (the old API runs on the new schema until `switch-api`) and make a rollback impossible. The job log names the failing checks, e.g. `FAIL GET /api/people: HTTP 500`; the traceback above it names the column or table.
+
+**How to fix:** split the change into expand, then contract (ADR-020). Ship an **expand** migration now (add the new column or table, keep the old one; the new code writes both or reads the new one with a fallback). Only once a Release that no longer uses the old column is in production, ship the **contract** migration (drop it) in a later pull request. Rename = add the new name, copy, switch the code, and drop the old name later. Check locally with `scripts/dev/release-compat.sh --release-dir <checkout of production's Release>` ([deploys](features/deploys.md#migration-compatibility-release-compat)).
+
+Other failures:
+
+| Line | Meaning and what to do |
+| :-- | :-- |
+| `FAIL migrate: … not in this branch's migrations; merge main …` | Production has a migration this branch doesn't. Merge `main` into the branch. |
+| `… gave no answer` / `HTTP …, not the API's health` | `PRODUCTION_BASE_URL` is wrong, or production is down (RUNBOOK). The check never guesses a Release. |
+| `… is 'staging', not production` | `PRODUCTION_BASE_URL` points at staging: set it to production's address. |
+| `… gave no release` / `… which is not a commit` | Production's `/api/health` doesn't name a commit: it isn't a deployed Release. Check what is serving production. |
+| `Release … has no wedding-release-compat smoke` | The Release predates #110 and can't be checked. |
+
 ## Deploy branch to staging can't be started (not listed, or the dispatch answers 404)
 
 **Symptom:** the workflow is missing from Actions, or `gh api -X POST .../actions/workflows/deploy-branch-staging.yml/dispatches` answers `404 Not Found` (or `422 Workflow does not have 'workflow_dispatch' trigger`).

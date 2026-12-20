@@ -134,3 +134,17 @@ def test_the_api_image_job_builds_and_checks_the_image_against_postgres_16(ci):
     assert job["services"]["postgres"]["image"].startswith("postgres:16")
     assert "api/image-check.sh" in commands(job)
     assert "IMAGE_CHECK_DATABASE_URL" in str(job)
+
+
+def test_release_compat_finds_productions_release_and_runs_its_smoke_on_this_commits_schema(ci):
+    # #110: the Release in production must keep working once this commit's migrations run.
+    job = ci["jobs"]["release-compat"]
+
+    assert job["services"]["postgres"]["image"].startswith("postgres:16")
+    assert "vars.PRODUCTION_BASE_URL" in str(job), "production's address is a repository variable: CI has no AWS role"
+    assert "wedding-release-compat find" in commands(job)
+    assert "scripts/dev/release-compat.sh" in commands(job)
+    checkouts = [step for step in job["steps"] if "actions/checkout" in step.get("uses", "")]
+    assert any("steps.find.outputs.release" in str(step.get("with", {})) for step in checkouts), (
+        "the Release's own code is checked out to run its smoke"
+    )

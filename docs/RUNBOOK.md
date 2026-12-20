@@ -177,6 +177,7 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
 - *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable. Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
 - *A step fails* (`FAIL <step>: <why>`): the old Release keeps running unless the failure came after `switch-api`; fix forward, or roll back (below).
+- *After the first production deploy*: set the repository variable `PRODUCTION_BASE_URL` to production's address (GitHub → Settings → Secrets and variables → Actions → Variables), so CI's `release-compat` check starts protecting the live Release; until then it passes saying "no production stack yet". If `release-compat` fails on a pull request, see [troubleshooting](developer/troubleshooting.md#ci-release-compat-fails).
 - *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
 
 ## Roll back a bad release

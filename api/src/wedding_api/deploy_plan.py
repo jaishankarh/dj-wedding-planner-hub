@@ -27,7 +27,8 @@ MAIN_TO_STAGING = "main-to-staging"
 BRANCH_TO_STAGING = "branch-to-staging"
 KINDS = (MAIN_TO_STAGING, BRANCH_TO_STAGING, PRODUCTION)
 
-# The named required checks (CI job names). docs-build and api-image joined in #105;
+# The named required checks (CI job names). docs-build and api-image joined in #105,
+# release-compat (the Release in production works on the candidate schema) in #110;
 # #6 extends this list with scans and cross-Household access tests.
 REQUIRED_CHECKS = (
     "api-tests",
@@ -37,6 +38,7 @@ REQUIRED_CHECKS = (
     "tofu-validate",
     "docs-build",
     "api-image",
+    "release-compat",
 )
 CHECK_RESULTS = ("pass", "fail", "missing")
 

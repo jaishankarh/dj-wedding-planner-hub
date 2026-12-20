@@ -2,7 +2,7 @@
 
 **What it does:** decides, for every deploy to staging or production, whether it may go and what it does. The rules live in one tested, pure function, the **Deploy Plan**; the deploy workflows only gather facts, ask for a plan and execute its steps. It covers the production gate, the Forced Deploy, the Change Freeze, rollbacks to an earlier Release and notifying the Tech Deputies.
 
-Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy runner), #104 (Deploy branch to staging), #105 (Deploy to staging from `main`), #107 (Deploy production and the Production deploy log), #108 (the Forced Deploy and its `forced-deploy` issue, the Change Freeze in the workflow). Rollback (#109) will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
+Spec 0.1 (issue #5), ticket #62 (the Deploy Plan), #102 and #103 (the deploy runner), #104 (Deploy branch to staging), #105 (Deploy to staging from `main`), #107 (Deploy production and the Production deploy log), #108 (the Forced Deploy and its `forced-deploy` issue, the Change Freeze in the workflow), #110 (the [release-compat check](#migration-compatibility-release-compat)). Rollback (#109) will be described here. Decisions: [ADR-017](../../adr/017-tech-deputies-and-operational-access.md) (Tech Deputies, Change Freeze), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (production gate, Forced Deploy, forward-only migrations), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md).
 
 ## The rules
 
@@ -20,7 +20,7 @@ The three kinds of deploy are `main-to-staging` (every push to `main`, once CI h
 
 A forced plan that is stopped by `main` or the Change Freeze is not marked FORCED and opens no issue. `force` with every check passing is not FORCED either: nothing was bypassed.
 
-The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deploy_plan.py`: `api-tests`, `web-tests`, `e2e-tests`, `migration-checks`, `tofu-validate`, `docs-build` and `api-image` (the last two since #105: a commit whose docs or API image don't build reaches neither staging from `main` nor production). These are the CI job names the workflows report results under; #6 adds scans and cross-Household access tests.
+The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deploy_plan.py`: `api-tests`, `web-tests`, `e2e-tests`, `migration-checks`, `tofu-validate`, `docs-build`, `api-image` (these two since #105: a commit whose docs or API image don't build reaches neither staging from `main` nor production) and `release-compat` (since #110: the Release in production still works on the commit's schema). These are the CI job names the workflows report results under; #6 adds scans and cross-Household access tests.
 
 ## How it works
 
@@ -233,6 +233,38 @@ uv run --project api wedding-deploy-facts --current-revision <schema_revision fr
 
 Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty database, unknown revision, no phase, the repo's real migrations, the command).
 
+## Migration compatibility (release-compat)
+
+**What it does:** proves, on every pull request and push, that the Release now in production still works once this commit's migrations have run, instead of assuming it (ADR-020: expand then contract; during a deploy the old API runs on the new schema until `switch-api`, and a rollback runs it there for good). Spec 0.1, ticket #110. It is the required check `release-compat` in `ci.yml`; `api/src/wedding_api/release_compat.py` (`wedding-release-compat`) and `scripts/dev/release-compat.sh`.
+
+1. **Find the Release in production.** `wedding-release-compat find --base-url "$PRODUCTION_BASE_URL" --summary "$GITHUB_STEP_SUMMARY"` reads production's `/api/health` (public, no personal data). CI on a pull request has no AWS role, so production's address comes from the **repository variable `PRODUCTION_BASE_URL`** (for example `https://<domain>`), not from `tofu output`.
+
+   | `PRODUCTION_BASE_URL` and `/api/health` | Result |
+   | :-- | :-- |
+   | Empty or unset | **Passes** without checking; the job summary says "no production stack yet". |
+   | Answers with `environment: production` and a `release` that is a commit (even with `database: unreachable`, HTTP 503) | Checks that Release. |
+   | Nothing answers, not the API's JSON, another environment, no `release`, or a `release` that isn't a commit | **Fails** by name (exit 2): it never guesses which Release to protect. Production down: see the RUNBOOK; a wrong variable: fix it. |
+
+2. **Check out the Release** (`actions/checkout` at that commit, into `release-checkout/`).
+3. **`scripts/dev/release-compat.sh --release-dir release-checkout --release <commit>`**, on a fresh database on the job's PostgreSQL 16 (`APP_ENV=dev`, seed data and fake providers only, never real data):
+   - the **Release's own code** migrates and seeds it (`wedding-ops migrate`, `seed`): the schema and data the Release itself writes, as production's are;
+   - **this commit's** migrations run on top (`wedding-release-compat migrate`). If the Release's revision isn't in this branch's chain (main moved on), it fails with "merge main" rather than skip and prove nothing;
+   - the **Release's own smoke** (`wedding-release-compat smoke`, run from the Release's checkout) starts the Release's API in-process against that database and: `GET /api/health` (200, `database: ok`), signs in as the seeded Super Admin through the fake outbox (writes a One-Time Code and a Session), `GET`s **every route the Release's API declares without a path parameter** (except the dev-only `/api/dev/` routes), then signs out. Every request must answer below 400. It prints `ok   <check>` or `FAIL <check>: HTTP <status>` per check (route paths only, never data); exit 0 or 1.
+
+**Why these smoke tests.** The deploy smoke check (`wedding-smoke-check`) only reads `/config.json`, `/api/health` and the page shell, so it touches no table and would pass on a schema the Release can't use. The Release's API test suite migrates its own databases with its own migrations, so it can't be pointed at another schema. The Release's own API, run against the candidate schema and driven through every parameterless route as the Super Admin (who holds every Permission), exercises the queries a Release really runs, keeps itself up to date as routes are added (it reads the routes from the app), and stays the Release's code, not the candidate's. It runs in-process (Starlette's test client) rather than behind uvicorn: the same app and middleware, with no ports to manage. Routes with a path parameter and most writes aren't covered yet.
+
+**Run it locally** against any commit, for example to check a contract migration before opening the pull request:
+
+```sh
+git worktree add /tmp/release <commit>        # e.g. the Release in production
+scripts/dev/release-compat.sh --release-dir /tmp/release
+git worktree remove /tmp/release
+```
+
+Verified once (2026-12-20, locally): with this branch's own commit as the "Release", the check passed (18 checks); a temporary contract migration on head dropping `users.reports_to` made it fail (`FAIL GET /api/people: HTTP 500` and three more, exit 1); the migration was then removed. The same case is an automated test (below). The CI job itself has only skipped so far: there is no production stack yet.
+
+Tests: `api/tests/test_release_compat.py` (`find`: no variable skips and says why, a production Release is checked, a production with its database down still names its Release, and no answer, not the API, no release, a release that isn't a commit and a non-production stack each fail by name; the CLI and its job-summary note; `migrate`: brings a Release's database to head, fails with "merge main" on a revision this branch doesn't know; `smoke`: passes on the schema the Release was built for, fails when a contract migration dropped a column the Release reads) and `test_ci_workflow.py` (the job reads `vars.PRODUCTION_BASE_URL`, checks out the Release and runs the script on PostgreSQL 16).
+
 ## The API image
 
 **What it does:** packages the API as one container image per commit that both Lambda functions run (Spec 0.1, ticket #100). `api/Dockerfile`, build context `api/`:
@@ -285,7 +317,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 
 ## CI
 
-**What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into seven required jobs plus the `tofu-plan` comment. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy and the staging deploy from `main`.
+**What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into eight required jobs plus the `tofu-plan` comment. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy and the staging deploy from `main`.
 
 | Job (required check) | Runs |
 | :-- | :-- |
@@ -297,6 +329,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 
 | `docs-build` | The docs site tests, both strict docs builds ([docs-site](docs-site.md)) and the docs edge function tests (required since #105) |
 | `api-image` | Builds the API image and checks it against PostgreSQL 16 ([the API image](#the-api-image); required since #105) |
+| `release-compat` | The Release in production runs its own smoke against this commit's schema ([migration compatibility](#migration-compatibility-release-compat), #110); passes with a note while `PRODUCTION_BASE_URL` is empty |
 
 A further job, `tofu-plan`, is **not** a required check: on pull requests from this repository it posts one updated `tofu plan` comment for both stacks through the read-only plan role (it needs the repository variables `AWS_ROLE_PLAN` and `TOFU_STATE_BUCKET`; without them it is skipped). It lives in `ci.yml` because the plan role trusts that file; it is the only job allowed `id-token: write` and `pull-requests: write`. See [infrastructure](infrastructure.md).
 
@@ -444,4 +477,5 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 - **Fixed: a failed deploy run showed green.** The "Run the plan" step pipes `wedding-deploy-run … | tee`, and GitHub's default shell (`bash -e {0}`) has no `pipefail`, so `tee`'s success hid a failed step, a stopped plan or a failed smoke check. The workflow now sets `defaults.run.shell: bash` (`bash --noprofile --norc -eo pipefail {0}`), and `test_deploy_branch_staging_workflow.py` fails if a step pipes without `pipefail`. See [troubleshooting](../troubleshooting.md#a-deploy-run-shows-green-but-its-log-says-fail).
 - **Fixed: an API 500 reached the viewer as a 502.** `AWS_LWA_ERROR_STATUS_CODES=500` was set in the image, so it applied to the API function too: the adapter turned every API 500 into a Lambda error and CloudFront answered 502 instead of the API's own 500. It is now set only in the ops function's environment (`infra/modules/app`); tests pin both sides. See [troubleshooting](../troubleshooting.md#the-api-answers-502-through-cloudfront).
 - **Fixed: `deploy-production.yml` didn't parse.** An unquoted input description containing `: ` made the file invalid YAML (GitHub refuses such a workflow). It is quoted now, and `test_deploy_branch_staging_workflow.py` parses every workflow file.
+- `release-compat` passes without checking anything until `PRODUCTION_BASE_URL` is set: set it as soon as production first answers (RUNBOOK → Deploy production). A fork's pull request may not see repository variables, so it would also skip. A Release older than #110 has no `wedding-release-compat` and can't be checked (none was ever in production).
 - `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change (a test enforces it).
