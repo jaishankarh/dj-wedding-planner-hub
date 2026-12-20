@@ -2,13 +2,15 @@
 
 A Forced Deploy that goes (the plan's notifications include `open-forced-deploy-issue`)
 opens one issue, 'Fix checks bypassed on <date>', labelled `forced-deploy`, listing the
-failed checks and the run link and assigned to the Tech Deputies. The first time every
+bypassed checks and the run link, mentioning the Tech Deputies and then assigned to them
+(a handle GitHub can't assign is reported; the issue stays open). The first time every
 required check passes on main, each open `forced-deploy` issue is closed with a comment
 linking that run. The workflows only call:
 
     wedding-deploy-forced open --plan plan.json --today YYYY-MM-DD --run-url URL
                                --repo-url URL [--tech-deputies "a, b"]
-        Deploy production's log job. Prints `opened #<n>`, or that it isn't a
+        Deploy production's log job. Prints `opened #<n>` (and any assignment
+        GitHub refused), or that it isn't a
         Forced Deploy (a missing, empty or stopped plan, or force with every check
         passing) and calls nothing.
 
@@ -81,11 +83,13 @@ def forced_issue(plan: dict | None, *, today: str, run_url: str, repo_url: str, 
     request = plan.get("request") or {}
     commit = request.get("commit", "")
     deputies = tech_deputy_handles(tech_deputies)
+    waived = plan.get("waived_checks") or []
+    bypassed = [name for name in plan.get("failed_checks") or [] if name not in waived]
     lines = [
         f"A Forced Deploy put [`{commit[:7]}`]({repo_url}/commit/{commit}) on production on {today} "
         "although these required checks had not passed:",
         "",
-        *[f"- `{name}`" for name in plan.get("failed_checks") or []],
+        *[f"- `{name}`" for name in bypassed],
         "",
         f"- **Requested by:** {request.get('requested_by') or request.get('actor') or 'unknown'}",
         f"- **Run:** {run_url}",
@@ -93,7 +97,9 @@ def forced_issue(plan: dict | None, *, today: str, run_url: str, repo_url: str, 
         "Fix them on `main` the same day. This issue closes by itself, with a link, the first time "
         "every required check passes on `main` (RUNBOOK → Forced deploy).",
     ]
-    if not deputies:
+    if deputies:
+        lines += ["", "Tech Deputies: " + ", ".join(f"@{handle}" for handle in deputies)]
+    else:
         lines += ["", "No Tech Deputies to assign: the TECH_DEPUTIES repository variable is empty."]
     return {
         "title": f"Fix checks bypassed on {today}",
@@ -103,12 +109,25 @@ def forced_issue(plan: dict | None, *, today: str, run_url: str, repo_url: str, 
     }
 
 
-def open_forced_issue(github: GitHub, issue: dict) -> int:
+def open_forced_issue(github: GitHub, issue: dict) -> tuple[int, str | None]:
+    """Open the issue, then assign it: (number, why an assignment failed or None).
+
+    The issue is created without assignees, because GitHub refuses the whole issue (422)
+    when one login can't be assigned; the body already mentions every Tech Deputy.
+    """
     status, _ = github.request("GET", f"labels/{LABEL}")
     if status == 404:
         _ok(github.request("POST", "labels", {"name": LABEL, "color": "b60205", "description": "Production deployed past failed checks"}), "creating the label")
-    created = _ok(github.request("POST", "issues", issue), "opening the issue")
-    return created["number"]
+    assignees = issue.get("assignees") or []
+    body = {key: value for key, value in issue.items() if key != "assignees"}
+    number = _ok(github.request("POST", "issues", body), "opening the issue")["number"]
+    if not assignees:
+        return number, None
+    try:
+        _ok(github.request("POST", f"issues/{number}/assignees", {"assignees": assignees}), f"assigning {', '.join(assignees)}")
+    except GitHubError as error:
+        return number, f"{error}; the issue is open and mentions them"
+    return number, None
 
 
 def close_forced_issues(github: GitHub, checks: dict, run_url: str) -> list[int]:
@@ -168,7 +187,10 @@ def main(argv: list[str] | None = None) -> int:
             if issue is None:
                 print("no forced-deploy issue: not a Forced Deploy")
                 return 0
-            print(f"opened #{open_forced_issue(rest_github(), issue)}: {issue['title']}")
+            number, warning = open_forced_issue(rest_github(), issue)
+            print(f"opened #{number}: {issue['title']}")
+            if warning:
+                print(f"warning: {warning}")
             return 0
         checks = (_read_json(args.checks) or {}).get("checks")
         if not isinstance(checks, dict):

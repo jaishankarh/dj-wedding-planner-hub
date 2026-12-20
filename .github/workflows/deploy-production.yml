@@ -10,7 +10,8 @@
 #   asks for the Deploy Plan (production) and runs it with the deploy runner, which only
 #   then builds the target's own image and web bundle. A stopped plan fails here.
 # - log: every run, go, stop or failed, comments on the Production deploy log
-#   (vars.DEPLOY_LOG_ISSUE) mentioning the Tech Deputies (vars.TECH_DEPUTIES), and a Forced
+#   (vars.DEPLOY_LOG_ISSUE) mentioning the Tech Deputies (vars.TECH_DEPUTIES); after a failed
+#   step from switch-api on, with a roll back to the previous Release (#109). A Forced
 #   Deploy opens its forced-deploy issue (#108). Deploy to staging closes it after a
 #   fully green CI run on main.
 # The docs of the deployed commit publish after a deploy that went out.
@@ -115,11 +116,13 @@ jobs:
       id-token: write
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
+      failed_step: ${{ steps.summary.outputs.failed_step }}
     steps:
       # First, so the summary step below never fails for want of it.
       - name: Start the runner log
         run: |
           : > "$RUNNER_TEMP/run.txt"
+          : > "$RUNNER_TEMP/failed-step.txt"
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -135,6 +138,11 @@ jobs:
           tofu_wrapper: false
       - run: uv sync --frozen
 
+      # Prints only the subject GitHub sends and whether the role's trust matches it (#80).
+      - name: Show the OIDC subject
+        env:
+          TRUSTED_SUBJECT: "repo:${{ github.repository }}:ref:refs/heads/main:job_workflow_ref:${{ github.repository }}/.github/workflows/deploy-production.yml@refs/heads/main"
+        run: python3 scripts/ci/oidc-subject.py --expect "$TRUSTED_SUBJECT"
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_DEPLOY_PRODUCTION }}
@@ -174,9 +182,12 @@ jobs:
         run: |
           uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" \
             --web-dir target/web --api-dir target/api --infra-dir target/infra \
+            --failed-step-file "$RUNNER_TEMP/failed-step.txt" \
             | tee "$RUNNER_TEMP/run.txt"
 
+      # Also hands the failed step (empty when none failed) to the log job's roll back suggestion.
       - name: Add the run to the summary
+        id: summary
         if: always()
         run: |
           {
@@ -185,6 +196,7 @@ jobs:
             cat "$RUNNER_TEMP/run.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "failed_step=$(cat "$RUNNER_TEMP/failed-step.txt")" >> "$GITHUB_OUTPUT"
 
   log:
     name: production-deploy-log
@@ -209,13 +221,14 @@ jobs:
           REASON: ${{ inputs.reason }}
           FACTS_RESULT: ${{ needs.facts.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
+          FAILED_STEP: ${{ needs.deploy.outputs.failed_step }}
           TECH_DEPUTIES: ${{ vars.TECH_DEPUTIES }}
           DEPLOY_LOG_ISSUE: ${{ vars.DEPLOY_LOG_ISSUE }}
         run: |
           printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
           uv run --frozen wedding-deploy-log --plan "$RUNNER_TEMP/plan.json" --commit "$COMMIT" \
             --requested-by "$REQUESTED_BY" --reason "$REASON" --actor "$GITHUB_TRIGGERING_ACTOR" \
-            --facts-result "$FACTS_RESULT" --deploy-result "$DEPLOY_RESULT" \
+            --facts-result "$FACTS_RESULT" --deploy-result "$DEPLOY_RESULT" --failed-step "$FAILED_STEP" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES" \
             > "$RUNNER_TEMP/comment.md"
@@ -235,7 +248,7 @@ jobs:
           printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
           uv run --frozen wedding-deploy-forced open --plan "$RUNNER_TEMP/plan.json" --today "$(TZ=Asia/Kolkata date +%F)" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES"
+            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES" | tee -a "$GITHUB_STEP_SUMMARY"
 
   docs:
     name: publish-docs-production

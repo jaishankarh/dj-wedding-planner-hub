@@ -421,3 +421,59 @@ def test_cli_prints_the_summary_of_a_plan_file(monkeypatch, capsys, tmp_path):
 
     assert deploy_plan.main(["--summary", str(path)]) == 0
     assert "| `tofu-validate` | pass |" in capsys.readouterr().out
+
+
+# A commit whose production image exists was already built for production and let through
+# its gate once (e.g. a rollback). Required checks added since then (docs-build and
+# api-image in #105, release-compat in #110) never ran for it: missing, not failed.
+OLD_COMMIT_CHECKS = {**ALL_PASS, "docs-build": "missing", "api-image": "missing", "release-compat": "missing"}
+
+
+def test_missing_checks_are_waived_for_a_commit_already_built_for_production():
+    result = plan(production(checks=OLD_COMMIT_CHECKS, production_image_exists=True, database_revision_known=False))
+
+    assert result["decision"] == "go"
+    assert result["forced"] is False
+    assert result["waived_checks"] == ["docs-build", "api-image", "release-compat"]
+    assert "open-forced-deploy-issue" not in result["notifications"]
+
+
+def test_missing_checks_still_stop_a_commit_never_built_for_production():
+    result = plan(production(checks=OLD_COMMIT_CHECKS, production_image_exists=False))
+
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["required checks did not pass: docs-build, api-image, release-compat"]
+    assert result["waived_checks"] == []
+
+
+def test_a_failed_check_still_stops_a_commit_already_built_for_production():
+    checks = {**OLD_COMMIT_CHECKS, "api-tests": "fail"}
+    result = plan(production(checks=checks, production_image_exists=True))
+
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["required checks did not pass: api-tests"]
+
+
+def test_force_past_a_failed_check_on_an_existing_image_is_forced_and_names_only_the_failure():
+    checks = {**OLD_COMMIT_CHECKS, "api-tests": "fail"}
+    result = plan(production(checks=checks, production_image_exists=True, force=True))
+
+    assert result["decision"] == "go"
+    assert result["forced"] is True
+    assert result["waived_checks"] == ["docs-build", "api-image", "release-compat"]
+
+
+def test_missing_checks_are_never_waived_for_staging():
+    result = plan(staging("main-to-staging", checks=OLD_COMMIT_CHECKS, production_image_exists=True))
+
+    assert result["decision"] == "stop"
+    assert result["waived_checks"] == []
+
+
+def test_the_summary_names_the_waived_checks_and_is_not_forced():
+    text = deploy_plan.summary(plan(production(checks=OLD_COMMIT_CHECKS, production_image_exists=True)))
+
+    assert "**Go**" in text
+    assert "FORCED" not in text
+    assert "Waived" in text and "docs-build, api-image, release-compat" in text
+    assert "Goes anyway" not in text

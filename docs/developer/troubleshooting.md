@@ -10,6 +10,11 @@ The AWS deploy roles (`infra/bootstrap`, ADR-027) trust a workflow only if its O
 repo:jaishankarh/dj-wedding-planner-hub:ref:refs/heads/main:job_workflow_ref:jaishankarh/dj-wedding-planner-hub/.github/workflows/deploy-production.yml@refs/heads/main
 ```
 
+**First, read what GitHub sent.** Every job that signs in to AWS has a step **Show the OIDC subject** right before the sign-in (`scripts/ci/oidc-subject.py`, #80). It prints the `sub` claim and the subject the role trusts, never the token, and says whether they match:
+
+- *"DOES NOT MATCH … default format"* (e.g. `sub: repo:<owner>/<repo>:pull_request`, with no `job_workflow_ref`): the repository's subject claim template isn't applied. Set it (RUNBOOK → [Fix the AWS sign-in](../RUNBOOK.md#fix-the-aws-sign-in-oidc-subject-claim)) or re-run the bootstrap.
+- *"matches"* yet the sign-in fails: the AWS side differs from `infra/bootstrap/`: the role's trust policy or the identity provider. Re-run the bootstrap.
+
 Usual causes:
 
 - **The workflow ran from the wrong branch.** Production runs only from `main`; Deploy to staging only from `main`.
@@ -41,6 +46,42 @@ Usual causes:
 | `could not reach …` | DNS, CloudFront or the Lambda URL is not answering yet or at all. Wait a minute and run the smoke check again by hand (`uv run --project api wedding-smoke-check …`). |
 
 Re-running the smoke check by hand is always safe: it only reads.
+
+## CI: `release-compat` fails
+
+**What it means:** the Release now in production would break on this commit's schema. Deploying it would break production during the deploy (the old API runs on the new schema until `switch-api`) and make a rollback impossible. The job log names the failing checks, e.g. `FAIL GET /api/people: HTTP 500`; the traceback above it names the column or table.
+
+**How to fix:** split the change into expand, then contract (ADR-020). Ship an **expand** migration now (add the new column or table, keep the old one; the new code writes both or reads the new one with a fallback). Only once a Release that no longer uses the old column is in production, ship the **contract** migration (drop it) in a later pull request. Rename = add the new name, copy, switch the code, and drop the old name later. Check locally with `scripts/dev/release-compat.sh --release-dir <checkout of production's Release>` ([deploys](features/deploys.md#migration-compatibility-release-compat)).
+
+Other failures:
+
+| Line | Meaning and what to do |
+| :-- | :-- |
+| `FAIL migrate: … not in this branch's migrations; merge main …` | Production has a migration this branch doesn't. Merge `main` into the branch. |
+| `… gave no answer` / `HTTP …, not the API's health` | `PRODUCTION_BASE_URL` is wrong, or production is down (RUNBOOK). The check never guesses a Release. |
+| `… is 'staging', not production` | `PRODUCTION_BASE_URL` points at staging: set it to production's address. |
+| `… gave no release` / `… which is not a commit` | Production's `/api/health` doesn't name a commit: it isn't a deployed Release. Check what is serving production. |
+| `Passed without checking: … predates #110` (job summary, job green) | Production runs a Release from before #110, which has no smoke of its own. Nothing to fix: the check starts protecting production once a Release from #110 on is deployed. (**Fixed:** before, this failed every pull request with `has no wedding-release-compat smoke`.) |
+
+## Deploy production stops at the live facts
+
+**What you see:** "Gather facts (the live production stack)" fails with `production's /api/health gave no schema revision (…)`.
+
+**Why:** the deploy can't tell which migrations are pending, and won't guess: production's `/api/health` gave no answer, not HTTP 200 (503 = the database is unreachable), or no `database: ok`.
+
+**How to fix:** bring production's database back first ([RUNBOOK → read the logs](../RUNBOOK.md#something-is-failing-read-the-logs)), then run Deploy production again.
+
+**Fixed (#109 review):** a database that answers but was never migrated (`database: ok`, `schema_revision: null`, e.g. the first deploy failed before `migrate`) used to stop here for good. It now counts as empty: every migration is pending and the deploy migrates it. See [deploys](features/deploys.md#production-facts).
+
+## A forced-deploy issue has no assignees
+
+**What you see:** a FORCED run opened **Fix checks bypassed on `<date>`**, but nobody is assigned; the "Open the forced-deploy issue" step (and the run summary) says `warning: GitHub refused assigning …: HTTP 422 …; the issue is open and mentions them`.
+
+**Why:** a handle in the `TECH_DEPUTIES` repository variable isn't a GitHub login that can be assigned here (misspelt, or not a collaborator). GitHub refuses the whole assignment.
+
+**How to fix:** correct `TECH_DEPUTIES` (Settings → Secrets and variables → Actions → Variables) and assign the issue by hand. The issue's body already @-mentions every deputy, so they were notified.
+
+**Fixed (#108 review):** the issue used to be created with its assignees in one call, so a single bad handle (422) meant no issue at all. It is now created first and assigned separately. See [deploys](features/deploys.md#the-forced-deploy-and-its-issue).
 
 ## Deploy branch to staging can't be started (not listed, or the dispatch answers 404)
 

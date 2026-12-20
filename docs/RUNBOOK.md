@@ -175,13 +175,36 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 - *Stopped: "required checks did not pass: …"*: fix those checks on `main` first. Only if guests are blocked and the failures are unrelated to the fix: [Forced deploy](#forced-deploy-checks-failing-fix-is-urgent).
 - *Stopped: "Change Freeze since …: contract migration … can't ship"*: see [Change freeze](#change-freeze). Forcing doesn't help.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
-- *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable. Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
-- *A step fails* (`FAIL <step>: <why>`): the old Release keeps running unless the failure came after `switch-api`; fix forward, or roll back (below).
+- *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable (a reachable database that was never migrated doesn't stop it: every migration is pending). Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
+- *A step fails* (`FAIL <step>: <why>`): the run is red. The old Release keeps running unless the failure came at `switch-api` or after (`publish-web`, `smoke`); then the log comment has a ready-to-run **Roll back?** section. Fix forward, or [roll back](#roll-back-a-bad-release).
+- *After the first production deploy*: set the repository variable `PRODUCTION_BASE_URL` to production's address (GitHub → Settings → Secrets and variables → Actions → Variables), so CI's `release-compat` check starts protecting the live Release; until then it passes saying "no production stack yet". If `release-compat` fails on a pull request, see [troubleshooting](developer/troubleshooting.md#ci-release-compat-fails).
 - *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
 
 ## Roll back a bad release
 
-GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → **Run workflow**, entering the previous good commit on `main` (the Production deploy log shows which Release was live before). Only the builder and Tech Deputies can run it; the builder can also tell Claude in chat to "roll back prod" (ADR-020). Migrations are written so the previous version still works (ADR-020); never roll back the database by hand. Staging is only for testing and never holds real Guests.
+Rolling back is a [Deploy production](#deploy-production) run with an earlier commit on `main`. It reuses that Release's production image if it still exists (else builds it), skips migrations when the database is newer than that code (`skip-migrations-rollback`, no `ensure-super-admin`) and never touches the database. Migrations are written so the previous Release still works (ADR-020); never roll back the database by hand. Nothing rolls back by itself: a person always starts it.
+
+**Which commit:** when a run fails at `switch-api`, `publish-web` or `smoke`, its Production deploy log comment has a **Roll back?** section naming the Release that was live before, with the full commit and the commands below filled in. Otherwise read the log's earlier comments: the last **Deployed to production** before the bad one.
+
+**The builder:** tell Claude in chat "roll back prod". Claude posts one line (what goes back, which commit) and runs the dispatch below.
+
+**A Tech Deputy, from GitHub mobile:**
+
+1. The GitHub app → the repository → **Actions** → **Deploy production** → **Run workflow**.
+2. Leave "Use workflow from" on `main`. In **commit**, paste the full commit from the log comment. **requested_by** and **reason** are optional (e.g. `Roll back: smoke check failed on abc1234`); **force** stays off.
+3. Press **Run workflow**, open the run and wait for green (about 10 to 20 minutes). Its summary's plan says `skip-migrations-rollback` when the database is newer than that code, and lists no `build-image` when the image was reused.
+4. Check: open the site; the run's last line and the new log comment name the old Release.
+
+**An agent:** the [Deploy production](#deploy-production) dispatch with `inputs[commit]=<previous good commit>` and a reason saying it is a roll back.
+
+**If something goes wrong**
+
+- *Stopped: "production deploys only from a commit on main"*: the commit isn't on `main` (e.g. a branch commit). Pick one from the log.
+- *Stopped: "required checks did not pass"*: the old commit's checks failed, or are missing and its production image no longer exists. Checks that are only missing because they were added after that commit (`docs-build`, `api-image`, `release-compat`) don't stop a rollback while the old Release's production image still exists: the run summary lists them as **Waived** and the run is not FORCED. Otherwise, only with the builder's "force prod", tick **force**.
+- *The log comment says there is nothing to roll back to*: it was the first Release, or the same commit was redeployed. Fix forward.
+- *The rollback's smoke check fails too*: the fault is probably outside the code (database, AWS, CloudFront): [read the logs](#something-is-failing-read-the-logs) and [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
+
+Staging is only for testing and never holds real Guests.
 
 ## Forced deploy (checks failing, fix is urgent)
 
@@ -191,16 +214,38 @@ What happens:
 
 1. The checks still run and are all listed in the run summary. Failed or missing required checks don't stop the plan; it goes **FORCED**.
 2. The Production deploy log comment says **Deployed to production (FORCED)**, who asked and which checks were bypassed, mentioning the Tech Deputies.
-3. An issue **Fix checks bypassed on `<date>`** (label `forced-deploy`) is opened, assigned to the Tech Deputies, listing the failed checks and the run link.
+3. An issue **Fix checks bypassed on `<date>`** (label `forced-deploy`) is opened, mentioning the Tech Deputies, listing the failed checks and the run link, and then assigned to them.
 4. Fix the checks on `main` the same day. The first CI run on `main` where every required check passes closes that issue by itself, with a comment linking the run (Deploy to staging's `close-forced-deploy-issues` job).
 
 Forcing never overrides the Change Freeze or the rule that only commits on `main` deploy; such a run stops and is not FORCED. Forcing with every check passing is a normal deploy (not FORCED, no issue).
 
-**If something goes wrong:** *no issue appeared after a FORCED run*: read the run's "Open the forced-deploy issue" step; if GitHub refused the label, create the `forced-deploy` label once by hand (Issues → Labels) and open the issue by hand from the run. *The issue stays open*: some required check is still not green on `main`; it closes after the next fully green run.
+**If something goes wrong:** *no issue appeared after a FORCED run*: read the run's "Open the forced-deploy issue" step; if GitHub refused the label, create the `forced-deploy` label once by hand (Issues → Labels) and open the issue by hand from the run. *The issue has no assignees*: a `TECH_DEPUTIES` handle can't be assigned (misspelt, or not a collaborator); the step's warning names it. Fix the variable and assign by hand ([troubleshooting](developer/troubleshooting.md#a-forced-deploy-issue-has-no-assignees)). *The issue stays open*: some required check is still not green on `main`; it closes after the next fully green run.
 
 ## Infrastructure changes
 
 AWS is defined as OpenTofu code in `infra/` (ADR-027). Change it through a pull request: read the `tofu plan` comment, merge, and let the deploy workflow apply it. If you had to fix something by hand in the AWS console in an emergency, tell the builder so it goes into code, or the next apply will undo it.
+
+## Fix the AWS sign-in (OIDC subject claim)
+
+Every job that signs in to AWS fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity` (`tofu-plan` on pull requests, the staging and production deploys).
+
+1. **See what GitHub sent** (GitHub mobile): open the failed job → step **Show the OIDC subject**. It prints `sub: …` and either *matches* or *DOES NOT MATCH* the role's trust.
+2. **DOES NOT MATCH, "default format"**: the repository's subject claim template isn't set. GitHub has no screen for it, so from AWS CloudShell (Mumbai), with a fine-grained GitHub token for this repository only, **Actions: Read and write**, expiring in 1 day:
+
+    ```bash
+    read -rs GITHUB_TOKEN; export GITHUB_TOKEN
+    curl -sS -X PUT -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+      https://api.github.com/repos/jaishankarh/dj-wedding-planner-hub/actions/oidc/customization/sub \
+      -d '{"use_default":false,"include_claim_keys":["repo","ref","job_workflow_ref"]}'
+    curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" \
+      https://api.github.com/repos/jaishankarh/dj-wedding-planner-hub/actions/oidc/customization/sub
+    ```
+
+    The second command must show `"use_default": false` and `["repo", "ref", "job_workflow_ref"]`. Delete the token afterwards. Re-running the bootstrap (`bash cloudshell.sh`) sets the same template.
+3. **Matches, yet refused**: AWS differs from `infra/bootstrap/`. Check IAM → Identity providers (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`) and each role's Trust relationships against `infra/bootstrap/locals.tf`, then re-run the bootstrap. Never widen a trust policy by hand to make a run pass.
+4. **Check:** re-run the failed job (⋯ → Re-run failed jobs). *Show the OIDC subject* says *matches* and the sign-in step is green.
+
+Details: [troubleshooting](developer/troubleshooting.md#a-deploy-fails-with-not-authorized-to-perform-stsassumerolewithwebidentity).
 
 ## Rebuild the AWS account from code
 

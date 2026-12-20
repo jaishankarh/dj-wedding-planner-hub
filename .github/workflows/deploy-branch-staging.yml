@@ -88,6 +88,11 @@ jobs:
           uv run --frozen wedding-deploy-plan --summary "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/plan.json"
 
+      # Prints only the subject GitHub sends and whether the role's trust matches it (#80).
+      - name: Show the OIDC subject
+        env:
+          TRUSTED_SUBJECT: "repo:${{ github.repository }}:ref:refs/heads/*:job_workflow_ref:${{ github.repository }}/.github/workflows/deploy-branch-staging.yml@refs/heads/*"
+        run: python3 scripts/ci/oidc-subject.py --expect "$TRUSTED_SUBJECT"
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_DEPLOY_STAGING }}

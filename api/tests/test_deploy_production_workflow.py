@@ -188,3 +188,30 @@ def test_the_forced_deploy_issue_opens_even_when_the_log_comment_failed(jobs):
     step = next(s for s in jobs["log"]["steps"] if s.get("name") == "Open the forced-deploy issue")
 
     assert step["if"] == "${{ !cancelled() }}"
+
+
+# #109: rolling back is running this workflow with an earlier commit; a failed step after
+# the API switched gets a roll back suggestion in the log, decided in deploy_log.py.
+
+
+def test_a_tech_deputy_can_run_it_with_only_the_commit_input(workflow):
+    inputs = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
+
+    assert all(spec.get("required") is not True for spec in inputs.values())
+    assert "roll back" in inputs["commit"]["description"]
+
+
+def test_the_runners_failed_step_reaches_the_deploy_log(jobs):
+    deploy, log = jobs["deploy"], jobs["log"]
+    steps = deploy["steps"]
+    run = next(s for s in steps if s.get("name") == "Run the plan")
+
+    assert ': > "$RUNNER_TEMP/failed-step.txt"' in steps[0]["run"], "exists even when the runner never ran"
+    assert '--failed-step-file "$RUNNER_TEMP/failed-step.txt"' in run["run"]
+    summary = next(s for s in steps if s.get("name") == "Add the run to the summary")
+    assert summary["if"] == "always()" and "failed_step=" in summary["run"]
+    assert deploy["outputs"]["failed_step"] == f"${{{{ steps.{summary['id']}.outputs.failed_step }}}}"
+    comment = next(s for s in log["steps"] if s.get("name") == "Comment on the Production deploy log")
+    assert comment["env"]["FAILED_STEP"] == "${{ needs.deploy.outputs.failed_step }}"
+    assert '--failed-step "$FAILED_STEP"' in comment["run"]
+    assert "smoke" not in commands(log), "which steps get a suggestion is decided in deploy_log.py"

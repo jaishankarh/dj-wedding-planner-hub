@@ -43,6 +43,9 @@ class FakeGitHub:
             label = path.split("labels=")[1].split("&")[0]
             found = [i for i in self.issues.values() if i["state"] == "open" and label in i.get("labels", [])]
             return 200, found
+        if method == "POST" and path.endswith("/assignees"):
+            self.issues[int(path.split("/")[1])]["assignees"] = body["assignees"]
+            return 201, {}
         if method == "POST" and path.endswith("/comments"):
             self.comments.append((int(path.split("/")[1]), body["body"]))
             return 201, {}
@@ -107,7 +110,7 @@ def test_no_tech_deputies_set_leaves_it_unassigned_and_says_so():
 def test_opening_creates_the_label_once_and_the_issue():
     github = FakeGitHub()
 
-    number = deploy_forced.open_forced_issue(github, issue_for(forced_plan()))
+    number, _ = deploy_forced.open_forced_issue(github, issue_for(forced_plan()))
 
     assert "forced-deploy" in github.labels
     assert github.issues[number]["title"] == "Fix checks bypassed on 2027-01-10"
@@ -125,6 +128,74 @@ def test_a_refused_issue_fails_loudly():
 
     with pytest.raises(deploy_forced.GitHubError, match="403"):
         deploy_forced.open_forced_issue(Refusing(), issue_for(forced_plan()))
+
+
+def test_the_issue_is_opened_first_then_assigned_and_mentions_the_deputies():
+    github = FakeGitHub()
+
+    number, warning = deploy_forced.open_forced_issue(github, issue_for(forced_plan()))
+
+    assert warning is None
+    assert github.calls[-2:] == [("POST", "issues"), ("POST", f"issues/{number}/assignees")]
+    assert github.issues[number]["assignees"] == ["deputy-one", "deputy-two"]
+    assert "@deputy-one" in github.issues[number]["body"] and "@deputy-two" in github.issues[number]["body"]
+
+
+def test_an_unassignable_tech_deputy_still_leaves_the_issue_open_and_says_so():
+    # #108 review: GitHub answers 422 for a login that can't be assigned; the issue must survive.
+    class NoAssignees(FakeGitHub):
+        def request(self, method, path, body=None):
+            if path == "issues" and body.get("assignees"):
+                return 422, {"message": "Validation Failed"}
+            if path.endswith("/assignees"):
+                return 422, {"message": "Validation Failed"}
+            return super().request(method, path, body)
+
+    github = NoAssignees()
+    number, warning = deploy_forced.open_forced_issue(github, issue_for(forced_plan(), deputies="deputy-one, not-a-user"))
+
+    assert github.issues[number]["title"] == "Fix checks bypassed on 2027-01-10"
+    assert "422" in warning and "not-a-user" in warning
+    assert "@not-a-user" in github.issues[number]["body"]
+
+
+def test_no_tech_deputies_makes_no_assign_call():
+    github = FakeGitHub()
+
+    number, warning = deploy_forced.open_forced_issue(github, issue_for(forced_plan(), deputies=""))
+
+    assert warning is None
+    assert ("POST", f"issues/{number}/assignees") not in github.calls
+
+
+def test_waived_checks_are_not_listed_as_bypassed():
+    issue = issue_for(forced_plan(failed_checks=["api-tests", "release-compat"], waived_checks=["release-compat"]))
+
+    assert "`api-tests`" in issue["body"]
+    assert "`release-compat`" not in issue["body"]
+
+
+def test_open_command_reports_an_assignment_it_could_not_make_and_still_succeeds(tmp_path, capsys, monkeypatch):
+    class NoAssignees(FakeGitHub):
+        def request(self, method, path, body=None):
+            if path.endswith("/assignees"):
+                return 422, {"message": "Validation Failed"}
+            return super().request(method, path, body)
+
+    github = NoAssignees()
+    monkeypatch.setattr(deploy_forced, "rest_github", lambda: github)
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps(forced_plan()))
+
+    code = deploy_forced.main(
+        ["open", "--plan", str(plan), "--today", "2027-01-10", "--run-url", RUN, "--repo-url", REPO, "--tech-deputies", "x"]
+    )
+
+    out = capsys.readouterr()
+    assert code == 0
+    assert "opened #1" in out.out
+    assert "422" in out.out + out.err
+    assert len(github.issues) == 1
 
 
 # --- closing -------------------------------------------------------------------------
