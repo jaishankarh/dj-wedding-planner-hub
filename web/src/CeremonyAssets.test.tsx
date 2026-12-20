@@ -53,7 +53,8 @@ const muhurtham = {
 };
 const asset = (over: Partial<Asset> = {}): Asset => ({
   id: "a1", kind: "card", label: "Wedding card", status: "ready", content_type: "image/png", size: 2048, file_name: "card.png",
-  uploaded_by: "Lakshmi Testrao", uploaded_at: "2027-01-04T09:00:00Z", address: "/api/dev/public/ceremony-assets/x/card.png", failure: null, ...over,
+  uploaded_by: "Lakshmi Testrao", uploaded_at: "2027-01-04T09:00:00Z", address: "/api/dev/public/ceremony-assets/x/card.png", failure: null,
+  language: null, position: 1, shared_by_default: false, retired: false, deleted: false, before_schedule_change: false, ...over,
 });
 const ceremony = { "/api/ceremonies/c2": { body: muhurtham }, "/api/ceremony-kinds": { body: { kinds: [], city_suggestions: [] } } };
 const admin = { ...config, ...access("admin", ["manage_invitations"]), ...ceremony };
@@ -68,10 +69,10 @@ describe("Assets & links on the Ceremony screen", () => {
 
     const section = await screen.findByTestId("assets-section");
     expect(within(section).getByRole("heading", { name: "Assets & links" })).toBeInTheDocument();
-    expect(within(section).getByRole("note")).toHaveTextContent("Assets are public");
+    expect(await within(section).findByRole("note")).toHaveTextContent("Assets are public");
     expect(await within(section).findByAltText("Preview of Wedding card")).toHaveAttribute("src", "/api/dev/public/ceremony-assets/x/card.png");
     expect(within(section).getByLabelText("Video: Clip")).toBeInTheDocument();
-    expect(within(section).getAllByTestId("asset")[0]).toHaveTextContent("Card · 2 KB · Lakshmi Testrao");
+    expect(within(section).getAllByTestId("asset")[0]).toHaveTextContent("Card · Any language · 2 KB · Lakshmi Testrao");
     expect(within(section).getAllByRole("button", { name: /Copy address/ })).toHaveLength(2);
   });
 
@@ -181,5 +182,131 @@ describe("Assets & links on the Ceremony screen", () => {
     await screen.findByRole("heading", { name: "Muhurtham" });
     expect(screen.queryByText("Assets & links")).not.toBeInTheDocument();
     expect(calls.some((c) => c.path.endsWith("/assets"))).toBe(false);
+  });
+
+  const listing = (assets: Asset[]) => ({ "/api/ceremonies/c2/assets": { body: { assets } } });
+  const superAdmin = { ...config, ...access("super_admin", ["manage_invitations", "delete_ceremony_asset_files"]), ...ceremony };
+
+  it("edits label, kind and language with one PATCH", async () => {
+    const calls = serve({ ...admin, ...listing([asset()]), "/api/ceremonies/c2/assets/a1": { body: asset() } });
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Wedding card" }));
+    const form = screen.getByRole("form", { name: "Edit Wedding card" });
+    await userEvent.clear(within(form).getByLabelText("Label"));
+    await userEvent.type(within(form).getByLabelText("Label"), "Card, Kannada");
+    await userEvent.selectOptions(within(form).getByLabelText("Kind"), "image");
+    await userEvent.selectOptions(within(form).getByLabelText("Language"), "kn");
+    await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+    const call = await sent(calls, (c) => c.init?.method === "PATCH");
+    expect(call.path).toBe("/api/ceremonies/c2/assets/a1");
+    expect(JSON.parse(String(call.init?.body))).toEqual({ label: "Card, Kannada", kind: "image", language: "kn" });
+  });
+
+  it("starts an upload with the chosen language", async () => {
+    stubUpload(204);
+    const calls = serve({
+      ...admin,
+      "/api/ceremonies/c2/assets": (init) =>
+        init?.method === "POST" ? { status: 201, body: { asset: asset({ id: "n1" }), upload: { url: "/u", fields: { key: "k" }, expires_at: 1 } } } : { body: { assets: [] } },
+      "/api/ceremonies/c2/assets/n1/confirm": { body: asset({ id: "n1" }) },
+    });
+    render(<App />);
+    await screen.findByText("No assets yet.");
+
+    await userEvent.upload(screen.getByLabelText("File"), new File([new Uint8Array(10)], "k.png", { type: "image/png" }));
+    await userEvent.selectOptions(screen.getAllByLabelText("Language")[0], "ta");
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    const start = await sent(calls, (c) => c.path === "/api/ceremonies/c2/assets" && c.init?.method === "POST");
+    expect(JSON.parse(String(start.init?.body)).language).toBe("ta");
+  });
+
+  it("moves an asset up with one PUT of the new order", async () => {
+    const calls = serve({ ...admin, ...listing([asset({ id: "a1", label: "First" }), asset({ id: "a2", label: "Second" })]), "/api/ceremonies/c2/assets/order": { body: { assets: [] } } });
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Move First up" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Move Second up" }));
+
+    const call = await sent(calls, (c) => c.init?.method === "PUT");
+    expect(JSON.parse(String(call.init?.body))).toEqual({ order: ["a2", "a1"] });
+  });
+
+  it("marks Shared by default and clears it, and badges the shared one with its language", async () => {
+    const calls = serve({
+      ...admin,
+      ...listing([asset({ id: "a1", language: "kn", shared_by_default: true }), asset({ id: "a2", label: "Other", language: "en" })]),
+      "/api/ceremonies/c2/assets/a1/shared-by-default": { body: asset() },
+      "/api/ceremonies/c2/assets/a2/shared-by-default": { body: asset() },
+    });
+    render(<App />);
+
+    const [shared, other] = await screen.findAllByTestId("asset");
+    expect(within(shared).getByText("Shared by default", { exact: true })).toBeInTheDocument();
+    expect(shared).toHaveTextContent("Kannada");
+    expect(within(other).queryByText("Shared by default", { exact: true })).not.toBeInTheDocument();
+    await userEvent.click(within(other).getByRole("button", { name: /Make Shared by default/ }));
+    await sent(calls, (c) => c.path.endsWith("/a2/shared-by-default") && c.init?.method === "POST");
+    await userEvent.click(within(shared).getByRole("button", { name: /Clear Shared by default/ }));
+    await sent(calls, (c) => c.path.endsWith("/a1/shared-by-default") && c.init?.method === "DELETE");
+  });
+
+  it("retires an asset, lists retired ones apart and restores them", async () => {
+    const calls = serve({
+      ...admin,
+      ...listing([asset({ id: "a1", label: "Current" }), asset({ id: "a2", label: "Old card", retired: true })]),
+      "/api/ceremonies/c2/assets/a1/retire": { body: asset() },
+      "/api/ceremonies/c2/assets/a2/restore": { body: asset() },
+    });
+    render(<App />);
+
+    const retired = await screen.findByTestId("retired-assets");
+    expect(within(retired).getByRole("heading", { name: "Retired (1)" })).toBeInTheDocument();
+    expect(within(retired).getByText("Old card")).toBeInTheDocument();
+    expect(within(retired).queryByRole("button", { name: /Retire/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retire Current" }));
+    await sent(calls, (c) => c.path.endsWith("/a1/retire"));
+    await userEvent.click(within(retired).getByRole("button", { name: "Restore Old card" }));
+    await sent(calls, (c) => c.path.endsWith("/a2/restore"));
+  });
+
+  it("offers Delete file only to the Super Admin, warns first, and deletes only after the second press", async () => {
+    const old = asset({ id: "a2", label: "Old card", retired: true });
+    const calls = serve({ ...superAdmin, ...listing([old]), "/api/ceremonies/c2/assets/a2/delete-file": { body: old } });
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete file Old card" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Any link already sent stops working within the hour");
+    expect(calls.some((c) => c.path.endsWith("/delete-file"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Delete file for good: Old card" }));
+    await sent(calls, (c) => c.path.endsWith("/a2/delete-file") && c.init?.method === "POST");
+  });
+
+  it("gives an Admin no Delete file button, and shows a deleted asset as gone with no way back", async () => {
+    serve({ ...admin, ...listing([asset({ id: "a2", label: "Old card", retired: true, deleted: true, address: null })]) });
+    render(<App />);
+
+    const gone = await screen.findByTestId("asset");
+    expect(gone).toHaveTextContent("File deleted");
+    expect(within(gone).queryByRole("button", { name: /Delete file|Restore|Edit|Copy/ })).not.toBeInTheDocument();
+  });
+
+  it("flags assets uploaded before the latest schedule change without hiding any button", async () => {
+    serve({ ...admin, ...listing([asset({ before_schedule_change: true })]) });
+    render(<App />);
+
+    const flagged = await screen.findByTestId("asset");
+    expect(flagged).toHaveTextContent("Uploaded before the latest schedule change");
+    expect(within(flagged).getByRole("button", { name: "Copy address of Wedding card" })).toBeEnabled();
+  });
+
+  it("shows an Inviter no keeping buttons", async () => {
+    serve({ ...config, ...access("inviter", ["send_to_circle"]), ...ceremony, ...listing([asset(), asset({ id: "a2", label: "Old", retired: true })]) });
+    render(<App />);
+
+    await screen.findByAltText("Preview of Wedding card");
+    expect(screen.queryByRole("button", { name: /Edit|Retire|Restore|Move|Shared by default|Delete file/ })).not.toBeInTheDocument();
   });
 });

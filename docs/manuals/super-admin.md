@@ -522,7 +522,7 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 **Steps**
 
 1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
-2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video.
+2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
 3. Tap **Upload**. A progress bar shows while it goes. When it finishes and the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
 4. To use it, tap **Copy address** on the asset and paste the address into a message.
 
@@ -534,7 +534,28 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 - *"The upload didn't finish. Check your connection…"*: the file didn't arrive. The unfinished upload is listed under the form as *Not finished*: tap **Remove**, then try again on a better connection.
 - *"Failed: the file's contents don't match its type, so it was removed"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again; tap **Remove** to clear the *Failed* row.
 - *"Failed: the file that arrived is not the size you chose"*: the upload was cut or changed on the way. Remove it and upload again.
-- You can't remove a finished asset yet; ask the Super Admin if a card was uploaded by mistake.
+- A finished asset can't be removed with **Remove**: **Retire** it, or delete its file for good (below).
+- *"That file was deleted for good…"*: the Super Admin deleted that file. It can't be edited or restored; upload it again.
+- *"Only a finished asset that isn't retired can be Shared by default"*: restore it, or wait for its upload to finish.
+
+**Keeping assets right** (language, order, Shared by default, retire and restore)
+
+Each asset has **Edit**, **Move up**, **Move down**, **Make Shared by default** and **Retire** buttons (you hold every Permission, so you have them all).
+
+- **Language.** When you upload, or later under **Edit**, choose **English, Kannada, Tamil, Hindi** or **Any language**. A card in a language is offered to Households whose Preferred Language it is; an *Any language* card suits everyone. **Edit** also changes the **Label** and **Kind**. A Video stays an MP4, and a Card or Image can't become a Video.
+- **Order.** **Move up** and **Move down** change where the asset sits in the list, and so where it is offered first.
+- **Shared by default.** Tap **Make Shared by default** on the one asset for each language that the send screens should pre-select. Setting it on another asset in the same language and Ceremony takes the mark off the old one, and *Any language* counts as its own language. **Clear Shared by default** takes it off again. Only a finished, not retired asset can be Shared by default; changing an asset's language moves it out of the old language's default.
+- **Replacing a card.** Upload the new card first (same language), tap **Make Shared by default** on it, then **Retire** the old one. New sends use the new card; messages already sent keep opening the old one, because a retired asset's address still works.
+- **Retire and restore.** **Retire** hides an asset from every picker but keeps its address working, and moves it under **Retired**. **Restore** brings it back (it comes back without Shared by default). Retire is the normal way to take an asset away. You can't delete a file for good: only the Super Admin can, and only when a file must really disappear.
+- **Uploaded before the latest schedule change.** When the Super Admin confirms a Schedule Change for a Ceremony (new date, time, venue or city), assets uploaded before it carry this flag. It is advice only: it blocks nothing. Upload the corrected card, retire the old one, then send the Ceremony Update.
+
+**Deleting a file for good (only you).** **Delete file** is on every finished asset, and only for you: it needs the **Delete Ceremony Asset Files** Permission, which can't be granted to anyone. Use it only when a file must really disappear: a card uploaded with the wrong date or wrong names, or one that shows something it shouldn't. Otherwise **Retire** it.
+
+1. Open the Ceremony, find the asset (retired ones are under **Retired**) and tap **Delete file**.
+2. Read the warning: *any link already sent stops working within the hour* (copies cached by the network expire within an hour), and this can't be undone. Tap **Delete for good**, or **Keep it**.
+3. The asset stays in the list as **File deleted**, with no preview or address. It can't be edited or restored: upload a corrected file as a new asset and send the Ceremony Update.
+
+If it says *You don't have permission*, you are not signed in as the Super Admin. Guests who open an old link after the hour see a "not found" page.
 
 ### Photo album and live stream links
 

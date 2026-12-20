@@ -175,13 +175,14 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 **What it's for:** each Ceremony has its own invitation card, sometimes extra images, and a short video, uploaded by the Admins. You can see them, check what a Household will receive and copy an asset's address into a message.
 
-**Who can do it:** you can see and copy, with **Send to Circle**. Only Admins (Manage Invitations) upload or remove.
+**Who can do it:** you can see and copy, with **Send to Circle**. Only Admins (Manage Invitations) upload, edit, retire or restore; only the Super Admin deletes a file.
 
 **Steps**
 
 1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**.
 2. Look at each asset's preview: a picture, a video you can play, or a PDF that opens in a new tab. Its kind, size, who uploaded it and when are shown.
 3. Tap **Copy address** to copy its permanent address, then paste it into your message.
+4. You see the **current** assets only. An asset an Admin has **retired** (replaced by a newer card) is not offered to you, although messages already sent with its address still open. Each asset shows its **language** (Kannada, Tamil, Hindi, English or Any language); the one marked **Shared by default** is the card the send screens pre-select for that language. If an asset says **Uploaded before the latest schedule change**, ask an Admin whether a corrected card is coming before you send it.
 
 **Read this first: assets are public.** Anyone with an address can open the file without signing in. Send an address only to the people it is meant for, and never add a Guest's personal details to anything you share.
 

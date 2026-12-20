@@ -67,6 +67,10 @@ export const routes: Record<string, Route> = {
     path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Upload"],
     upload: { name: "card.jpg", mimeType: "image/jpeg", text: "<!doctype html><title>not a picture</title>" },
   },
+  // Keeping assets right (#179): the Retired list (the seed's card after Retire), the Super Admin's delete warning
+  // (Delete file on the seed's card) and the schedule-change flag (a card uploaded, then a confirmed Schedule Change; see e2e).
+  "assets-retired": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Retire Muhurtham card (sample)"] },
+  "assets-delete-warning": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, click: ["Delete file Muhurtham card (sample)"] },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",

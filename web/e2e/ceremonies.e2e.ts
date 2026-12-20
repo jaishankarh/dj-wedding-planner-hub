@@ -158,3 +158,72 @@ test("a file that is not what it says is refused after uploading, shown as faile
   await failed.getByRole("button", { name: "Remove Renamed web page" }).click();
   await expect(section.getByTestId("asset").filter({ hasText: "Renamed web page" })).toHaveCount(0);
 });
+
+// Spec 3.2 (#179): keeping assets right. Only the Super Admin sees Delete file.
+
+test("an Admin sets a language and Shared by default, retires and restores a card; only the Super Admin can delete its file", async ({ page, browser }) => {
+  const label = `Keep ${Date.now() % 100000}`;
+  const admin = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAsSeed(admin, "admin-1", "/ceremonies");
+  await admin.getByTestId("ceremony").filter({ hasText: "Haldi" }).click();
+  const section = admin.getByTestId("assets-section");
+  await section.getByLabel("File").setInputFiles({ name: "kn.png", mimeType: "image/png", buffer: TINY_PNG });
+  await section.getByLabel("Label").fill(label);
+  await section.getByLabel("Language").first().selectOption("kn");
+  await section.getByRole("button", { name: "Upload" }).click();
+  const asset = section.getByTestId("asset").filter({ hasText: label });
+  await expect(asset).toContainText("Kannada");
+
+  await asset.getByRole("button", { name: `Make Shared by default: ${label}` }).click();
+  await expect(asset).toContainText("Shared by default");
+  await expect(asset.getByRole("button", { name: /Delete file/ })).toHaveCount(0);
+
+  await asset.getByRole("button", { name: `Retire ${label}` }).click();
+  const retired = section.getByTestId("retired-assets");
+  await expect(retired.getByTestId("asset").filter({ hasText: label })).toContainText("Retired");
+  const address = await retired.getByTestId("asset").filter({ hasText: label }).getByRole("img").getAttribute("src");
+  expect((await admin.request.get(address!)).status()).toBe(200); // retired, still served
+  await retired.getByRole("button", { name: `Restore ${label}` }).click();
+  await expect(section.getByTestId("asset").filter({ hasText: label }).getByRole("button", { name: `Retire ${label}` })).toBeVisible();
+  await section.getByRole("button", { name: `Retire ${label}` }).click();
+
+  await signIn(page);
+  await page.goto(new URL(admin.url()).pathname);
+  const theirs = page.getByTestId("retired-assets").getByTestId("asset").filter({ hasText: label });
+  await theirs.getByRole("button", { name: `Delete file ${label}` }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("stops working within the hour");
+  await page.getByRole("button", { name: `Delete file for good: ${label}` }).click();
+  await expect(theirs).toContainText("File deleted");
+  expect((await page.request.get(address!)).status()).toBe(404);
+});
+
+test("an asset uploaded before a confirmed Schedule Change is flagged, and nothing is blocked", async ({ page, browser }) => {
+  const label = `Flag ${Date.now() % 100000}`;
+  const venue = `Flag Hall ${Date.now() % 100000}`;
+  const admin = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAsSeed(admin, "admin-1", "/ceremonies");
+  await admin.getByTestId("ceremony").filter({ hasText: "Mehendi" }).click();
+  const section = admin.getByTestId("assets-section");
+  await section.getByLabel("File").setInputFiles({ name: "flag.png", mimeType: "image/png", buffer: TINY_PNG });
+  await section.getByLabel("Label").fill(label);
+  await section.getByRole("button", { name: "Upload" }).click();
+  await expect(section.getByTestId("asset").filter({ hasText: label })).toBeVisible();
+  await expect(section.getByTestId("asset").filter({ hasText: label })).not.toContainText("before the latest schedule change");
+
+  await admin.getByRole("link", { name: "Propose a Schedule Change" }).click();
+  await admin.getByLabel("Venue to be announced").uncheck();
+  await admin.getByLabel("Venue", { exact: true }).fill(venue);
+  await admin.getByLabel("Reason").fill("Moved to a bigger hall");
+  await admin.getByRole("button", { name: "Propose" }).click();
+  await signIn(page);
+  await page.getByRole("link", { name: "Schedule Changes" }).click();
+  await page.getByTestId("schedule-change").filter({ hasText: venue }).getByRole("link", { name: "Check and confirm" }).click();
+  await page.getByRole("button", { name: "Confirm Schedule Change" }).click();
+  await expect(page.getByTestId("schedule")).toContainText(venue);
+
+  await admin.goto(new URL(page.url()).pathname);
+  const flagged = admin.getByTestId("assets-section").getByTestId("asset").filter({ hasText: label });
+  await expect(flagged).toContainText("Uploaded before the latest schedule change");
+  await expect(flagged.getByRole("button", { name: `Copy address of ${label}` })).toBeEnabled();
+  if (process.env.SCREENSHOT_DIR) await flagged.screenshot({ path: `${process.env.SCREENSHOT_DIR}/assets-schedule-flag.png` });
+});

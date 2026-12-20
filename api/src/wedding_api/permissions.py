@@ -75,6 +75,11 @@ register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Sche
 register("set_ceremony_kind_city", "Setup", "Change a Ceremony Kind's default city (it pre-fills new Ceremonies only).", grantable_by=())
 register("confirm_schedule_change", "Setup", "Confirm or decline Schedule Changes and remove Ceremonies (ADR-019).", grantable_by=())
 register(
+    "delete_ceremony_asset_files", "Setup",
+    "Delete Ceremony Asset Files for good: the file is removed and links already sent stop working within the hour (Spec 3.2).",
+    grantable_by=(),
+)
+register(
     "propose_schedule_change", "Setup", "Propose and withdraw Schedule Changes, and see the ones waiting.",
     default_roles=("admin",),
 )
