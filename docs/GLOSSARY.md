@@ -406,6 +406,10 @@ _Avoid_: Code freeze, lockdown, deploy freeze
 The one pinned GitHub issue that every Deploy production run comments on, go, stop or failed: who asked, why, the commit, what changed since the previous Release and the result, mentioning the Tech Deputies. Its number is the `DEPLOY_LOG_ISSUE` repository variable (ADR-017, ADR-020).
 _Avoid_: Deploy history, release notes, audit issue
 
+**Restore Drill**:
+A rehearsal in which the builder or a Tech Deputy restores a real production backup into a throw-away PostgreSQL inside AWS CloudShell in Mumbai, reads the counts-only report and lets the drill delete everything (`ops/db-backup/drill.sh`). Never into staging, never outside India; each person posts the report on the drill ticket before C − 65 (ADR-013, ADR-017).
+_Avoid_: Test restore, DR test, backup test
+
 **Tech Deputy**:
 One of at least two trusted people besides the builder, one from each Side, who can run the runbook: deploy or roll back production, restore a backup, fix email sending. Every production deploy mentions them; they hold their own logins and are never named in the repo (their GitHub handles are the `TECH_DEPUTIES` repository variable) (ADR-017).
 _Avoid_: Backup admin, deputy admin, on-call, ops person

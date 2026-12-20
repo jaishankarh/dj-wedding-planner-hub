@@ -121,6 +121,10 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 **Who can do it:** nothing to do in the app; backups run by themselves. Restoring one is done by you or a Tech Deputy with your own AWS logins, following the runbook (*Restore the latest backup into a new database*). There is no app screen and no Permission for it.
 
+**If a restore is ever needed:** a Tech Deputy agrees it with you first, then restores the chosen backup into a **new** database (never over the live one) with one command, checks the counts it reports, and points the app at it. Expect the app to be unavailable for that time, about as long as the last **Restore Drill** took (its report says) plus a few minutes, and to lose the changes made since that backup: at most about an hour, less when a deploy had just taken one.
+
+**The Restore Drill (before C − 65):** you and every Tech Deputy each rehearse a restore once, from a phone browser: the runbook's *Rehearse a restore (Restore Drill)*. It restores the latest production backup into a throw-away database inside AWS in Mumbai, prints counts only (no names), and deletes everything afterwards. Post the printed report on the drill ticket (#125), nothing else.
+
 **What you receive:** an email from AWS when a backup fails, or when none has run for 3 hours. You and every Tech Deputy get it, from the addresses in the `ALERT_EMAILS` setting. The email names the environment (`production` or `staging`) and the alarm, and nothing about the data. Each address first gets a "Subscription Confirmation" email from AWS: press its link once, or no alerts arrive.
 
 **Steps when the email comes**

@@ -26,6 +26,20 @@ All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the save
 
 In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.
 
+## Switch the backups on (once per stack)
+
+The builder's one-time setup (ticket #124), after the Supabase projects exist (#68). Do staging first, then production. Never paste a password or URL into chat, an issue or the repo.
+
+1. **Re-apply the bootstrap** from CloudShell (`bash cloudshell.sh`, [getting-started](developer/getting-started.md#bootstrap-the-aws-account)): the staging deploy role gained the alerts topic and alarms. Its plan shows only changes to `wedding-github-deploy-staging`'s policy.
+2. **The backup role:** in each Supabase project's SQL editor, create `wedding_backup` and check it can't write ([getting-started](developer/getting-started.md#create-the-supabase-projects-and-database-roles), step 4). Run `SHOW server_version;`: its major must be at most `PG_MAJOR` in `ops/db-backup/Dockerfile` (17); if higher, ask an agent to raise it first.
+3. **The credential:** in SSM Parameter Store (Mumbai) create the SecureString `/wedding/<env>/backup/database-url`: the **session pooler** URL (port 5432) with user `wedding_backup.<project-ref>` and `?sslmode=require`.
+4. **The recipients:** set the repository variable `ALERT_EMAILS` to the builder's and every Tech Deputy's email addresses, comma-separated (GitHub → Settings → Secrets and variables → Actions → Variables).
+5. **Deploy:** staging by merging to `main` (or Deploy branch to staging on `main`); production with Deploy production, on the builder's word. The runner's `apply-infra` must not print `ALERT_EMAILS is empty`.
+6. **Confirm the subscriptions:** each address receives "AWS Notification - Subscription Confirmation" per stack and presses **Confirm subscription**. In SNS → Topics → `wedding-<env>-alerts` every subscription then reads *Confirmed*.
+7. **Run one backup by hand** per stack and see it: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`, then [Check the backups are running](#check-the-backups-are-running). An hour later the scheduled one has run too.
+8. **See the alarm work once:** EventBridge Scheduler → Schedules → `wedding-staging-backup` → **Disable**; about 3 hours later everyone gets the `wedding-staging-backup-missing` email. Then deploy staging again (it puts the schedule back as the code says) or re-enable it.
+9. Anything that didn't match these steps: fix getting-started, `ops/db-backup/README.md` or this page, with a changelog line.
+
 ## Check the backups are running
 
 Every stack backs its database up every hour into `wedding-<env>-backups-<account id>` ([backups](developer/features/backups.md)). To see the newest backup's time, open **AWS CloudShell** in Mumbai (phone browser, your own login) and run, with `<env>` `production` or `staging`:
@@ -35,7 +49,7 @@ B=$(aws s3api list-buckets --query "Buckets[?starts_with(Name,'wedding-<env>-bac
 aws s3 cp "s3://$B/db-backups/latest.json" - | python3 -c 'import json,sys,datetime as d;l=json.load(sys.stdin);t=d.datetime.fromisoformat(l["taken_at"]);print(l["key"], l["bytes"], "bytes,", int((d.datetime.now(d.timezone.utc)-t).total_seconds()//60), "minutes ago")'
 ```
 
-Under about 60 minutes ago is healthy. Over 3 hours, the missing-backup alarm has emailed everyone in `ALERT_EMAILS`; read the backup function's log (CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup`) and run one by hand: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`.
+Under about 60 minutes ago is healthy. With the restore tool in CloudShell, `python3 restore.py list --environment <env>` lists the recent ones, newest first. Over 3 hours, the missing-backup alarm has emailed everyone in `ALERT_EMAILS`; read the backup function's log (CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup`) and run one by hand: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`.
 
 ## The backup alarm fired
 
@@ -51,21 +65,77 @@ An email from AWS Notifications names the alarm: `wedding-<env>-backup-failed` (
    - The project is paused (Supabase Free's inactivity pause, staging): resume it in the dashboard.
 3. **Run one by hand** once fixed: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout` prints the backup's key; then [check the backups are running](#check-the-backups-are-running). The alarm clears by itself within the hour.
 
+## Get the restore tool into CloudShell
+
+The restore tool (`restore.py`) and the drill wrapper (`drill.sh`) live in `ops/db-backup/` in the repository, which is private. From a phone:
+
+1. In the GitHub app or github.com (Desktop site): the repository → **Code** → **Download ZIP**. It saves `dj-wedding-planner-hub-main.zip`.
+2. In the AWS console (your own login, region **Asia Pacific (Mumbai)**), open **CloudShell** (the `>_` icon). **Actions → Upload file** → pick the ZIP.
+3. In CloudShell:
+
+    ```bash
+    unzip -q -o dj-wedding-planner-hub-main.zip && cd dj-wedding-planner-hub-main/ops/db-backup
+    ```
+
+The ZIP holds no secret and no wedding data. (With a GitHub token that can read the repository, `git clone https://github.com/jaishankarh/dj-wedding-planner-hub.git` works too.)
+
+## Rehearse a restore (Restore Drill)
+
+Every Tech Deputy and the builder rehearse a restore once before C − 65 (ADR-017), and post the report on the drill ticket (#125). The drill restores a backup into a **throw-away PostgreSQL inside CloudShell** in Mumbai, prints counts only, and then deletes that database and the downloaded backup, whatever happens. It never creates a database anywhere else and never touches staging. You need a phone browser, your own AWS login and about 15 minutes.
+
+1. [Get the restore tool into CloudShell](#get-the-restore-tool-into-cloudshell).
+2. **First on staging** (seed data only, so a mistake costs nothing):
+
+    ```bash
+    bash drill.sh staging
+    ```
+
+    The first time it installs the PostgreSQL server it needs (a minute). It prints the report and ends with `drill: removed the throw-away database and the downloaded backup`.
+3. **Then the real one**, the latest production backup:
+
+    ```bash
+    bash drill.sh production
+    ```
+
+4. **Post the report:** copy the block that starts `## Restore Drill report` (and nothing else) into a comment on the drill ticket, adding "removed: yes" when you saw the last line. The report is counts and table names only; never paste anything else from the restored data, here or anywhere.
+5. Check in the report: **Environment Marker** `production`, **Schema revision** the one production runs (`/api/health`), **Taken at** under 2 hours ago. **Restore took** is how long a real restore would take.
+
+**If something goes wrong**
+
+- *"refusing: the drill runs only in CloudShell in Mumbai"*: switch CloudShell's region to Asia Pacific (Mumbai) (top right) and run it again.
+- *"SHA-256 doesn't match"*: that backup is damaged; name an earlier one: `python3 restore.py list --environment production`, then `bash drill.sh production <key>`. Tell the builder.
+- *"no PostgreSQL … server found or installable"*: CloudShell couldn't install it with `dnf`. Copy the line and ask the builder.
+- *`AccessDenied`*: your AWS login can't read the backup bucket. Ask the builder for access.
+- *You closed the tab mid-drill*: CloudShell's `/tmp` is wiped when the session ends; to be sure, open CloudShell again and run `rm -rf /tmp/restore-drill.*`.
+- Anything unclear or missing in these steps: say so on the drill ticket; it gets fixed in this runbook the same week.
+
 ## Restore the latest backup into a new database
 
-Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md).
+The escape hatch (ADR-013): the database is lost or damaged and must come back from a backup. You lose at most the changes since the backup (the hourly one, or the one a deploy took right before migrating: its Production deploy log comment names it). Agree it with the builder (or, if unreachable, the other Tech Deputy) first. Never restore over the live database: always into a **new, empty** one.
 
-1. Create an empty PostgreSQL, e.g. a new Supabase project in Mumbai, or AWS RDS in `ap-south-1` with *Publicly accessible* on.
-2. Fetch and restore the newest backup:
-   ```sh
-   KEY=$(aws s3 cp s3://<backup-bucket>/db-backups/latest.json - | python3 -c 'import json,sys;print(json.load(sys.stdin)["key"])')
-   aws s3 cp "s3://<backup-bucket>/$KEY" backup.sql.gz
-   gunzip -c backup.sql.gz | psql "<new database URL>" -v ON_ERROR_STOP=1
-   ```
-3. Put the new URL in SSM (`/wedding/<env>/database-url` for the API, `/wedding/<env>/ops/migrator-database-url` for migrations and the staging reset, `/wedding/<env>/backup/database-url` for backups). The API picks it up on its next cold start; to force that, redeploy the API Lambda or bump one of its settings.
-4. Open the app and check the Household count.
+1. **Make the new database** in Mumbai: a new Supabase project (South Asia (Mumbai), PostgreSQL 17 or newer), or RDS PostgreSQL in `ap-south-1`. Never the live project.
+2. **Prepare it as a fresh project:** follow [getting-started → Create the Supabase projects and database roles](developer/getting-started.md#create-the-supabase-projects-and-database-roles) steps 2 to 4 (Data API off; `wedding_migrator`, `wedding_app` and `wedding_backup` with their grants and **default privileges**; new passwords). The restore runs as the migrator, so the restored tables are the migrator's and the app's default privileges apply to them.
+3. [Get the restore tool into CloudShell](#get-the-restore-tool-into-cloudshell), then pick the backup (newest first) and see which PostgreSQL it needs:
 
-You lose at most the changes since the last hourly backup.
+    ```bash
+    python3 restore.py list --environment production
+    python3 restore.py needs --environment production            # add --key <key> for an older one
+    sudo dnf install -y postgresql17                              # the psql client, that major or newer
+    ```
+
+4. **Restore**, typing the new database's **migrator** URL (session pooler, port 5432) at the hidden prompt, so it never lands in shell history or on screen:
+
+    ```bash
+    read -rs -p "migrator URL: " TARGET_DATABASE_URL && export TARGET_DATABASE_URL && echo
+    python3 restore.py restore --environment production           # or --key <key>
+    unset TARGET_DATABASE_URL
+    ```
+
+    It checks the backup's SHA-256, the target's version and that the target is empty, restores in one transaction (a failure leaves it empty, exit 4) and prints the report. Refusals (exit 3) say why; nothing was restored.
+5. **Check the report:** Environment Marker `production`, the schema revision you expect, Households and the other counts plausible. Post it on the incident's issue (counts only).
+6. **Repoint the stack** at the new database: in SSM Parameter Store (Mumbai) overwrite the three SecureStrings with the new project's URLs (typed in CloudShell or the console, never in chat): `/wedding/production/database-url` (app, transaction pooler), `/wedding/production/ops/migrator-database-url` (migrator, session pooler) and `/wedding/production/backup/database-url` (backup role, session pooler).
+7. **Force a cold start** so the API and ops functions read the new URLs: `aws lambda update-function-configuration --function-name wedding-production-api --description "restored $(date -u +%FT%TZ)"`, and the same for `wedding-production-ops`. (The backup function reads its URL on every run.)
+8. **Check:** open the app, sign in, check the Household count; run one backup by hand (`aws lambda invoke --function-name wedding-production-backup /dev/stdout`) and [check the backups are running](#check-the-backups-are-running). Leave the old project alone until the builder decides what to do with it.
 
 ## A staff person lost a device
 

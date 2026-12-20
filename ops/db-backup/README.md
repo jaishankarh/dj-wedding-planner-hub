@@ -35,9 +35,19 @@ The steps are the ticket #124 checklist; details in [getting-started](../../docs
 
 `PG_MAJOR` in `Dockerfile` must be at least the server's PostgreSQL major version. Check it with `SHOW server_version;`.
 
-## Restore
+## Restore and the Restore Drill
 
-See the runbook: [Restore the latest backup into a new database](../../docs/RUNBOOK.md#restore-the-latest-backup-into-a-new-database). Restore only into an **empty** database; for a Supabase target, into a new project, never over the live one.
+`restore.py` restores a backup with one command (standard library and boto3; psql does the work), and `drill.sh` rehearses it in a throw-away PostgreSQL inside AWS CloudShell in Mumbai, deleting everything afterwards. Both are run from CloudShell with your own AWS login: [RUNBOOK → Rehearse a restore](../../docs/RUNBOOK.md#rehearse-a-restore-restore-drill) and [Restore the latest backup into a new database](../../docs/RUNBOOK.md#restore-the-latest-backup-into-a-new-database). How they work: [backups](../../docs/developer/features/backups.md#the-restore-tool-opsdb-backuprestorepy-123).
+
+```sh
+python3 restore.py list --environment production       # recent backups, newest first
+bash drill.sh staging                                    # rehearse on seed data first
+bash drill.sh production                                 # the Restore Drill
+read -rs TARGET_DATABASE_URL && export TARGET_DATABASE_URL
+python3 restore.py restore --environment production     # into a new, empty database only
+```
+
+It checks the backup's SHA-256, refuses a target that is older than the dump or not empty, restores in one transaction and prints a counts-only report. Exit 3 means refused (nothing restored), 4 means the restore failed (rolled back).
 
 ## Test locally
 
@@ -47,4 +57,4 @@ From the repository root (`scripts/dev/test-all.sh` runs these too, against the 
 TEST_PG_URL="$(scripts/dev/pg.sh url)" uv run --project api pytest ops/db-backup
 ```
 
-The tests dump a real PostgreSQL into a mocked S3, then restore the dump into a second database. They also check that a failed dump uploads nothing and never shows the password.
+The tests dump a real PostgreSQL into a mocked S3 and restore it into a second database, through the handler and through the restore tool (the seed database round trip, every refusal, a failure partway, the counts-only report); a failed dump uploads nothing and never shows the password. `test_drill_wrapper.py` runs `drill.sh` against a local throw-away cluster and checks it leaves nothing behind.

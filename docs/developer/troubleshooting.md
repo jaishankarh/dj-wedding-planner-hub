@@ -138,7 +138,7 @@ Other failures:
 
 **Why:** the runner's `pg_dump` was newer than the PostgreSQL 16 server it restored into, and newer dumps contain `SET transaction_timeout`. The runner image (`ubuntu-latest`) had also moved to a release with no `postgresql-16` package, which broke `scripts/dev/setup.sh` in `e2e-tests`.
 
-**Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The production backup job ships its own PostgreSQL 16 client in its image (`ops/db-backup/Dockerfile`).
+**Fixed:** CI pins `ubuntu-24.04` and puts PostgreSQL 16's client tools first on `PATH`. The backup function ships its own PostgreSQL client in its image (`PG_MAJOR` in `ops/db-backup/Dockerfile`, 17), so its dumps need a PostgreSQL 17 or newer target; the restore tool refuses an older one by name ([backups](features/backups.md)).
 
 ## `api/image-check.sh` fails in a cloud session with `CERTIFICATE_VERIFY_FAILED` or a blob download error
 
