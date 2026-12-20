@@ -126,12 +126,12 @@ data "aws_iam_policy_document" "staging_permissions" {
     resources = ["arn:aws:cloudfront::${local.account_id}:key-value-store/*"]
   }
 
-  # staging.<domain> records in the zone the production root owns.
+  # staging.<domain> records (hosts and certificate validation) in the wedding zone (dns.tf).
   statement {
     sid       = "StagingDnsRecords"
     effect    = "Allow"
     actions   = ["route53:ChangeResourceRecordSets"]
-    resources = ["arn:aws:route53:::hostedzone/*"]
+    resources = [local.wedding_zone_arn]
     condition {
       test     = "ForAllValues:StringLike"
       variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"

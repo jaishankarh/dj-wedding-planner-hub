@@ -69,3 +69,7 @@ None beyond "signed in": the docs area is the only decision, in `docs_area`. The
 - The hosting (#95) is code only so far: nothing has been applied, so the CloudFront Functions runtime has not run the function yet.
 - The CloudFront Functions runtime itself (`require("crypto")`, `base64url`, `kvs`) is covered only by Node's equivalents in tests; check it on first deploy.
 - A skew between the app's and the edge's clocks shortens or lengthens a pass slightly. The expiry is a point in time set by the app and judged by CloudFront, so a reader's own device clock doesn't matter. See [troubleshooting](../troubleshooting.md#docs-site-redirect-loop-or-not-open-to-you-for-someone-who-should-get-in).
+
+### The cookie's domain
+
+`Domain=` is the environment's own site host (`DOCS_COOKIE_DOMAIN`, from `docs-cookie-domain`): `thedjwedding.com` in production, `staging.thedjwedding.com` in staging. It is not the bare domain for both, so staging's pass is never sent to production's host. Production's cookie does reach staging's host (a parent domain), but its name and signed payload carry the environment, so staging refuses it.

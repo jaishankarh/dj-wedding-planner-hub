@@ -3,10 +3,10 @@
 # of every request and its key-value store holding the pass keys. Staging and production
 # call this module through the stack and differ only in variables.
 #
-# The domain, certificate and DNS zone are variables because the wedding domain is not
-# registered yet. Until docs_domain is set the distribution answers on its cloudfront.net
-# name and the edge function's docs origin is a placeholder: the site is built and
-# published but not usable. The pass keys are never in code or state: the deploy copies
+# The domain, certificate and DNS zone come from the stack (#225): the certificate is the
+# stack's us-east-1 one, covering the docs host. With no domain (WEDDING_DOMAIN unset) the
+# distribution answers on its cloudfront.net name and the edge function's docs origin is a
+# placeholder: the site is built and published but not usable. The pass keys are never in code or state: the deploy copies
 # them from SSM into the key-value store (scripts/docs/publish.sh).
 
 variable "prefix" {
@@ -36,7 +36,7 @@ variable "docs_domain" {
 }
 
 variable "certificate_arn" {
-  description = "ACM certificate for docs_domain, issued in us-east-1; null until the domain exists."
+  description = "Issued ACM certificate (us-east-1) covering docs_domain; set whenever docs_domain is."
   type        = string
   default     = null
 }
@@ -57,7 +57,8 @@ data "aws_caller_identity" "current" {}
 locals {
   bucket_name = "${var.prefix}docs-${data.aws_caller_identity.current.account_id}"
   has_domain  = var.docs_domain != null
-  has_cert    = var.docs_domain != null && var.certificate_arn != null
+  # The certificate is made in the same apply (unknown at plan), so only the domain decides.
+  has_cert = local.has_domain
   # Placeholder until the domain exists: the function must hold some origin, and a
   # reserved-for-invalid name can never be a real site.
   docs_origin = local.has_domain ? "https://${var.docs_domain}" : "https://docs.invalid"
@@ -307,4 +308,9 @@ output "url" {
 output "docs_origin" {
   description = "The origin the edge function and the app agree on; https://docs.invalid until the domain exists."
   value       = local.docs_origin
+}
+
+output "dns_record_types" {
+  description = "Alias records written for the docs host (none without a zone)."
+  value       = sort(keys(aws_route53_record.docs))
 }
