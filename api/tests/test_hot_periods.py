@@ -19,6 +19,8 @@ EVENING = {"name": "Bulk send evening", "starts_at": "2027-01-05T18:00", "ends_a
 def admin(make_client):
     person = make_client()
     sign_in_as(person, "admin-1")
+    for seeded in person.get("/api/hot-periods").json()["hot_periods"]:  # the Ceremony defaults have their own tests (#193)
+        assert person.delete(f"/api/hot-periods/{seeded['id']}").status_code == 204
     return person
 
 

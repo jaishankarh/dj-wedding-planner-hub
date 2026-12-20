@@ -122,7 +122,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
-        api.include_router(schedule_changes_router(engine, clock))
+        api.include_router(schedule_changes_router(engine, clock, providers.scheduler))
         api.include_router(hot_periods_router(engine, providers.scheduler, clock))
     api.include_router(events_router())
     if api.state.links is not None:

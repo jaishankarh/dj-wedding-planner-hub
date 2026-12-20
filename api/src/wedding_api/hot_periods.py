@@ -47,7 +47,10 @@ WARM_PING = {"command": "warm-ping"}  # what each schedule delivers to the API
 NAME_MAX = 80
 MAX_LENGTH = timedelta(days=14)
 EDITABLE = ("name", "starts_at", "ends_at", "enabled")
-_COLUMNS = "id, name, starts_at, ends_at, enabled, ceremony_id, schedule_name, schedule_state"
+_COLUMNS = (
+    "id, name, starts_at, ends_at, enabled, ceremony_id, schedule_name, schedule_state,"
+    " (SELECT c.name FROM ceremonies c WHERE c.id = ceremony_id) AS ceremony_name"
+)
 
 
 class HotPeriodError(Exception):
@@ -107,6 +110,7 @@ def _shape(row, now: datetime) -> dict:
         "schedule": row.schedule_state,
         "schedule_name": row.schedule_name,
         "ceremony_id": str(row.ceremony_id) if row.ceremony_id else None,
+        "ceremony_name": row.ceremony_name,
     }
 
 

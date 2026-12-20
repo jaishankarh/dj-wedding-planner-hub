@@ -360,7 +360,7 @@ Ops Events recorded without signal, held on the Coordinator's phone (in the brow
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.
 
 **Hot Period**:
-A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are offered as Hot Periods by default. Each Hot Period shows whether its **schedule is in place** (the app's warm pings are set up) or **not in place** (saved, but the scheduler didn't answer: press Retry). A Hot Period is *Upcoming*, *Active now*, *Ended*, or *Switched off*.
+A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are Hot Periods by default: each dated Ceremony has one (6:00 am to 11:59 pm, on) that follows its date and can be switched off or given other hours. Each Hot Period shows whether its **schedule is in place** (the app's warm pings are set up) or **not in place** (saved, but the scheduler didn't answer: press Retry). A Hot Period is *Upcoming*, *Active now*, *Ended*, or *Switched off*.
 
 ## Messages & Documents
 

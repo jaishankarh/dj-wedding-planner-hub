@@ -1,6 +1,6 @@
 # Hot Periods and warm pings
 
-**What it does:** lets an Admin mark a stretch of time as a **Hot Period** (a short name, a start and an end in India time). While it lasts, an EventBridge Scheduler schedule pings the API every 5 minutes, so one API instance is always warm and the first relative to open a link doesn't wait through a cold start. Nothing is provisioned: outside Hot Periods the app is cold and costs nothing ([ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), amended 2026-12-17). Spec 4.5 (#26), ticket #185. Ceremony default Hot Periods (#193) and the "keep the app ready for 6 hours" offer when starting a Bulk Run (Spec 4.5's Bulk tickets) build on this page.
+**What it does:** lets an Admin mark a stretch of time as a **Hot Period** (a short name, a start and an end in India time). While it lasts, an EventBridge Scheduler schedule pings the API every 5 minutes, so one API instance is always warm and the first relative to open a link doesn't wait through a cold start. Nothing is provisioned: outside Hot Periods the app is cold and costs nothing ([ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), amended 2026-12-17). Spec 4.5 (#26), ticket #185. Ceremony default Hot Periods (#193, below) and the "keep the app ready for 6 hours" offer when starting a Bulk Run (Spec 4.5's Bulk tickets) build on this page.
 
 ## How it works
 
@@ -12,6 +12,15 @@ One module, `api/src/wedding_api/hot_periods.py`, is the only writer of the tabl
 - **Reconcile:** every write saves the row first, then makes the schedule match it and records the outcome. A Hot Period that is on and not yet ended wants a schedule (`scheduler.put`, create or update); one that is switched off or ended wants none (`scheduler.delete`, the row stays). A scheduler failure is **not** an error to the caller: the row is saved, `schedule` reads `not_in_place` and one `hot period schedule failed` warning is logged (ids and the code `scheduler_refused` only). **Retry** reconciles again. **Delete** removes the schedule first; if the scheduler refuses, the row stays (switched off, `not_in_place`, `502 scheduler_unavailable`) so nothing is left running that nobody can see; Retry, then delete again.
 - **Ended periods:** the schedule is created with `ActionAfterCompletion=DELETE`, so AWS removes it after the end date; listing also deletes the schedule of any ended period still marked in place, and keeps the row.
 - **Rules:** a name of 1–80 characters; times are ISO, without an offset meaning India time; the end must follow the start, be in the future and at most 14 days after the start (`invalid_name`, `invalid_time`, `ends_before_start`, `ends_in_the_past`, `too_long`, all `422`); an ended Hot Period can't be changed (`409 already_ended`).
+
+### Ceremony default Hot Periods (#193)
+
+`api/src/wedding_api/ceremony_hot_periods.py` keeps one default Hot Period per dated Ceremony: the `hot_periods` row whose `ceremony_id` names it (migration `0020`, expand: a partial unique index, one default per Ceremony; the column came with `0018`). `sync(engine, scheduler, ceremony_id, by, now)` makes the row match the Ceremony, then reconciles its schedule:
+
+- dated: the row exists on that date, 06:00 to 23:59 India time, on. If it exists already, the date moves and the **hours of the day and `enabled` stay** (so a switched-off default stays off across Schedule Changes, and changed hours survive);
+- *Date to be announced* or removed (`removed_at`): the schedule is deleted, then the row. If the scheduler refuses, the row stays switched off and `not_in_place` (Retry, then Delete).
+
+`schedule_changes_router` calls `sync` **after** the confirm transaction commits (the scheduler can't join it); a proposal never calls it. A failure there is logged (`ceremony hot period sync failed`, ids only) and does not undo the Schedule Change. Ceremony removal has no route yet: `sync` already handles `removed_at`, so a future removal route only has to call it. The seed (`seed_ceremonies.hot_periods_step`) inserts the defaults of the dated seed Ceremonies with `schedule_state = not_in_place` (no scheduler in a seed); the first move or **Retry** puts the schedule in place. List and read answers carry `ceremony_id` and `ceremony_name`; the screen groups **Ceremony days** apart from **Added by hand**, hides Delete and the name field for defaults. A Hot Period's name is the Ceremony's name at the last sync. Logs never carry Ceremony names.
 
 ### Endpoints
 
@@ -41,6 +50,8 @@ In `infra/modules/app` (applied only by the deploy workflows): the **API role** 
 
 `/hot-periods` (`web/src/HotPeriods.tsx`, 390 px): the list with each period's name, times, state and whether its schedule is in place (with **Retry** when it isn't), **Edit**, **Switch off/on** and **Delete** (asks first), and the add/change form below. A **Hot Periods** link on the home screen for holders.
 
+Edits to a default through the same `PATCH` routes (switch off, hours) are the only supported changes; `DELETE` works on it too (the next date change creates a new one), but the screen doesn't offer it.
+
 ## Permissions and access checks
 
 `require("manage_hot_periods")` on every route, listed in the route inventory like any other. The warm ping reads no Household data, so it has no cross-Household test; a test proves it runs exactly `SELECT 1`.
@@ -48,6 +59,7 @@ In `infra/modules/app` (applied only by the deploy workflows): the **API role** 
 ## Tests
 
 - `api/tests/test_hot_periods.py`, through the HTTP API with the fake scheduler: add, edit, switch off and on, delete and ended periods change the schedules (`rate(5 minutes)`, `Asia/Kolkata`, start and end instants, payload); invalid input is refused and schedules nothing; a scheduler failure leaves *not in place* and Retry fixes it, a failed delete keeps the row; failure logs carry ids and a code only; `403` and no data without the Permission, `401` signed out, a grant lets an Inviter in; the route inventory; the warm ping (one line, only `SELECT 1`, unknown events refused, unreachable database `503`).
+- `api/tests/test_ceremony_hot_periods.py` (#193), through the HTTP API with the fake scheduler: the seed's defaults, a first date confirmed, a proposal moving nothing, a move, changed hours and switched-off state surviving a move, *Date to be announced*, a removed Ceremony, a refusing scheduler, `403`, no Ceremony name in logs.
 - `api/tests/test_scheduler_contract.py`: the same behaviour from the fake and from EventBridge Scheduler under moto (create, update in place, delete twice, start and end dates, timezone, bad names and ranges refused, a refused call is a `ProviderError` without details).
 - `api/tests/test_provider_startup.py`: the scheduler provider's settings are required outside dev, the fake is refused there and the AWS adapter in dev.
 - `infra/modules/app/tests/test_hot_period_schedules.py` and `infra/modules/parameters/tests/`: the IAM above and the three parameters.

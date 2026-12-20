@@ -66,3 +66,10 @@ def ceremonies_step(conn: sa.Connection, ctx) -> None:
             "by": staff_id(WAITING["by"]), "at": PROPOSED_AT, "reason": WAITING["reason"], "changes": json.dumps(WAITING["changes"]),
         },
     )
+
+
+def hot_periods_step(conn: sa.Connection, ctx) -> None:
+    """The default Hot Period of every dated seed Ceremony (#193); a Ceremony dated later in the app gets its own then."""
+    from .ceremony_hot_periods import seed_defaults
+
+    seed_defaults(conn, SEED_NAMESPACE, staff_id("admin-2"))

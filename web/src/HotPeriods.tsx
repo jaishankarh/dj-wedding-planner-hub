@@ -16,6 +16,8 @@ export type HotPeriod = {
   enabled: boolean;
   state: "upcoming" | "active" | "ended" | "off";
   schedule: "in_place" | "not_in_place" | "deleted";
+  ceremony_id: string | null; // set for a Ceremony's default Hot Period (#193)
+  ceremony_name: string | null;
 };
 
 const STATE_LABELS: Record<HotPeriod["state"], string> = { upcoming: "Upcoming", active: "Active now", ended: "Ended", off: "Switched off" };
@@ -117,7 +119,7 @@ export function HotPeriods() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = JSON.stringify({ name, starts_at: starts, ends_at: ends });
+    const body = JSON.stringify(editing?.ceremony_id ? { starts_at: starts, ends_at: ends } : { name, starts_at: starts, ends_at: ends });
     const ok = editing
       ? await call(`/hot-periods/${editing.id}`, { method: "PATCH", body }, `Saved ${name.trim()}.`)
       : await call("/hot-periods", { method: "POST", body }, `Added ${name.trim()}.`);
@@ -132,20 +134,13 @@ export function HotPeriods() {
     if (await call(`/hot-periods/${p.id}`, { method: "DELETE" }, `Deleted ${p.name}.`) && editing?.id === p.id) startEditing(null, true);
   }
 
-  return (
-    <Page eyebrow="Setup" title="Hot Periods" back={{ to: "/", label: "Home" }}>
-      <p className="text-sm text-stone-600">
-        While a Hot Period lasts, the app pings itself every 5 minutes so it answers at once. Add one for a Bulk send evening or a wedding day. Times are India time.
-      </p>
-      {message && <p role={message.kind} className={`rounded-xl border px-4 py-3 text-base ${message.kind === "alert" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-stone-200 bg-white text-stone-800"}`}>{message.text}</p>}
+  const ceremonyDays = (periods ?? []).filter((p) => p.ceremony_id);
+  const handMade = (periods ?? []).filter((p) => !p.ceremony_id);
+  const renderOne = (p: HotPeriod) => (
 
-      <section aria-label="Hot Periods" className="flex flex-col gap-3">
-        {periods === null && <p className="text-sm text-stone-500">…</p>}
-        {periods?.length === 0 && <p data-testid="none" className="text-sm text-stone-600">No Hot Periods yet.</p>}
-        {periods?.map((p) => (
           <article key={p.id} data-testid="hot-period" className={card}>
             <div className="flex items-start justify-between gap-3">
-              <h2 className="text-lg font-semibold text-stone-900">{p.name}</h2>
+              <h3 className="text-lg font-semibold text-stone-900">{p.ceremony_name ?? p.name}</h3>
               <span data-testid="state" className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_STYLES[p.state]}`}>{STATE_LABELS[p.state]}</span>
             </div>
             <p className="text-sm text-stone-700">{range(p)}</p>
@@ -158,7 +153,9 @@ export function HotPeriods() {
                 </button>
               </div>
             )}
-            {confirming === p.id ? (
+            {p.ceremony_id ? (
+              <p className="text-sm text-stone-600">Follows the Ceremony's date. Switch it off to skip this day.</p>
+            ) : confirming === p.id ? (
               <div className="flex flex-col gap-2 rounded-lg border border-stone-200 p-3">
                 <p className="text-sm text-stone-800">Delete {p.name}? Its schedule goes too.</p>
                 <div className="flex gap-2">
@@ -170,15 +167,37 @@ export function HotPeriods() {
               <button type="button" className="self-start text-sm font-medium text-rose-700" onClick={() => setConfirming(p.id)} aria-label={`Delete ${p.name}`}>Delete</button>
             )}
           </article>
-        ))}
+  );
+
+  return (
+    <Page eyebrow="Setup" title="Hot Periods" back={{ to: "/", label: "Home" }}>
+      <p className="text-sm text-stone-600">
+        While a Hot Period lasts, the app pings itself every 5 minutes so it answers at once. Add one for a Bulk send evening or a wedding day. Times are India time.
+      </p>
+      {message && <p role={message.kind} className={`rounded-xl border px-4 py-3 text-base ${message.kind === "alert" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-stone-200 bg-white text-stone-800"}`}>{message.text}</p>}
+
+      <section aria-label="Hot Periods" className="flex flex-col gap-3">
+        {periods === null && <p className="text-sm text-stone-500">…</p>}
+        {periods?.length === 0 && <p data-testid="none" className="text-sm text-stone-600">No Hot Periods yet.</p>}
+        {ceremonyDays.length > 0 && (
+          <>
+            <h2 className="text-base font-semibold text-stone-900">Ceremony days</h2>
+            <p className="text-sm text-stone-600">On by default for each Ceremony with a date, 6:00 am to 11:59 pm. They move when a Schedule Change is confirmed.</p>
+            {ceremonyDays.map(renderOne)}
+          </>
+        )}
+        {(ceremonyDays.length > 0 && handMade.length > 0) && <h2 className="text-base font-semibold text-stone-900">Added by hand</h2>}
+        {handMade.map(renderOne)}
       </section>
 
       <form onSubmit={save} className={card} aria-label={editing ? `Change ${editing.name}` : "Add a Hot Period"}>
         <h2 className="text-lg font-semibold text-stone-900">{editing ? `Change ${editing.name}` : "Add a Hot Period"}</h2>
-        <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
-          Name
-          <input className={input} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Bulk send evening" required />
-        </label>
+        {!editing?.ceremony_id && (
+          <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
+            Name
+            <input className={input} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Bulk send evening" required />
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
           Starts
           <input type="datetime-local" className={input} value={starts} onChange={(e) => setStarts(e.target.value)} required />

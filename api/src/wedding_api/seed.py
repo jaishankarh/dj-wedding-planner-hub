@@ -16,7 +16,7 @@ import sqlalchemy as sa
 
 from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_id, staff_roster
-from .seed_ceremonies import ceremonies_step
+from .seed_ceremonies import ceremonies_step, hot_periods_step
 from .seed_grants import grants_step
 from .seed_households import households_step
 from .seed_quotas import quotas_step
@@ -79,6 +79,7 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     grants_step,
     quotas_step,
     ceremonies_step,
+    hot_periods_step,
     households_step,
 ]
 

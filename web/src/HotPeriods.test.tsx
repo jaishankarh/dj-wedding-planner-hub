@@ -25,7 +25,7 @@ const config = { "/config.json": { body: { environment: "dev", release: "x", api
 const access = (permissions: string[]) => ({ "/api/my-access": { body: { role: "admin", role_label: "Admin", permissions, held: [] } } });
 const evening = {
   id: "h1", name: "Bulk send evening", starts_at: "2027-01-05T18:00+05:30", ends_at: "2027-01-06T00:00+05:30",
-  enabled: true, state: "upcoming", schedule: "in_place", schedule_name: "hot-period-h1", ceremony_id: null,
+  enabled: true, state: "upcoming", schedule: "in_place", schedule_name: "hot-period-h1", ceremony_id: null, ceremony_name: null,
 };
 const wedding = { ...evening, id: "h2", name: "Wedding day", state: "active", schedule: "not_in_place" };
 const old = { ...evening, id: "h3", name: "Engagement", state: "ended", schedule: "deleted" };
@@ -48,6 +48,20 @@ describe("Hot Periods", () => {
     expect(within(cards[2]).getByTestId("state")).toHaveTextContent("Ended");
     expect(within(cards[2]).queryByRole("button", { name: /Edit/ })).toBeNull();
     expect(within(cards[3]).getByRole("button", { name: "Switch on Reception" })).toBeInTheDocument();
+  });
+
+  it("shows Ceremony days apart from the ones added by hand, with the Ceremony's name", async () => {
+    const day = { ...evening, id: "c1", name: "Muhurtham", ceremony_id: "cer-1", ceremony_name: "Muhurtham", starts_at: "2027-02-14T06:00+05:30", ends_at: "2027-02-14T23:59+05:30" };
+    serve({ ...config, ...access(["manage_hot_periods"]), "/api/hot-periods": { body: { hot_periods: [day, evening] } } });
+    render(<App />);
+
+    const [ceremonyCard, handCard] = await screen.findAllByTestId("hot-period");
+    expect(await screen.findByRole("heading", { name: "Ceremony days" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Added by hand" })).toBeInTheDocument();
+    expect(within(ceremonyCard).getByRole("heading", { name: "Muhurtham" })).toBeInTheDocument();
+    expect(within(ceremonyCard).getByRole("button", { name: "Switch off Muhurtham" })).toBeInTheDocument();
+    expect(within(ceremonyCard).queryByRole("button", { name: /Delete/ })).toBeNull();
+    expect(within(handCard).getByRole("button", { name: "Delete Bulk send evening" })).toBeInTheDocument();
   });
 
   it("retries a schedule that is not in place", async () => {
