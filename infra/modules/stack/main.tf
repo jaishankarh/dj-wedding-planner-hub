@@ -51,13 +51,6 @@ variable "zone_id" {
   default     = null
 }
 
-variable "alarm_recipients" {
-  description = "Who receives the Error Alarm emails: addresses separated by commas, from configuration outside the repo. Empty applies the stack with no subscriptions."
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
 variable "image_uri" {
   description = "Image for the functions' first creation only; deploys set every Release after that."
   type        = string
@@ -219,12 +212,12 @@ module "app" {
   backup_parameter_path     = module.parameters.backup_path
 }
 
-# Error Alarms: the topic, metric filters, alarms and saved queries (#151).
+# Error Alarms: metric filters, alarms and saved queries (#151), publishing to the alerts topic.
 module "alarms" {
   source             = "../alarms"
   prefix             = local.prefix
   environment        = var.environment
-  recipients         = var.alarm_recipients
+  alerts_topic_arn   = module.alerts.topic_arn
   api_log_group_name = module.app.api_log_group_name
   ops_log_group_name = module.app.ops_log_group_name
   function_names = {
@@ -300,11 +293,6 @@ output "public_bucket" {
 
 output "distribution_id" {
   value = module.cdn.distribution_id
-}
-
-output "alarm_topic_arn" {
-  description = "The Error Alarms' SNS topic (Spec 0.2). Spec 0.3's backup alarms use the separate alerts topic (`alerts_topic`)."
-  value       = module.alarms.topic_arn
 }
 
 output "backup_bucket" {

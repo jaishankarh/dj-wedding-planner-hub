@@ -150,7 +150,7 @@ Any other field is dropped unread, so form values and page text have nowhere to 
 
 - `204` with no body, for everyone (signed in or not, with or without a link): a report never reads anything back and sets no cookie.
 - `429 {"error": "rate_limited"}` past **30 a minute per client address** (`CLIENT_ERRORS_PER_MINUTE`). Each call is one row in `client_error_hits` (migration `0011`, expand): an HMAC-SHA-256 of the address (CloudFront's viewer address, as for code requests) keyed by `CODE_HASH_KEY`, never the address itself; rows past the minute are deleted on each call. Counted before the body is read.
-- `413 {"error": "too_large"}` over **16 KB** (`Content-Length`, then the bytes actually read).
+- `413 {"error": "too_large"}` over **16 KB**: refused from the `Content-Length` header before the body is read, and again from the bytes actually read when the header is missing or understated. Nothing of the body is logged; it is not counted as a client error (an oversize report is not one). A legitimate report is far smaller (the fields are capped), so this only stops abuse.
 - `422 {"error": "invalid_request"}` when malformed, never echoing the input.
 
 An accepted report is one line at `error` level, written inside `reported_context(component="web", release=<report's>)` and `request_context(<report's request_id>)`:
@@ -180,16 +180,17 @@ Ticket #151. Code: the OpenTofu module `infra/modules/alarms/` (called by `infra
 
 ### The alarms
 
-One SNS topic per Environment (`wedding-<env>-alarms`, output `alarm_topic_arn` of the stack; Spec 0.3's backup alarms publish to it too). Every alarm sums per 5 minutes, one period, missing data is "not breaching", and the alarm action is that topic. Each alarm's description names the saved query to open.
+Every alarm publishes to the Environment's **one alerts topic** (`wedding-<env>-alerts`, the `alerts` module from Spec 0.3, passed to the `alarms` module as `alerts_topic_arn`; the backup alarms publish to it too, so there is no second topic). Every alarm sums per 5 minutes, one period, missing data is "not breaching", and the alarm action is that topic. Each alarm's description names the saved query to open.
 
 | Alarm (`wedding-<env>-…`) | Source | Fires at | Saved query |
 | :-- | :-- | :-- | :-- |
 | `api-error-lines` | metric filter `api_errors`: `{ $.level = "error" && $.component = "api" }` on the API log group | 5 | errors in the last hour by route |
 | `email-send-failed` | filter `email_send_failed`: `{ $.event = "email send failed" }` | 1 | one request ID across components (a failed send's line carries its request ID) |
 | `client-errors` | filter `client_errors`: `{ $.event = "client error" && $.component = "web" }` | 10 | client errors by screen and Release |
-| `api-lambda-errors`, `ops-lambda-errors` | `AWS/Lambda` `Errors` of each function | 1 | errors in the last hour by route |
-| `api-lambda-throttles`, `ops-lambda-throttles` | `AWS/Lambda` `Throttles` | 1 | errors in the last hour by route |
+| `<function>-lambda-errors` (`api-`, `ops-`) | `AWS/Lambda` `Errors` of every entry of the stack's function map | 1 | errors in the last hour by route |
+| `<function>-lambda-throttles` (`api-`, `ops-`) | `AWS/Lambda` `Throttles` of every entry of the map | 1 | errors in the last hour by route |
 
+- The two Lambda alarms are generated with `for_each` from the `function_names` map the stack passes, not written per function: a function added to the map gets both alarms with no other change (the module test adds one and checks).
 - Client error reports are written by the API function, so all three filters read **the API's log group**. A client error is an `error`-level line, which is why the API-errors filter also requires `component = "api"` (a browser's errors count under `client-errors` only; an `ops` line counts under neither, its failures raise `ops-lambda-errors`).
 - A failed send is logged at **warning**, so one failure isn't also an API error.
 - Metrics land in the namespace `Wedding/<environment>` (`ApiErrors`, `EmailSendFailed`, `ClientErrors`).
@@ -201,12 +202,12 @@ Query definitions named `wedding-<env>-…` (CloudWatch → Logs Insights → Qu
 
 ### Recipients
 
-The topic's email subscriptions come from the OpenTofu variable `alarm_recipients` (addresses separated by commas; sensitive; default empty, which still applies and just creates no subscription). It is never in the repo: the deploy workflows set `TF_VAR_alarm_recipients` from the repository variables `ALARM_RECIPIENTS_STAGING` and `ALARM_RECIPIENTS_PRODUCTION` (Deploy to staging and Deploy branch to staging use the first, Deploy production the second), and the pull-request `tofu-plan` job passes the same so its plan doesn't show the subscriptions as removed. Setting them and confirming the subscription emails: [getting-started](../getting-started.md#alarm-recipients). A reordered list recreates its subscriptions (they are counted by position); each person confirms again.
+There is no list of its own: the alarms use the alerts topic, whose email subscriptions come from the `ALERT_EMAILS` repository variable (the builder and every Tech Deputy; passed by the deploy workflows as `TF_VAR_alert_emails`, and by the pull-request `tofu-plan` job so its plan doesn't show the subscriptions as removed). It is one variable for both Environments, so **staging's alarms and backup alerts reach the same people as production's**; staging holds seed data only, so the emails carry nothing private. Setting it and confirming the subscription emails: [getting-started](../getting-started.md#alert-recipients) and [backups](backups.md#the-alerts-topic-inframodulesalerts).
 
 ### Tests
 
 - `api/tests/test_alarm_filters.py`: each pattern in `filters.json` (run by a small evaluator for the one form used) **matches a line the module really writes**: an unhandled API error (`api_errors` only), a client error report (`client_errors` only; not an API error although it is `error`-level), a failed send through `FailureLoggingEmailSender` (`email_send_failed` only, no address or text in the line); and matches nothing for ordinary lines (requests, info and warning events, a refused Permission, `sign-in code not sent`, `staging email refused`, an `ops` error line).
-- `infra/modules/alarms/tests/test_alarms_module.py` (run by `infra/check.sh`): one topic and its output; subscriptions counted from the recipients variable, empty by default, sensitive; **no email address anywhere in `infra/`**; each filter's pattern comes from `filters.json` and reads the API log group; thresholds and period; errors and throttles alarms for every function in the map; unique alarm names; every description names an existing saved query; the four queries; both stacks pass the recipients and both functions; the workflows pass `TF_VAR_alarm_recipients` from repository variables.
+- `infra/modules/alarms/tests/test_alarms_module.py` (run by `infra/check.sh`): no topic, subscription, recipients variable or topic output of its own; every alarm publishes to `var.alerts_topic_arn`; **no email address anywhere in `infra/`**; each filter's pattern comes from `filters.json` and reads the API log group; thresholds and period; errors and throttles alarms generated for every function in the map (a new function gets both); unique alarm names; every description names an existing saved query; the four queries; the stack passes the alerts topic and both functions; no `alarm_recipients` / `ALARM_RECIPIENTS` anywhere in the stacks or workflows; `tofu-plan` passes `TF_VAR_alert_emails`.
 - `tofu-validate` formats and validates both roots with the module.
 
 ## Access checks
@@ -229,7 +230,7 @@ The logging module has no endpoint. `POST /api/client-errors` is public and retu
 - **Alarms are not yet run against AWS.** The metric filters assume Lambda writes the function's standard error lines to the log group unchanged (log format `Text`, as set in `infra/modules/app`). After the first deploy to staging, run the test in [RUNBOOK → Error Alarms](../../RUNBOOK.md#error-alarms) and confirm a `client-errors` email arrives; if a filter never matches, set the functions' `logging_config.log_format` to `JSON` and re-test.
 - The email alarm counts failures of the real sender only; a send that never reaches the sender (a code `422`) isn't a send failure.
 
-- The backup job (`ops/db-backup/`) still logs in its own format; it moves onto this line format and the shared alarm topic (`alarm_topic_arn`) in Spec 0.3.
+- The backup job (`ops/db-backup/`) still logs in its own format; it moves onto this line format in Spec 0.3 (its alarms already publish to the shared alerts topic).
 - `python -m wedding_api.lambda_events` prints one plain `serving <handler> on port <n>` line at start-up (no personal data); it isn't a log event.
 - Library lines carry no message at all. If a library failure needs its text to be understood, reproduce it in dev, where the message is visible in the exception you raise locally; never widen the module to write messages.
 - A field logged under a name the registry doesn't know is silently masked: check new events in a test with `logs.capture()`.

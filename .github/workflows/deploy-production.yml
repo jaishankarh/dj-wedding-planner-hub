@@ -181,9 +181,7 @@ jobs:
       - name: Run the plan
         env:
           TOFU_STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
-          # The Error Alarm recipients: configuration outside the repo (a repository secret, #151).
-          TF_VAR_alarm_recipients: ${{ vars.ALARM_RECIPIENTS_PRODUCTION }}
-          # The alerts topic's recipients (Spec 0.3): a repository variable, never the repo.
+          # The alerts topic's recipients (Spec 0.3; the Error Alarms publish to it too): a repository variable, never the repo.
           TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
         run: |
           uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" \

@@ -40,22 +40,17 @@ FILTERS = {k: v for k, v in json.loads((MODULE / "filters.json").read_text()).it
 
 
 class Topic(unittest.TestCase):
-    def test_one_topic_named_for_the_environment_and_exported(self):
-        topics = resources(DOC, "aws_sns_topic")
-        self.assertEqual(list(topics), ["alarms"])
-        self.assertEqual(unquote(topics["alarms"]["name"]), "${var.prefix}alarms")
-        self.assertIn('output "topic_arn"', SOURCE)
+    def test_no_topic_of_its_own_alarms_publish_to_the_alerts_topic_passed_in(self):
+        self.assertEqual(resources(DOC, "aws_sns_topic"), {})
+        self.assertEqual(resources(DOC, "aws_sns_topic_subscription"), {})
+        self.assertIn('variable "alerts_topic_arn"', SOURCE)
+        for kind in ("log", "lambda"):
+            alarm = resources(DOC, "aws_cloudwatch_metric_alarm")[kind]
+            self.assertIn("var.alerts_topic_arn", alarm["alarm_actions"][0])
 
-    def test_subscriptions_are_emails_counted_from_the_recipients_variable(self):
-        subscription = resources(DOC, "aws_sns_topic_subscription")["email"]
-        self.assertEqual(unquote(subscription["protocol"]), "email")
-        self.assertIn("local.addresses", subscription["count"])
-        self.assertIn("local.addresses[count.index]", subscription["endpoint"])
-
-    def test_no_recipients_still_applies(self):
-        recipients = next(v for v in DOC["variable"] if '"recipients"' in v)['"recipients"']
-        self.assertEqual(recipients["default"], '""', "an empty default: a stack with no recipients applies")
-        self.assertIn(recipients["sensitive"], (True, "${true}"), "addresses never print in a plan")
+    def test_no_recipients_variable_or_second_topic_output(self):
+        self.assertNotIn("recipients", SOURCE)
+        self.assertNotIn('output "topic_arn"', SOURCE)
 
     def test_no_email_address_is_committed_anywhere_in_infra(self):
         offenders = []
@@ -89,7 +84,7 @@ class Alarms(unittest.TestCase):
         self.assertEqual(unquote(alarm["statistic"]), "Sum")
         self.assertEqual(unquote(alarm["comparison_operator"]), "GreaterThanOrEqualToThreshold")
         self.assertEqual(unquote(alarm["treat_missing_data"]), "notBreaching")
-        self.assertIn("aws_sns_topic.alarms.arn", alarm["alarm_actions"][0])
+        self.assertIn("var.alerts_topic_arn", alarm["alarm_actions"][0])
 
     def test_alarm_names_are_unique_and_prefixed(self):
         names = re.findall(r'^\s+name\s+= "([a-z-]+)"$', SOURCE, re.M)
@@ -105,13 +100,13 @@ class Alarms(unittest.TestCase):
         self.assertEqual((alarm["period"], alarm["evaluation_periods"], alarm["threshold"]), (300, 1, 1))
         self.assertIn('metric        = "Errors"', SOURCE)
         self.assertIn('metric        = "Throttles"', SOURCE)
-        self.assertIn("aws_sns_topic.alarms.arn", alarm["alarm_actions"][0])
+        self.assertIn("var.alerts_topic_arn", alarm["alarm_actions"][0])
 
     def test_each_description_names_a_saved_query_that_exists(self):
         queries = {unquote(body["name"]) for body in resources(DOC, "aws_cloudwatch_query_definition").values()}
         names = dict(re.findall(r'(\w+)\s*= "\$\{var\.prefix\}([^"]+)"', SOURCE.split("query_names = {")[1].split("\n  }")[0]))
         self.assertEqual(len(names), 4)
-        alarm_text = SOURCE.split("log_alarms = {")[1].split("resource \"aws_sns_topic\"")[0]
+        alarm_text = SOURCE.split("log_alarms = {")[1].split("lambda_alarms")[0]
         referenced = set(re.findall(r"local\.query_names\.(\w+)", alarm_text))
         self.assertTrue(referenced and referenced <= set(names), referenced)
         self.assertEqual(len(queries), 4)
@@ -129,29 +124,50 @@ class SavedQueries(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    def test_both_stacks_get_the_module_and_pass_recipients_through(self):
+    def test_the_stack_passes_the_alerts_topic_and_every_function(self):
         stack = (INFRA / "modules" / "stack" / "main.tf").read_text()
         self.assertIn('source             = "../alarms"', stack)
-        self.assertIn("recipients         = var.alarm_recipients", stack)
+        self.assertIn("alerts_topic_arn   = module.alerts.topic_arn", stack)
         self.assertIn("api = module.app.api_function_name", stack)
         self.assertIn("ops = module.app.ops_function_name", stack)
-        for env in ("staging", "production"):
-            root = (INFRA / env / "main.tf").read_text()
-            self.assertIn("alarm_recipients         = var.alarm_recipients", root)
-            self.assertRegex(root, r'variable "alarm_recipients" \{[^}]*default\s+= ""')
+        self.assertNotIn("alarm_recipients", stack)
 
-    def test_the_deploy_workflows_and_the_plan_pass_recipients_from_variables(self):
-        wanted = {
-            "deploy-staging.yml": "ALARM_RECIPIENTS_STAGING",
-            "deploy-branch-staging.yml": "ALARM_RECIPIENTS_STAGING",
-            "deploy-production.yml": "ALARM_RECIPIENTS_PRODUCTION",
-        }
-        for name, secret in wanted.items():
-            text = (REPO / ".github" / "workflows" / name).read_text()
-            self.assertIn(f"TF_VAR_alarm_recipients: ${{{{ vars.{secret} }}}}", text, name)
+    def test_no_second_recipient_list_anywhere(self):
+        files = [REPO / ".github" / "workflows" / n for n in ("ci.yml", "deploy-staging.yml", "deploy-branch-staging.yml", "deploy-production.yml")]
+        files += [INFRA / env / "main.tf" for env in ("staging", "production")]
+        for path in files:
+            text = path.read_text()
+            self.assertNotIn("alarm_recipients", text, path.name)
+            self.assertNotIn("ALARM_RECIPIENTS", text, path.name)
+
+    def test_the_plan_gets_the_alert_emails_so_it_shows_no_subscription_change(self):
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-        self.assertIn("vars.ALARM_RECIPIENTS_STAGING", ci)
-        self.assertIn("vars.ALARM_RECIPIENTS_PRODUCTION", ci)
+        self.assertIn("TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}", ci)
+
+
+class NewFunctions(unittest.TestCase):
+    """A function added to the map gets its alarms with no other change (for_each, not api/ops)."""
+
+    def test_the_lambda_alarms_are_generated_from_the_function_map(self):
+        self.assertNotRegex(SOURCE.split("lambda_alarms = ")[1].split("resource ")[0], r'"(api|ops)-')
+        alarm = resources(DOC, "aws_cloudwatch_metric_alarm")["lambda"]
+        self.assertEqual(alarm["for_each"], "${local.lambda_alarms}")
+        generated = simulate({"api": "f-api", "ops": "f-ops", "reports": "f-reports"})
+        self.assertEqual(
+            sorted(generated),
+            sorted(f"{k}-lambda-{m}" for k in ("api", "ops", "reports") for m in ("errors", "throttles")),
+        )
+
+    def test_both_metrics_are_per_function_not_hard_coded(self):
+        block = SOURCE.split("lambda_alarms = ")[1].split("resource ")[0]
+        self.assertIn("for key, function_name in var.function_names", block)
+        self.assertIn('"${key}-lambda-errors"', block)
+        self.assertIn('"${key}-lambda-throttles"', block)
+
+
+def simulate(functions: dict) -> list:
+    """The alarm keys the for-expression yields for a function map (mirrors the module's two entries)."""
+    return [f"{key}-lambda-{kind}" for key in functions for kind in ("errors", "throttles")]
 
 
 if __name__ == "__main__":

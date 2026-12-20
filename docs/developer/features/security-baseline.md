@@ -213,7 +213,7 @@ One script, `api/sql/database-roles.sql`, sets them up in every Environment: the
 Outside dev, `create_app` calls `check_app_role` (`api/src/wedding_api/db.py`) before it serves anything. It refuses, with `DatabaseRoleError`, a role that can create in `public` or owns anything in it (directly or through a role it belongs to; a superuser does both). It logs one error naming what the role can do, never the URL, and the API doesn't start: the function answers 502 and the deploy's smoke check fails. See [troubleshooting](../troubleshooting.md#api-refuses-to-start-its-database-role-can-change-the-schema).
 
 - Dev skips the check, so tools can still connect as the superuser.
-- An unreachable database is not a refusal: the check can't run, so it logs a warning and the API starts; `/api/health` then answers 503 `database: unreachable`, which the smoke check reports instead. A later cold start runs the check again.
+- **It fails closed.** If the role can't be verified (the database is unreachable), it logs one error (`the API's database role could not be verified`) and refuses with the same `DatabaseRoleError`: an API whose role is unknown never serves. The deploy's smoke check then fails at the 502, and a later cold start runs the check again. In dev the check is skipped, so `/api/health` still reports `database: unreachable` there.
 
 ### IAM policies
 
@@ -226,7 +226,7 @@ Outside dev, `create_app` calls `check_app_role` (`api/src/wedding_api/db.py`) b
 
 ### Tests for least privilege
 
-- `api/tests/test_database_roles.py`: as `wedding_app`, `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, `TRUNCATE`, `CREATE SCHEMA` and `DROP SCHEMA` fail and row reads and writes succeed; the migrator owns every table and the schema; the roles survive `reset-and-seed`; the script runs again; the API tests' engine is `wedding_app`; the check accepts `wedding_app` and refuses `wedding_migrator`, the superuser and a table owner, and `create_app` refuses in staging and production and starts as `wedding_app`, in dev, and with an unreachable database.
+- `api/tests/test_database_roles.py`: as `wedding_app`, `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, `TRUNCATE`, `CREATE SCHEMA` and `DROP SCHEMA` fail and row reads and writes succeed; the migrator owns every table and the schema; the roles survive `reset-and-seed`; the script runs again; the API tests' engine is `wedding_app`; the check accepts `wedding_app` and refuses `wedding_migrator`, the superuser and a table owner, and `create_app` refuses in staging and production (also when the database is unreachable) and starts as `wedding_app` and in dev.
 - Every other API test (access tests included) runs the API as `wedding_app`.
 - `infra/modules/app/tests/test_iam_policies.py`: above.
 

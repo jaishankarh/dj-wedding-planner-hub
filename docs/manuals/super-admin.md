@@ -345,7 +345,7 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 ## Error Alarms
 
-**What it's for:** when something breaks and nobody reports it (a broken RSVP page on a Bulk send evening, invitations that never left), the app emails you within about 5 minutes. One topic per Environment sends every alarm: production's emails go to you and the Tech Deputies, staging's to you only. The emails come from Amazon ("ALARM: wedding-production-api-errors in Asia Pacific (Mumbai)") and carry no names or phone numbers, only what fired and which saved query to open.
+**What it's for:** when something breaks and nobody reports it (a broken RSVP page on a Bulk send evening, invitations that never left), the app emails you within about 5 minutes. One alerts topic per Environment sends every alarm (the backup alerts use it too), to you and every Tech Deputy; staging's alarms reach the same people. The emails come from Amazon ("ALARM: wedding-production-api-errors in Asia Pacific (Mumbai)") and carry no names or phone numbers, only what fired and which saved query to open.
 
 **Who can do it:** the Super Admin (and Tech Deputies, who read the same emails). Not an in-app screen: the alarms live in AWS and are set up by the deploy.
 
@@ -363,14 +363,14 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 
 **Setting who receives them (once per Environment)**
 
-1. In GitHub → Settings → Secrets and variables → Actions → **Variables**, add `ALARM_RECIPIENTS_PRODUCTION` (your address and each Tech Deputy's, separated by commas) and `ALARM_RECIPIENTS_STAGING` (your address). They are repository variables, outside the repo's files, so addresses are never committed; anyone with access to the repository's settings can read them. (They are variables, not secrets, because the deploy workflows may not use secrets.)
+1. In GitHub → Settings → Secrets and variables → Actions → **Variables**, set `ALERT_EMAILS` (your address and each Tech Deputy's, separated by commas). It is a repository variable, outside the repo's files, so addresses are never committed; anyone with access to the repository's settings can read it. (It is a variable, not a secret, because the deploy workflows may not use secrets.) One variable serves both Environments.
 2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy creates one subscription per address.
 3. Each person opens the email "AWS Notification - Subscription Confirmation" and taps **Confirm subscription**. Until they do, they receive nothing. Check in AWS → SNS → Subscriptions that every address shows *Confirmed*.
 4. To change who receives them, edit the variable and deploy again; anyone removed stops receiving alarms, anyone added confirms as above.
 
 **If something goes wrong**
 
-- *Nobody got an alarm email*: the address was never confirmed, or the variable is empty (a stack with no recipients still deploys, silently). Check SNS → Subscriptions for *Pending confirmation*, and look in spam for the AWS confirmation email.
+- *Nobody got an alarm email*: the address was never confirmed, or the variable is empty (a stack with no recipients still deploys, silently). Check SNS → Subscriptions (topic `wedding-<env>-alerts`) for *Pending confirmation*, and look in spam for the AWS confirmation email.
 - *Too many emails*: alarms repeat only when they return to OK and fire again. A noisy one points at a real fault; fix that first.
 - *An alarm sits in INSUFFICIENT_DATA*: nothing has logged since the stack was created; that is normal on a quiet staging.
 

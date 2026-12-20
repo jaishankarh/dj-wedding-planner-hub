@@ -120,6 +120,22 @@ def test_the_api_refuses_to_start_outside_dev_as_an_owner_capable_role(migrated,
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
+def test_the_api_refuses_to_start_outside_dev_when_the_role_cannot_be_verified(app_env, ssm, environment, caplog):
+    app_env(app_env=environment, **AWS_SETTINGS, database_url="postgresql://wedding_app@127.0.0.1:1/nowhere")
+
+    with pytest.raises(DatabaseRoleError, match="could not be verified"):
+        create_app()
+
+    assert any(r.levelname == "ERROR" and "could not be verified" in r.getMessage() for r in caplog.records)
+    assert "127.0.0.1" not in caplog.text  # never the connection URL
+
+
+def test_the_check_fails_closed_when_the_database_is_unreachable():
+    with pytest.raises(DatabaseRoleError):
+        check_app_role("postgresql://wedding_app@127.0.0.1:1/nowhere")
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
 def test_the_api_starts_outside_dev_as_the_app_role(migrated, app_env, ssm, environment):
     app_env(app_env=environment, **AWS_SETTINGS, database_url=role_url(migrated, "wedding_app"))
 
@@ -128,12 +144,5 @@ def test_the_api_starts_outside_dev_as_the_app_role(migrated, app_env, ssm, envi
 
 def test_dev_skips_the_check(migrated, app_env):
     app_env(database_url=migrated)  # the cluster's superuser: dev tools may connect as anyone
-
-    assert create_app().state.engine is not None
-
-
-def test_an_unreachable_database_does_not_stop_the_start(app_env, ssm):
-    # /api/health then reports the database as unreachable (503), which the smoke check sees.
-    app_env(app_env="staging", **AWS_SETTINGS, database_url="postgresql://wedding_app@127.0.0.1:1/nowhere")
 
     assert create_app().state.engine is not None

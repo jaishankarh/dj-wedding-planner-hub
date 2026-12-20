@@ -409,7 +409,7 @@ The id (a UUID) one request carries from the browser through the API into any jo
 _Avoid_: Trace id, correlation id, error code
 
 **Error Alarm**:
-A CloudWatch alarm on API errors, Lambda errors or throttles, failed email sends or a burst of client errors, emailed through one alarm topic per Environment: to the builder and the Tech Deputies in production, to the builder alone in staging. Each email names the saved Logs Insights query to open.
+A CloudWatch alarm on API errors, Lambda errors or throttles, failed email sends or a burst of client errors, emailed through the Environment's one alerts topic, to the builder and the Tech Deputies (the `ALERT_EMAILS` list, the same for staging and production). Each email names the saved Logs Insights query to open.
 _Avoid_: alert, error alert
 
 **Client Error Report**:

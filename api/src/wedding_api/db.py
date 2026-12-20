@@ -59,9 +59,9 @@ def check_app_role(target: str | sa.Engine) -> None:
     `public` or owns any of its tables, sequences or views (directly or through a role it is
     a member of; a superuser is both). The app role `wedding_app` passes (#157).
 
-    An unreachable database is not a refusal: the check can't run, so it logs a warning and
-    `/api/health` reports the database as unreachable instead. Messages carry role facts only,
-    never the connection URL.
+    Fails closed: if the role can't be verified (the database is unreachable), it logs an error
+    and refuses (DatabaseRoleError) too, so an unverified API never serves. The caller skips
+    the check in dev. Messages carry role facts only, never the connection URL.
     """
     engine = create_engine(target) if isinstance(target, str) else target
     try:
@@ -74,8 +74,12 @@ def check_app_role(target: str | sa.Engine) -> None:
                 )
             ).scalar()
     except sa.exc.OperationalError:
-        log.warning("database role check skipped: the database is unreachable")
-        return
+        message = (
+            "the API's database role could not be verified (the database is unreachable); "
+            "refusing to start. Check the database and the API's database URL parameter."
+        )
+        log.error(message)
+        raise DatabaseRoleError(message) from None
     finally:
         if isinstance(target, str):
             engine.dispose()

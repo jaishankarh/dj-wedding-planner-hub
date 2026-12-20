@@ -39,7 +39,7 @@ fields @timestamp, component, level, event, route, status, result, exception.typ
 
 ## Error Alarms
 
-An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means a threshold was crossed in 5 minutes. One SNS topic per Environment sends them (production: the builder and the Tech Deputies; staging: the builder). The email names the saved query to open; the queries are prefixed `wedding-<env>-` in **CloudWatch → Logs Insights → Queries** (Mumbai). Run one, set the time range (1 hour unless the email says otherwise) and press **Run**.
+An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means a threshold was crossed in 5 minutes. One alerts topic per Environment sends them (the builder and the Tech Deputies, for staging too: one `ALERT_EMAILS` variable). The email names the saved query to open; the queries are prefixed `wedding-<env>-` in **CloudWatch → Logs Insights → Queries** (Mumbai). Run one, set the time range (1 hour unless the email says otherwise) and press **Run**.
 
 | Alarm (`wedding-<env>-…`) | Threshold per 5 minutes | Saved query | First steps |
 | :-- | :-- | :-- | :-- |
@@ -54,7 +54,7 @@ The fourth saved query, "refused Permission checks" (`event = "permission refuse
 - **An alarm that never fires can't be told from a quiet system.** After the first deploy to a stack, test it: in staging, run `curl -s -X POST https://staging.<domain>/api/client-errors -H 'content-type: application/json' -d '{"kind":"error","app":"web","screen":"home","release":"local","error_type":"TypeError","frames":[]}'` ten times in a minute, and expect the `client-errors` alarm email in a few minutes.
 - **No email came?** SNS → Subscriptions: every address must show *Confirmed*. A pending one never receives anything ([Super Admin manual → Error Alarms](manuals/super-admin.md#error-alarms)).
 - **An alarm in `INSUFFICIENT_DATA`** has seen no data yet, which is normal until something logs.
-- **Silence an alarm** you've acted on by fixing the cause; don't disable it. Spec 0.3's backup alarms join the same topic.
+- **Silence an alarm** you've acted on by fixing the cause; don't disable it. The backup alarms use the same topic.
 
 ## Find a "Something went wrong" reference
 

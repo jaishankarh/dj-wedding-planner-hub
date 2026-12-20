@@ -26,7 +26,7 @@ Usual causes:
 
 ## API refuses to start: its database role can change the schema
 
-**Symptom:** a staging or production deploy fails at smoke with `FAIL api/health: HTTP 502, not JSON`, and the API's log (`aws logs tail /aws/lambda/wedding-<env>-api --since 1h`) shows `the API's database role can change the schema (it can create in schema public; it owns N object(s) in schema public) … Refusing to start` and `DatabaseRoleError`.
+**Symptom:** a staging or production deploy fails at smoke with `FAIL api/health: HTTP 502, not JSON`, and the API's log (`aws logs tail /aws/lambda/wedding-<env>-api --since 1h`) shows `the API's database role can change the schema (it can create in schema public; it owns N object(s) in schema public) … Refusing to start` and `DatabaseRoleError`. The same error with `the API's database role could not be verified (the database is unreachable)` means the check could not reach the database at all and, outside dev, refuses rather than start unverified: fix the database URL parameter in SSM or Supabase's availability, then re-run the deploy.
 
 **Why:** outside dev the API checks at start-up that the role in `/wedding/<env>/database-url` can't change the schema (#157, [security baseline](features/security-baseline.md#the-start-up-role-check)). It refuses when that URL connects as `wedding_migrator`, `postgres` or any role that owns a table or can create in `public`. The usual causes: the migrator URL was pasted into `database-url`, the Supabase URL's user is `postgres.<project-ref>` instead of `wedding_app.<project-ref>`, or `wedding_app` was granted another role or a privilege by hand.
 

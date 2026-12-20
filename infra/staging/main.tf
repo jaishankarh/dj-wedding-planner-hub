@@ -79,13 +79,6 @@ variable "docs_certificate_arn" {
   default     = null
 }
 
-variable "alarm_recipients" {
-  description = "Who receives the Error Alarm emails: addresses separated by commas. Set as TF_VAR_alarm_recipients by the deploy workflows from a repository secret; never in the repo."
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
 variable "zone_id" {
   description = "Route 53 hosted zone of the wedding domain; null leaves DNS to be added by hand."
   type        = string
@@ -112,7 +105,6 @@ module "stack" {
   domain                   = var.domain
   docs_certificate_arn     = var.docs_certificate_arn
   zone_id                  = var.zone_id
-  alarm_recipients         = var.alarm_recipients
   alert_emails             = var.alert_emails
 
   # Backups (ADR-013): hourly; seed data only, so kept 7 days and locked 1 (easy to tear down).
@@ -139,6 +131,5 @@ output "stack" {
     alerts_topic               = module.stack.alerts_topic
     alert_subscribers          = module.stack.alert_subscribers
     parameters_entered_by_hand = module.stack.parameters_entered_by_hand
-    alarm_topic_arn            = module.stack.alarm_topic_arn
   }
 }

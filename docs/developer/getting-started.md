@@ -199,16 +199,16 @@ The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at
 
 The migrator and backup URLs sit one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` or `backup/` children), and its IAM role is explicitly denied both paths, so the API can never hold either credential; the ops role is denied `backup/` too. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
 
-### Alarm recipients
+### Alert recipients
 
-The Error Alarms (see [logging and alarms](features/logging-and-alarms.md#error-alarms)) email whoever is in two **repository variables** (GitHub → Settings → Secrets and variables → Actions → **Variables**; they keep addresses out of the repo's files. They are variables, not secrets, because the deploy workflows may not use `secrets.`: `test_deploy_*_workflow.py` pins that. Anyone who can read the repository's settings can see them). Do this once, after the stacks exist:
+The Error Alarms (see [logging and alarms](features/logging-and-alarms.md#error-alarms)) and the backup alarms share one alerts topic per Environment, which emails whoever is in the **`ALERT_EMAILS` repository variable** (GitHub → Settings → Secrets and variables → Actions → **Variables**; it keeps addresses out of the repo's files. It is a variable, not a secret, because the deploy workflows may not use `secrets.`: `test_deploy_*_workflow.py` pins that. Anyone who can read the repository's settings can see it). Do this once, after the stacks exist:
 
-1. Add `ALARM_RECIPIENTS_PRODUCTION`: your address and each Tech Deputy's, separated by commas (`a@x.org,b@y.org`). Add `ALARM_RECIPIENTS_STAGING`: your address only.
-2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy runner's `apply-infra` step creates one SNS email subscription per address. A stack with the variable unset or empty applies fine and has no subscriptions.
-3. Each person opens "AWS Notification - Subscription Confirmation" (from `no-reply@sns.amazonaws.com`, check spam) and taps **Confirm subscription**. Check AWS → SNS → Topics → `wedding-<env>-alarms` → Subscriptions: every address *Confirmed*.
+1. Add `ALERT_EMAILS`: your address and each Tech Deputy's, separated by commas (`a@x.org,b@y.org`). It is one variable for both Environments, so staging's alarms reach the same people (staging holds seed data only, so the emails carry nothing private).
+2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy runner's `apply-infra` step creates one SNS email subscription per address and prints a warning when the variable is empty.
+3. Each person opens "AWS Notification - Subscription Confirmation" (from `no-reply@sns.amazonaws.com`, check spam) and taps **Confirm subscription**. Check AWS → SNS → Topics → `wedding-<env>-alerts` → Subscriptions: every address *Confirmed*.
 4. Test staging's alarm with the steps in [RUNBOOK → Error Alarms](../RUNBOOK.md#error-alarms).
 
-To change recipients edit the variable and deploy again. The `tofu-plan` job on pull requests reads the same variables.
+To change recipients edit the variable and deploy again. The `tofu-plan` job on pull requests reads the same variable.
 
 ### Repository variables
 
@@ -217,9 +217,8 @@ GitHub → Settings → Secrets and variables → Actions → **Variables** (Git
 | Variable | Set by | Value | Read by |
 | :-- | :-- | :-- | :-- |
 | `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_STAGING`, `AWS_ROLE_DEPLOY_PRODUCTION`, `TOFU_STATE_BUCKET` | the bootstrap's outputs (#65) | role ARNs, bucket name | CI's `tofu-plan`, every deploy |
-| `ALARM_RECIPIENTS_STAGING`, `ALARM_RECIPIENTS_PRODUCTION` | #151 | email addresses, comma-separated (production: the builder and the Tech Deputies; staging: the builder) | the deploy workflows and `tofu-plan` (`TF_VAR_alarm_recipients`), see [Alarm recipients](#alarm-recipients) |
 | `TECH_DEPUTIES` | #71 | GitHub usernames, comma-separated, no `@` | Deploy production (mentions, forced-deploy issue) |
 | `DEPLOY_LOG_ISSUE` | #71 | the Production deploy log issue's number (`77`) | Deploy production's log comment |
 | `CHANGE_FREEZE_FROM` | #71, once Ceremony dates are known | `YYYY-MM-DD` (C − 7), else empty or unset | Deploy production ([Change freeze](../RUNBOOK.md#change-freeze)) |
 | `PRODUCTION_BASE_URL` | right after the first production deploy (#111) | production's address, e.g. `https://<domain>` | CI's `release-compat` |
-| `ALERT_EMAILS` | #124, before backups matter | the builder's and every Tech Deputy's email addresses, comma-separated (never in the repo) | every deploy's `apply-infra`, as `TF_VAR_alert_emails`: the alerts topic's email subscriptions ([backups](features/backups.md#the-alerts-topic-inframodulesalerts)). Empty: nobody is emailed and the run says so. Each new address must confirm AWS's subscription email |
+| `ALERT_EMAILS` | #124 and #151, before backups or alarms matter | the builder's and every Tech Deputy's email addresses, comma-separated (never in the repo) | every deploy's `apply-infra`, as `TF_VAR_alert_emails`: the alerts topic's email subscriptions, which the Error Alarms and the backup alarms share ([Alert recipients](#alert-recipients), [backups](features/backups.md#the-alerts-topic-inframodulesalerts)). Empty: nobody is emailed and the run says so. Each new address must confirm AWS's subscription email |

@@ -1,11 +1,11 @@
-# Error Alarms (Spec 0.2, #151; ADR-021): one SNS topic per Environment, metric filters on the
-# logging module's JSON lines, CloudWatch alarms, and the saved Logs Insights queries the
-# alarm emails point to. Nothing here holds an email address: recipients come in as
-# configuration (var.recipients, set by the deploy workflows from a repository variable).
+# Error Alarms (Spec 0.2, #151; ADR-021): metric filters on the logging module's JSON lines,
+# CloudWatch alarms, and the saved Logs Insights queries the alarm emails point to. The alarms
+# publish to the Environment's one alerts topic (modules/alerts, Spec 0.3), passed in as
+# var.alerts_topic_arn; its subscribers are the ALERT_EMAILS repository variable. Nothing here
+# holds an email address or its own topic.
 #
 # The patterns are in filters.json, shared with api/tests/test_alarm_filters.py, which proves
 # each one matches a line the logging module really writes and does not match an ordinary one.
-# The topic is also where Spec 0.3's backup alarms publish.
 
 variable "prefix" {
   description = "Name prefix, wedding-<environment>-."
@@ -17,11 +17,9 @@ variable "environment" {
   type        = string
 }
 
-variable "recipients" {
-  description = "Who receives the alarm emails: addresses separated by commas. Empty means no subscriptions (the stack still applies). Never put addresses in the repo."
+variable "alerts_topic_arn" {
+  description = "The Environment's alerts topic (modules/alerts): every alarm here publishes to it."
   type        = string
-  default     = ""
-  sensitive   = true
 }
 
 variable "api_log_group_name" {
@@ -35,16 +33,13 @@ variable "ops_log_group_name" {
 }
 
 variable "function_names" {
-  description = "Every app function, by a short key (api, ops): each gets an errors alarm and a throttles alarm."
+  description = "Every app function, by a short key (api, ops, and any added later): each gets an errors alarm and a throttles alarm."
   type        = map(string)
 }
 
 locals {
   filters   = jsondecode(file("${path.module}/filters.json"))
   namespace = "Wedding/${var.environment}"
-
-  # Trimmed addresses, blanks dropped. Held as a sensitive value; only the count is shown.
-  addresses = compact([for address in split(",", var.recipients) : trimspace(address)])
 
   query_names = {
     errors_by_route      = "${var.prefix}errors in the last hour by route"
@@ -91,19 +86,6 @@ locals {
       }
     }
   ]...)
-}
-
-resource "aws_sns_topic" "alarms" {
-  name = "${var.prefix}alarms"
-}
-
-# One email subscription per address. Each person confirms the email SNS sends; until then it
-# receives nothing. The count is all that shows in a plan: the addresses are sensitive.
-resource "aws_sns_topic_subscription" "email" {
-  count     = nonsensitive(length(local.addresses))
-  topic_arn = aws_sns_topic.alarms.arn
-  protocol  = "email"
-  endpoint  = local.addresses[count.index]
 }
 
 # --- Metric filters on the API's JSON lines -----------------------------------------
@@ -159,7 +141,7 @@ resource "aws_cloudwatch_metric_alarm" "log" {
   threshold           = each.value.threshold
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alarms.arn]
+  alarm_actions       = [var.alerts_topic_arn]
 
   depends_on = [
     aws_cloudwatch_log_metric_filter.api_errors,
@@ -182,7 +164,7 @@ resource "aws_cloudwatch_metric_alarm" "lambda" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alarms.arn]
+  alarm_actions       = [var.alerts_topic_arn]
 }
 
 # --- Saved Logs Insights queries (the RUNBOOK's steps use these names) ---------------
@@ -229,11 +211,6 @@ resource "aws_cloudwatch_query_definition" "client_errors_screen" {
     | stats count(*) as errors by screen, release
     | sort errors desc
   EOT
-}
-
-output "topic_arn" {
-  description = "The Environment's alarm topic: Spec 0.3's backup alarms publish here too."
-  value       = aws_sns_topic.alarms.arn
 }
 
 output "query_names" {
