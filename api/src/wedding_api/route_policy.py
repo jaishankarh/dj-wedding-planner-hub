@@ -15,15 +15,14 @@ the route-inventory test runs: it must return nothing.
 
 from __future__ import annotations
 
-import logging
 import uuid
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from . import logs
 from .auth import COOKIE, NotSignedIn
 
-log = logging.getLogger("wedding_api.access")
 
 FORBIDDEN_BODY = {"error": "forbidden", "message": "You don't have permission to do this."}
 
@@ -69,7 +68,7 @@ def signed_in_user(request: Request):
 def refuse(request: Request, user, permission: str) -> JSONResponse:
     """The one 403: logs the User id, the Permission and the route template, and answers with the fixed body."""
     route = request.scope.get("route")
-    log.warning("permission refused user=%s permission=%s route=%s", user.id, permission, getattr(route, "path", "unknown"))
+    logs.event("permission refused", level="warning", user=user.id, permission=permission, route=getattr(route, "path", "unmatched"))
     return JSONResponse(FORBIDDEN_BODY, status_code=403)
 
 

@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from . import logs
 from .access import Access
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import create_engine, current_revision
@@ -23,6 +24,7 @@ from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp_access import rsvp_access_router
 from .people import people_router
+from .request_ids import RequestIdMiddleware
 from .providers.registry import build_providers
 from .route_policy import Forbidden, forbidden_response
 from .settings import Settings, check_sign_in_secrets, load_settings
@@ -31,6 +33,7 @@ from .staff_sessions import Sessions
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
     settings = settings or load_settings()
+    logs.configure(component="api", environment=settings.app_env, release=settings.release)
     providers = build_providers(settings)
     check_sign_in_secrets(settings)
     engine = create_engine(settings.database_url) if settings.database_url else None
@@ -58,6 +61,9 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         if request.url.path.startswith("/api/auth/"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    # Added last, so outermost: every answer (a cross-origin 403 too) carries the request ID.
+    api.add_middleware(RequestIdMiddleware)
 
     if engine is not None and settings.code_hash_key:
         api.include_router(

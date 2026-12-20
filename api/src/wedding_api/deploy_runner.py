@@ -36,6 +36,7 @@ import os
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol, TextIO
@@ -197,6 +198,9 @@ class Context:
     _outputs: dict | None = None
     _registry: str | None = None
     _switched: set = field(default_factory=set)
+    # One request ID per run, passed to every ops function invocation, so the ops lines of
+    # this run can be found in Logs Insights from the deploy log (ADR-021).
+    request_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
     @property
     def dist(self) -> Path:
@@ -448,7 +452,7 @@ def ops_failure_message(function_error: str, payload: str) -> str:
 def _run_ops(ctx: Context, command: str) -> None:
     ctx.switch("ops")  # the command must run the Release's code (its migrations)
     function = ctx.stack("ops_function")
-    error, payload = _aws(ctx, f"invoking {function}", ctx.cloud.invoke, function, {"command": command})
+    error, payload = _aws(ctx, f"invoking {function}", ctx.cloud.invoke, function, {"command": command, "request_id": ctx.request_id})
     if error:
         raise StepFailed(ops_failure_message(error, payload))
     ctx.say(f"{command}: {payload.strip()}")
@@ -596,6 +600,8 @@ def run(
     if not dry_run:
         _record_failed_step(settings, "")
     ctx.say(f"{'dry run: ' if dry_run else ''}{environment} at Release {release}: {', '.join(steps)}")
+    if not dry_run:
+        ctx.say(f"request ID {ctx.request_id} (the ops function's log lines carry it)")
     for i, name in enumerate(steps):
         step = STEPS[name]
         if dry_run:

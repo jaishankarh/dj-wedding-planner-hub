@@ -15,18 +15,16 @@ Proofs. Names, emails and notes are never logged (ADR-021).
 
 from __future__ import annotations
 
-import logging
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from . import logs
 from . import grants, role_defaults
 from .permissions import REGISTRY, ROLES, SUPER_ADMIN
 from .route_policy import parse_uuid, refuse, require, signed_in_user
-
-log = logging.getLogger("wedding_api.grants")
 
 
 class NewGrant(BaseModel):
@@ -106,7 +104,7 @@ def grants_router(engine: sa.Engine) -> APIRouter:
                 made = grants.grant(conn, person_id=uid, permission=body.permission, grantor=user, scope=body.scope, note=body.note)
         except grants.GrantError as error:
             return _refusal(request, user, error, body.permission if body.permission in REGISTRY else "unknown")
-        log.info("permission granted id=%s permission=%s person=%s by=%s", made["id"], made["permission"], made["person_id"], user.id)
+        logs.event("permission granted", id=made["id"], permission=made["permission"], person=made["person_id"], by=user.id)
         return JSONResponse(made, status_code=201)
 
     @router.post("/api/access/grants/{grant_id}/revoke")
@@ -120,7 +118,7 @@ def grants_router(engine: sa.Engine) -> APIRouter:
                 done = grants.revoke(conn, grant_id=gid, revoker=user, note=body.note if body else None)
         except grants.GrantError as error:
             return _refusal(request, user, error, "revoke")
-        log.info("permission revoked id=%s permission=%s person=%s by=%s", done["id"], done["permission"], done["person_id"], user.id)
+        logs.event("permission revoked", id=done["id"], permission=done["permission"], person=done["person_id"], by=user.id)
         return done
 
     return router
