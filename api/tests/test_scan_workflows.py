@@ -116,6 +116,7 @@ def test_nothing_can_quietly_accept_a_secret():
     assert not (REPO / ".gitleaksignore").exists()
     assert text.count("--ignore-gitleaks-allow") == 2, "a gitleaks:allow comment never hides a secret"
     assert ".gitleaksignore is not allowed" in text
+    assert '--log-opts="--full-history HEAD"' in text, "the checked commit's own history, not every branch's"
     assert "--accepted" not in text.split("gate secrets", 1)[1].splitlines()[0]
 
 

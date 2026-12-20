@@ -16,7 +16,8 @@ from fastapi.testclient import TestClient
 from moto import mock_aws
 
 from wedding_api.app import create_app
-from wedding_api.providers.aws import S3Storage, SesEmailSender
+from wedding_api.providers import PURPOSES
+from wedding_api.providers.aws import KmsSealedData, S3Storage, SesEmailSender
 from wedding_api.settings import load_settings
 
 REGION = "ap-south-1"
@@ -28,6 +29,8 @@ class Harness:
     email: object
     fetch: Callable[[str], tuple[int, bytes]]
     sent: Callable[[], list[dict]]
+    stored_purpose: Callable[[str, str], str | None]  # the purpose a stored file's key belongs to, or None
+    sealed_data: object
     subject_prefix: str = ""  # "[TEST] " when the email sender is staging's guarded one
 
 
@@ -49,7 +52,7 @@ def fake_harness(tmp_path):
             for m in client.get("/api/dev/outbox.json").json()["messages"]
         ]
 
-    return Harness(providers.storage, providers.email, fetch, sent)
+    return Harness(providers.storage, providers.email, fetch, sent, providers.storage.purpose, providers.sealed_data)
 
 
 def aws_harness(monkeypatch):
@@ -63,7 +66,12 @@ def aws_harness(monkeypatch):
         s3.create_bucket(Bucket=name, CreateBucketConfiguration={"LocationConstraint": REGION})
     ses = boto3.client("ses", region_name=REGION)
     ses.verify_domain_identity(Domain="wedding.test")
-    storage = S3Storage(s3, {"private": "wedding-test-private", "public": "wedding-test-public"})
+    kms = boto3.client("kms", region_name=REGION)
+    keys = {purpose: kms.create_key(Description=f"wedding-test-{purpose}")["KeyMetadata"]["Arn"] for purpose in PURPOSES}
+    storage = S3Storage(
+        s3, {"private": "wedding-test-private", "public": "wedding-test-public"}, id_proofs_key_arn=keys["id_proofs"]
+    )
+    sealed_data = KmsSealedData(kms, keys)
     email = SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain="wedding.test")
 
     def fetch(url):
@@ -87,7 +95,12 @@ def aws_harness(monkeypatch):
             )
         return out
 
-    return Harness(storage, email, fetch, sent), mock
+    def stored_purpose(bucket, key):
+        name = {"private": "wedding-test-private", "public": "wedding-test-public"}[bucket]
+        key_id = s3.head_object(Bucket=name, Key=key).get("SSEKMSKeyId")
+        return next((purpose for purpose, arn in keys.items() if key_id in (arn, arn.split("/")[-1])), None)
+
+    return Harness(storage, email, fetch, sent, stored_purpose, sealed_data), mock
 
 
 # Staging's email guard, run through the same contract: the addresses the contract suites use.
@@ -102,5 +115,7 @@ def guarded(harness: Harness) -> Harness:
         AllowListEmailSender(harness.email, CONTRACT_MAILBOXES),
         harness.fetch,
         harness.sent,
+        harness.stored_purpose,
+        harness.sealed_data,
         SUBJECT_PREFIX,
     )

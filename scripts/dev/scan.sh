@@ -132,8 +132,10 @@ secret() {
   rm -rf "$canary"
   gate canary-secrets "$OUT/canary-secret.json"
 
+  # The history of the commit being checked (HEAD), not every branch the clone has: gitleaks'
+  # default is `--all`, which would fail this commit for another branch's secret.
   gitleaks git --config "$REPO/.gitleaks.toml" --ignore-gitleaks-allow --redact --exit-code 0 \
-    --report-format json --report-path "$OUT/secret.json" "$REPO"
+    --log-opts="--full-history HEAD" --report-format json --report-path "$OUT/secret.json" "$REPO"
   gate secrets "$OUT/secret.json" "${SUMMARY_ARGS[@]}"
 }
 
