@@ -35,6 +35,12 @@ const table = [
   ["/api/people", "/api/people"],
   ["/api/auth/verify", "/api/auth/verify"],
   ["/api/no-such-route", "/api/no-such-route"],
+  // Ceremony Assets (Spec 3.2) are files at permanent addresses, never the app shell,
+  // even without an extension: a deleted one must answer 403/404, not a screen.
+  ["/ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/wedding-card.png", "/ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/wedding-card.png"],
+  ["/ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/card", "/ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/card"],
+  ["/ceremony-assets/", "/ceremony-assets/"],
+  ["/ceremony-assetsx/a", SHELL],
 ];
 
 for (const [asked, fetched] of table) {

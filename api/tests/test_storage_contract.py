@@ -1,5 +1,8 @@
 """Object storage contract: the same behaviour from the fake and from S3 (under moto)."""
 
+import logging
+import time
+
 import pytest
 
 from wedding_api.providers import ObjectNotFound, ProviderError
@@ -49,3 +52,143 @@ def test_a_time_limited_link_serves_the_file(provider_harness):
 def test_unknown_buckets_and_escaping_keys_are_refused(storage, bucket, key):
     with pytest.raises(ProviderError):
         storage.put(bucket, key, b"x")
+
+
+# --- Direct uploads, stat, first bytes and public addresses (Spec 3.2, #177) ------------------
+
+CARD_KEY = "ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/wedding-card.png"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 56  # 64 bytes, starts like a PNG
+
+
+def card_form(storage, key=CARD_KEY, max_size=1000):
+    return storage.upload_form(
+        "public", key, content_type="image/png", content_disposition='inline; filename="wedding-card.png"',
+        max_size=max_size,
+    )
+
+
+def test_a_matching_direct_upload_is_stored_with_its_content_type(provider_harness):
+    storage = provider_harness.storage
+    form = card_form(storage)
+
+    status = provider_harness.upload(form, PNG)
+
+    assert 200 <= status < 300
+    assert storage.get("public", CARD_KEY) == PNG
+    info = storage.stat("public", CARD_KEY)
+    assert (info.size, info.content_type) == (len(PNG), "image/png")
+
+
+def test_an_upload_form_lasts_five_minutes(provider_harness):
+    form = card_form(provider_harness.storage)
+
+    assert 295 <= form.expires_at - time.time() <= 305
+    assert form.fields["key"] == CARD_KEY and form.fields["Content-Type"] == "image/png"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"key": "ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/other.png"},
+        {"key": "index.html"},
+        {"Content-Type": "text/html"},
+    ],
+    ids=["another-key", "the-app-shell", "another-type"],
+)
+def test_an_upload_that_changes_the_key_or_type_is_refused_and_stores_nothing(provider_harness, change):
+    storage = provider_harness.storage
+    form = card_form(storage)
+
+    status = provider_harness.upload(form, PNG, change=change)
+
+    assert status in (400, 403)
+    for key in {CARD_KEY, change.get("key", CARD_KEY)}:
+        with pytest.raises(ObjectNotFound):
+            storage.stat("public", key)
+
+
+@pytest.mark.parametrize("data", [b"", PNG + b"x" * 1000], ids=["empty", "over-the-cap"])
+def test_an_upload_outside_the_size_range_is_refused(provider_harness, data):
+    storage = provider_harness.storage
+
+    status = provider_harness.upload(card_form(storage, max_size=1000), data)
+
+    assert status in (400, 403)
+    with pytest.raises(ObjectNotFound):
+        storage.stat("public", CARD_KEY)
+
+
+def test_an_upload_form_older_than_five_minutes_is_refused(provider_harness):
+    storage = provider_harness.storage
+    form = card_form(storage)
+
+    status = provider_harness.upload(form, PNG, at=time.time() + 301)
+
+    assert status in (400, 403)
+    with pytest.raises(ObjectNotFound):
+        storage.stat("public", CARD_KEY)
+
+
+def test_stat_of_a_missing_file_raises_object_not_found(storage):
+    with pytest.raises(ObjectNotFound):
+        storage.stat("public", CARD_KEY)
+
+
+def test_first_bytes_reads_only_the_start_of_a_file(storage):
+    storage.put("public", CARD_KEY, PNG + b"rest of a big video", content_type="image/png")
+
+    assert storage.first_bytes("public", CARD_KEY, 8) == PNG[:8]
+    assert storage.first_bytes("public", CARD_KEY, 10_000) == PNG + b"rest of a big video"
+
+
+def test_first_bytes_of_an_empty_or_missing_file(storage):
+    storage.put("public", CARD_KEY, b"", content_type="image/png")
+    assert storage.first_bytes("public", CARD_KEY, 16) == b""
+    storage.delete("public", CARD_KEY)
+    with pytest.raises(ObjectNotFound):
+        storage.first_bytes("public", CARD_KEY, 16)
+
+
+def test_a_public_address_is_permanent_and_ends_with_the_key(provider_harness):
+    storage = provider_harness.storage
+    key = "ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/card one.png"
+
+    address = storage.public_address("public", key)
+
+    assert address == storage.public_address("public", key)
+    assert address.startswith(provider_harness.public_origin + "/")
+    assert address.endswith("/ceremony-assets/0f3c9a7e21d84b6f9e0a1b2c3d4e5f60/card%20one.png")
+    assert "?" not in address, "no expiry, no signature: the address never changes"
+
+
+@pytest.mark.parametrize(
+    "bucket, key",
+    [("private", CARD_KEY), ("public", "index.html"), ("public", "assets/index-3f9a.js"), ("public", "../x")],
+    ids=["private-bucket", "the-app-shell", "the-app-code", "escaping"],
+)
+def test_public_addresses_are_refused_outside_the_public_asset_paths(storage, bucket, key):
+    with pytest.raises(ProviderError):
+        storage.public_address(bucket, key)
+
+
+def test_direct_uploads_are_refused_for_the_private_bucket_and_outside_the_asset_paths(storage):
+    for bucket, key in (("private", CARD_KEY), ("public", "index.html")):
+        with pytest.raises(ProviderError):
+            storage.upload_form(bucket, key, content_type="image/png", content_disposition="inline", max_size=10)
+
+
+def test_storage_logs_carry_no_key_file_name_or_form_field(provider_harness, caplog):
+    storage = provider_harness.storage
+    caplog.set_level(logging.INFO)
+
+    form = card_form(storage)
+    provider_harness.upload(form, PNG)
+    provider_harness.upload(card_form(storage), PNG, change={"Content-Type": "text/html"})
+    storage.stat("public", CARD_KEY)
+    storage.first_bytes("public", CARD_KEY, 8)
+    storage.public_address("public", CARD_KEY)
+    storage.delete("public", CARD_KEY)
+
+    text = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("wedding_api"))
+    for secret in ["0f3c9a7e21d84b6f9e0a1b2c3d4e5f60", "wedding-card", *form.fields.values()]:
+        assert secret not in text

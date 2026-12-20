@@ -1,9 +1,16 @@
 # The two S3 buckets (ADR-005, ADR-012): private (its own KMS key; ID Proofs, bills
-# and other personal files, later slices) and public (the web app; read only by
-# CloudFront through origin access control, never public).
+# and other personal files, later slices) and public (the web app and Ceremony Assets;
+# read only by CloudFront through origin access control, never public). Staff upload
+# Ceremony Assets from the browser straight into the public bucket with a presigned
+# POST (Spec 3.2), so the public bucket answers CORS for the app's origin.
 
 variable "prefix" {
   description = "Name prefix, e.g. wedding-staging-."
+  type        = string
+}
+
+variable "app_origin" {
+  description = "The app's own origin (https://...), the only one that may POST uploads to the public bucket."
   type        = string
 }
 
@@ -81,6 +88,18 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "private" {
   }
 }
 
+# Direct uploads (Spec 3.2): the browser POSTs a presigned form. Only the app's own
+# origin, only POST; the form itself limits the key, type and size.
+resource "aws_s3_bucket_cors_configuration" "public" {
+  bucket = aws_s3_bucket.public.id
+
+  cors_rule {
+    allowed_methods = ["POST"]
+    allowed_origins = [var.app_origin]
+    max_age_seconds = 3000
+  }
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "public" {
   bucket = aws_s3_bucket.public.id
   rule {
@@ -137,4 +156,9 @@ output "public_bucket_arn" {
 
 output "public_bucket_regional_domain_name" {
   value = aws_s3_bucket.public.bucket_regional_domain_name
+}
+
+output "public_upload_endpoint" {
+  description = "Where browsers POST uploads (the bucket's regional endpoint): the app's CSP allows it in connect-src."
+  value       = "https://${aws_s3_bucket.public.bucket_regional_domain_name}"
 }
