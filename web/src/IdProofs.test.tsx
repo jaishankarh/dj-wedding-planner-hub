@@ -67,7 +67,7 @@ describe("ID Proofs access with Super Admin Overrides", () => {
     await userEvent.type(screen.getByLabelText("Reason (optional, only you see it)"), "Families agreed");
     await userEvent.click(screen.getByRole("button", { name: "Save override" }));
 
-    const post = calls.find((c) => c.path === "/api/overrides" && c.init?.method === "POST");
+    const post = await vi.waitFor(() => calls.find((c) => c.path === "/api/overrides" && c.init?.method === "POST") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(post?.init?.body))).toEqual({ kind: "view_id_proofs", target: "p2", value: { held: false }, reason: "Families agreed" });
   });
 
@@ -79,7 +79,7 @@ describe("ID Proofs access with Super Admin Overrides", () => {
     await userEvent.click(screen.getByLabelText("Held, chosen hotels"));
     await userEvent.type(screen.getByLabelText("Hotel identifiers for the override"), "h1, h2");
     await userEvent.click(screen.getByRole("button", { name: "Save override" }));
-    const put = calls.find((c) => c.path === "/api/overrides/view_id_proofs/p1" && c.init?.method === "PUT");
+    const put = await vi.waitFor(() => calls.find((c) => c.path === "/api/overrides/view_id_proofs/p1" && c.init?.method === "PUT") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(put?.init?.body))).toEqual({ value: { held: true, scope: ["h1", "h2"] } });
 
     await userEvent.click(screen.getByRole("button", { name: "Lift override for Nikhil Fakename" }));

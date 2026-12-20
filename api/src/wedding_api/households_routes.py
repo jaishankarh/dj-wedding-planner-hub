@@ -2,14 +2,14 @@
 Household id in its path, so Spec 2.2's Household reach (#126) is one check on it.
 
     POST  /api/households                                   create (optional Guests)
-    GET   /api/households?q=&side=&language=&unreachable=&limit=&offset=  list and search
+    GET   /api/households?q=&side=&language=&unreachable=&over_cap=&limit=&offset=  list and search
     GET   /api/households/{household_id}                    read
     PATCH /api/households/{household_id}                    edit
     POST  /api/households/{household_id}/remove             soft removal (409 already_removed)
     POST  /api/households/{household_id}/contacts           add a Contact (409 already_linked)
     PATCH /api/households/{household_id}/contacts/{contact_id}         correct or change it
     POST  /api/households/{household_id}/contacts/{contact_id}/remove  unlink it here only
-    POST  /api/households/{household_id}/guests             pre-list a Guest
+    POST  /api/households/{household_id}/guests             pre-list a Guest (409 household_full: the Size Cap, #141)
     PATCH /api/households/{household_id}/guests/{guest_id}  edit a Guest and their details
     POST  /api/households/{household_id}/guests/{guest_id}/remove  soft removal of a Guest
     GET   /api/households/{household_id}/history            Household history, newest first
@@ -69,7 +69,7 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         except Invalid as exc:
             return _invalid(exc)
         except Conflict as exc:
-            return JSONResponse({"error": exc.code}, status_code=409)
+            return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
 
     @router.post("/api/households", status_code=201)
     def create(request: Request, raw=Body(None), actor=require(NEEDS)):
@@ -81,12 +81,14 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
     @router.get("/api/households")
     def search(
         q: str | None = None, side: str | None = None, language: str | None = None,
-        unreachable: str | None = None, limit: int = 50, offset: int = 0, actor=require(NEEDS),
+        unreachable: str | None = None, over_cap: str | None = None, limit: int = 50, offset: int = 0, actor=require(NEEDS),
     ):
         flags = {"true": True, "false": False, None: None}
         if unreachable not in flags:
             return _invalid(Invalid({"unreachable": "invalid_unreachable"}))
-        return run(lambda: households.search(q, side, language, limit, offset, unreachable=flags[unreachable]))
+        if over_cap not in flags:
+            return _invalid(Invalid({"over_cap": "invalid_over_cap"}))
+        return run(lambda: households.search(q, side, language, limit, offset, unreachable=flags[unreachable], over_cap=flags[over_cap]))
 
     @router.get("/api/households/{household_id}")
     def read(household_id: str, actor=require(NEEDS)):

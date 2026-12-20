@@ -87,6 +87,13 @@ UNREACHABLE_SQL = (
     " OR (uc.kind = 'phone' AND h.preferred_channel = ANY(uc.apps)))))"
 )
 
+# The Household (alias h) has more live Guests than the live Household Size Cap (lowering the cap removes
+# nobody; it only raises this warning). One definition for read, list and filter.
+OVER_CAP_SQL = (
+    "((SELECT count(*) FROM guests oc WHERE oc.household_id = h.id AND oc.removed_at IS NULL)"
+    " > (SELECT household_size_cap FROM planning_settings WHERE id = 1))"
+)
+
 
 class Invalid(Exception):
     """One code per bad field, e.g. {"name": "required"}. Never carries a submitted value."""
@@ -107,9 +114,19 @@ class NeedsEnterRsvps(Exception):
 class Conflict(Exception):
     """The request as a whole can't be done now, e.g. "already_linked", "already_removed"."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, **details):
         super().__init__(code)
         self.code = code
+        self.details = details  # extra facts for the 409 body (never a submitted value)
+
+
+class HouseholdFull(Conflict):
+    """The Household can't take that many more Guests: it has `guest_count` live Guests, the Size Cap is `size_cap`."""
+
+    def __init__(self, size_cap: int, guest_count: int):
+        super().__init__("household_full", size_cap=size_cap, guest_count=guest_count)
+        self.size_cap = size_cap
+        self.guest_count = guest_count
 
 
 # --- validation: each reader returns the clean value or records a code in `errors` -------------
@@ -357,6 +374,10 @@ def _shown(kind: str, value: dict) -> dict:
     return {"value": value.get("value")} if kind != "postal" else {f: value.get(f) for f in POSTAL_FIELDS}
 
 
+def _warnings(unreachable, over_cap) -> list[str]:
+    return (["unreachable_on_preferred_channel"] if unreachable else []) + (["over_size_cap"] if over_cap else [])
+
+
 class Households:
     def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
         self._engine = engine
@@ -394,8 +415,7 @@ class Households:
                 {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
             )
             self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
-            for guest in guests:
-                self._insert_guest(conn, household_id, actor_id, how, guest, now)
+            self.add_guests(conn, household_id, actor_id, how, guests, now)
         return self.get(household_id)
 
     def update(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
@@ -431,7 +451,7 @@ class Households:
             guest = _guest_values(body, errors, "", row.default_side, False, self._today())
             _check(errors)
             _needs_enter_rsvps([guest], enter_rsvps)
-            self._insert_guest(conn, household_id, actor_id, how, guest, self._clock())
+            self.add_guests(conn, household_id, actor_id, how, [guest], self._clock())
         return self.get(household_id)
 
     def update_guest(
@@ -651,6 +671,31 @@ class Households:
             )
         return self.get(household_id)
 
+    # --- the Household Size Cap (#141) ----------------------------------------------------------
+
+    @staticmethod
+    def require_room(conn: sa.Connection, household_id: uuid.UUID, count: int) -> None:
+        """May this Household take `count` more Guests? The one capacity check (Spec 2.1, ADR-004): it
+        locks the Household row for the rest of the transaction, counts every live Guest (Infants
+        included; removed ones not), reads the live Size Cap from Spec 1.2's settings and raises
+        `HouseholdFull` (409 `household_full`) when live + `count` would pass it. It binds every
+        Role, the Super Admin too. Call it, then insert, in the same transaction (or just call
+        `add_guests`, which does both): the lock makes two concurrent adds take turns."""
+        conn.execute(sa.text("SELECT 1 FROM households WHERE id = :id FOR UPDATE"), {"id": household_id})
+        live = conn.execute(
+            sa.text("SELECT count(*) FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
+        ).scalar_one()
+        cap = planning_settings.size_cap(conn)
+        if live + count > cap:
+            raise HouseholdFull(cap, live)
+
+    def add_guests(self, conn: sa.Connection, household_id, actor_id, how, guests: list[dict], now: datetime) -> list[uuid.UUID]:
+        """The only way a Guest is added: `require_room` for all of them, then insert each, with its history
+        entry, in the caller's transaction. Staff routes call it through `create` and `add_guest`; Bulk
+        Import (Spec 2.3) and the Household Link (Spec 4.3) call it directly with `guests` already validated."""
+        self.require_room(conn, household_id, len(guests))
+        return [self._insert_guest(conn, household_id, actor_id, how, guest, now) for guest in guests]
+
     # --- reads ----------------------------------------------------------------------------------
 
     def get(self, household_id: uuid.UUID) -> dict | None:
@@ -659,7 +704,7 @@ class Households:
                 sa.text(
                     "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng,"
                     " created_at, removed_at,"
-                    f" {UNREACHABLE_SQL} AS unreachable FROM households h WHERE id = :id"
+                    f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h WHERE id = :id"
                 ),
                 {"id": household_id},
             ).one_or_none()
@@ -709,17 +754,17 @@ class Households:
                 for g in guests
             ],
             "contacts": contacts,
-            "warnings": ["unreachable_on_preferred_channel"] if row.unreachable else [],  # #140 adds over_size_cap
+            "warnings": _warnings(row.unreachable, row.over_cap),
         }
 
     def search(
         self, q: str | None = None, side: str | None = None, language: str | None = None, limit: int = 50, offset: int = 0,
-        unreachable: bool | None = None,
+        unreachable: bool | None = None, over_cap: bool | None = None,
     ) -> dict:
         """Live Households, by name. `q` matches the Household's or a live Guest's name (any case), a
         linked phone (typed any way, or 4+ digits of it) or email (any case); `side` matches the
         default Side or any live Guest's Side; `language` the Preferred Language; `unreachable` the
-        Preferred Channel warning."""
+        Preferred Channel warning; `over_cap` the Size Cap warning (more live Guests than the live cap)."""
         errors: dict[str, str] = {}
         if side is not None:
             _choice(side, SIDES, errors, "side", "invalid_side")
@@ -756,6 +801,8 @@ class Households:
             where.append("h.preferred_language = :language")
         if unreachable is not None:
             where.append(UNREACHABLE_SQL if unreachable else f"NOT {UNREACHABLE_SQL}")
+        if over_cap is not None:
+            where.append(OVER_CAP_SQL if over_cap else f"NOT {OVER_CAP_SQL}")
         clause = " AND ".join(where)
         with self._engine.connect() as conn:
             total = conn.execute(sa.text(f"SELECT count(*) FROM households h WHERE {clause}"), params).scalar_one()
@@ -764,7 +811,7 @@ class Households:
                     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city,"
                     " count(g.id) FILTER (WHERE g.side = 'bride') AS bride,"
                     " count(g.id) FILTER (WHERE g.side = 'groom') AS groom,"
-                    f" bool_or({UNREACHABLE_SQL}) AS unreachable"
+                    f" bool_or({UNREACHABLE_SQL}) AS unreachable, bool_or({OVER_CAP_SQL}) AS over_cap"
                     " FROM households h LEFT JOIN guests g ON g.household_id = h.id AND g.removed_at IS NULL"
                     f" WHERE {clause} GROUP BY h.id ORDER BY lower(h.name), h.id LIMIT :limit OFFSET :offset"
                 ),
@@ -781,7 +828,7 @@ class Households:
                     "home_city": r.home_city,
                     "guest_count": r.bride + r.groom,
                     "sides": {"bride": r.bride, "groom": r.groom},
-                    "warnings": ["unreachable_on_preferred_channel"] if r.unreachable else [],
+                    "warnings": _warnings(r.unreachable, r.over_cap),
                 }
                 for r in rows
             ],

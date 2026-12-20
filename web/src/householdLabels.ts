@@ -103,11 +103,20 @@ const CONFLICTS: Record<string, string> = {
   already_removed: "This Household was already removed.",
 };
 
+/** The Size Cap refusal (409 household_full) with the real numbers: at the cap, over it after the cap was lowered, or a new Household with too many. */
+export function householdFull(size_cap: number, guest_count: number): string {
+  const guests = (n: number) => (n === 1 ? "1 Guest" : `${n} Guests`);
+  if (guest_count === size_cap) return `This Household already has ${guests(guest_count)}, the most allowed.`;
+  if (guest_count > size_cap) return `This Household already has ${guests(guest_count)}, more than the ${size_cap} now allowed.`;
+  return `A Household can have at most ${guests(size_cap)}.`;
+}
+
 /** A refusal in plain words: a 422's field codes ("Household name is needed."), a 409, a 404. Never repeats the value. */
 export async function problemOf(response: Response, labels: Record<string, string> = {}): Promise<string> {
   const body = await response.json().catch(() => ({}));
   if (response.status === 404) return "That Household isn't there any more.";
   if (response.status === 403) return "You need Enter RSVPs to enter ages or change a minor's details.";
+  if (response.status === 409 && body.error === "household_full") return householdFull(body.size_cap, body.guest_count);
   if (response.status === 409) return CONFLICTS[body.error] ?? "That can't be done now.";
   const fields = (body.fields ?? {}) as Record<string, string>;
   const lines = Object.entries(fields).map(([field, code]) => {

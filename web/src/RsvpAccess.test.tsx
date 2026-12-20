@@ -32,7 +32,7 @@ describe("asking for Enter RSVPs on My access", () => {
     await userEvent.type(await screen.findByLabelText("Why do you need it?"), "Phones");
     await userEvent.click(screen.getByRole("button", { name: "Ask for Enter RSVPs" }));
 
-    const post = calls.find((c) => c.path === "/api/rsvp-access/requests");
+    const post = await vi.waitFor(() => calls.find((c) => c.path === "/api/rsvp-access/requests") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(post?.init?.body))).toEqual({ reason: "Phones" });
   });
 

@@ -64,12 +64,23 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 ## Known issues
 
 - Search terms travel in the query string. The API writes no access log (`--no-access-log`), but anything else that logs URLs (a CloudFront access log, if ever turned on) would see Guest names. Keep such logs off or move search to a `POST` body.
-- The Size Cap waits for #141; `over_size_cap` is not raised yet.
 - Search is `LIKE` on lower-cased names with no index on Guest names; fine for hundreds of Households.
 
 ## Sections added by later tickets
 
-(#141 Size Cap appends here.)
+### The Household Size Cap (#141)
+
+**What it does**: one capacity check, `Households.require_room(conn, household_id, count)`, answers "may this Household take `count` more Guests?". It **locks the Household row** (`FOR UPDATE`) for the rest of the transaction, counts every live Guest (`removed_at IS NULL`, Infants and every Age Group included), reads the live cap through `planning_settings.size_cap(conn)` (Spec 1.2's one reader, never a copy) and raises `HouseholdFull(size_cap, guest_count)` (a `Conflict`, `409 household_full` with `{"error", "size_cap", "guest_count"}`) when `live + count > cap`. It binds every Role, the Super Admin too: there is no bypass argument.
+
+**The contract for Specs 2.3 (Bulk Import) and 4.3 (Household Link)**: Guests are added only through `Households.add_guests(conn, household_id, actor_id, how, guests, now)`, which runs `require_room(len(guests))` and then inserts each Guest with its `guest_added` history entry, all in the caller's transaction (`create` and `add_guest` use it too). Pass Guests already validated by `_guest_values`; catch `HouseholdFull` (or `Conflict`) and show the numbers. Never `INSERT INTO guests` anywhere else. A batch of N is checked as N at once, so a refused batch adds none of its Guests. `create` checks its N Guests against a Household with none; an over-size create rolls the whole Household back.
+
+**Lowering the cap removes nobody**: `over_size_cap` appears in `warnings` on `get()` and on list rows (`OVER_CAP_SQL`: live Guests above the live cap), and `GET /api/households?over_cap=true|false` filters on it (`422 invalid_over_cap` otherwise). Raising the cap clears it and allows additions again. Both are read live, so there is nothing to recompute.
+
+**Seed**: the last Household of the cast is filled to exactly the default cap of 8 with `seed_data.full_household_guests` (no random draws and outside the `Cast`, so the fingerprint tests hold).
+
+**Tests**: `test_household_size_cap.py` (refused at the cap for Admin and Super Admin; the last place fits; Infants count; removed Guests don't; create over the cap rolls back; lowering flags and filters, raising re-allows; the public check; **two real threads on separate connections at cap − 1 give exactly one success**; a refused add writes nothing to another Household). `test_households.py` now includes the `over_cap` filter in its Inviter, Coordinator and signed-out refusals. Web: `HouseholdSizeCap.test.tsx`.
+
+**Known issues (#141)**: the check runs when Guests are added, never when the cap is lowered, so a Household can sit over the cap until someone removes a Guest (by design). Moving a Guest between Households doesn't exist yet; when it does it must call `require_room` on the receiving Household.
 
 ### Contacts, the Preferred Channel warning, Household removal and the history screen (#136)
 

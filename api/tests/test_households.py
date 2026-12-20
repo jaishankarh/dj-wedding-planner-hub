@@ -293,6 +293,7 @@ def every_endpoint(household_id=KNOWN_HOUSEHOLD.id, guest_id=KNOWN_GUEST_ID, con
     return [
         ("POST", "/api/households", RAO),
         ("GET", "/api/households?q=testwani", None),
+        ("GET", "/api/households?over_cap=true", None),
         ("GET", base, None),
         ("PATCH", base, {"name": "Changed by someone"}),
         ("POST", f"{base}/guests", {"name": "Sneaked In"}),
@@ -357,7 +358,7 @@ def test_unknown_or_malformed_ids_are_not_found_for_every_household_path(admin):
     for household_id, guest_id, contact_id in (
         ("00000000-0000-0000-0000-000000000000", KNOWN_GUEST_ID, KNOWN_PHONE_ID), ("not-a-uuid", "nor-this", "nor-that"),
     ):
-        for method, path, body in every_endpoint(household_id, guest_id, contact_id)[2:]:
+        for method, path, body in every_endpoint(household_id, guest_id, contact_id)[3:]:
             response = call(admin, method, path, body)
             assert (response.status_code, response.json()) == (404, {"error": "not_found"}), (method, path)
     bad_guest = admin.patch(f"/api/households/{KNOWN_HOUSEHOLD.id}/guests/not-a-uuid", json={"name": "X"})

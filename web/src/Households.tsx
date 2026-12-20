@@ -146,6 +146,7 @@ export function Households() {
   const [side, setSide] = useState("");
   const [language, setLanguage] = useState("");
   const [unreachable, setUnreachable] = useState(false);
+  const [overCap, setOverCap] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async (offset: number, live: () => boolean = () => true) => {
@@ -154,6 +155,7 @@ export function Households() {
     if (side) params.set("side", side);
     if (language) params.set("language", language);
     if (unreachable) params.set("unreachable", "true");
+    if (overCap) params.set("over_cap", "true");
     const response = await apiFetch(`/households?${params}`);
     if (!live()) return;
     if (response.status === 403) return setRefused(true);
@@ -161,7 +163,7 @@ export function Households() {
     const body = await response.json();
     setTotal(body.total);
     setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
-  }, [q, side, language, unreachable]);
+  }, [q, side, language, unreachable, overCap]);
 
   useEffect(() => {
     let live = true;
@@ -201,6 +203,10 @@ export function Households() {
               <input type="checkbox" checked={unreachable} onChange={(e) => setUnreachable(e.target.checked)} className="h-5 w-5 accent-rose-700" />
               Only those that can't be reached
             </label>
+            <label className="flex items-center gap-2 text-sm text-stone-700">
+              <input type="checkbox" checked={overCap} onChange={(e) => setOverCap(e.target.checked)} className="h-5 w-5 accent-rose-700" />
+              Only those over the Size Cap
+            </label>
           </section>
 
           {rows && rows.length === 0 && <p className="text-base text-stone-600">No Households match.</p>}
@@ -212,6 +218,9 @@ export function Households() {
                     <span className="text-base font-medium text-stone-900">{h.name}</span>
                     {h.warnings.includes("unreachable_on_preferred_channel") && (
                       <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Can't be reached</span>
+                    )}
+                    {h.warnings.includes("over_size_cap") && (
+                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Over the Size Cap</span>
                     )}
                   </span>
                   <span className="text-sm text-stone-600">
@@ -538,6 +547,11 @@ export function HouseholdDetail({ id }: { id: string }) {
           {household.warnings.includes("unreachable_on_preferred_channel") && household.preferred_channel && (
             <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
               Can't be reached by {CHANNEL_LABELS[household.preferred_channel]}: {CHANNEL_NEEDS[household.preferred_channel]}, or change the Preferred Channel.
+            </p>
+          )}
+          {household.warnings.includes("over_size_cap") && (
+            <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              This Household has {household.guests.length} Guests, more than the Size Cap now allows. Nobody is removed, but no more can be added unless a Guest is removed or the Super Admin raises the cap.
             </p>
           )}
           {editing ? (

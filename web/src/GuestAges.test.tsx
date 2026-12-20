@@ -72,7 +72,8 @@ describe("Ages and Age Groups", () => {
     expect(within(form).getByLabelText("Diet")).toBeEnabled();
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
-    const sent = JSON.parse(String(calls.find((c) => c.init?.method === "PATCH")?.init?.body));
+    const patch = await vi.waitFor(() => calls.find((c) => c.init?.method === "PATCH") ?? Promise.reject(new Error("the request was not sent yet")));
+    const sent = JSON.parse(String(patch.init?.body));
     expect(sent).not.toHaveProperty("birth_date");
     expect(sent).not.toHaveProperty("stated_age");
   });
@@ -88,7 +89,8 @@ describe("Ages and Age Groups", () => {
     await userEvent.type(within(form).getByLabelText("or Age in years"), "42");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
-    const sent = JSON.parse(String(calls.find((c) => c.init?.method === "PATCH")?.init?.body));
+    const patch = await vi.waitFor(() => calls.find((c) => c.init?.method === "PATCH") ?? Promise.reject(new Error("the request was not sent yet")));
+    const sent = JSON.parse(String(patch.init?.body));
     expect(sent).toMatchObject({ birth_date: null, stated_age: 42 });
   });
 

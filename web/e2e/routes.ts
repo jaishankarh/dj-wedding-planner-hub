@@ -8,13 +8,16 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[]; select?: [string, string][] };
+  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[]; select?: [string, string][]; fill?: [string, string][] };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it.
+// `fill` types each [field label, text] into the first matching field, before any `click`.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
+// The seed Household filled to exactly the default Size Cap (#141).
+export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -39,6 +42,9 @@ export const routes: Record<string, Route> = {
   "household-guest-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani", "Remove Guest"] },
   // #140: the age fields read-only for an Admin without Enter RSVPs (the Super Admin's `household-guest-edit` shows them open).
   "household-guest-age-readonly": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Edit Priya Testwani"] },
+  "household-full": {
+    path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fill: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
+  },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

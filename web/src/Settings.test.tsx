@@ -50,7 +50,7 @@ describe("the Settings screen", () => {
     await userEvent.type(cap, "10");
     await userEvent.click(screen.getByRole("button", { name: "Save Size Cap" }));
 
-    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    const put = await vi.waitFor(() => calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(put?.init?.body))).toEqual({ size_cap: 10 });
     expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
   });
@@ -114,7 +114,7 @@ describe("the Age Group bands on Settings", () => {
     expect(screen.getByTestId("band-adult")).toHaveTextContent("Adult: 18 and over");
     await userEvent.click(screen.getByRole("button", { name: "Save Age Groups" }));
 
-    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    const put = await vi.waitFor(() => calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(put?.init?.body))).toEqual({ child_from: 5, teen_from: 12, adult_from: 18 });
   });
 
@@ -177,7 +177,7 @@ describe("Invitation Quotas on Settings", () => {
     await userEvent.type(inviter, "15");
     await userEvent.click(screen.getByRole("button", { name: "Save Default Quotas" }));
 
-    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    const put = await vi.waitFor(() => calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(put?.init?.body))).toEqual({ default_quotas: { super_admin: 20, admin: 20, inviter: 15 } });
   });
 
@@ -203,7 +203,7 @@ describe("Invitation Quotas on Settings", () => {
     await userEvent.type(own, "5");
     expect(screen.getByText(/doesn't remove any Household/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save Quota" }));
-    const put = calls.find((c) => c.path === "/api/settings/quotas/p2" && c.init?.method === "PUT");
+    const put = await vi.waitFor(() => calls.find((c) => c.path === "/api/settings/quotas/p2" && c.init?.method === "PUT") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(put?.init?.body))).toEqual({ quota: 5 });
 
     await userEvent.click(await screen.findByRole("button", { name: "Use the Role default for Nikhil Fakename" }));

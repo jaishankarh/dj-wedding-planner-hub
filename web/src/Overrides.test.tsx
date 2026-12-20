@@ -54,7 +54,7 @@ describe("the Overrides screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lift override for Nikhil Fakename" }));
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Sorted out");
     await userEvent.click(screen.getByRole("button", { name: "Confirm lift" }));
-    const post = calls.find((c) => c.path === "/api/overrides/view_id_proofs/p1/lift");
+    const post = await vi.waitFor(() => calls.find((c) => c.path === "/api/overrides/view_id_proofs/p1/lift") ?? Promise.reject(new Error("the request was not sent yet")));
     expect(JSON.parse(String(post?.init?.body))).toEqual({ note: "Sorted out" });
   });
 

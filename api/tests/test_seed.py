@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import (
+    full_household_guests,
     KNOWN_SEED_GUEST,
     KNOWN_SEED_STAFF,
     build_cast,
@@ -221,7 +222,9 @@ def test_seed_writes_the_cast_into_the_tables_with_its_ids_names_and_sides(dev_d
     households = {r[0]: r for r in query(dev_db, "SELECT id::text, name, default_side, home_city FROM households")}
     guests = {r[0]: r for r in query(dev_db, "SELECT id::text, name, side, household_id::text FROM guests")}
     assert set(households) == {str(h.id) for h in cast.households}
-    assert set(guests) == {str(g.id) for h in cast.households for g in h.guests}
+    full = full_household_guests(cast)  # #141: the last Household is filled to the default Size Cap
+    assert set(guests) == {str(g.id) for h in cast.households for g in h.guests} | {str(g.id) for g in full}
+    assert len(full) + len(cast.households[-1].guests) == 8
     for household in cast.households:
         assert households[str(household.id)][1:] == (f"{household.family_name} family, {household.city}", household.side, household.city)
         for guest in household.guests:

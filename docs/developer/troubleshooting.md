@@ -225,3 +225,5 @@ Other failures:
 **Why:** test files run in parallel, and on a busy machine (a cloud session) a test read the recorded `fetch` calls right after clicking **Save**, before the click's async handler had sent the request, or `findBy…` gave up after testing-library's default 1 s.
 
 **Fixed (2026-12-20):** tests wait for the request (`await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`) and for a changed field to show its new value before saving, and `web/src/test-setup.ts` raises the async wait to 5 s. Write new tests the same way: never read `calls` straight after a click.
+
+**Fixed again (#141):** `Settings.test.tsx`, `IdProofs.test.tsx`, `Overrides.test.tsx`, `RsvpAccess.test.tsx` and `GuestAges.test.tsx` still did `calls.find(…)` straight after a click ("reads the sent request before the handler ran"); each now wraps it in `await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`.

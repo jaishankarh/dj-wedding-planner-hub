@@ -11,7 +11,8 @@ Never commits. Contacts (#136) come from `seed_data.household_contacts`: one `co
 phone or email value (ids from the value, so the shared phone is one row) and one link each,
 with a "contact added" history entry. Postal addresses carry their country (one is abroad);
 some Households have a Home location (`seed_data.home_locations`), in their "created" entry. Guest details (#138) come from `seed_data.guest_details`:
-Diet, Food and Access Needs and a few Staff Notes, entered from the family's list.
+Diet, Food and Access Needs and a few Staff Notes, entered from the family's list. The last Household is filled
+to the default Size Cap with `seed_data.full_household_guests` (#141), outside the random streams.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
-from .seed_data import SEED_NAMESPACE, build_cast, guest_ages, guest_details, home_locations, household_contacts, household_details
+from .seed_data import SEED_NAMESPACE, build_cast, full_household_guests, guest_ages, guest_details, home_locations, household_contacts, household_details
 
 SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so real changes sort after it
 
@@ -80,6 +81,17 @@ def households_step(conn: sa.Connection, ctx) -> None:
                     "changes": json.dumps({k: {"old": None, "new": v} for k, v in values.items()}),
                 }
             )
+    for guest in full_household_guests(cast):  # #141: the last Household filled to the default Size Cap
+        values = {"name": guest.name, "side": guest.side, "diet": None, "food_needs": [], "access_needs": [], "staff_note": None}
+        guests.append({"id": guest.id, "household": uuid.uuid5(SEED_NAMESPACE, f"household:{guest.household_key}"), **values,
+                       "birth_date": None, "stated_age": None, "by": boss, "at": SEEDED_AT})
+        history.append(
+            {
+                "id": uuid.uuid5(SEED_NAMESPACE, f"history:{guest.key}:added"), "household": guests[-1]["household"],
+                "guest": guest.id, "contact": None, "action": "guest_added", "by": boss, "at": SEEDED_AT,
+                "changes": json.dumps({k: {"old": None, "new": v} for k, v in values.items()}),
+            }
+        )
     contacts, links = {}, []
     by_household = household_contacts(cast)
     for household in cast.households:

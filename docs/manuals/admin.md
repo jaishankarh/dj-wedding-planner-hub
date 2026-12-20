@@ -213,6 +213,23 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"Birth date can't be in the future"* or *"can't be more than 120 years ago"*, *"Age must be a whole number of years from 0 to 120"*, *"can't be given with a birth date"*: fix the field; nothing was saved.
 - *The Age Group looks wrong*: check the age or birth date, then the bands in Settings (Super Admin). An age is as of the first Ceremony, not as of the day the family told you.
 
+### The Household Size Cap
+
+**What it's for:** one Household can hold only so many Guests (at first 8), so the numbers Households plan with stay true. The cap counts **everyone** in the Household who hasn't been removed, Infants included.
+
+**Who can do it:** it applies to everyone who adds Guests with **Manage Households**, so you are held to it like everyone else. Only the Super Admin changes the cap (Settings).
+
+**What you'll see**
+
+- Adding a Guest (or creating a Household with too many) when the Household is full is refused with *"This Household already has 8 Guests, the most allowed."* (the real numbers are shown). Nothing is saved. Remove a Guest who isn't coming, or ask the Super Admin to raise the cap.
+- When the cap is lowered below a Household's size, nobody is removed. The Household shows an **Over the Size Cap** warning (in the list and at the top of its screen) and can't take more Guests until it is back under. On the Households list, tick **Only those over the Size Cap** to find them all.
+- A removed Guest stops counting at once, so their place can be given to someone else.
+
+**If something goes wrong**
+
+- *"A Household can have at most 8 Guests."* when adding a Household: you listed more names than the cap. Add the first ones, then ask the Super Admin about the rest.
+- *Two of you add the last place at the same moment*: one is saved, the other sees the refusal above. Nothing is lost or doubled.
+
 ### Contacts
 
 **What it's for:** the phone numbers (and which messaging apps each uses), email addresses and postal addresses that reach a Household, so that Invitations and messages later go the right way.

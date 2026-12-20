@@ -17,7 +17,7 @@ for (const name of wanted) {
   test(`screenshot: ${name}`, async ({ page, browser }) => {
     const route = routes[name];
     expect(route, `unknown route name "${name}"; add it to web/e2e/routes.ts`).toBeDefined();
-    const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [] } = typeof route === "string" ? { path: route, signedIn: false, as: undefined, otherDevices: 0, environment: undefined, click: [], select: [] } : route;
+    const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fill = [] } = typeof route === "string" ? { path: route, signedIn: false, as: undefined, otherDevices: 0, environment: undefined, click: [], select: [], fill: [] } : route;
     test.skip(remote && (!!signedIn || otherDevices > 0 || !!environment), `"${name}" needs the dev stack (signs in or fakes config.json)`);
     mkdirSync(outDir, { recursive: true });
     for (let n = 0; n < otherDevices; n++) {
@@ -29,6 +29,7 @@ for (const name of wanted) {
     if (environment)
       await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
     await page.goto(path);
+    for (const [field, text] of fill) await page.getByLabel(field).first().fill(text);
     for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
     for (const [field, value] of select) await page.getByLabel(field).first().selectOption(value);
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open

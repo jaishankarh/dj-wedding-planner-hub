@@ -184,6 +184,31 @@ def build_cast(size: str = "standard", mailbox: str | None = None) -> Cast:
     return Cast(size=size, households=tuple(households))
 
 
+DEFAULT_SIZE_CAP = 8  # the Household Size Cap a fresh install starts with (migration 0006)
+
+
+def full_household_guests(cast: Cast) -> tuple[SeedGuest, ...]:
+    """Spec 2.1 #141: the extra Guests that fill the cast's last Household to exactly the default Size Cap,
+    so the seed has one Household at the cap. No random draws and not part of `Cast`, so nothing drawn
+    before or after moves; `seed_households` writes them with no details (no Diet, no age)."""
+    household = cast.households[-1]
+    first = household.guests[0]
+    return tuple(
+        SeedGuest(
+            id=uuid.uuid5(SEED_NAMESPACE, f"guest:full-{household.key}-{n}"),
+            key=f"full-{household.key}-{n}",
+            household_key=household.key,
+            name=f"Seed {household.family_name} (seed full-{n})",
+            email=seed_email(f"full-{household.key}-{n}", None),
+            phone=first.phone,
+            address=first.address,
+            side=household.side,
+            preferred_language=first.preferred_language,
+        )
+        for n in range(len(household.guests) + 1, DEFAULT_SIZE_CAP + 1)
+    )
+
+
 APPS = ("whatsapp", "signal", "telegram")
 _CHANNELS = ["whatsapp"] * 5 + ["email"] * 2 + ["hand_delivery", "post", "signal", "telegram"]
 
