@@ -9,7 +9,8 @@ in staging before `ensure-super-admin`: left blank). Writes the tables directly,
 step, because it must be idempotent with fixed ids; the app's writes go through `households.py`.
 Never commits. Contacts (#136) come from `seed_data.household_contacts`: one `contacts` row per
 phone or email value (ids from the value, so the shared phone is one row) and one link each,
-with a "contact added" history entry. Guest details (#138) come from `seed_data.guest_details`:
+with a "contact added" history entry. Postal addresses carry their country (one is abroad);
+some Households have a Home location (`seed_data.home_locations`), in their "created" entry. Guest details (#138) come from `seed_data.guest_details`:
 Diet, Food and Access Needs and a few Staff Notes, entered from the family's list.
 """
 
@@ -21,7 +22,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
-from .seed_data import SEED_NAMESPACE, build_cast, guest_details, household_contacts, household_details
+from .seed_data import SEED_NAMESPACE, build_cast, guest_details, home_locations, household_contacts, household_details
 
 SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so real changes sort after it
 
@@ -30,6 +31,7 @@ def households_step(conn: sa.Connection, ctx) -> None:
     cast = build_cast(ctx.size, ctx.mailbox)
     details = household_details(cast)
     extras = guest_details(cast)
+    pins = home_locations(cast)
     boss = conn.execute(sa.text("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1")).scalar()
     households, guests, history = [], [], []
     for household in cast.households:
@@ -38,12 +40,16 @@ def households_step(conn: sa.Connection, ctx) -> None:
             {
                 "id": household.id, "name": d.name, "side": household.side, "language": d.preferred_language,
                 "channel": d.preferred_channel, "city": household.city, "by": boss, "at": SEEDED_AT,
+                "lat": pins[household.key][0] if household.key in pins else None,
+                "lng": pins[household.key][1] if household.key in pins else None,
             }
         )
         changes = {
             "name": d.name, "default_side": household.side, "preferred_language": d.preferred_language,
             "preferred_channel": d.preferred_channel, "home_city": household.city,
         }
+        if household.key in pins:
+            changes["home_location"] = {"lat": pins[household.key][0], "lng": pins[household.key][1]}
         history.append(
             {
                 "id": uuid.uuid5(SEED_NAMESPACE, f"history:{household.key}:created"), "household": household.id,
@@ -71,7 +77,7 @@ def households_step(conn: sa.Connection, ctx) -> None:
         for c in by_household[household.key]:
             contacts[c.id] = {
                 "id": c.id, "kind": c.kind, "value": c.value, "apps": list(c.apps), "lines": c.address_lines,
-                "city": c.city, "pin": c.pin, "by": boss, "at": SEEDED_AT,
+                "city": c.city, "postal_code": c.postal_code, "country": c.country, "by": boss, "at": SEEDED_AT,
             }
             links.append(
                 {
@@ -79,7 +85,7 @@ def households_step(conn: sa.Connection, ctx) -> None:
                     "contact": c.id, "owner": c.owner_guest_id, "by": boss, "at": SEEDED_AT,
                 }
             )
-            shown = {"value": c.value} if c.kind != "postal" else {"address_lines": c.address_lines, "city": c.city, "pin": c.pin}
+            shown = {"value": c.value} if c.kind != "postal" else {"address_lines": c.address_lines, "city": c.city, "postal_code": c.postal_code, "country": c.country}
             changes = {"kind": c.kind, **shown, **({"apps": list(c.apps)} if c.kind == "phone" else {}),
                        "owner_guest_id": str(c.owner_guest_id) if c.owner_guest_id else None}
             history.append(
@@ -92,8 +98,8 @@ def households_step(conn: sa.Connection, ctx) -> None:
     conn.execute(
         sa.text(
             "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-            " created_by, created_at, updated_at)"
-            " VALUES (:id, :name, :side, :language, :channel, :city, :by, :at, :at) ON CONFLICT DO NOTHING"
+            " home_lat, home_lng, created_by, created_at, updated_at)"
+            " VALUES (:id, :name, :side, :language, :channel, :city, :lat, :lng, :by, :at, :at) ON CONFLICT DO NOTHING"
         ),
         households,
     )
@@ -108,8 +114,8 @@ def households_step(conn: sa.Connection, ctx) -> None:
     )
     conn.execute(
         sa.text(
-            "INSERT INTO contacts (id, kind, value, apps, address_lines, city, pin, created_by, created_at)"
-            " VALUES (:id, :kind, :value, :apps, :lines, :city, :pin, :by, :at) ON CONFLICT DO NOTHING"
+            "INSERT INTO contacts (id, kind, value, apps, address_lines, city, postal_code, country, created_by, created_at)"
+            " VALUES (:id, :kind, :value, :apps, :lines, :city, :postal_code, :country, :by, :at) ON CONFLICT DO NOTHING"
         ),
         list(contacts.values()),
     )

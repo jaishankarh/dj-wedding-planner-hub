@@ -137,3 +137,39 @@ test("an Admin sets a Guest's Diet, needs and Staff Note, sees who entered them,
   await page.getByRole("link", { name: "Household history" }).click();
   await expect(page.getByTestId("history-entry").first()).toContainText("Guest removed");
 });
+
+test("an Admin pins a Household's Home location from a Maps link and adds a postal address abroad", async ({ page }) => {
+  const name = `Abroad family ${Date.now()}`;
+  await signIn(page, "/households");
+
+  await page.getByRole("button", { name: "Add a Household" }).click();
+  await page.getByLabel("Household name").fill(name);
+  await page.getByLabel("Home location").fill("https://maps.app.goo.gl/AbCdEf123");
+  await page.getByRole("button", { name: "Save Household" }).click();
+  await expect(page.getByRole("alert")).toContainText("paste the long link from the address bar, or the coordinates");
+
+  await page.getByLabel("Home location").fill("https://www.google.com/maps/@51.5072,-0.1276,15z");
+  await page.getByRole("button", { name: "Save Household" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  const maps = page.getByRole("link", { name: /Open in Maps/ });
+  await expect(maps).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=51.5072,-0.1276");
+
+  const form = page.getByRole("form", { name: "Add a Contact" });
+  await form.getByLabel("Kind").selectOption("postal");
+  await expect(form.getByLabel("Country")).toHaveValue("IN");
+  await form.getByLabel("Address", { exact: true }).fill("9 Invented Mews");
+  await form.getByLabel("City", { exact: true }).fill("London");
+  await form.getByLabel("Country").selectOption("GB");
+  await form.getByLabel("Postal code").fill("sw1a 1aa");
+  await form.getByRole("button", { name: "Add Contact" }).click();
+  await expect(page.getByTestId("contact")).toContainText("9 Invented Mews, London SW1A 1AA, United Kingdom");
+
+  await page.getByRole("button", { name: "Edit Household" }).click();
+  await page.getByLabel("Home location").fill("");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByTestId("household-location")).toHaveText("Not given");
+
+  await page.getByRole("link", { name: "Household history" }).click();
+  await expect(page.getByTestId("history-entry").first()).toContainText("Home location: 51.5072, -0.1276 → —");
+  await expect(page.getByTestId("history-entry").nth(1)).toContainText("Country: United Kingdom");
+});

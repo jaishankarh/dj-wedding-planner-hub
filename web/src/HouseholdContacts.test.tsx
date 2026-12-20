@@ -25,8 +25,8 @@ function serve(routes: Record<string, Reply | ((init?: RequestInit) => Reply)>) 
   return calls;
 }
 
-const phone = { id: "c1", kind: "phone", value: "+919845012345", apps: ["whatsapp", "signal"], address_lines: null, city: null, pin: null, owner_guest_id: "g1", shared_with: [{ id: "h2", name: "Rao son, Bengaluru" }] };
-const postal = { id: "c2", kind: "postal", value: null, apps: [], address_lines: "12 Temple Road", city: "Mysuru", pin: "570004", owner_guest_id: null, shared_with: [] };
+const phone = { id: "c1", kind: "phone", value: "+919845012345", apps: ["whatsapp", "signal"], address_lines: null, city: null, postal_code: null, country: null, owner_guest_id: "g1", shared_with: [{ id: "h2", name: "Rao son, Bengaluru" }] };
+const postal = { id: "c2", kind: "postal", value: null, apps: [], address_lines: "12 Temple Road", city: "Mysuru", postal_code: "570004", country: "IN", owner_guest_id: null, shared_with: [] };
 const household = {
   id: "h1", name: "Rao family, Mysuru", default_side: "bride", preferred_language: "kn", preferred_channel: "email", home_city: "Mysuru",
   created_at: "2027-01-04T09:00:00+00:00", removed: false,
@@ -66,7 +66,7 @@ describe("Contacts on a Household", () => {
     await userEvent.selectOptions(within(form).getByLabelText("Whose is it?"), "g1");
     await userEvent.click(within(form).getByRole("button", { name: "Add Contact" }));
 
-    const post = calls.find((c) => c.init?.method === "POST");
+    const post = await vi.waitFor(() => calls.find((c) => c.init?.method === "POST") ?? Promise.reject(new Error("no POST yet")));
     expect(JSON.parse(String(post?.init?.body))).toEqual({ kind: "phone", value: "98450 12345", apps: ["whatsapp", "signal"], owner_guest_id: "g1", how: "app" });
     expect(await screen.findByRole("status")).toHaveTextContent("Also a Contact of 1 other Household: Rao son, Bengaluru");
   });
@@ -84,6 +84,50 @@ describe("Contacts on a Household", () => {
     expect(await within(form).findByRole("alert")).toHaveTextContent(
       "Phone number isn't a phone number we can use. A number outside India needs its + country code.",
     );
+  });
+
+  it("adds a postal address in India by default with a PIN, or abroad with its country and postal code", async () => {
+    const london = { ...postal, id: "c4", address_lines: "9 Invented Mews", city: "London", postal_code: "SW1A 1AA", country: "GB" };
+    const calls = serve({
+      "/api/households/h1": { body: { ...household, contacts: [] } },
+      "/api/households/h1/contacts": { status: 201, body: { ...household, contacts: [london], contact: london } },
+    });
+    render(<App />);
+    const form = await screen.findByRole("form", { name: "Add a Contact" });
+    await userEvent.selectOptions(within(form).getByLabelText("Kind"), "postal");
+
+    expect(within(form).getByLabelText("Country")).toHaveValue("IN");
+    expect(within(form).getByLabelText("PIN code")).toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText("Address"), "9 Invented Mews");
+    await userEvent.type(within(form).getByLabelText("City"), "London");
+    await userEvent.selectOptions(within(form).getByLabelText("Country"), "GB");
+    await userEvent.type(within(form).getByLabelText("Postal code"), "SW1A 1AA");
+    await userEvent.click(within(form).getByRole("button", { name: "Add Contact" }));
+
+    const post = await vi.waitFor(() => calls.find((c) => c.init?.method === "POST") ?? Promise.reject(new Error("no POST yet")));
+    expect(JSON.parse(String(post?.init?.body))).toEqual({
+      kind: "postal", address_lines: "9 Invented Mews", city: "London", postal_code: "SW1A 1AA", country: "GB", owner_guest_id: null, how: "app",
+    });
+    expect(await screen.findByTestId("contact")).toHaveTextContent("9 Invented Mews, London SW1A 1AA, United Kingdom");
+  });
+
+  it("says when a PIN or a postal code abroad isn't right", async () => {
+    serve({
+      "/api/households/h1": { body: household },
+      "/api/households/h1/contacts": (init) => ({
+        status: 422,
+        body: { error: "invalid_request", fields: JSON.parse(String(init?.body)).country === "IN" ? { postal_code: "invalid_pin" } : { postal_code: "invalid_postal_code" } },
+      }),
+    });
+    render(<App />);
+    const form = await screen.findByRole("form", { name: "Add a Contact" });
+    await userEvent.selectOptions(within(form).getByLabelText("Kind"), "postal");
+    await userEvent.click(within(form).getByRole("button", { name: "Add Contact" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("PIN code must be a 6-digit PIN code.");
+
+    await userEvent.selectOptions(within(form).getByLabelText("Country"), "GB");
+    await userEvent.click(within(form).getByRole("button", { name: "Add Contact" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Postal code must be up to 12 letters, digits, spaces or dashes.");
   });
 
   it("corrects and removes a Contact in this Household only", async () => {
@@ -149,6 +193,31 @@ describe("The Household history screen", () => {
     expect(entries[1]).toHaveTextContent("Household added");
     expect(entries[1]).toHaveTextContent("Seed data · From the family's list");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("History");
+  });
+});
+
+describe("The Household history screen, for addresses abroad and Home locations", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/households/h1/history"));
+
+  it("shows a country by name and a Home location as its coordinates", async () => {
+    serve({
+      "/api/households/h1": { body: household },
+      "/api/households/h1/history": {
+        body: {
+          total: 2,
+          entries: [
+            { id: "e2", at: "2027-01-04T10:30:00+00:00", action: "household_changed", how: "app", actor: { id: "u1", name: "Arvind Seedwell" }, guest_id: null, contact_id: null, changes: { home_location: { old: null, new: { lat: 12.3051, lng: 76.6551 } } } },
+            { id: "e1", at: "2027-01-04T10:00:00+00:00", action: "contact_added", how: "app", actor: { id: "u1", name: "Arvind Seedwell" }, guest_id: null, contact_id: "c4", changes: { kind: { old: null, new: "postal" }, country: { old: null, new: "GB" }, postal_code: { old: null, new: "SW1A 1AA" } } },
+          ],
+        },
+      },
+    });
+    render(<App />);
+
+    const entries = await screen.findAllByTestId("history-entry");
+    expect(entries[0]).toHaveTextContent("Home location: 12.3051, 76.6551");
+    expect(entries[1]).toHaveTextContent("Postal code: SW1A 1AA");
+    expect(entries[1]).toHaveTextContent("Country: United Kingdom");
   });
 });
 

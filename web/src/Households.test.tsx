@@ -71,4 +71,70 @@ describe("Households", () => {
     expect(await screen.findByText("C")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Households" })).not.toBeInTheDocument();
   });
+
+  it("takes a Home location from a pasted Maps link when adding a Household", async () => {
+    const calls = serve({
+      "/api/households": (init) =>
+        init?.method === "POST" ? { status: 201, body: { id: "h9" } } : { body: { households: [], total: 0 } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a Household" }));
+    await userEvent.type(screen.getByLabelText("Household name"), "Rao family");
+    await userEvent.type(screen.getByLabelText("Home location"), "https://www.google.com/maps/@12.3051,76.6551,15z");
+    await userEvent.click(screen.getByRole("button", { name: "Save Household" }));
+
+    const post = await vi.waitFor(() => calls.find((c) => c.init?.method === "POST") ?? Promise.reject(new Error("no POST yet")));
+    expect(JSON.parse(String(post?.init?.body)).home_location).toBe("https://www.google.com/maps/@12.3051,76.6551,15z");
+  });
+
+  it("asks for the long link or the coordinates when a short Maps link is pasted", async () => {
+    serve({
+      "/api/households": (init) =>
+        init?.method === "POST"
+          ? { status: 422, body: { error: "invalid_request", fields: { home_location: "maps_short_link" } } }
+          : { body: { households: [], total: 0 } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a Household" }));
+    await userEvent.type(screen.getByLabelText("Household name"), "Rao family");
+    await userEvent.type(screen.getByLabelText("Home location"), "https://maps.app.goo.gl/x");
+    await userEvent.click(screen.getByRole("button", { name: "Save Household" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Home location is a short link we can't read. Open it, then paste the long link from the address bar, or the coordinates (e.g. 12.9716, 77.5946).",
+    );
+  });
+});
+
+describe("A Household's Home location", () => {
+  const household = {
+    id: "h1", name: "Rao family, Mysuru", default_side: "bride", preferred_language: "kn", preferred_channel: null, home_city: "Mysuru",
+    home_location: { lat: 12.3051, lng: 76.6551 }, guests: [], contacts: [], warnings: [],
+  };
+  beforeEach(() => window.history.replaceState(null, "", "/households/h1"));
+
+  it("shows the pin as a link that opens Maps", async () => {
+    serve({ "/api/households/h1": { body: household } });
+    render(<App />);
+
+    const link = await screen.findByRole("link", { name: /Open in Maps/ });
+    expect(link).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=12.3051,76.6551");
+    expect(screen.getByTestId("household-location")).toHaveTextContent("12.3051, 76.6551");
+  });
+
+  it("clears the Home location when its field is emptied", async () => {
+    const calls = serve({
+      "/api/households/h1": (init) => (init?.method === "PATCH" ? { body: { ...household, home_location: null } } : { body: household }),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Household" }));
+    expect(screen.getByLabelText("Home location")).toHaveValue("12.3051, 76.6551");
+    await userEvent.clear(screen.getByLabelText("Home location"));
+    await vi.waitFor(() => expect(screen.getByLabelText("Home location")).toHaveValue(""));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const patch = await vi.waitFor(() => calls.find((c) => c.init?.method === "PATCH") ?? Promise.reject(new Error("no PATCH yet")));
+    expect(JSON.parse(String(patch?.init?.body)).home_location).toBeNull();
+    expect(await screen.findByTestId("household-location")).toHaveTextContent("Not given");
+  });
 });

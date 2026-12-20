@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
-  ACCESS_NEED_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, HOW_LABELS, LANGUAGE_LABELS, problemOf, SIDE_LABELS,
+  ACCESS_NEED_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
+  problemOf, SIDE_LABELS,
 } from "./householdLabels";
 import { input, label, Link, primary, secondary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
@@ -14,7 +15,9 @@ import { navigate } from "./router";
 // Contacts, the Preferred Channel warning and Household removal (#136) are on the detail screen
 // (Contacts in HouseholdContacts.tsx); the history screen is HouseholdHistory.tsx. Guest details
 // (#138): Diet, Food and Access Needs, the Staff Note and who last entered them, on each Guest row
-// and in the add and edit forms (GuestDetailFields), and removing a Guest.
+// and in the add and edit forms (GuestDetailFields), and removing a Guest. The Home location (builder,
+// 2026-12-20): a pasted Google Maps long link or typed "lat, lng" in the add and edit forms (the API
+// parses it; nothing here calls Google), shown on the detail screen as a link that opens Maps.
 
 export type Guest = {
   id: string;
@@ -34,6 +37,7 @@ export type Household = {
   preferred_language: string;
   preferred_channel: string | null;
   home_city: string | null;
+  home_location?: { lat: number; lng: number } | null;
   guests: Guest[];
   contacts: Contact[];
   warnings: string[];
@@ -46,18 +50,20 @@ export type Contact = {
   apps: string[];
   address_lines: string | null;
   city: string | null;
-  pin: string | null;
+  postal_code: string | null;
+  country: string | null;
   owner_guest_id: string | null;
   shared_with: { id: string; name: string }[];
 };
-type Row = Omit<Household, "guests" | "contacts"> & { guest_count: number; sides: Record<Side, number> };
+type Row = Omit<Household, "guests" | "contacts" | "home_location"> & { guest_count: number; sides: Record<Side, number> };
 type Side = "bride" | "groom";
 
-const HOUSEHOLD_LABELS = { name: "Household name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel", home_city: "Home city" };
+const HOUSEHOLD_LABELS = { name: "Household name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel", home_city: "Home city", home_location: "Home location" };
 
 /** The Household fields, shared by the add and edit forms. */
-type Fields = { name: string; default_side: string; preferred_language: string; preferred_channel: string; home_city: string };
+type Fields = { name: string; default_side: string; preferred_language: string; preferred_channel: string; home_city: string; home_location: string };
 function HouseholdFields({ fields, set }: { fields: Fields; set: (f: Fields) => void }) {
+  const hint = useId();
   return (
     <>
       <label className={label}>
@@ -71,14 +77,25 @@ function HouseholdFields({ fields, set }: { fields: Fields; set: (f: Fields) => 
         Home city
         <input value={fields.home_city} onChange={(e) => set({ ...fields, home_city: e.target.value })} maxLength={100} className={input} />
       </label>
+      <div className="flex flex-col gap-1">
+        <label className={label}>
+          Home location
+          <input value={fields.home_location} onChange={(e) => set({ ...fields, home_location: e.target.value })} maxLength={2000} inputMode="url" aria-describedby={hint} placeholder="Maps link or 12.9716, 77.5946" className={input} />
+        </label>
+        <p id={hint} className="text-xs text-stone-500">
+          Optional. In Google Maps, drop a pin on the home and paste the long link from the address bar, or its coordinates. Short maps.app.goo.gl links can't be read. Empty it to clear.
+        </p>
+      </div>
     </>
   );
 }
 
-const bodyOf = (f: Fields) => ({ ...f, preferred_channel: f.preferred_channel || null, home_city: f.home_city.trim() || null });
+const bodyOf = (f: Fields) => ({
+  ...f, preferred_channel: f.preferred_channel || null, home_city: f.home_city.trim() || null, home_location: f.home_location.trim() || null,
+});
 
 function AddHousehold({ onCancel }: { onCancel: () => void }) {
-  const [fields, setFields] = useState<Fields>({ name: "", default_side: "groom", preferred_language: "en", preferred_channel: "", home_city: "" });
+  const [fields, setFields] = useState<Fields>({ name: "", default_side: "groom", preferred_language: "en", preferred_channel: "", home_city: "", home_location: "" });
   const [guests, setGuests] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -222,6 +239,7 @@ function EditHousehold({ household, onSaved, onCancel }: { household: Household;
     preferred_language: household.preferred_language,
     preferred_channel: household.preferred_channel ?? "",
     home_city: household.home_city ?? "",
+    home_location: household.home_location ? formatLocation(household.home_location) : "",
   });
   const [how, setHow] = useState("app");
   const [problem, setProblem] = useState("");
@@ -475,6 +493,16 @@ export function HouseholdDetail({ id }: { id: string }) {
                 <Detail term="Preferred Language">{LANGUAGE_LABELS[household.preferred_language]}</Detail>
                 <Detail term="Preferred Channel">{household.preferred_channel ? CHANNEL_LABELS[household.preferred_channel] : "Not chosen yet"}</Detail>
                 <Detail term="Home city" testId="household-city">{household.home_city ?? "Not given"}</Detail>
+                <Detail term="Home location" testId="household-location">
+                  {household.home_location ? (
+                    <span className="flex flex-col items-end">
+                      <a href={mapsUrl(household.home_location)} target="_blank" rel="noopener noreferrer" className="text-rose-700 underline">
+                        Open in Maps ↗
+                      </a>
+                      <span className="text-xs font-normal text-stone-500">{formatLocation(household.home_location)}</span>
+                    </span>
+                  ) : "Not given"}
+                </Detail>
               </dl>
               <button type="button" onClick={() => setEditing(true)} className={secondary}>Edit Household</button>
             </section>

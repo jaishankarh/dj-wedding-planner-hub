@@ -187,6 +187,8 @@ def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_re
     query(empty_db, guest.format(cols=", diet, food_needs", vals=", NULL, '{vegan,satvik}'"))
     phone = "INSERT INTO contacts (id, kind, value) VALUES (gen_random_uuid(), 'phone', '+919000000001')"
     query(empty_db, phone)
+    query(empty_db, "INSERT INTO contacts (id, kind, address_lines, city, country) VALUES (gen_random_uuid(), 'postal', 'L', 'Dubai', 'AE')")
+    query(empty_db, "INSERT INTO households (id, name, default_side, home_lat, home_lng) VALUES (gen_random_uuid(), 'H', 'bride', -33.856784, 151.213108)")
     for bad in (
         guest.format(cols=", birth_date, stated_age", vals=", '2000-01-01', 26"),  # both an age and a birth date
         guest.format(cols=", staff_note", vals=", '" + "x" * 201 + "'"),
@@ -194,7 +196,13 @@ def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_re
         guest.format(cols=", food_needs", vals=", '{chocolate}'"),
         "INSERT INTO households (id, name, default_side) VALUES (gen_random_uuid(), 'H', 'aunty')",
         phone,  # one Contact per phone number
-        "INSERT INTO contacts (id, kind, address_lines, city, pin) VALUES (gen_random_uuid(), 'postal', 'L', 'C', '5600')",
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', '5600', 'IN')",
+        "INSERT INTO contacts (id, kind, address_lines, city, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', 'IN')",  # India needs a PIN
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code) VALUES (gen_random_uuid(), 'postal', 'L', 'C', '560001')",  # no country
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', 'SW1A 1AA', 'GBR')",
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', 'ABCDEFGHIJKLM', 'GB')",
+        "INSERT INTO households (id, name, default_side, home_lat) VALUES (gen_random_uuid(), 'H', 'bride', 12.97)",  # a pin needs both
+        "INSERT INTO households (id, name, default_side, home_lat, home_lng) VALUES (gen_random_uuid(), 'H', 'bride', 91, 77.59)",
     ):
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)

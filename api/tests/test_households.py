@@ -223,6 +223,63 @@ def test_an_edit_with_nothing_in_it_or_a_bad_value_changes_nothing(admin):
     assert len(history(admin, made["id"])) == 4
 
 
+# --- Home location (builder, 2026-12-20) -----------------------------------------------------------
+
+
+def test_a_home_location_is_taken_from_a_pasted_maps_link_on_create_and_shown_as_a_pin(admin):
+    made = create(admin, {**RAO, "home_location": "https://www.google.com/maps/@12.3051,76.6551,15z"})
+
+    assert made["home_location"] == {"lat": 12.3051, "lng": 76.6551}
+    assert admin.get(f"/api/households/{made['id']}").json()["home_location"] == {"lat": 12.3051, "lng": 76.6551}
+    assert history(admin, made["id"])[-1]["changes"]["home_location"] == {"old": None, "new": {"lat": 12.3051, "lng": 76.6551}}
+
+
+def test_a_household_has_no_home_location_until_one_is_given(admin):
+    assert create(admin)["home_location"] is None
+
+
+def test_a_home_location_is_set_changed_and_cleared_by_an_edit_each_in_the_history(admin):
+    made = create(admin)
+
+    first = admin.patch(f"/api/households/{made['id']}", json={"home_location": "12.3051, 76.6551", "how": "phone"})
+    moved = admin.patch(f"/api/households/{made['id']}", json={"home_location": {"lat": 12.31, "lng": 76.65}})
+    same = admin.patch(f"/api/households/{made['id']}", json={"home_location": "12.31,76.65"})  # no change, no entry
+    cleared = admin.patch(f"/api/households/{made['id']}", json={"home_location": None})
+
+    assert [r.status_code for r in (first, moved, same, cleared)] == [200] * 4
+    assert (first.json()["home_location"], moved.json()["home_location"], cleared.json()["home_location"]) == (
+        {"lat": 12.3051, "lng": 76.6551}, {"lat": 12.31, "lng": 76.65}, None,
+    )
+    changes = [e["changes"] for e in history(admin, made["id"]) if e["action"] == "household_changed"]
+    assert changes == [
+        {"home_location": {"old": {"lat": 12.31, "lng": 76.65}, "new": None}},
+        {"home_location": {"old": {"lat": 12.3051, "lng": 76.6551}, "new": {"lat": 12.31, "lng": 76.65}}},
+        {"home_location": {"old": None, "new": {"lat": 12.3051, "lng": 76.6551}}},
+    ]
+    assert admin.patch(f"/api/households/{made['id']}", json={"home_location": "  "}).json()["home_location"] is None
+
+
+@pytest.mark.parametrize(
+    ("pasted", "code"),
+    [
+        ("https://maps.app.goo.gl/SecretShort1", "maps_short_link"),
+        ("https://www.google.com/maps/place/Secret+Place", "invalid_location"),
+        ("95.5, 76.6551", "location_out_of_range"),
+        (12.3, "invalid_location"),
+    ],
+)
+def test_a_home_location_without_coordinates_is_refused_with_a_code_and_no_echo(admin, pasted, code):
+    made = create(admin)
+
+    on_create = admin.post("/api/households", json={**RAO, "home_location": pasted})
+    on_edit = admin.patch(f"/api/households/{made['id']}", json={"home_location": pasted})
+
+    for refused in (on_create, on_edit):
+        assert (refused.status_code, refused.json()) == (422, {"error": "invalid_request", "fields": {"home_location": code}})
+        assert "Secret" not in refused.text and "95.5" not in refused.text
+    assert admin.get(f"/api/households/{made['id']}").json() == made
+
+
 # --- who may: refusals and cross-Household access -------------------------------------------------
 
 KNOWN_GUEST_ID = str(next(g.id for g in KNOWN_HOUSEHOLD.guests if g.key == KNOWN_SEED_GUEST["key"]))
@@ -335,6 +392,8 @@ def test_the_known_seed_guests_details_never_reach_a_log_line_whatever_is_called
     admin.get("/api/households", params={"q": KNOWN_SEED_GUEST["name"]})
     admin.get(f"/api/households/{known}")
     admin.patch(f"/api/households/{known}", json={"name": "Testwani family, Bengaluru (edited)", "how": "phone"})
+    admin.patch(f"/api/households/{known}", json={"home_location": "https://www.google.com/maps/@12.987654,77.612345,15z"})
+    admin.patch(f"/api/households/{known}", json={"home_location": "https://maps.app.goo.gl/LognotShort"})  # refused
     admin.patch(f"/api/households/{known}/guests/{KNOWN_GUEST_ID}", json={"name": KNOWN_SEED_GUEST["name"] + " Jr"})
     admin.post(f"/api/households/{known}/guests", json={"name": "Lognot Visible"})
     admin.post(f"/api/households/{known}/guests", json={"name": KNOWN_SEED_GUEST["address"] * 9})  # too long: refused
@@ -343,20 +402,28 @@ def test_the_known_seed_guests_details_never_reach_a_log_line_whatever_is_called
     admin.get("/api/households", params={"q": KNOWN_SEED_GUEST["email"]})
     admin.post(f"/api/households/{known}/contacts", json={"kind": "phone", "value": KNOWN_SEED_GUEST["phone"]})  # already linked
     admin.post(f"/api/households/{known}/contacts", json={"kind": "phone", "value": KNOWN_SEED_GUEST["address"]})  # invalid
-    added = admin.post(f"/api/households/{known}/contacts", json={"kind": "postal", "address_lines": "77 Lognot Road", "city": "Lognotpur", "pin": "560077"})
+    added = admin.post(f"/api/households/{known}/contacts", json={"kind": "postal", "address_lines": "77 Lognot Road", "city": "Lognotpur", "postal_code": "560077"})
     postal_id = added.json()["contact"]["id"]
+    abroad = admin.post(
+        f"/api/households/{known}/contacts",
+        json={"kind": "postal", "address_lines": "9 Lognot Mews", "city": "Lognotham", "postal_code": "LN9 7QZ", "country": "GB"},
+    )
+    assert abroad.status_code == 201
+    admin.post(f"/api/households/{known}/contacts", json={"kind": "postal", "address_lines": "1 Road", "city": "C", "postal_code": "LN9#7QZ", "country": "GB"})
     admin.patch(f"/api/households/{known}/contacts/{postal_id}", json={"address_lines": KNOWN_SEED_GUEST["address"]})
     admin.patch(f"/api/households/{known}/contacts/{KNOWN_PHONE_ID}", json={"value": "+91 90000 00077"})
     known_email = next(c["id"] for c in admin.get(f"/api/households/{known}").json()["contacts"] if c["kind"] == "email")
     admin.post(f"/api/households/{known}/contacts/{known_email}/remove", json={})
     admin.post(f"/api/households/{known}/remove", json={})
-    admin.post("/api/households", json={**RAO, "name": "Testwani second home", "guests": [{"name": KNOWN_SEED_GUEST["name"]}]})
+    admin.post("/api/households", json={**RAO, "name": "Testwani second home", "guests": [{"name": KNOWN_SEED_GUEST["name"]}],
+                                        "home_location": "-33.856784, 151.213108"})
 
     # Every server-side line. The test client's own httpx lines are left out: they echo the request
     # URL, which the served API never logs (uvicorn runs with --no-access-log).
     lines = "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("httpx"))
     assert "household changed" in lines and "guest added" in lines and "contact changed" in lines  # the routes did log
     assert "contact added" in lines and "contact removed" in lines and "household removed" in lines
-    secrets = ("Testwani", "Lognot", "Suresh", "+919000000001", "9000000001", "90000 00001", "+919000000077", "560077")
+    secrets = ("Testwani", "Lognot", "Suresh", "+919000000001", "9000000001", "90000 00001", "+919000000077", "560077",
+               "LN9 7QZ", "LN9#7QZ", "12.987654", "77.612345", "LognotShort", "33.856784", "151.213108")
     for secret in (*(KNOWN_SEED_GUEST[k] for k in ("name", "email", "phone", "address")), *secrets):
         assert secret not in lines, secret

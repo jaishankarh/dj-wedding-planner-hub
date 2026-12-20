@@ -12,9 +12,12 @@ migration (drop and re-add the constraint with more values). Nothing here is eve
 app: removal is a mark (`removed_at`, `removed_by`), and only Closing (Spec 9.2) deletes.
 
 - `households`: name, default Side (seeds new Guests only), Preferred Language and Channel,
-  home city, who created it, soft removal.
+  home city, the optional Home location (`home_lat`, `home_lng`: both or neither), who created
+  it, soft removal.
 - `contacts`: one row per phone or email value wedding-wide (unique by normalised value);
-  postal addresses are not de-duplicated. A Contact's value never changes.
+  postal addresses are not de-duplicated. A postal address has a country (ISO 3166-1 alpha-2)
+  and a postal code: a 6-digit PIN in India, optional and free-form (up to 12) elsewhere. A
+  Contact's value never changes.
 - `household_contacts`: which Households a Contact is linked to, and the adult Guest who owns
   it (null: the Household's). Unlinking sets `removed_at`; one live link per pair.
 - `guests`: name, Side, Diet (null = not answered), Food and Access Needs (sets), birth date or
@@ -46,11 +49,14 @@ def upgrade(app_env: str) -> None:
                 preferred_channel IN ('email', 'whatsapp', 'signal', 'telegram', 'hand_delivery', 'post')
             ),
             home_city text CHECK (length(home_city) <= 100),
+            home_lat numeric(8, 6) CHECK (home_lat BETWEEN -90 AND 90),
+            home_lng numeric(9, 6) CHECK (home_lng BETWEEN -180 AND 180),
             created_by uuid REFERENCES users (id),
             created_at timestamptz NOT NULL DEFAULT now(),
             updated_at timestamptz NOT NULL DEFAULT now(),
             removed_at timestamptz,
-            removed_by uuid REFERENCES users (id)
+            removed_by uuid REFERENCES users (id),
+            CONSTRAINT households_home_location_whole CHECK ((home_lat IS NULL) = (home_lng IS NULL))
         );
         CREATE INDEX households_live_name ON households (lower(name)) WHERE removed_at IS NULL;
 
@@ -61,11 +67,16 @@ def upgrade(app_env: str) -> None:
             apps text[] NOT NULL DEFAULT '{}' CHECK (apps <@ ARRAY['whatsapp', 'signal', 'telegram']::text[]),
             address_lines text,
             city text,
-            pin text CHECK (pin ~ '^[0-9]{6}$'),
+            postal_code text CHECK (postal_code ~ '^[A-Z0-9][A-Z0-9 -]{0,11}$'),
+            country text CHECK (country ~ '^[A-Z]{2}$'),
             created_by uuid REFERENCES users (id),
             created_at timestamptz NOT NULL DEFAULT now(),
             CHECK ((kind = 'postal') = (value IS NULL)),
-            CHECK (kind = 'postal' OR (address_lines IS NULL AND city IS NULL AND pin IS NULL)),
+            CHECK (kind = 'postal' OR (address_lines IS NULL AND city IS NULL AND postal_code IS NULL AND country IS NULL)),
+            CHECK (kind <> 'postal' OR country IS NOT NULL),
+            CONSTRAINT contacts_india_pin CHECK (
+                country IS DISTINCT FROM 'IN' OR (postal_code IS NOT NULL AND postal_code ~ '^[1-9][0-9]{5}$')
+            ),
             CHECK (kind = 'phone' OR apps = '{}')
         );
         CREATE UNIQUE INDEX contacts_one_per_value ON contacts (kind, value) WHERE kind IN ('phone', 'email');

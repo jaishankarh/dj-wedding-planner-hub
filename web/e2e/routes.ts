@@ -8,8 +8,9 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[] };
+  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[]; select?: [string, string][] };
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `select` then picks, in order, each [field label, option value] in the first select whose label contains it.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
@@ -36,6 +37,9 @@ export const routes: Record<string, Route> = {
   "household-guest-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani"] },
   "household-guest-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani", "Remove Guest"] },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
+  "household-contact-add-abroad": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
+  },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

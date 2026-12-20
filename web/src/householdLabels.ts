@@ -49,6 +49,16 @@ export const ACTION_LABELS: Record<string, string> = {
   contact_removed: "Contact removed",
 };
 
+/** Google Maps at a pin, opened from a Household's Home location. No Google call is made by the app. */
+export function mapsUrl(location: { lat: number; lng: number }): string {
+  return `https://www.google.com/maps/search/?api=1&query=${location.lat},${location.lng}`;
+}
+
+/** A pin as typed: "12.3051, 76.6551". */
+export function formatLocation(location: { lat: number; lng: number }): string {
+  return `${location.lat}, ${location.lng}`;
+}
+
 /** A phone as people read it: "+91 98450 12345" for India, the E.164 value otherwise. */
 export function formatPhone(value: string): string {
   const india = value.match(/^\+91(\d{5})(\d{5})$/);
@@ -66,6 +76,11 @@ const FIELD_MESSAGES: Record<string, string> = {
   invalid_phone: "isn't a phone number we can use. A number outside India needs its + country code",
   invalid_email: "isn't an email address we can use",
   invalid_pin: "must be a 6-digit PIN code",
+  invalid_postal_code: "must be up to 12 letters, digits, spaces or dashes",
+  invalid_country: "must be one of the listed countries",
+  maps_short_link: "is a short link we can't read. Open it, then paste the long link from the address bar, or the coordinates (e.g. 12.9716, 77.5946)",
+  invalid_location: "needs a Google Maps link with the pin in it, or the coordinates (e.g. 12.9716, 77.5946)",
+  location_out_of_range: "is off the map: latitude goes from -90 to 90 and longitude from -180 to 180",
   invalid_kind: "must be a phone, an email or a postal address",
   invalid_apps: "can only be WhatsApp, Signal or Telegram",
   invalid_owner: "must be one of this Household's Guests",

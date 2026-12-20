@@ -68,8 +68,8 @@ describe("Guest details", () => {
     await userEvent.selectOptions(within(form).getByLabelText("How was this given?"), "in_person");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
-    const patch = calls.find((c) => c.init?.method === "PATCH");
-    expect(JSON.parse(String(patch?.init?.body))).toEqual({
+    const patch = await vi.waitFor(() => calls.find((c) => c.init?.method === "PATCH") ?? Promise.reject(new Error("no PATCH yet")));
+    expect(JSON.parse(String(patch.init?.body))).toEqual({
       name: "Suresh Rao", side: "bride", diet: "veg", food_needs: ["low_salt"], access_needs: ["no_stairs"],
       staff_note: "Prefers lower berth", how: "in_person",
     });
@@ -81,10 +81,11 @@ describe("Guest details", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Edit Padma Rao" }));
     const form = screen.getByRole("form", { name: "Edit Padma Rao" });
     await userEvent.selectOptions(within(form).getByLabelText("Diet"), "");
+    await vi.waitFor(() => expect(within(form).getByLabelText("Diet")).toHaveValue(""));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
-    const patch = calls.find((c) => c.init?.method === "PATCH");
-    expect(JSON.parse(String(patch?.init?.body)).diet).toBeNull();
+    const patch = await vi.waitFor(() => calls.find((c) => c.init?.method === "PATCH") ?? Promise.reject(new Error("no PATCH yet")));
+    expect(JSON.parse(String(patch.init?.body)).diet).toBeNull();
   });
 
   it("removes a Guest after asking, and the Guest leaves the list", async () => {

@@ -55,7 +55,7 @@ def test_an_admin_adds_a_phone_an_email_and_a_postal_address(admin):
     add(admin, rao, kind="phone", value="98450 12345", owner_guest_id=suresh["id"])
     add(admin, rao, kind="phone", value="080-2345-6789", apps=["signal", "telegram"], how="phone")
     add(admin, rao, kind="email", value="  Ravi.Rao@Example.COM ")
-    made = add(admin, rao, kind="postal", address_lines="12 Temple Road,\nChamundipuram", city="Mysuru", pin="570 004")
+    made = add(admin, rao, kind="postal", address_lines="12 Temple Road,\nChamundipuram", city="Mysuru", postal_code="570 004")
 
     assert made["contact"]["kind"] == "postal" and made["contact"]["shared_with"] == []
     contacts = read(admin, rao)["contacts"]
@@ -66,8 +66,56 @@ def test_an_admin_adds_a_phone_an_email_and_a_postal_address(admin):
         ("postal", None, [], None),
     ]
     postal = contacts[-1]
-    assert (postal["address_lines"], postal["city"], postal["pin"]) == ("12 Temple Road,\nChamundipuram", "Mysuru", "570004")
+    assert (postal["address_lines"], postal["city"], postal["postal_code"], postal["country"]) == ("12 Temple Road,\nChamundipuram", "Mysuru", "570004", "IN")
     assert all(c["shared_with"] == [] for c in contacts)
+
+
+def test_a_postal_address_abroad_has_its_country_and_its_own_postal_code(admin):
+    rao = create(admin)
+
+    london = add(admin, rao, kind="postal", address_lines="9 Invented Mews", city="London", postal_code=" sw1a 1aa", country="gb")
+    dubai = add(admin, rao, kind="postal", address_lines="Villa 4, Invented Street", city="Dubai", country="AE")
+
+    assert {k: london["contact"][k] for k in ("city", "postal_code", "country")} == {"city": "London", "postal_code": "SW1A 1AA", "country": "GB"}
+    assert (dubai["contact"]["postal_code"], dubai["contact"]["country"]) == (None, "AE")  # no postal code there
+    added = history(admin, rao)[0]
+    assert (added["changes"]["country"], added["changes"]["postal_code"]) == ({"old": None, "new": "AE"}, {"old": None, "new": None})
+
+
+def test_a_postal_address_moves_abroad_by_correcting_its_country_and_postal_code(admin):
+    rao = create(admin)
+    postal = add(admin, rao, kind="postal", address_lines="12 Temple Rd", city="Mysuru", postal_code="570004")["contact"]
+
+    still_india = admin.patch(f"/api/households/{rao['id']}/contacts/{postal['id']}", json={"postal_code": "94105"})
+    moved = admin.patch(
+        f"/api/households/{rao['id']}/contacts/{postal['id']}", json={"city": "San Francisco", "postal_code": "94105", "country": "US"}
+    )
+
+    assert (still_india.status_code, still_india.json()["fields"]) == (422, {"postal_code": "invalid_pin"})  # India needs a PIN
+    assert moved.status_code == 200
+    shown = next(c for c in moved.json()["contacts"] if c["kind"] == "postal")
+    assert (shown["address_lines"], shown["city"], shown["postal_code"], shown["country"]) == ("12 Temple Rd", "San Francisco", "94105", "US")
+    assert history(admin, rao)[0]["changes"]["country"] == {"old": "IN", "new": "US"}
+    assert history(admin, rao)[0]["changes"]["postal_code"] == {"old": "570004", "new": "94105"}
+
+
+@pytest.mark.parametrize(
+    ("body", "fields"),
+    [
+        ({"postal_code": "SECRET#CODE", "country": "GB"}, {"postal_code": "invalid_postal_code"}),
+        ({"postal_code": "SECRETCODE123", "country": "GB"}, {"postal_code": "invalid_postal_code"}),
+        ({"postal_code": "SECRET", "country": "UK"}, {"country": "invalid_country"}),
+        ({"postal_code": "SECRET"}, {"postal_code": "invalid_pin"}),  # India by default
+    ],
+)
+def test_a_bad_postal_code_or_country_is_refused_without_echo(admin, body, fields):
+    rao = create(admin)
+
+    refused = admin.post(f"/api/households/{rao['id']}/contacts", json={"kind": "postal", "address_lines": "1 Road", "city": "C", **body})
+
+    assert (refused.status_code, refused.json()) == (422, {"error": "invalid_request", "fields": fields})
+    assert "SECRET" not in refused.text
+    assert read(admin, rao)["contacts"] == []
 
 
 def test_the_same_number_typed_five_ways_is_one_contact(admin):
@@ -108,7 +156,7 @@ def test_invalid_contacts_are_refused_per_field_without_echo_and_nothing_is_writ
     cases = [
         ({"kind": "phone", "value": "call 555-SECRET"}, {"value": "invalid_phone"}),
         ({"kind": "email", "value": "secret-at-example"}, {"value": "invalid_email"}),
-        ({"kind": "postal", "address_lines": " ", "city": "Mysuru", "pin": "SECRET"}, {"address_lines": "required", "pin": "invalid_pin"}),
+        ({"kind": "postal", "address_lines": " ", "city": "Mysuru", "postal_code": "SECRET"}, {"address_lines": "required", "postal_code": "invalid_pin"}),
         ({"kind": "fax", "value": "123"}, {"kind": "invalid_kind"}),
         ({"kind": "phone", "value": "9845012345", "apps": ["sms"]}, {"apps": "invalid_apps"}),
         ({"kind": "email", "value": "a@example.com", "apps": ["whatsapp"]}, {"apps": "invalid_apps"}),
@@ -170,14 +218,14 @@ def test_apps_owner_and_postal_fields_can_be_changed(admin):
     rao = create(admin)
     padma = next(g for g in rao["guests"] if g["name"] == "Padma Rao")
     phone = add(admin, rao, kind="phone", value="9845012345")["contact"]
-    postal = add(admin, rao, kind="postal", address_lines="12 Temple Rd", city="Mysuru", pin="570004")["contact"]
+    postal = add(admin, rao, kind="postal", address_lines="12 Temple Rd", city="Mysuru", postal_code="570004")["contact"]
 
     admin.patch(f"/api/households/{rao['id']}/contacts/{phone['id']}", json={"apps": ["signal"], "owner_guest_id": padma["id"]})
-    moved = admin.patch(f"/api/households/{rao['id']}/contacts/{postal['id']}", json={"pin": "570005"}).json()
+    moved = admin.patch(f"/api/households/{rao['id']}/contacts/{postal['id']}", json={"postal_code": "570005"}).json()
 
     contacts = {c["kind"]: c for c in moved["contacts"]}
     assert (contacts["phone"]["apps"], contacts["phone"]["owner_guest_id"]) == (["signal"], padma["id"])
-    assert (contacts["postal"]["address_lines"], contacts["postal"]["pin"]) == ("12 Temple Rd", "570005")
+    assert (contacts["postal"]["address_lines"], contacts["postal"]["postal_code"]) == ("12 Temple Rd", "570005")
     back = admin.patch(f"/api/households/{rao['id']}/contacts/{phone['id']}", json={"owner_guest_id": None}).json()
     assert next(c for c in back["contacts"] if c["kind"] == "phone")["owner_guest_id"] is None
     nothing = admin.patch(f"/api/households/{rao['id']}/contacts/{phone['id']}", json={})
@@ -222,7 +270,7 @@ def warnings(person, household):
         ("signal", {"kind": "phone", "value": "9845012345", "apps": ["signal"]}),
         ("telegram", {"kind": "phone", "value": "9845012345", "apps": ["telegram", "whatsapp"]}),
         ("email", {"kind": "email", "value": "a@example.com"}),
-        ("post", {"kind": "postal", "address_lines": "1 Road", "city": "Mysuru", "pin": "570004"}),
+        ("post", {"kind": "postal", "address_lines": "1 Road", "city": "Mysuru", "postal_code": "570004"}),
     ],
 )
 def test_the_unreachable_warning_appears_and_clears_with_a_matching_contact(admin, channel, contact):

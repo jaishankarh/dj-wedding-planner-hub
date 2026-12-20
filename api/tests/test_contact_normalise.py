@@ -80,28 +80,68 @@ def test_anything_else_is_not_an_email_address(typed):
     assert refused.value.fields == {"value": "invalid_email"}
 
 
-def test_a_postal_address_is_trimmed_with_a_six_digit_pin():
+def test_a_postal_address_is_trimmed_with_a_six_digit_pin_and_india_by_default():
     assert normalise_postal("  12 Invented Lane,\n  Nowhere   Nagar ", " Bengaluru ", "560 001") == {
         "address_lines": "12 Invented Lane,\nNowhere Nagar",
         "city": "Bengaluru",
-        "pin": "560001",
+        "postal_code": "560001",
+        "country": "IN",
     }
 
 
 @pytest.mark.parametrize(
-    ("lines", "city", "pin", "fields"),
+    ("code", "country", "expected"),
     [
-        ("", "Bengaluru", "560001", {"address_lines": "required"}),
-        ("12 Lane", " ", "560001", {"city": "required"}),
-        ("12 Lane", "Bengaluru", "56001", {"pin": "invalid_pin"}),
-        ("12 Lane", "Bengaluru", "060001", {"pin": "invalid_pin"}),  # a PIN never starts with 0
-        ("12 Lane", "Bengaluru", "56000A", {"pin": "invalid_pin"}),
-        ("12 Lane", "Bengaluru", None, {"pin": "invalid_pin"}),
-        ("x" * 301, "c" * 101, "1", {"address_lines": "too_long", "city": "too_long", "pin": "invalid_pin"}),
-        (None, None, None, {"address_lines": "required", "city": "required", "pin": "invalid_pin"}),
+        ("560001", "in", ("560001", "IN")),  # the country is an ISO code, any case
+        (" sw1a  1aa ", "GB", ("SW1A 1AA", "GB")),  # spaces collapsed, letters upper-cased
+        ("94105-1234", "US", ("94105-1234", "US")),
+        ("K1A 0B1", " ca ", ("K1A 0B1", "CA")),
+        ("0150", "NO", ("0150", "NO")),  # a leading 0 is fine outside India
+        ("", "AE", (None, "AE")),  # some countries have no postal code
+        (None, "AE", (None, "AE")),
+        ("ABCDEFGHIJKL", "SG", ("ABCDEFGHIJKL", "SG")),  # 12 characters is the most
     ],
 )
-def test_a_postal_address_is_refused_field_by_field(lines, city, pin, fields):
+def test_a_postal_address_abroad_has_its_country_and_a_free_form_postal_code(code, country, expected):
+    postal = normalise_postal("1 Invented Street", "Elsewhere", code, country)
+    assert (postal["postal_code"], postal["country"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("lines", "city", "code", "country", "fields"),
+    [
+        ("", "Bengaluru", "560001", "IN", {"address_lines": "required"}),
+        ("12 Lane", " ", "560001", "IN", {"city": "required"}),
+        ("12 Lane", "Bengaluru", "56001", "IN", {"postal_code": "invalid_pin"}),
+        ("12 Lane", "Bengaluru", "060001", "IN", {"postal_code": "invalid_pin"}),  # a PIN never starts with 0
+        ("12 Lane", "Bengaluru", "56000A", "IN", {"postal_code": "invalid_pin"}),
+        ("12 Lane", "Bengaluru", None, "IN", {"postal_code": "invalid_pin"}),  # India needs its PIN
+        ("12 Lane", "Bengaluru", "", None, {"postal_code": "invalid_pin"}),  # no country is India
+        ("12 Lane", "London", "ABCDEFGHIJKLM", "GB", {"postal_code": "invalid_postal_code"}),  # 13 characters
+        ("12 Lane", "London", "SW1A#1AA", "GB", {"postal_code": "invalid_postal_code"}),
+        ("12 Lane", "London", 12345, "GB", {"postal_code": "invalid_postal_code"}),
+        ("12 Lane", "London", "SW1A 1AA", "UK", {"country": "invalid_country"}),  # not an ISO code (GB is)
+        ("12 Lane", "London", "SW1A 1AA", "GBR", {"country": "invalid_country"}),
+        ("12 Lane", "London", "SW1A 1AA", "", {"country": "invalid_country"}),
+        ("12 Lane", "London", "SW1A 1AA", 44, {"country": "invalid_country"}),
+        ("x" * 301, "c" * 101, "1", "IN", {"address_lines": "too_long", "city": "too_long", "postal_code": "invalid_pin"}),
+        (None, None, None, "IN", {"address_lines": "required", "city": "required", "postal_code": "invalid_pin"}),
+    ],
+)
+def test_a_postal_address_is_refused_field_by_field(lines, city, code, country, fields):
     with pytest.raises(InvalidContact) as refused:
-        normalise_postal(lines, city, pin)
+        normalise_postal(lines, city, code, country)
     assert refused.value.fields == fields
+    assert "SW1A" not in str(refused.value)  # never echoes the value
+
+
+def test_the_web_forms_country_list_is_the_one_the_api_accepts():
+    import re
+    from pathlib import Path
+
+    from wedding_api.contact_normalise import COUNTRIES
+
+    source = (Path(__file__).resolve().parents[2] / "web" / "src" / "countries.ts").read_text()
+    listed = re.search(r"const CODES = `([^`]*)`", source).group(1).split()
+    assert len(COUNTRIES) == 249  # every officially assigned ISO 3166-1 alpha-2 code
+    assert sorted(listed) == sorted(COUNTRIES)

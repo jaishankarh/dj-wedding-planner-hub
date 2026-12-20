@@ -29,6 +29,12 @@ correcting one in a Household links the new value (existing or new) and unlinks 
 Household only. Removing unlinks in that Household only. A phone's messaging apps are the
 number's own, so they show in every Household that shares it.
 
+Postal addresses carry a country (ISO 3166-1 alpha-2, India by default) and a postal code (a
+6-digit PIN in India, free-form elsewhere). A Household's optional Home location is a pin
+(`{"lat", "lng"}`) parsed by `home_location.py` from a pasted Google Maps link or typed
+coordinates, with no network call; it is set, changed or cleared (null) like any Household field
+and recorded in the history as old and new pins.
+
 Nothing here logs: the route layer logs ids only (ADR-021). History holds values because it is a
 database record, not a log.
 """
@@ -43,6 +49,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
+from .home_location import InvalidLocation, parse_home_location
 
 SIDES = ("bride", "groom")
 LANGUAGES = ("en", "kn", "ta", "hi")
@@ -52,7 +59,7 @@ NAME_MAX = 200
 CITY_MAX = 100
 PAGE_MAX = 200
 
-HOUSEHOLD_FIELDS = ("name", "default_side", "preferred_language", "preferred_channel", "home_city")
+HOUSEHOLD_FIELDS = ("name", "default_side", "preferred_language", "preferred_channel", "home_city", "home_location")
 GUEST_FIELDS = ("name", "side", "diet", "food_needs", "access_needs", "staff_note")
 DIETS = ("veg", "non_veg", "jain")  # null = not answered, never Veg
 FOOD_NEEDS = ("no_sugar", "low_salt", "satvik", "vegan")
@@ -60,7 +67,7 @@ ACCESS_NEEDS = ("wheelchair", "no_stairs", "walking_help")
 STAFF_NOTE_MAX = 200
 CONTACT_KINDS = ("phone", "email", "postal")
 APPS = ("whatsapp", "signal", "telegram")
-POSTAL_FIELDS = ("address_lines", "city", "pin")
+POSTAL_FIELDS = ("address_lines", "city", "postal_code", "country")
 
 # The Household (alias h) has a Preferred Channel that no live Contact of it can carry.
 # Hand Delivery and "not chosen yet" never warn. One definition for read, list and filter.
@@ -128,6 +135,29 @@ def _city(value, errors: dict) -> str | None:
     return " ".join(value.split())
 
 
+def _home_location(value, errors: dict) -> dict | None:
+    """A pasted Maps link, typed "lat, lng" or {lat, lng} -> {"lat", "lng"}; null or blank clears it."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        lat, lng = parse_home_location(value)
+    except InvalidLocation as exc:
+        errors["home_location"] = exc.code
+        return None
+    return {"lat": lat, "lng": lng}
+
+
+def _stored_location(row) -> dict | None:
+    """The Home location of a households row (home_lat, home_lng) as {"lat", "lng"}, or None."""
+    if row.home_lat is None:
+        return None
+    return {"lat": float(row.home_lat), "lng": float(row.home_lng)}
+
+
+def _location_params(location: dict | None) -> dict:
+    return {"home_lat": location["lat"] if location else None, "home_lng": location["lng"] if location else None}
+
+
 def _household_values(body: dict, errors: dict, partial: bool) -> dict:
     """The Household fields present in `body` (all of them when creating), cleaned."""
     out = {}
@@ -137,8 +167,9 @@ def _household_values(body: dict, errors: dict, partial: bool) -> dict:
         "preferred_language": lambda v: _choice(v, LANGUAGES, errors, "preferred_language", "invalid_language"),
         "preferred_channel": lambda v: _choice(v, CHANNELS, errors, "preferred_channel", "invalid_channel", optional=True),
         "home_city": lambda v: _city(v, errors),
+        "home_location": lambda v: _home_location(v, errors),
     }
-    defaults = {"preferred_language": "en", "preferred_channel": None, "home_city": None}
+    defaults = {"preferred_language": "en", "preferred_channel": None, "home_city": None, "home_location": None}
     for key, read in readers.items():
         if key in body:
             out[key] = read(body[key])
@@ -218,7 +249,7 @@ def _contact_value(kind: str, body: dict, errors: dict, old=None) -> dict:
         if kind == "email":
             return {"value": normalise_email(body.get("value"))}
         given = {f: body[f] if f in body else (getattr(old, f) if old is not None else None) for f in POSTAL_FIELDS}
-        return normalise_postal(given["address_lines"], given["city"], given["pin"])
+        return normalise_postal(given["address_lines"], given["city"], given["postal_code"], given["country"])
     except InvalidContact as exc:
         errors.update(exc.fields)
         return {}
@@ -281,10 +312,11 @@ class Households:
             conn.execute(
                 sa.text(
                     "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-                    " created_by, created_at, updated_at)"
-                    " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city, :actor, :now, :now)"
+                    " home_lat, home_lng, created_by, created_at, updated_at)"
+                    " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
+                    " :home_lat, :home_lng, :actor, :now, :now)"
                 ),
-                {"id": household_id, "actor": actor_id, "now": now, **values},
+                {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
             )
             self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
             for guest in guests:
@@ -301,12 +333,17 @@ class Households:
         now = self._clock()
         with self._engine.begin() as conn:
             row = self._lock_household(conn, household_id)
-            changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
+            current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
+            current["home_location"] = _stored_location(row)
+            changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
             if changes:
-                sets = ", ".join(f"{k} = :{k}" for k in changes)
+                new = {k: v[1] for k, v in changes.items()}
+                if "home_location" in new:
+                    new.update(_location_params(new.pop("home_location")))
+                sets = ", ".join(f"{k} = :{k}" for k in new)
                 conn.execute(
                     sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"),
-                    {"id": household_id, "now": now, **{k: v[1] for k, v in changes.items()}},
+                    {"id": household_id, "now": now, **new},
                 )
                 self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
         return self.get(household_id)
@@ -447,7 +484,8 @@ class Households:
             self._lock_household(conn, household_id)
             row = conn.execute(
                 sa.text(
-                    "SELECT hc.id AS link_id, hc.owner_guest_id, c.kind, c.value, c.apps, c.address_lines, c.city, c.pin"
+                    "SELECT hc.id AS link_id, hc.owner_guest_id, c.kind, c.value, c.apps, c.address_lines, c.city,"
+                    " c.postal_code, c.country"
                     " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
                     " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL FOR UPDATE OF hc"
                 ),
@@ -502,7 +540,7 @@ class Households:
             self._lock_household(conn, household_id)
             row = conn.execute(
                 sa.text(
-                    "SELECT hc.id AS link_id, c.kind, c.value, c.address_lines, c.city, c.pin"
+                    "SELECT hc.id AS link_id, c.kind, c.value, c.address_lines, c.city, c.postal_code, c.country"
                     " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
                     " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL FOR UPDATE OF hc"
                 ),
@@ -524,7 +562,8 @@ class Households:
         with self._engine.connect() as conn:
             row = conn.execute(
                 sa.text(
-                    "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, created_at, removed_at,"
+                    "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng,"
+                    " created_at, removed_at,"
                     f" {UNREACHABLE_SQL} AS unreachable FROM households h WHERE id = :id"
                 ),
                 {"id": household_id},
@@ -548,6 +587,7 @@ class Households:
             "preferred_language": row.preferred_language,
             "preferred_channel": row.preferred_channel,
             "home_city": row.home_city,
+            "home_location": _stored_location(row),
             "created_at": _iso(row.created_at),
             "removed": row.removed_at is not None,
             "guests": [
@@ -711,7 +751,8 @@ class Households:
         """The live Household row, locked for the rest of the transaction; NotFound otherwise."""
         row = conn.execute(
             sa.text(
-                f"SELECT {', '.join(HOUSEHOLD_FIELDS)} FROM households WHERE id = :id AND removed_at IS NULL FOR UPDATE"
+                "SELECT name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng"
+                " FROM households WHERE id = :id AND removed_at IS NULL FOR UPDATE"
             ),
             {"id": household_id},
         ).one_or_none()
@@ -725,7 +766,7 @@ class Households:
         live Households that share it."""
         rows = conn.execute(
             sa.text(
-                "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.pin, hc.owner_guest_id"
+                "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, c.country, hc.owner_guest_id"
                 " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
                 " WHERE hc.household_id = :id AND hc.removed_at IS NULL"
                 " ORDER BY array_position(ARRAY['phone', 'email', 'postal'], c.kind), c.value, hc.created_at, c.id"
@@ -746,7 +787,7 @@ class Households:
         return [
             {
                 "id": str(r.id), "kind": r.kind, "value": r.value, "apps": list(r.apps),
-                "address_lines": r.address_lines, "city": r.city, "pin": r.pin,
+                "address_lines": r.address_lines, "city": r.city, "postal_code": r.postal_code, "country": r.country,
                 "owner_guest_id": _str(r.owner_guest_id), "shared_with": shared.get(r.id, []),
             }
             for r in rows
@@ -794,8 +835,8 @@ class Households:
             contact_id = uuid.uuid4()
             conn.execute(
                 sa.text(
-                    "INSERT INTO contacts (id, kind, address_lines, city, pin, created_by, created_at)"
-                    " VALUES (:id, 'postal', :address_lines, :city, :pin, :actor, :now)"
+                    "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country, created_by, created_at)"
+                    " VALUES (:id, 'postal', :address_lines, :city, :postal_code, :country, :actor, :now)"
                 ),
                 {"id": contact_id, "actor": actor_id, "now": now, **value},
             )

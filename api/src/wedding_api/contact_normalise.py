@@ -2,7 +2,8 @@
 
     normalise_phone(raw)                      -> "+919845012345" (E.164)
     normalise_email(raw)                      -> "ravi@example.com"
-    normalise_postal(address_lines, city, pin) -> {"address_lines", "city", "pin"}
+    normalise_postal(address_lines, city, postal_code, country="IN")
+                                              -> {"address_lines", "city", "postal_code", "country"}
 
 Each raises `InvalidContact({field: code})` for a value it can't accept, never carrying the value
 (so a refusal can be returned or logged without leaking it). The Households module, Bulk Import
@@ -13,6 +14,10 @@ Phones: separators (spaces, dashes, dots, brackets) are ignored. Ten digits, or 
 leading 0, or twelve starting 91, are Indian and become `+91…`; `00` is read as `+`. Anything else
 must carry a `+` country code and have 8 to 15 digits in all; `+91` needs exactly ten more digits,
 not starting with 0.
+
+Postal addresses: the country is an ISO 3166-1 alpha-2 code (`IN` when not given). In India the
+postal code is a 6-digit PIN (`invalid_pin`); elsewhere it is optional and free-form, up to 12
+letters, digits, spaces or dashes, upper-cased (`invalid_postal_code`).
 """
 
 from __future__ import annotations
@@ -26,6 +31,23 @@ CITY_MAX = 100
 _SEPARATORS = re.compile(r"[\s\-().]")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$")
 _PIN = re.compile(r"^[1-9][0-9]{5}$")
+_POSTAL_CODE = re.compile(r"^[A-Z0-9][A-Z0-9 \-]{0,11}$")
+POSTAL_CODE_MAX = 12
+DEFAULT_COUNTRY = "IN"
+
+# ISO 3166-1 alpha-2: every officially assigned code. The web form's list (web/src/countries.ts) matches.
+COUNTRIES = frozenset(
+    """
+    AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS
+    BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE
+    EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM
+    HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC
+    LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA
+    NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW
+    SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO
+    TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
+    """.split()
+)
 
 
 class InvalidContact(ValueError):
@@ -89,13 +111,26 @@ def _text(value, maximum: int, field: str, errors: dict, keep_lines: bool = Fals
     return cleaned
 
 
-def normalise_postal(address_lines, city, pin) -> dict:
+def normalise_postal(address_lines, city, postal_code, country=None) -> dict:
     errors: dict[str, str] = {}
     lines = _text(address_lines, ADDRESS_MAX, "address_lines", errors, keep_lines=True)
     town = _text(city, CITY_MAX, "city", errors)
-    code = _SEPARATORS.sub("", pin) if isinstance(pin, str) else ""
-    if not _PIN.match(code) or not code.isascii():
-        errors["pin"] = "invalid_pin"
+    nation = DEFAULT_COUNTRY if country is None else country.strip().upper() if isinstance(country, str) else ""
+    if nation not in COUNTRIES:
+        errors["country"] = "invalid_country"
+        nation = None
+    code = None
+    if nation == DEFAULT_COUNTRY:
+        code = _SEPARATORS.sub("", postal_code) if isinstance(postal_code, str) else ""
+        if not _PIN.match(code) or not code.isascii():
+            errors["postal_code"] = "invalid_pin"
+    elif nation is not None and postal_code is not None:
+        if not isinstance(postal_code, str):
+            errors["postal_code"] = "invalid_postal_code"
+        else:
+            code = " ".join(postal_code.split()).upper() or None
+            if code is not None and (not code.isascii() or not _POSTAL_CODE.match(code)):
+                errors["postal_code"] = "invalid_postal_code"
     if errors:
         raise InvalidContact(errors)
-    return {"address_lines": lines, "city": town, "pin": code}
+    return {"address_lines": lines, "city": town, "postal_code": code, "country": nation}

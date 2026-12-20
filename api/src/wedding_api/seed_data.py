@@ -208,7 +208,8 @@ class SeedContact:
     apps: tuple[str, ...]
     address_lines: str | None
     city: str | None
-    pin: str | None
+    postal_code: str | None  # a 6-digit PIN in India; free-form (or none) abroad
+    country: str | None  # ISO 3166-1 alpha-2 for postal; None otherwise
     owner_guest_id: uuid.UUID | None  # None: the Household's
 
 
@@ -217,8 +218,17 @@ def household_contacts(cast: Cast) -> dict[str, tuple[SeedContact, ...]]:
     Guest's phone, some an email and a postal address, a few lack the Contact their Preferred
     Channel needs (the warning), and the second Household's phone is also the third's (a shared
     Contact). The Known Seed Guest owns their phone and email; their address is the Household's.
-    Drawn from the same stream as `household_details`, after it, so the details never move."""
+    Drawn from the same stream as `household_details`, after it, so the details never move. One
+    Household (never the Known Seed Guest's, never one on Post/Courier) also has a postal address
+    abroad, drawn after every Guest detail."""
     return _details_stream(cast)[1]
+
+
+def home_locations(cast: Cast) -> dict[str, tuple[float, float]]:
+    """Home locations (lat, lng) by Household key: the Known Seed Guest's Household and about a
+    quarter of the others, near their home city's centre (invented points, not anyone's home).
+    Drawn last, after the address abroad, so nothing earlier moves."""
+    return _details_stream(cast)[3]
 
 
 @dataclass(frozen=True)
@@ -242,9 +252,23 @@ def guest_details(cast: Cast) -> dict[uuid.UUID, SeedGuestDetails]:
     return _details_stream(cast)[2]
 
 
+# Invented addresses abroad (lines, city, postal code or None, ISO country).
+_ABROAD = [
+    ("Flat 4, 27 Invented Road", "London", "E1 6AN", "GB"),
+    ("88 Invented Avenue, Apt 5B", "Edison", "08817", "US"),
+    ("Villa 12, Invented Street 4", "Dubai", None, "AE"),
+    ("14 Invented Crescent", "Singapore", "238859", "SG"),
+]
+_CITY_CENTRES = {
+    "Bengaluru": (12.9716, 77.5946), "Chennai": (13.0827, 80.2707), "Mysuru": (12.2958, 76.6394),
+    "Hyderabad": (17.385, 78.4867), "Mumbai": (19.076, 72.8777), "Delhi": (28.6139, 77.209),
+    "Pune": (18.5204, 73.8567), "Kochi": (9.9312, 76.2673), "Coimbatore": (11.0168, 76.9558),
+}
+
+
 def _phone_contact(phone: str, apps, owner) -> SeedContact:
     value = normalise_phone(phone)
-    return SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:phone:{value}"), "phone", value, tuple(apps), None, None, None, owner)
+    return SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:phone:{value}"), "phone", value, tuple(apps), None, None, None, None, owner)
 
 
 def _details_stream(cast: Cast):
@@ -287,18 +311,18 @@ def _details_stream(cast: Cast):
         found = [_phone_contact(first.phone, [a for a in APPS if a in apps], owner)]
         if wants_email:
             value = normalise_email(first.email)
-            found.append(SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:email:{value}"), "email", value, (), None, None, None, owner))
+            found.append(SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:email:{value}"), "email", value, (), None, None, None, None, owner))
         if wants_postal:
             if known:
                 lines, city, pin = "12 Invented Lane, Nowhere Nagar", "Bengaluru", "560000"
             else:
                 lines, city = first.address.rsplit(", ", 1)[0], household.city
-            found.append(SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:postal:{household.key}"), "postal", None, (), lines, city, pin, None))
+            found.append(SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:postal:{household.key}"), "postal", None, (), lines, city, pin, "IN", None))
         contacts[household.key] = tuple(found)
     if len(cast.households) >= 3:  # the second Household's number also reaches the third (a son handling both)
         second, third = cast.households[1].key, cast.households[2].key
         shared = contacts[second][0]
-        contacts[third] = (*contacts[third], SeedContact(shared.id, "phone", shared.value, shared.apps, None, None, None, None))
+        contacts[third] = (*contacts[third], SeedContact(shared.id, "phone", shared.value, shared.apps, None, None, None, None, None))
     # Guest details (#138): drawn after every Contact above. Later details draw after these.
     guests: dict[uuid.UUID, SeedGuestDetails] = {}
     for household in cast.households:
@@ -308,4 +332,21 @@ def _details_stream(cast: Cast):
             access = tuple(n for n in _ACCESS_NEEDS if rng.random() < 0.05)
             note = rng.choice(_STAFF_NOTES) if rng.random() < 0.06 else None
             guests[g.id] = SeedGuestDetails(diet, food, access, note)
-    return details, contacts, guests
+    # A postal address abroad (builder, 2026-12-20): drawn after every Guest detail above.
+    if len(cast.households) >= 2:
+        candidates = [h for h in cast.households[1:] if details[h.key].preferred_channel != "post"]
+        household = rng.choice(candidates)
+        lines, city, code, country = rng.choice(_ABROAD)
+        abroad = SeedContact(
+            uuid.uuid5(SEED_NAMESPACE, f"contact:postal-abroad:{household.key}"), "postal", None, (), lines, city, code, country, None
+        )
+        contacts[household.key] = (*contacts[household.key], abroad)
+    # Home locations (builder, 2026-12-20): drawn after the address abroad. Later details draw after these.
+    locations: dict[str, tuple[float, float]] = {}
+    for household in cast.households:
+        known = any(g.key == KNOWN_SEED_GUEST["key"] for g in household.guests)
+        lat, lng = _CITY_CENTRES[household.city]
+        north, east = rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04)
+        if known or rng.random() < 0.25:
+            locations[household.key] = (round(lat + north, 6), round(lng + east, 6))
+    return details, contacts, guests, locations

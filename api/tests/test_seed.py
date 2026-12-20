@@ -270,7 +270,8 @@ def test_the_large_cast_seeds_too(dev_db, capsys, app_env, monkeypatch):
 # --- the cast's Contacts (Spec 2.1, #136) --------------------------------------
 
 CONTACTS_SQL = (
-    "SELECT hc.household_id::text, c.id::text, c.kind, c.value, c.apps, c.address_lines, c.city, c.pin,"
+    "SELECT hc.household_id::text, c.id::text, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code,"
+    " c.country,"
     " hc.owner_guest_id::text FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
     " WHERE hc.removed_at IS NULL ORDER BY hc.household_id, c.id"
 )
@@ -298,9 +299,9 @@ def test_the_known_seed_guests_household_has_their_phone_email_and_address(dev_d
     guest = next(g for g in known.guests if g.key == KNOWN_SEED_GUEST["key"])
     rows = [r[2:] for r in query(dev_db, CONTACTS_SQL) if r[0] == str(known.id)]
     assert sorted(rows, key=lambda r: r[0]) == [
-        ("email", KNOWN_SEED_GUEST["email"], [], None, None, None, str(guest.id)),
-        ("phone", "+919000000001", ["whatsapp"], None, None, None, str(guest.id)),
-        ("postal", None, [], "12 Invented Lane, Nowhere Nagar", "Bengaluru", "560000", None),
+        ("email", KNOWN_SEED_GUEST["email"], [], None, None, None, None, str(guest.id)),
+        ("phone", "+919000000001", ["whatsapp"], None, None, None, None, str(guest.id)),
+        ("postal", None, [], "12 Invented Lane, Nowhere Nagar", "Bengaluru", "560000", "IN", None),
     ]
 
 
@@ -341,12 +342,27 @@ def test_the_households_and_contacts_drawn_before_guest_details_never_move():
 
     from wedding_api.seed_data import household_contacts, household_details
 
+    def as_before(c):
+        """A Contact as it was written before addresses abroad (a `pin`, no country)."""
+        return (
+            f"SeedContact(id={c.id!r}, kind={c.kind!r}, value={c.value!r}, apps={c.apps!r}, address_lines={c.address_lines!r},"
+            f" city={c.city!r}, pin={c.postal_code!r}, owner_guest_id={c.owner_guest_id!r})"
+        )
+
+    class Before(str):
+        __repr__ = str.__str__
+
     def fingerprint(size):
         cast = build_cast(size)
-        drawn = (sorted(household_details(cast).items()), sorted(household_contacts(cast).items()))
+        contacts = {
+            key: tuple(Before(as_before(c)) for c in found if c.country in (None, "IN"))
+            for key, found in household_contacts(cast).items()
+        }
+        drawn = (sorted(household_details(cast).items()), sorted(contacts.items()))
         return hashlib.sha256(repr(drawn).encode()).hexdigest()
 
-    # Taken before #138 added Guest details to the stream: adding them must not move these.
+    # Taken before #138 added Guest details to the stream, and kept when addresses abroad and Home
+    # locations were drawn after them (2026-12-20): adding later draws must not move these.
     assert fingerprint("standard") == "6c72d012c39aa785cd58b62d4c7833367233028539529d676b591e5ce2adb376"
     assert fingerprint("large") == "1ac81cc8aebd305097c1ce0c71720a05e87e439ca00f5ca10c4c76b145b54c42"
 
@@ -372,3 +388,48 @@ def test_seeding_guest_details_twice_or_resetting_changes_nothing(dev_db, capsys
     assert query(dev_db, GUEST_DETAILS_SQL) == first
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, GUEST_DETAILS_SQL) == first
+
+
+# --- addresses abroad and Home locations (builder, 2026-12-20) ----------------------------------
+
+# Fingerprints of the Contacts and Guest details seeded before addresses abroad and Home
+# locations were added: they must never move (#136, story 51).
+EARLIER_DETAILS = {"standard": ("186ed8b9bd85df77", "22f503598f1c3aca"), "large": ("ac7d48d24b07d1fd", "f426787482faba57")}
+
+
+@pytest.mark.parametrize("size", ["standard", "large"])
+def test_the_earlier_seeded_contacts_and_guest_details_are_unchanged(size):
+    import hashlib
+
+    from wedding_api.seed_data import guest_details, household_contacts
+
+    cast = build_cast(size)
+    rows = sorted(
+        (key, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, str(c.owner_guest_id))
+        for key, found in household_contacts(cast).items() for c in found if c.country in (None, "IN")
+    )
+    guests = sorted((str(k), v.diet, v.food_needs, v.access_needs, v.staff_note) for k, v in guest_details(cast).items())
+    fingerprint = tuple(hashlib.sha256(repr(x).encode()).hexdigest()[:16] for x in (rows, guests))
+    assert fingerprint == EARLIER_DETAILS[size]
+
+
+def test_seed_gives_one_household_a_postal_address_abroad_and_every_indian_one_a_pin(dev_db, capsys):
+    run(capsys, "seed")
+
+    postal = [r for r in query(dev_db, CONTACTS_SQL) if r[2] == "postal"]
+    abroad = [r for r in postal if r[8] != "IN"]
+    assert len(abroad) == 1 and abroad[0][0] != str(build_cast("standard").households[0].id)
+    assert all(len(r[7]) == 6 for r in postal if r[8] == "IN")
+
+
+def test_seed_gives_the_known_household_and_some_others_a_home_location(dev_db, capsys):
+    run(capsys, "seed")
+
+    pins = query(dev_db, "SELECT id::text, home_lat, home_lng FROM households WHERE home_lat IS NOT NULL")
+    known = str(build_cast("standard").households[0].id)
+    assert known in {p[0] for p in pins}
+    assert 3 <= len(pins) < len(build_cast("standard").households)
+    assert all(6 <= float(lat) <= 30 and 68 <= float(lng) <= 90 for _, lat, lng in pins)  # in India
+    lat, lng = next((float(p[1]), float(p[2])) for p in pins if p[0] == known)
+    created = query(dev_db, f"SELECT changes FROM household_history WHERE household_id = '{known}' AND action = 'household_created'")
+    assert created[0][0]["home_location"] == {"old": None, "new": {"lat": lat, "lng": lng}}

@@ -1,22 +1,35 @@
 import { useState } from "react";
 import { apiFetch } from "./api";
+import { COUNTRY_OPTIONS, countryName, DEFAULT_COUNTRY } from "./countries";
 import type { Contact, Household } from "./Households";
 import { APP_LABELS, CONTACT_KIND_LABELS, formatPhone, HOW_LABELS, problemOf } from "./householdLabels";
 import { card, input, label, primary, secondary, Select } from "./householdUi";
 
 // A Household's Contacts (Spec 2.1, #136): phones (with their messaging apps), emails and postal
-// addresses; who each belongs to; which other Households share it. Add, correct (relinks in this
+// addresses (India by default with a PIN; any country with its own postal code); who each belongs to; which other Households share it. Add, correct (relinks in this
 // Household only) and remove (unlinks here only). The API normalises and refuses; this shows it.
 
 const APPS = ["whatsapp", "signal", "telegram"];
 const VALUE_LABELS: Record<string, string> = { phone: "Phone number", email: "Email address" };
-const FIELD_LABELS = { address_lines: "Address", city: "City", pin: "PIN code", apps: "Messaging apps", owner_guest_id: "Whose is it?", kind: "Kind", body: "This edit" };
+const FIELD_LABELS = { address_lines: "Address", city: "City", postal_code: "Postal code", country: "Country", apps: "Messaging apps", owner_guest_id: "Whose is it?", kind: "Kind", body: "This edit" };
 
-type Draft = { value: string; apps: string[]; owner: string; address_lines: string; city: string; pin: string; how: string };
-const blank = (kind: string): Draft => ({ value: "", apps: kind === "phone" ? ["whatsapp"] : [], owner: "", address_lines: "", city: "", pin: "", how: "app" });
+type Draft = { value: string; apps: string[]; owner: string; address_lines: string; city: string; postal_code: string; country: string; how: string };
+const blank = (kind: string): Draft => ({
+  value: "", apps: kind === "phone" ? ["whatsapp"] : [], owner: "", address_lines: "", city: "", postal_code: "", country: DEFAULT_COUNTRY, how: "app",
+});
+const postalBody = (d: Draft) => ({ address_lines: d.address_lines, city: d.city, postal_code: d.postal_code, country: d.country });
+
+/** Field names for a refusal: an Indian postal code is a "PIN code". */
+const labelsFor = (kind: string, d: Draft) => ({
+  ...FIELD_LABELS, value: VALUE_LABELS[kind] ?? "Value", postal_code: d.country === DEFAULT_COUNTRY ? "PIN code" : "Postal code",
+});
 
 function shownValue(c: Contact): string {
-  if (c.kind === "postal") return `${(c.address_lines ?? "").replace(/\n/g, ", ")}, ${c.city} ${c.pin}`;
+  if (c.kind === "postal") {
+    const place = [c.city, c.postal_code].filter(Boolean).join(" ");
+    const country = c.country && c.country !== DEFAULT_COUNTRY ? `, ${countryName(c.country)}` : "";
+    return `${(c.address_lines ?? "").replace(/\n/g, ", ")}, ${place}${country}`;
+  }
   return c.kind === "phone" ? formatPhone(c.value ?? "") : (c.value ?? "");
 }
 
@@ -41,11 +54,19 @@ function ContactFields({ kind, draft, set, household }: { kind: string; draft: D
               City
               <input value={draft.city} onChange={(e) => set({ ...draft, city: e.target.value })} maxLength={100} className={input} />
             </label>
-            <label className={label}>
-              PIN code
-              <input value={draft.pin} onChange={(e) => set({ ...draft, pin: e.target.value })} inputMode="numeric" maxLength={7} className={input} />
-            </label>
+            {draft.country === DEFAULT_COUNTRY ? (
+              <label className={label}>
+                PIN code
+                <input value={draft.postal_code} onChange={(e) => set({ ...draft, postal_code: e.target.value })} inputMode="numeric" maxLength={7} className={input} />
+              </label>
+            ) : (
+              <label className={label}>
+                Postal code
+                <input value={draft.postal_code} onChange={(e) => set({ ...draft, postal_code: e.target.value })} maxLength={12} placeholder="If there is one" className={input} />
+              </label>
+            )}
           </div>
+          <Select text="Country" value={draft.country} onChange={(v) => set({ ...draft, country: v })} options={COUNTRY_OPTIONS} />
         </>
       ) : (
         <label className={label}>
@@ -85,14 +106,14 @@ function AddContact({ household, onAdded }: { household: Household; onAdded: (h:
     setProblem("");
     const body =
       kind === "postal"
-        ? { kind, address_lines: draft.address_lines, city: draft.city, pin: draft.pin, owner_guest_id: draft.owner || null, how: draft.how }
+        ? { kind, ...postalBody(draft), owner_guest_id: draft.owner || null, how: draft.how }
         : { kind, value: draft.value, ...(kind === "phone" ? { apps: draft.apps } : {}), owner_guest_id: draft.owner || null, how: draft.how };
     const response = await apiFetch(`/households/${household.id}/contacts`, { method: "POST", body: JSON.stringify(body) });
     if (response.ok) {
       const result = await response.json();
       setDraft(blank(kind));
       onAdded(result, result.contact);
-    } else setProblem(await problemOf(response, { ...FIELD_LABELS, value: VALUE_LABELS[kind] ?? "Value" }));
+    } else setProblem(await problemOf(response, labelsFor(kind, draft)));
   }
 
   return (
@@ -114,7 +135,8 @@ function ContactRow({ household, contact, onChanged }: { household: Household; c
     owner: contact.owner_guest_id ?? "",
     address_lines: contact.address_lines ?? "",
     city: contact.city ?? "",
-    pin: contact.pin ?? "",
+    postal_code: contact.postal_code ?? "",
+    country: contact.country ?? DEFAULT_COUNTRY,
     how: "app",
   });
   const [problem, setProblem] = useState("");
@@ -126,12 +148,12 @@ function ContactRow({ household, contact, onChanged }: { household: Household; c
     if (response.ok) {
       setMode("view");
       onChanged(await response.json());
-    } else setProblem(await problemOf(response, { ...FIELD_LABELS, value: VALUE_LABELS[contact.kind] ?? "Value" }));
+    } else setProblem(await problemOf(response, labelsFor(contact.kind, draft)));
   }
 
   function save(event: React.FormEvent) {
     event.preventDefault();
-    const value = contact.kind === "postal" ? { address_lines: draft.address_lines, city: draft.city, pin: draft.pin } : { value: draft.value };
+    const value = contact.kind === "postal" ? postalBody(draft) : { value: draft.value };
     send("", "PATCH", { ...value, ...(contact.kind === "phone" ? { apps: draft.apps } : {}), owner_guest_id: draft.owner || null, how: draft.how });
   }
 
