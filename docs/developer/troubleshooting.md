@@ -217,3 +217,12 @@ Other failures:
 **Why:** (1) a loop means the edge function rejects every pass the app issues: the edge doesn't hold the key the app signs with (after a rotation or a first setup), the environments differ (`APP_ENV` vs the function's `environment`), or the cookie never reaches the docs host (`DOCS_COOKIE_DOMAIN` unset or not the wedding domain; the browser drops it). (2) **Clock skew:** the app stamps the pass's expiry and CloudFront judges it, so a skew of a few minutes between the two shortens or lengthens a pass, and a larger one makes every pass look expired the moment it arrives, which loops. AWS keeps both clocks right; suspect it only after the key and cookie domain are ruled out, and compare the app's and the edge's view of the time in `docs-site/edge/edge.test.mjs` (expiry is judged to the second). A reader's own phone clock does not matter. (3) "Not open to you" is correct for a manuals pass on a page outside `/manuals/`; the Super Admin gives View Developer Docs (Spec 1.1).
 
 **Fix:** check the key-value store holds the key the app signs with ([rotation](features/docs-pass.md#rotating-the-key)), the cookie domain, and `docs-origin`. Work out which side is wrong with `node --test docs-site/edge/edge.test.mjs` and the vectors, which prove the two agree.
+
+## Web tests fail now and then with `SyntaxError: "undefined" is not valid JSON`
+
+**Symptom:** `scripts/dev/test-all.sh` (or CI) fails one web unit test that checks a request body after a click, and it passes when run alone.
+
+**Cause:** the app's fetch wrapper hashes a write's body (`crypto.subtle`, async) before sending it, so the request can be recorded a moment after the click. A test that reads the recorded calls straight after the click finds nothing when the machine is busy.
+
+**Fix:** wait for the request: `const put = await sent(calls, (c) => c.path === "/api/..." && c.init?.method === "PUT");` from `web/src/test-calls.ts` (#177). See [web shell](features/web-shell.md#known-issues).
+

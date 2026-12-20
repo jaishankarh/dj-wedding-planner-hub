@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sent } from "./test-calls";
 
 type Route = { status?: number; body?: unknown };
 
@@ -50,7 +51,7 @@ describe("the Settings screen", () => {
     await userEvent.type(cap, "10");
     await userEvent.click(screen.getByRole("button", { name: "Save Size Cap" }));
 
-    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    const put = await sent(calls, (c) => c.path === "/api/settings" && c.init?.method === "PUT");
     expect(JSON.parse(String(put?.init?.body))).toEqual({ size_cap: 10 });
     expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
   });
@@ -114,7 +115,7 @@ describe("the Age Group bands on Settings", () => {
     expect(screen.getByTestId("band-adult")).toHaveTextContent("Adult: 18 and over");
     await userEvent.click(screen.getByRole("button", { name: "Save Age Groups" }));
 
-    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    const put = await sent(calls, (c) => c.path === "/api/settings" && c.init?.method === "PUT");
     expect(JSON.parse(String(put?.init?.body))).toEqual({ child_from: 5, teen_from: 12, adult_from: 18 });
   });
 
@@ -177,7 +178,7 @@ describe("Invitation Quotas on Settings", () => {
     await userEvent.type(inviter, "15");
     await userEvent.click(screen.getByRole("button", { name: "Save Default Quotas" }));
 
-    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    const put = await sent(calls, (c) => c.path === "/api/settings" && c.init?.method === "PUT");
     expect(JSON.parse(String(put?.init?.body))).toEqual({ default_quotas: { super_admin: 20, admin: 20, inviter: 15 } });
   });
 
@@ -186,11 +187,11 @@ describe("Invitation Quotas on Settings", () => {
     render(<App />);
 
     await userEvent.selectOptions(await screen.findByLabelText("Role"), "inviter");
-    expect(calls.some((c) => c.path === "/api/settings/quotas?role=inviter")).toBe(true);
+    await sent(calls, (c) => c.path === "/api/settings/quotas?role=inviter");
     await userEvent.selectOptions(screen.getByLabelText("Role"), "");
     await userEvent.type(screen.getByLabelText("Search by name"), "arv");
     expect(await screen.findByText("Arvind Seedwell")).toBeInTheDocument();
-    expect(calls.some((c) => c.path === "/api/settings/quotas?q=arv")).toBe(true);
+    await sent(calls, (c) => c.path === "/api/settings/quotas?q=arv");
   });
 
   it("gives a person their own Quota, warning that lowering removes nobody, and clears one", async () => {
@@ -203,11 +204,11 @@ describe("Invitation Quotas on Settings", () => {
     await userEvent.type(own, "5");
     expect(screen.getByText(/doesn't remove any Household/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save Quota" }));
-    const put = calls.find((c) => c.path === "/api/settings/quotas/p2" && c.init?.method === "PUT");
+    const put = await sent(calls, (c) => c.path === "/api/settings/quotas/p2" && c.init?.method === "PUT");
     expect(JSON.parse(String(put?.init?.body))).toEqual({ quota: 5 });
 
     await userEvent.click(await screen.findByRole("button", { name: "Use the Role default for Nikhil Fakename" }));
-    expect(calls.some((c) => c.path === "/api/settings/quotas/p1" && c.init?.method === "DELETE")).toBe(true);
+    await sent(calls, (c) => c.path === "/api/settings/quotas/p1" && c.init?.method === "DELETE");
   });
 });
 

@@ -7,7 +7,10 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     link-secret                 signs time-limited links (made on first use)
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
-signature and expiry. Only `create_app` in dev mounts that route.
+signature and expiry. Direct upload forms post to `/api/dev/uploads/<bucket>`,
+signed and expiring the same way, and public addresses point at
+`/api/dev/public/<key>`, which serves public asset paths with the headers
+CloudFront adds to them. Only `create_app` in dev mounts those routes.
 """
 
 from __future__ import annotations
@@ -22,18 +25,33 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import quote, urlencode
 
-from . import ObjectNotFound, SentEmail, check_bucket, check_key, check_stream
+from . import (
+    UPLOAD_FORM_SECONDS,
+    ObjectInfo,
+    ObjectNotFound,
+    SentEmail,
+    UploadForm,
+    check_bucket,
+    check_key,
+    check_public_asset,
+    check_stream,
+)
 
 FILES_ROUTE = "/api/dev/files"
+UPLOADS_ROUTE = "/api/dev/uploads"
+PUBLIC_ROUTE = "/api/dev/public"
+# The upload form's own fields, besides key, Content-Type and Content-Disposition.
+EXPIRES, SIZE_RANGE, SIGNATURE = "x-fake-expires", "x-fake-size-range", "x-fake-signature"
 
 
 class FakeStorage:
     provider = "fake"
 
-    def __init__(self, root: Path, now: Callable[[], float] = time.time):
+    def __init__(self, root: Path, now: Callable[[], float] = time.time, public_origin: str | None = None):
         self.root = Path(root) / "storage"
         self._secret_file = Path(root) / "link-secret"
         self._now = now
+        self._public_origin = (public_origin or "").rstrip("/")
 
     def _path(self, bucket: str, key: str) -> Path:
         check_bucket(bucket)
@@ -66,6 +84,58 @@ class FakeStorage:
         expires = int(self._now()) + int(expires_in)
         query = urlencode({"expires": expires, "signature": self._sign(bucket, key, expires)})
         return f"{FILES_ROUTE}/{bucket}/{quote(key)}?{query}"
+
+    def upload_form(self, bucket, key, content_type, content_disposition, max_size, min_size=1):
+        check_public_asset(bucket, key)
+        expires = int(self._now()) + UPLOAD_FORM_SECONDS
+        fields = {
+            "key": key,
+            "Content-Type": content_type,
+            "Content-Disposition": content_disposition,
+            EXPIRES: str(expires),
+            SIZE_RANGE: f"{int(min_size)}-{int(max_size)}",
+        }
+        fields[SIGNATURE] = self._sign_form(bucket, fields)
+        return UploadForm(url=f"{UPLOADS_ROUTE}/{bucket}", fields=fields, expires_at=expires)
+
+    def accept_upload(self, bucket: str, fields: dict[str, str], data: bytes) -> str | None:
+        """Stores a browser upload if its form is genuine, unexpired and the file in range.
+
+        Returns why it was refused, or None once stored. Used by the dev upload route."""
+        try:
+            check_public_asset(bucket, fields.get("key", ""))
+        except Exception:
+            return "not a public asset path"
+        if not hmac.compare_digest(self._sign_form(bucket, fields), fields.get(SIGNATURE, "")):
+            return "form does not match its signature"
+        if self._now() >= int(fields[EXPIRES]):
+            return "form expired"
+        low, high = (int(n) for n in fields[SIZE_RANGE].split("-"))
+        if not low <= len(data) <= high:
+            return "file size out of range"
+        self.put(bucket, fields["key"], data, content_type=fields["Content-Type"])
+        return None
+
+    def stat(self, bucket, key):
+        path = self._path(bucket, key)
+        if not path.is_file():
+            raise ObjectNotFound(f"{bucket} object")
+        return ObjectInfo(path.stat().st_size, self.content_type(bucket, key))
+
+    def first_bytes(self, bucket, key, count):
+        path = self._path(bucket, key)
+        if not path.is_file():
+            raise ObjectNotFound(f"{bucket} object")
+        with path.open("rb") as handle:
+            return handle.read(int(count))
+
+    def public_address(self, bucket, key):
+        check_public_asset(bucket, key)
+        return f"{self._public_origin}{PUBLIC_ROUTE}/{quote(key)}"
+
+    def _sign_form(self, bucket: str, fields: dict[str, str]) -> str:
+        parts = [bucket] + [fields.get(name, "") for name in ("key", "Content-Type", "Content-Disposition", EXPIRES, SIZE_RANGE)]
+        return hmac.new(self._secret(), "\n".join(["upload", *parts]).encode(), hashlib.sha256).hexdigest()
 
     def verify(self, bucket: str, key: str, expires: int, signature: str) -> bool:
         """True if the link was made here and hasn't expired."""
