@@ -40,3 +40,29 @@ test("the Super Admin moves the Teen band with a live preview, and staff see the
   await page.getByRole("button", { name: "Save Age Groups" }).click();
   await expect(page.getByTestId("settings-change").first()).toContainText("12 → 13");
 });
+
+test("the Super Admin gives an Inviter their own Quota, they see it on My access, and it falls back when cleared", async ({ page, browser }) => {
+  await signIn(page, "/settings");
+  await page.getByLabel("Search by name").fill("Rohan");
+  const rohan = page.getByTestId("proposer").filter({ hasText: "Rohan Makebelieve" });
+  await expect(page.getByTestId("proposer")).toHaveCount(1);
+  if (await rohan.getByRole("button", { name: /Use the Role default/ }).isVisible()) await rohan.getByRole("button", { name: /Use the Role default/ }).click(); // an earlier run
+  await expect(rohan).toContainText("· Inviter default");
+  await expect(page.getByTestId("worst-case")).toContainText("Guests");
+
+  await rohan.getByRole("button", { name: "Set Quota for Rohan Makebelieve" }).click();
+  await rohan.getByLabel("Own Quota for Rohan Makebelieve").fill("7");
+  await rohan.getByRole("button", { name: "Save Quota" }).click();
+  await expect(page.getByRole("status")).toHaveText("Rohan Makebelieve's Quota is now 7.");
+  await expect(rohan).toContainText("7 · their own");
+
+  const inviter = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAsSeed(inviter, "inviter-3", "/my-access");
+  await expect(inviter.getByTestId("my-quota")).toContainText("7 Households");
+  await expect(inviter.getByTestId("my-quota")).toContainText("set for you by the Super Admin");
+
+  await rohan.getByRole("button", { name: "Use the Role default for Rohan Makebelieve" }).click();
+  await expect(rohan).toContainText("· Inviter default");
+  await inviter.reload();
+  await expect(inviter.getByTestId("my-quota")).toContainText("your Role's Default Quota");
+});

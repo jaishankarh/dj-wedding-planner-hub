@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { RsvpRequestCard } from "./RsvpAccess";
 import { navigate } from "./router";
+import { MyQuota } from "./Quotas";
 import { PlanningRules } from "./Settings";
 
 // My access: my Role and every Permission I hold, with where each came from. The Super Admin also
@@ -67,6 +68,8 @@ export function MyAccess() {
       </section>
 
       <RsvpRequestCard />
+
+      <MyQuota />
 
       <PlanningRules />
 

@@ -104,7 +104,7 @@ _Avoid_: Draft guest, pending invite
 An Admin approving a Proposed Household, turning it into a Household.
 
 **Invitation Quota**:
-How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins included. A Household counts once, against whoever it was accepted under.
+How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins and the Super Admin included; Coordinators have none, and 0 means may not propose. A Household counts once, against whoever it was accepted under. Each proposing Role has a **Default Quota** (20 Households at first) that its people start with; a person's own Quota, set by the Super Admin, replaces it until cleared, and survives a change between proposing Roles. Lowering a Quota removes no Household; it only stops further proposals. The **worst case** is every active proposer's Quota added up, times the Household Size Cap: the ceiling given to venues and caterers.
 
 ## Ceremonies & Invitations
 

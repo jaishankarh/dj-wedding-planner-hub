@@ -27,6 +27,8 @@ export const routes: Record<string, Route> = {
   devices: { path: "/", signedIn: true, otherDevices: 2 },
   settings: { path: "/settings", signedIn: true },
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
+  "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
+  "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },
   "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
   "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
 };

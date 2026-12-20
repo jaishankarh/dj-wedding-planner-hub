@@ -153,3 +153,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **Steps:** nothing to do. For that person, **Revoke** is hidden and they aren't offered under **Give View ID Proofs**. When the Super Admin lifts the override, the marker goes and you can give or take it away again as usual.
 
 **If something goes wrong:** *"The Super Admin set this. Only they can change it."*: the Super Admin overrode it while your screen was open. Reload; ask the Super Admin if it needs to change.
+
+## My Quota
+
+**What it's for:** how many Households you may put forward (propose), set by the Super Admin. A Quota counts Households, not people.
+
+**Who can see it:** you, on your own My access screen. Nobody but the Super Admin sees anyone else's Quota, and you never see another person's.
+
+**Steps:** tap **My access** on the home screen. **My Quota** says how many Households you may put forward and whether it's *your Role's Default Quota* or *set for you by the Super Admin*.
+
+**If something goes wrong:** *the number went down*: the Super Admin changed it. Nothing you already proposed is removed; you just can't propose more beyond it. *It says 0*: you may not propose for now; ask the Super Admin.

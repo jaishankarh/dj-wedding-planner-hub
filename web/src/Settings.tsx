@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { NoPermission } from "./NoPermission";
+import { QuotaSettings } from "./Quotas";
 import { navigate } from "./router";
 
 // Settings (Super Admin only): the planning rules every later feature reads. The API validates and
@@ -21,6 +22,8 @@ const PROBLEMS: Record<string, string> = {
   adult_from_out_of_range: "Adult must start at 25 or below.",
   bands_out_of_order: "Each band must start after the one before: Child, then Teen, then Adult.",
   invalid_request: "Type whole numbers only.",
+  quota_out_of_range: "A Quota must be a whole number from 0 to 1000.",
+  not_a_proposing_role: "Only the Super Admin, Admins and Inviters have a Quota.",
 };
 
 /** Plain-English bands: who falls where. */
@@ -134,6 +137,14 @@ export function Settings() {
           <button type="submit" disabled={!settings} className={primary}>Save Age Groups</button>
         </form>
       </section>
+
+      <QuotaSettings
+        defaults={settings?.default_quotas}
+        worst={settings?.worst_case}
+        save={save}
+        refresh={async () => { await load(); }}
+        say={(kind, text) => setMessage({ kind, text })}
+      />
 
       <section aria-labelledby="history-heading" className="flex flex-col gap-3">
         <h2 id="history-heading" className="text-lg font-semibold text-stone-900">Settings history</h2>

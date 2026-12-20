@@ -123,3 +123,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 **Steps:** tap **My access** on the home screen and scroll to **Planning rules**. It shows the current number every time you open it.
 
 **If something goes wrong:** *a Guest's Age Group changed overnight*: the Super Admin moved a band, which applies to everyone at once. *The number changed*: the Super Admin changed it, and lowering it never removes anyone already in a Household; it only stops a Household above it adding more. Ask the Super Admin if you think it's wrong.
+
+## My Quota
+
+**What it's for:** how many Households you may put forward (propose), set by the Super Admin. A Quota counts Households, not people.
+
+**Who can see it:** you, on your own My access screen. Nobody but the Super Admin sees anyone else's Quota, and you never see another person's.
+
+**Steps:** tap **My access** on the home screen. **My Quota** says how many Households you may put forward and whether it's *your Role's Default Quota* or *set for you by the Super Admin*.
+
+**If something goes wrong:** *the number went down*: the Super Admin changed it. Nothing you already proposed is removed; you just can't propose more beyond it. *It says 0*: you may not propose for now; ask the Super Admin.

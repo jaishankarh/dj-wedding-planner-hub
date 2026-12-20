@@ -348,3 +348,26 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *"That override was already lifted."*: you or another tab lifted it. Reload.
 - *"Give at least one hotel identifier"*: you chose chosen hotels without typing any.
 - *"That person is deactivated"*: reactivate them first if they should hold it.
+
+### Invitation Quotas and the worst case
+
+**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. Counting what each person has used, and refusing proposals over it, arrives with Proposals (Spec 2.2).
+
+**The worst case** at the top of the section is every active proposer's Quota added up, times the Household Size Cap: the most Guests these rules allow. Give that ceiling to venues and caterers.
+
+**Steps**
+
+1. On **Settings**, under **Invitation Quotas**, change the three Default Quotas and tap **Save Default Quotas**. Everyone without their own Quota gets the new number at once.
+2. To find someone, type part of their name in **Search by name** or pick a **Role**. Each person shows their Quota and whether it's *their own* or their Role's default.
+3. Tap **Set Quota** under a person, type their own Quota (0 to 1000) and tap **Save Quota**.
+4. To put them back on their Role's Default Quota, tap **Use Role default**.
+5. Every change is in the **Settings history**, with the person it concerns.
+
+Only you see anyone's Quota. Admins and Inviters see their own on My access; nobody sees anyone else's.
+
+**If something goes wrong**
+
+- *"A Quota must be a whole number from 0 to 1000."*: nothing was saved.
+- *"Coordinators have no Quota."*: Coordinators don't propose Households. Change their Role first if they should.
+- *You lowered a Quota below what someone has already proposed*: allowed. Nothing is removed; they just can't propose more.
+- *Someone changed Role*: their own Quota stays with them between proposing Roles; without one they take the new Role's Default Quota. Moved to Coordinator, they have none (their own Quota is kept, uncounted, in case they move back).

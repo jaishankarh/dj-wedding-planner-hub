@@ -133,6 +133,84 @@ describe("the Age Group bands on Settings", () => {
   });
 });
 
+const proposers = {
+  people: [
+    { id: "p1", name: "Nikhil Fakename", role: "inviter", quota: 40, source: "own", role_default: 20 },
+    { id: "p2", name: "Arvind Seedwell", role: "admin", quota: 20, source: "role_default", role_default: 20 },
+  ],
+};
+
+describe("Invitation Quotas on Settings", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/settings"));
+
+  function quotaScreen() {
+    return serve({
+      ...config,
+      "/api/settings": { body: SETTINGS },
+      "/api/settings/history": { body: { changes: [] } },
+      "/api/settings/quotas": { body: proposers },
+      "/api/settings/quotas?role=inviter": { body: { people: [proposers.people[0]] } },
+      "/api/settings/quotas?q=arv": { body: { people: [proposers.people[1]] } },
+      "/api/settings/quotas/p1": { body: { quota: 20, source: "role_default" } },
+      "/api/settings/quotas/p2": { body: { quota: 5, source: "own" } },
+    });
+  }
+
+  it("shows the worst case and each proposer with their Quota and where it comes from", async () => {
+    quotaScreen();
+    render(<App />);
+
+    expect(await screen.findByTestId("worst-case")).toHaveTextContent("960 Guests");
+    expect(screen.getByTestId("worst-case")).toHaveTextContent("120 Households × Size Cap 8");
+    const rows = await screen.findAllByTestId("proposer");
+    expect(rows[0]).toHaveTextContent("Nikhil Fakename");
+    expect(rows[0]).toHaveTextContent("40 · their own");
+    expect(rows[1]).toHaveTextContent("20 · Admin default");
+  });
+
+  it("saves the Default Quotas", async () => {
+    const calls = quotaScreen();
+    render(<App />);
+
+    const inviter = await screen.findByLabelText("Default Quota, Inviter");
+    await userEvent.clear(inviter);
+    await userEvent.type(inviter, "15");
+    await userEvent.click(screen.getByRole("button", { name: "Save Default Quotas" }));
+
+    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    expect(JSON.parse(String(put?.init?.body))).toEqual({ default_quotas: { super_admin: 20, admin: 20, inviter: 15 } });
+  });
+
+  it("filters by Role and searches by name", async () => {
+    const calls = quotaScreen();
+    render(<App />);
+
+    await userEvent.selectOptions(await screen.findByLabelText("Role"), "inviter");
+    expect(calls.some((c) => c.path === "/api/settings/quotas?role=inviter")).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText("Role"), "");
+    await userEvent.type(screen.getByLabelText("Search by name"), "arv");
+    expect(await screen.findByText("Arvind Seedwell")).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/api/settings/quotas?q=arv")).toBe(true);
+  });
+
+  it("gives a person their own Quota, warning that lowering removes nobody, and clears one", async () => {
+    const calls = quotaScreen();
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Set Quota for Arvind Seedwell" }));
+    const own = screen.getByLabelText("Own Quota for Arvind Seedwell");
+    await userEvent.clear(own);
+    await userEvent.type(own, "5");
+    expect(screen.getByText(/doesn't remove any Household/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save Quota" }));
+    const put = calls.find((c) => c.path === "/api/settings/quotas/p2" && c.init?.method === "PUT");
+    expect(JSON.parse(String(put?.init?.body))).toEqual({ quota: 5 });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Use the Role default for Nikhil Fakename" }));
+    expect(calls.some((c) => c.path === "/api/settings/quotas/p1" && c.init?.method === "DELETE")).toBe(true);
+  });
+});
+
 describe("the Planning rules on My access", () => {
   beforeEach(() => window.history.replaceState(null, "", "/my-access"));
 
@@ -141,11 +219,26 @@ describe("the Planning rules on My access", () => {
       ...config,
       "/api/my-access": { body: { role: "coordinator", role_label: "Coordinator", permissions: [], held: [] } },
       "/api/planning-rules": { body: { size_cap: 8, bands: SETTINGS.bands } },
+      "/api/my-quota": { body: { quota: null, source: null } },
     });
     render(<App />);
 
     expect(await screen.findByTestId("rule-size-cap")).toHaveTextContent("8 Guests");
     expect(screen.getByTestId("rule-bands")).toHaveTextContent("Infant under 5 · Child 5–12 · Teen 13–17 · Adult 18+");
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("my-quota")).not.toBeInTheDocument();
+  });
+
+  it("shows an Inviter their own Quota and where it comes from", async () => {
+    serve({
+      ...config,
+      "/api/my-access": { body: { role: "inviter", role_label: "Inviter", permissions: [], held: [] } },
+      "/api/planning-rules": { body: { size_cap: 8, bands: SETTINGS.bands } },
+      "/api/my-quota": { body: { quota: 40, source: "own" } },
+    });
+    render(<App />);
+
+    expect(await screen.findByTestId("my-quota")).toHaveTextContent("40 Households");
+    expect(screen.getByTestId("my-quota")).toHaveTextContent("set for you by the Super Admin");
   });
 });

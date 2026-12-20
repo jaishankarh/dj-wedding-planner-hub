@@ -138,7 +138,7 @@ DEFAULT_BANDS = {"child_from": 5, "teen_from": 13, "adult_from": 18}
 
 
 def age_group(who, age):
-    return who.get(f"/api/planning-rules/age-group?age={age}")
+    return who.get(f"/api/planning-rules/age-group/{age}")
 
 
 def test_a_fresh_migrate_without_seed_has_the_default_bands(empty_db, app_env):
@@ -224,3 +224,179 @@ def test_only_the_super_admin_changes_the_bands(make_client, key, boss):
 
 def test_a_signed_out_caller_cannot_ask_for_an_age_group(client):
     assert age_group(client, 10).status_code == 401
+
+
+# ---- #137: Invitation Quotas ---------------------------------------------------------------------
+
+SEED_OWN = {"inviter-1": 40, "inviter-2": 5}  # seed_quotas.py; the deactivated Inviter's 12 is kept but never counted
+
+
+def my_quota(person):
+    return person.get("/api/my-quota").json()
+
+
+def quota_of(boss, key):
+    return next(p for p in boss.get("/api/settings/quotas").json()["people"] if p["id"] == str(staff_id(key)))
+
+
+def set_quota(who, key, quota):
+    return who.put(f"/api/settings/quotas/{staff_id(key)}", json={"quota": quota})
+
+
+def clear_quota(who, key):
+    return who.delete(f"/api/settings/quotas/{staff_id(key)}")
+
+
+def test_a_fresh_migrate_without_seed_has_default_quotas_of_20_and_no_own_quotas(empty_db, app_env):
+    app_env(app_env="dev", database_url=empty_db)
+    assert ops.main(["migrate"]) == 0
+
+    assert sorted(query(empty_db, "SELECT role, quota FROM default_quotas")) == [("admin", 20), ("inviter", 20), ("super_admin", 20)]
+    assert query(empty_db, "SELECT count(*) FROM person_quotas") == [(0,)]
+
+
+def test_the_seed_adds_invented_own_quotas(boss):
+    assert quota_of(boss, "inviter-1") == {**quota_of(boss, "inviter-1"), "quota": 40, "source": "own"}
+    assert quota_of(boss, "inviter-2")["quota"] == 5
+    assert quota_of(boss, "admin-1")["source"] == "role_default"
+
+
+def test_the_proposer_list_shows_each_active_proposer_with_quota_and_source_and_no_coordinators(boss):
+    people = boss.get("/api/settings/quotas").json()["people"]
+
+    keys = {p["id"] for p in people}
+    assert keys == {str(staff_id(k)) for k in ("super-admin", "admin-1", "admin-2", "inviter-1", "inviter-2", "inviter-3")}
+    assert all(set(p) >= {"id", "name", "role", "quota", "source"} for p in people)
+
+
+def test_the_proposer_list_filters_by_role_and_searches_by_name(boss):
+    inviters = boss.get("/api/settings/quotas?role=inviter").json()["people"]
+    found = boss.get("/api/settings/quotas?q=pretend").json()["people"]
+
+    assert {p["role"] for p in inviters} == {"inviter"} and len(inviters) == 3
+    assert [p["name"] for p in found] == ["Shruti Pretendia"]
+    assert boss.get("/api/settings/quotas?role=coordinator").status_code == 422
+
+
+def test_default_quotas_change_and_apply_to_everyone_without_an_own_quota(boss, make_client):
+    changed = boss.put("/api/settings", json={"default_quotas": {"inviter": 10, "admin": 30}})
+
+    assert changed.status_code == 200 and changed.json()["default_quotas"] == {"super_admin": 20, "admin": 30, "inviter": 10}
+    assert my_quota(signed_in(make_client, "inviter-3")) == {"quota": 10, "source": "role_default"}
+    assert my_quota(signed_in(make_client, "inviter-1")) == {"quota": 40, "source": "own"}
+    changes = boss.get("/api/settings/history").json()["changes"]
+    assert sorted((c["setting"], c["old"], c["new"]) for c in changes) == [("default_quota_admin", 20, 30), ("default_quota_inviter", 20, 10)]
+
+
+@pytest.mark.parametrize(
+    "defaults, error",
+    [({"inviter": -1}, "quota_out_of_range"), ({"admin": 1001}, "quota_out_of_range"), ({"coordinator": 5}, "not_a_proposing_role")],
+)
+def test_bad_default_quotas_are_refused_and_nothing_changes(boss, defaults, error):
+    refused = boss.put("/api/settings", json={"default_quotas": defaults})
+
+    assert refused.status_code == 422 and refused.json() == {"error": error}
+    assert boss.get("/api/settings").json()["default_quotas"] == {"super_admin": 20, "admin": 20, "inviter": 20}
+
+
+def test_the_super_admin_sets_and_clears_a_persons_own_quota_and_the_history_names_them(boss, make_client):
+    inviter = signed_in(make_client, "inviter-3")
+
+    assert set_quota(boss, "inviter-3", 0).status_code == 200
+    assert my_quota(inviter) == {"quota": 0, "source": "own"}  # 0: may not propose, still active
+    assert clear_quota(boss, "inviter-3").status_code == 200
+    assert my_quota(inviter) == {"quota": 20, "source": "role_default"}
+
+    changes = boss.get(f"/api/settings/history?person={staff_id('inviter-3')}").json()["changes"]
+    assert [(c["setting"], c["old"], c["new"], c["person"]["name"]) for c in changes] == [
+        ("person_quota", 0, None, "Rohan Makebelieve"),
+        ("person_quota", None, 0, "Rohan Makebelieve"),
+    ]
+    assert changes[0]["setting_label"] == "Invitation Quota"
+
+
+@pytest.mark.parametrize("quota", [-1, 1001, "5", 2.5])
+def test_an_own_quota_out_of_range_is_refused(boss, quota):
+    refused = set_quota(boss, "inviter-3", quota)
+
+    assert refused.status_code == 422
+    assert quota_of(boss, "inviter-3")["source"] == "role_default"
+
+
+def test_coordinators_have_no_quota_and_cannot_be_given_one(boss, make_client):
+    refused = set_quota(boss, "coordinator-1", 5)
+
+    assert refused.status_code == 422 and refused.json() == {"error": "no_quota_for_coordinators"}
+    assert my_quota(signed_in(make_client, "coordinator-1")) == {"quota": None, "source": None}
+
+
+def test_setting_a_quota_for_someone_unknown_is_not_found(boss):
+    assert boss.put("/api/settings/quotas/00000000-0000-0000-0000-000000000009", json={"quota": 5}).status_code == 404
+    assert boss.put("/api/settings/quotas/nobody", json={"quota": 5}).status_code == 404
+
+
+def test_an_own_quota_survives_a_role_change_and_a_coordinator_keeps_it_uncounted(boss, make_client):
+    assert boss.patch(f"/api/people/{staff_id('inviter-1')}", json={"role": "admin"}).status_code == 200
+    assert my_quota(signed_in(make_client, "inviter-1")) == {"quota": 40, "source": "own"}
+
+    assert boss.patch(f"/api/people/{staff_id('inviter-2')}", json={"role": "coordinator"}).status_code == 200
+    assert my_quota(signed_in(make_client, "inviter-2")) == {"quota": None, "source": None}
+    assert boss.patch(f"/api/people/{staff_id('inviter-2')}", json={"role": "inviter", "reports_to": str(staff_id("admin-1"))}).status_code == 200
+    assert my_quota(signed_in(make_client, "inviter-2")) == {"quota": 5, "source": "own"}
+
+
+def test_the_worst_case_is_active_proposers_quotas_times_the_size_cap(boss):
+    worst = boss.get("/api/settings").json()["worst_case"]
+
+    expected_quotas = 20 * 4 + SEED_OWN["inviter-1"] + SEED_OWN["inviter-2"]  # SA, admin-1, admin-2, inviter-3 at the default
+    assert worst == {"quotas": expected_quotas, "size_cap": 8, "guests": expected_quotas * 8}
+
+    boss.put("/api/settings", json={"size_cap": 10})
+    boss.post(f"/api/people/{staff_id('inviter-3')}/deactivate")
+    assert boss.get("/api/settings").json()["worst_case"] == {"quotas": expected_quotas - 20, "size_cap": 10, "guests": (expected_quotas - 20) * 10}
+
+
+def test_lowering_a_quota_below_use_is_allowed(boss):
+    assert set_quota(boss, "inviter-1", 1).status_code == 200  # counting use and refusing proposals is Spec 2.2
+
+
+@pytest.mark.parametrize("key", OTHERS)
+def test_only_the_super_admin_sees_or_changes_anyones_quota(make_client, key):
+    person = signed_in(make_client, key)
+
+    for response in (
+        person.get("/api/settings/quotas"),
+        set_quota(person, "inviter-3", 99),
+        clear_quota(person, "inviter-1"),
+        person.put("/api/settings", json={"default_quotas": {"inviter": 99}}),
+    ):
+        assert response.status_code == 403 and response.json() == FORBIDDEN
+    assert "default_quotas" not in person.get("/api/planning-rules").json()
+
+
+def test_my_quota_never_returns_anyone_elses(make_client):
+    inviter = signed_in(make_client, "inviter-3")
+
+    body = inviter.get("/api/my-quota")
+
+    assert body.json() == {"quota": 20, "source": "role_default"}
+    assert inviter.get(f"/api/my-quota?person={staff_id('inviter-1')}").json() == {"quota": 20, "source": "role_default"}
+
+
+def test_signed_out_callers_get_401_on_the_quota_routes(client):
+    for response in (
+        client.get("/api/my-quota"),
+        client.get("/api/settings/quotas"),
+        set_quota(client, "inviter-1", 5),
+        clear_quota(client, "inviter-1"),
+    ):
+        assert response.status_code == 401
+
+
+def test_quota_changes_log_ids_only(boss, caplog):
+    caplog.set_level(logging.DEBUG)
+
+    set_quota(boss, "inviter-3", 33)
+
+    assert f"quota set person={staff_id('inviter-3')} by={staff_id('super-admin')}" in [r.getMessage() for r in caplog.records]
+    assert "Rohan" not in caplog.text and "Makebelieve" not in caplog.text
