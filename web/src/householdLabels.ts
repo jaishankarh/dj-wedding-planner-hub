@@ -88,7 +88,15 @@ const FIELD_MESSAGES: Record<string, string> = {
   invalid_food_needs: "can only be No sugar, Low salt, Satvik or Vegan",
   invalid_access_needs: "can only be Wheelchair, Can't manage stairs or Needs help walking",
   invalid_staff_note: "isn't right",
+  invalid_birth_date: "must be a date",
+  birth_date_in_future: "can't be in the future",
+  birth_date_too_old: "can't be more than 120 years ago",
+  invalid_age: "must be a whole number of years from 0 to 120",
+  age_and_birth_date: "can't be given with a birth date: give one or the other",
+  minor_cannot_own_contact: "would make a Guest with their own phone number or email a minor. Move that Contact to the Household first",
 };
+
+export const AGE_GROUP_LABELS: Record<string, string> = { infant: "Infant", child: "Child", teen: "Teen", adult: "Adult" };
 
 const CONFLICTS: Record<string, string> = {
   already_linked: "This Household already has that Contact.",
@@ -99,6 +107,7 @@ const CONFLICTS: Record<string, string> = {
 export async function problemOf(response: Response, labels: Record<string, string> = {}): Promise<string> {
   const body = await response.json().catch(() => ({}));
   if (response.status === 404) return "That Household isn't there any more.";
+  if (response.status === 403) return "You need Enter RSVPs to enter ages or change a minor's details.";
   if (response.status === 409) return CONFLICTS[body.error] ?? "That can't be done now.";
   const fields = (body.fields ?? {}) as Record<string, string>;
   const lines = Object.entries(fields).map(([field, code]) => {

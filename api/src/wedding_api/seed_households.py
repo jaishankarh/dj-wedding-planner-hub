@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
-from .seed_data import SEED_NAMESPACE, build_cast, guest_details, home_locations, household_contacts, household_details
+from .seed_data import SEED_NAMESPACE, build_cast, guest_ages, guest_details, home_locations, household_contacts, household_details
 
 SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so real changes sort after it
 
@@ -31,6 +31,7 @@ def households_step(conn: sa.Connection, ctx) -> None:
     cast = build_cast(ctx.size, ctx.mailbox)
     details = household_details(cast)
     extras = guest_details(cast)
+    ages = guest_ages(cast)
     pins = home_locations(cast)
     boss = conn.execute(sa.text("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1")).scalar()
     households, guests, history = [], [], []
@@ -63,7 +64,15 @@ def households_step(conn: sa.Connection, ctx) -> None:
                 "name": guest.name, "side": guest.side, "diet": x.diet, "food_needs": list(x.food_needs),
                 "access_needs": list(x.access_needs), "staff_note": x.staff_note,
             }
-            guests.append({"id": guest.id, "household": household.id, **values, "by": boss, "at": SEEDED_AT})
+            age = ages[guest.id]
+            guests.append(
+                {"id": guest.id, "household": household.id, **values, "birth_date": age.birth_date, "stated_age": age.stated_age,
+                 "by": boss, "at": SEEDED_AT}
+            )
+            if age.birth_date:
+                values["birth_date"] = age.birth_date.isoformat()
+            if age.stated_age is not None:
+                values["stated_age"] = age.stated_age
             history.append(
                 {
                     "id": uuid.uuid5(SEED_NAMESPACE, f"history:{guest.key}:added"), "household": household.id,
@@ -105,9 +114,10 @@ def households_step(conn: sa.Connection, ctx) -> None:
     )
     conn.execute(
         sa.text(
-            "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, origin, added_by,"
-            " details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
-            " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, 'staff', :by,"
+            "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, birth_date, stated_age,"
+            " origin, added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
+            " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, :birth_date, :stated_age,"
+            " 'staff', :by,"
             " :by, 'family_list', :at, :at, :at) ON CONFLICT DO NOTHING"
         ),
         guests,

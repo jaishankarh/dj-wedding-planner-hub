@@ -23,6 +23,7 @@ from __future__ import annotations
 import random
 import uuid
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from .contact_normalise import normalise_email, normalise_phone
 
@@ -245,6 +246,25 @@ _ACCESS_NEEDS = ("wheelchair", "no_stairs", "walking_help")
 _STAFF_NOTES = ["Travels with a helper", "Prefers lower berth", "Arrives a day early", "Needs a ground-floor room"]
 
 
+@dataclass(frozen=True)
+class SeedGuestAge:
+    birth_date: date | None  # at most one of the two; neither: an Adult
+    stated_age: int | None
+
+
+def guest_ages(cast: Cast) -> dict[uuid.UUID, SeedGuestAge]:
+    """Spec 2.1 #140's birth date or age for each seeded Guest, by Guest id: minors of every Age Group
+    (under the default bands), adults with an age or a birth date, and some with neither. A Contact's
+    owner and each Household's first Guest are always adults. Birth dates are fixed from
+    `AGES_ANCHOR`, never from today, so every seed writes the same rows. Drawn from the same stream
+    after the Home locations, so nothing earlier moves."""
+    return _details_stream(cast)[4]
+
+
+AGES_ANCHOR = date(2026, 12, 20)
+_MINOR_AGES = {"infant": (0, 4), "child": (5, 12), "teen": (13, 17)}
+
+
 def guest_details(cast: Cast) -> dict[uuid.UUID, SeedGuestDetails]:
     """Spec 2.1 #138's details for each seeded Guest, by Guest id: a Diet mix (some not answered),
     some Food and Access Needs and a few practical Staff Notes. Drawn from the same stream as the
@@ -264,6 +284,20 @@ _CITY_CENTRES = {
     "Hyderabad": (17.385, 78.4867), "Mumbai": (19.076, 72.8777), "Delhi": (28.6139, 77.209),
     "Pune": (18.5204, 73.8567), "Kochi": (9.9312, 76.2673), "Coimbatore": (11.0168, 76.9558),
 }
+
+
+def _cover_every_age_group(cast: Cast, ages: dict, owners: set) -> None:
+    """A small cast might leave an Age Group out by chance: give the first free Guests the missing ones."""
+    def group(a: SeedGuestAge) -> str | None:
+        years = a.stated_age if a.stated_age is not None else (
+            None if a.birth_date is None else (AGES_ANCHOR - a.birth_date).days // 365
+        )
+        return None if years is None else next((k for k, (lo, hi) in _MINOR_AGES.items() if lo <= years <= hi), "adult")
+
+    present = {group(a) for a in ages.values()}
+    free = [g for h in cast.households for g in h.guests[1:] if g.id not in owners and group(ages[g.id]) in (None, "adult")]
+    for want, guest in zip([k for k in _MINOR_AGES if k not in present], free):
+        ages[guest.id] = SeedGuestAge(None, _MINOR_AGES[want][0] + 1 if want != "infant" else 2)
 
 
 def _phone_contact(phone: str, apps, owner) -> SeedContact:
@@ -349,4 +383,24 @@ def _details_stream(cast: Cast):
         north, east = rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04)
         if known or rng.random() < 0.25:
             locations[household.key] = (round(lat + north, 6), round(lng + east, 6))
-    return details, contacts, guests, locations
+    # Birth dates and ages (#140): drawn after the Home locations. Later details draw after these.
+    owners = {c.owner_guest_id for found in contacts.values() for c in found if c.owner_guest_id}
+    ages: dict[uuid.UUID, SeedGuestAge] = {}
+    for household in cast.households:
+        for n, g in enumerate(household.guests):
+            kind, pick, by_date = rng.random(), rng.choice(list(_MINOR_AGES)), rng.random() < 0.5
+            years, days = rng.randint(0, 100), rng.randint(0, 364)
+            if n == 0 or g.id in owners:
+                kind = 0.9  # an adult, with or without an age
+            if kind < 0.15:
+                low, high = _MINOR_AGES[pick]
+                years = low + years % (high - low + 1)
+            elif kind < 0.55:
+                years = 18 + years % 63
+            else:
+                ages[g.id] = SeedGuestAge(None, None)
+                continue
+            born = AGES_ANCHOR.replace(year=AGES_ANCHOR.year - years) - timedelta(days=days if years else days % 100)
+            ages[g.id] = SeedGuestAge(born, None) if by_date else SeedGuestAge(None, years)
+    _cover_every_age_group(cast, ages, owners)
+    return details, contacts, guests, locations, ages

@@ -43,11 +43,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
+from . import planning_settings
+from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
 from .home_location import InvalidLocation, parse_home_location
 
@@ -60,7 +63,11 @@ CITY_MAX = 100
 PAGE_MAX = 200
 
 HOUSEHOLD_FIELDS = ("name", "default_side", "preferred_language", "preferred_channel", "home_city", "home_location")
-GUEST_FIELDS = ("name", "side", "diet", "food_needs", "access_needs", "staff_note")
+GUEST_FIELDS = ("name", "side", "diet", "food_needs", "access_needs", "staff_note", "birth_date", "stated_age")
+MINOR_DETAILS = ("diet", "food_needs", "access_needs", "birth_date", "stated_age")  # need Enter RSVPs for a minor
+AGE_FIELDS = ("birth_date", "stated_age")
+AGE_MAX = 120
+WEDDING_TZ = ZoneInfo("Asia/Kolkata")
 DIETS = ("veg", "non_veg", "jain")  # null = not answered, never Veg
 FOOD_NEEDS = ("no_sugar", "low_salt", "satvik", "vegan")
 ACCESS_NEEDS = ("wheelchair", "no_stairs", "walking_help")
@@ -91,6 +98,10 @@ class Invalid(Exception):
 
 class NotFound(Exception):
     pass
+
+
+class NeedsEnterRsvps(Exception):
+    """A birth date, an age or a minor's details were sent by someone without Enter RSVPs (the fixed 403)."""
 
 
 class Conflict(Exception):
@@ -178,7 +189,57 @@ def _household_values(body: dict, errors: dict, partial: bool) -> dict:
     return out
 
 
-def _guest_values(body, errors: dict, prefix: str, default_side: str | None, partial: bool) -> dict:
+def _birth_date(value, errors: dict, key: str, today: date) -> date | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) != 10:
+        errors[key] = "invalid_birth_date"
+        return None
+    try:
+        born = date.fromisoformat(value)
+    except ValueError:
+        errors[key] = "invalid_birth_date"
+        return None
+    try:
+        oldest = today.replace(year=today.year - AGE_MAX)
+    except ValueError:  # 29 February
+        oldest = today.replace(year=today.year - AGE_MAX, day=28)
+    if born > today:
+        errors[key] = "birth_date_in_future"
+    elif born < oldest:
+        errors[key] = "birth_date_too_old"
+    return None if key in errors else born
+
+
+def _stated_age(value, errors: dict, key: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= AGE_MAX:
+        errors[key] = "invalid_age"
+        return None
+    return value
+
+
+def _ages(body: dict, out: dict, errors: dict, prefix: str, today: date, partial: bool) -> None:
+    """Birth date or age (never both). Setting one clears the other; null clears. Not given: unchanged (None on create)."""
+    born_key, age_key = f"{prefix}birth_date", f"{prefix}stated_age"
+    if "birth_date" in body:
+        out["birth_date"] = _birth_date(body["birth_date"], errors, born_key, today)
+    if "stated_age" in body:
+        out["stated_age"] = _stated_age(body["stated_age"], errors, age_key)
+    if body.get("birth_date") is not None and body.get("stated_age") is not None:
+        errors[age_key] = "age_and_birth_date"
+        return
+    if not partial:
+        out.setdefault("birth_date", None)
+        out.setdefault("stated_age", None)
+    elif out.get("birth_date") is not None:
+        out["stated_age"] = None
+    elif out.get("stated_age") is not None:
+        out["birth_date"] = None
+
+
+def _guest_values(body, errors: dict, prefix: str, default_side: str | None, partial: bool, today: date) -> dict:
     if not isinstance(body, dict):
         errors[prefix.rstrip(".") or "guest"] = "invalid_guest"
         return {}
@@ -201,6 +262,7 @@ def _guest_values(body, errors: dict, prefix: str, default_side: str | None, par
             out[key] = read(body[key])
         elif not partial:
             out[key] = defaults[key]
+    _ages(body, out, errors, prefix, today, partial)
     return out
 
 
@@ -234,6 +296,15 @@ def _how(body: dict, errors: dict) -> str:
 def _check(errors: dict) -> None:
     if errors:
         raise Invalid(errors)
+
+
+def _plain(value):
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def _needs_enter_rsvps(guests: list[dict], enter_rsvps: bool) -> None:
+    if not enter_rsvps and any(g.get("birth_date") is not None or g.get("stated_age") is not None for g in guests):
+        raise NeedsEnterRsvps
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -293,7 +364,10 @@ class Households:
 
     # --- writes ---------------------------------------------------------------------------------
 
-    def create(self, actor_id: uuid.UUID, body: dict) -> dict:
+    def _today(self) -> date:
+        return self._clock().astimezone(WEDDING_TZ).date()
+
+    def create(self, actor_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
         errors: dict[str, str] = {}
         values = _household_values(body, errors, partial=False)
         how = _how(body, errors)
@@ -302,10 +376,11 @@ class Households:
             errors["guests"] = "invalid_guests"
             guests_in = []
         guests = [
-            _guest_values(g, errors, f"guests.{i}.", values.get("default_side"), partial=False)
+            _guest_values(g, errors, f"guests.{i}.", values.get("default_side"), False, self._today())
             for i, g in enumerate(guests_in)
         ]
         _check(errors)
+        _needs_enter_rsvps(guests, enter_rsvps)
         now = self._clock()
         household_id = uuid.uuid4()
         with self._engine.begin() as conn:
@@ -348,20 +423,23 @@ class Households:
                 self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
         return self.get(household_id)
 
-    def add_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+    def add_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
         errors: dict[str, str] = {}
         how = _how(body, errors)
         with self._engine.begin() as conn:
             row = self._lock_household(conn, household_id)
-            guest = _guest_values(body, errors, "", row.default_side, partial=False)
+            guest = _guest_values(body, errors, "", row.default_side, False, self._today())
             _check(errors)
+            _needs_enter_rsvps([guest], enter_rsvps)
             self._insert_guest(conn, household_id, actor_id, how, guest, self._clock())
         return self.get(household_id)
 
-    def update_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
+    def update_guest(
+        self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict, enter_rsvps: bool = False
+    ) -> dict:
         errors: dict[str, str] = {}
         how = _how(body, errors)
-        values = _guest_values(body, errors, "", None, partial=True)
+        values = _guest_values(body, errors, "", None, True, self._today())
         if not values and not errors:
             errors["body"] = "nothing_to_change"
         _check(errors)
@@ -378,6 +456,23 @@ class Households:
             if row is None:
                 raise NotFound
             changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
+            if changes and not enter_rsvps:
+                edges, reference = self._bands_and_reference(conn)
+                was = age_group(edges, row.birth_date, row.stated_age, reference)
+                if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
+                    raise NeedsEnterRsvps
+            if any(k in AGE_FIELDS for k in changes):
+                edges, reference = self._bands_and_reference(conn)
+                now_group = age_group(
+                    edges, values.get("birth_date", row.birth_date), values.get("stated_age", row.stated_age), reference
+                )
+                owns = conn.execute(
+                    sa.text("SELECT 1 FROM household_contacts WHERE owner_guest_id = :g AND removed_at IS NULL LIMIT 1"),
+                    {"g": guest_id},
+                ).first()
+                if now_group != "adult" and owns:
+                    key = "birth_date" if values.get("birth_date") is not None else "stated_age"
+                    raise Invalid({key: "minor_cannot_own_contact"})
             if changes:
                 sets = ", ".join(f"{k} = :{k}" for k in changes)
                 conn.execute(
@@ -573,6 +668,7 @@ class Households:
             guests = conn.execute(
                 sa.text(
                     "SELECT g.id, g.name, g.side, g.diet, g.food_needs, g.access_needs, g.staff_note, g.origin,"
+                    " g.birth_date, g.stated_age,"
                     " g.details_entered_by, u.name AS entered_by_name, g.details_entered_how, g.details_entered_at"
                     " FROM guests g LEFT JOIN users u ON u.id = g.details_entered_by"
                     " WHERE g.household_id = :id AND g.removed_at IS NULL ORDER BY lower(g.name), g.id"
@@ -580,6 +676,7 @@ class Households:
                 {"id": household_id},
             ).all()
             contacts = self._contacts(conn, household_id)
+            edges, reference = self._bands_and_reference(conn)
         return {
             "id": str(row.id),
             "name": row.name,
@@ -600,6 +697,9 @@ class Households:
                     "access_needs": list(g.access_needs),
                     "staff_note": g.staff_note,
                     "origin": g.origin,
+                    "birth_date": g.birth_date.isoformat() if g.birth_date else None,
+                    "stated_age": g.stated_age,
+                    "age_group": age_group(edges, g.birth_date, g.stated_age, reference),
                     "details_entered": {
                         "by": {"id": str(g.details_entered_by), "name": g.entered_by_name} if g.details_entered_by else None,
                         "how": g.details_entered_how,
@@ -815,17 +915,25 @@ class Households:
             pass
         return match + ")"
 
-    @staticmethod
-    def _check_owner(conn: sa.Connection, household_id: uuid.UUID, owner: uuid.UUID | None) -> None:
-        """An owning Guest must be a live Guest of this Household. (#141 adds: and not a minor.)"""
+    def _bands_and_reference(self, conn: sa.Connection) -> tuple[dict, date]:
+        """The band edges (Spec 1.2's settings, read fresh) and the reference date for Age Groups."""
+        return planning_settings.bands(conn), first_ceremony_date(conn, self._today())
+
+    def _check_owner(self, conn: sa.Connection, household_id: uuid.UUID, owner: uuid.UUID | None) -> None:
+        """An owning Guest must be a live Guest of this Household, and an adult (minors never own a Contact)."""
         if owner is None:
             return
         found = conn.execute(
-            sa.text("SELECT 1 FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"),
+            sa.text(
+                "SELECT birth_date, stated_age FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"
+            ),
             {"g": owner, "h": household_id},
-        ).first()
+        ).one_or_none()
         if found is None:
             raise Invalid({"owner_guest_id": "invalid_owner"})
+        edges, reference = self._bands_and_reference(conn)
+        if age_group(edges, found.birth_date, found.stated_age, reference) != "adult":
+            raise Invalid({"owner_guest_id": "minor_cannot_own_contact"})
 
     @staticmethod
     def _link(conn, household_id, actor_id, kind: str, value: dict, apps: list[str], owner, now: datetime) -> uuid.UUID:
@@ -883,9 +991,10 @@ class Households:
         guest_id = uuid.uuid4()
         conn.execute(
             sa.text(
-                "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, origin,"
-                " added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
-                " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, 'staff',"
+                "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, birth_date,"
+                " stated_age, origin, added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
+                " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, :birth_date,"
+                " :stated_age, 'staff',"
                 " :actor, :actor, :how, :now, :now, :now)"
             ),
             {"id": guest_id, "household": household_id, "actor": actor_id, "how": how, "now": now, **guest},
@@ -904,6 +1013,6 @@ class Households:
             {
                 "id": uuid.uuid4(), "household": household_id, "guest": guest_id, "contact": contact_id,
                 "actor": actor_id, "how": how, "action": action,
-                "changes": {k: {"old": old, "new": new} for k, (old, new) in changes.items()}, "at": at,
+                "changes": {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}, "at": at,
             },
         )

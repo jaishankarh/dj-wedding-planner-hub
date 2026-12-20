@@ -40,7 +40,7 @@ function sharedText(shared: { name: string }[]): string {
 
 /** The value, apps and owner fields, shared by the add and correct forms. */
 function ContactFields({ kind, draft, set, household }: { kind: string; draft: Draft; set: (d: Draft) => void; household: Household }) {
-  const owners = Object.fromEntries(household.guests.map((g) => [g.id, `${g.name}'s own`]));
+  const owners = Object.fromEntries(household.guests.filter((g) => !g.age_group || g.age_group === "adult").map((g) => [g.id, `${g.name}'s own`]));
   return (
     <>
       {kind === "postal" ? (

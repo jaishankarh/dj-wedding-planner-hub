@@ -433,3 +433,39 @@ def test_seed_gives_the_known_household_and_some_others_a_home_location(dev_db, 
     lat, lng = next((float(p[1]), float(p[2])) for p in pins if p[0] == known)
     created = query(dev_db, f"SELECT changes FROM household_history WHERE household_id = '{known}' AND action = 'household_created'")
     assert created[0][0]["home_location"] == {"old": None, "new": {"lat": lat, "lng": lng}}
+
+
+# --- birth dates and ages (Spec 2.1, #140) ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("size", ["standard", "large"])
+def test_the_seed_draws_ages_for_minors_of_every_age_group_and_leaves_owners_and_first_guests_adult(size):
+    from datetime import date
+
+    from wedding_api.age_groups import age_group
+    from wedding_api.seed_data import guest_ages, household_contacts
+
+    edges = {"child_from": 5, "teen_from": 13, "adult_from": 18}
+    cast = build_cast(size)
+    ages = guest_ages(cast)
+    on = date(2027, 6, 1)
+    groups = {g.id: age_group(edges, ages[g.id].birth_date, ages[g.id].stated_age, on) for h in cast.households for g in h.guests}
+    assert {"infant", "child", "teen", "adult"} <= set(groups.values())
+    assert any(a.birth_date for a in ages.values()) and any(a.stated_age is not None for a in ages.values())
+    assert not any(a.birth_date and a.stated_age is not None for a in ages.values())
+    assert any(a.birth_date is None and a.stated_age is None for a in ages.values())  # some have neither
+    owners = {c.owner_guest_id for found in household_contacts(cast).values() for c in found if c.owner_guest_id}
+    assert all(groups[o] == "adult" for o in owners)
+    assert all(groups[h.guests[0].id] == "adult" for h in cast.households)
+    assert guest_ages(cast) == guest_ages(build_cast(size))  # deterministic
+
+
+def test_seed_writes_the_ages_and_a_second_run_or_reset_changes_nothing(dev_db, capsys):
+    sql = "SELECT id::text, birth_date, stated_age FROM guests ORDER BY id"
+    run(capsys, "seed")
+    first = query(dev_db, sql)
+    assert any(r[1] for r in first) and any(r[2] is not None for r in first)
+    run(capsys, "seed")
+    assert query(dev_db, sql) == first
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, sql) == first

@@ -26,11 +26,11 @@ from collections.abc import Callable
 from datetime import datetime
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
-from .households import Conflict, Households, Invalid, NotFound
-from .route_policy import parse_uuid, require
+from .households import Conflict, Households, Invalid, NeedsEnterRsvps, NotFound
+from .route_policy import FORBIDDEN_BODY, parse_uuid, refuse, require
 
 log = logging.getLogger("wedding_api.households")
 
@@ -49,13 +49,21 @@ def _body(raw) -> dict:
     return raw if isinstance(raw, dict) else {"__not_an_object__": True}
 
 
+def _may_enter(request: Request, actor) -> bool:
+    """Whether the caller holds Enter RSVPs (the one access check): needed for ages and a minor's details."""
+    return request.app.state.access.may(actor, "enter_rsvps")
+
+
 def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
     households = Households(engine, clock)
 
-    def run(action, *args):
+    def run(action, *args, request: Request | None = None, actor=None):
         try:
             return action(*args)
+        except NeedsEnterRsvps:  # a birth date, an age or a minor's details without Enter RSVPs: the one fixed 403
+            refuse(request, actor, "enter_rsvps")
+            return JSONResponse(FORBIDDEN_BODY, status_code=403)
         except NotFound:
             return _not_found()
         except Invalid as exc:
@@ -64,8 +72,8 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
             return JSONResponse({"error": exc.code}, status_code=409)
 
     @router.post("/api/households", status_code=201)
-    def create(raw=Body(None), actor=require(NEEDS)):
-        result = run(households.create, actor.id, _body(raw))
+    def create(request: Request, raw=Body(None), actor=require(NEEDS)):
+        result = run(households.create, actor.id, _body(raw), _may_enter(request, actor), request=request, actor=actor)
         if isinstance(result, dict):
             log.info("household created id=%s guests=%d by=%s", result["id"], len(result["guests"]), actor.id)
         return result
@@ -141,21 +149,23 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         return result
 
     @router.post("/api/households/{household_id}/guests", status_code=201)
-    def add_guest(household_id: str, raw=Body(None), actor=require(NEEDS)):
+    def add_guest(request: Request, household_id: str, raw=Body(None), actor=require(NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(households.add_guest, actor.id, hid, _body(raw))
+        result = run(households.add_guest, actor.id, hid, _body(raw), _may_enter(request, actor), request=request, actor=actor)
         if isinstance(result, dict):
             log.info("guest added household=%s by=%s", hid, actor.id)
         return result
 
     @router.patch("/api/households/{household_id}/guests/{guest_id}")
-    def change_guest(household_id: str, guest_id: str, raw=Body(None), actor=require(NEEDS)):
+    def change_guest(request: Request, household_id: str, guest_id: str, raw=Body(None), actor=require(NEEDS)):
         hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
         if hid is None or gid is None:
             return _not_found()
-        result = run(households.update_guest, actor.id, hid, gid, _body(raw))
+        result = run(
+            households.update_guest, actor.id, hid, gid, _body(raw), _may_enter(request, actor), request=request, actor=actor
+        )
         if isinstance(result, dict):
             log.info("guest changed household=%s guest=%s by=%s", hid, gid, actor.id)
         return result

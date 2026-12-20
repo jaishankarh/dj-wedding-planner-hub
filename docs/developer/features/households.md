@@ -47,7 +47,7 @@ Answers: `404 {"error": "not_found"}` for an unknown or malformed id, a removed 
 
 ## Permissions and access checks
 
-Every route uses `require("manage_households")` (Admin Role default; the Super Admin holds it). Inviters and Coordinators get the fixed `403`, signed-out callers a bare `401`. No new Permission. The Household id is in every path so that Spec 2.2's #126 can add Household reach (`404` outside reach) as one check on it. Birth date, age and minors' details (`enter_rsvps`) arrive with #141.
+Every route uses `require("manage_households")` (Admin Role default; the Super Admin holds it). Inviters and Coordinators get the fixed `403`, signed-out callers a bare `401`. No new Permission. The Household id is in every path so that Spec 2.2's #126 can add Household reach (`404` outside reach) as one check on it. Birth date, age and minors' details also need `enter_rsvps` (#140, below).
 
 ## Tests
 
@@ -64,12 +64,12 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 ## Known issues
 
 - Search terms travel in the query string. The API writes no access log (`--no-access-log`), but anything else that logs URLs (a CloudFront access log, if ever turned on) would see Guest names. Keep such logs off or move search to a `POST` body.
-- Size Cap and Age Group wait for Spec 1.2 (#140, #141); `over_size_cap` is not raised yet.
+- The Size Cap waits for #141; `over_size_cap` is not raised yet.
 - Search is `LIKE` on lower-cased names with no index on Guest names; fine for hundreds of Households.
 
 ## Sections added by later tickets
 
-(#140 Size Cap and #141 Age Group append here.)
+(#141 Size Cap appends here.)
 
 ### Contacts, the Preferred Channel warning, Household removal and the history screen (#136)
 
@@ -96,7 +96,7 @@ No migration: `contacts` and `household_contacts` are `0010`'s.
 - A phone or email is one `contacts` row wedding-wide. Adding links it with `INSERT … ON CONFLICT (kind, value) DO NOTHING` then `SELECT … FOR UPDATE`, so two Households adding the same value at once share one row. A postal address is always a new row. A phone's `apps` belong to the number: linking an existing phone adds any newly ticked apps (never removes); `PATCH` with `apps` sets them for everyone who shares it. A new phone defaults to `["whatsapp"]`.
 - **Correcting** (`PATCH` with `value`, or any postal field) never changes a row: it links the new value's Contact (existing or new, keeping apps and owner) and unlinks the old link (`removed_at`), in this Household only. One `contact_corrected` entry with `contact_id`, the value fields and any app or owner change, written against the new Contact. Without a value change, `contact_changed` (apps, `owner_guest_id`).
 - **Removing** sets the link's `removed_at` / `removed_by`; the Contact row stays (history refers to it) and other Households keep their links. It can be linked again later.
-- `owner_guest_id` must be a live Guest of this Household (`422 invalid_owner` otherwise); `null` is the Household's. #141 adds "not a minor" (`minor_cannot_own_contact`) in `_check_owner`. When a Guest is removed (#138), the links they own get `owner_guest_id = null` with a `contact_changed` entry each.
+- `owner_guest_id` must be a live Guest of this Household (`422 invalid_owner` otherwise); `null` is the Household's. #140 adds "and an adult" (`minor_cannot_own_contact`) in `_check_owner`. When a Guest is removed (#138), the links they own get `owner_guest_id = null` with a `contact_changed` entry each.
 - **Warnings**: `UNREACHABLE_SQL` (one SQL fragment on alias `h`) is true when the Preferred Channel is Email with no live email, Post/Courier with no postal, or WhatsApp/Signal/Telegram with no live phone carrying that app. Hand Delivery and no Channel never warn. Used by `get` (`warnings`), `search` (each row's `warnings`, and the `unreachable` filter).
 - **Search** `q` also matches a live linked Contact: an email (normalised, exact), or a phone when `q` is `+`/digits/separators with 4+ digits (exact normalised value, or the digits anywhere in the E.164 value, so `4321` finds "ends 4321").
 - **Household removal** (`remove`): `removed_at` / `removed_by` and one `household_removed` entry (`removed: false → true`). Then: out of lists, search and lookup, and of other Households' `shared_with`; every write is `404`; `GET` still answers with `removed: true`; history readable.
@@ -142,4 +142,24 @@ No migration: every column is `0010`'s (`diet`, `food_needs`, `access_needs`, `s
 
 **Tests**: `test_guest_details.py` (defaults; setting and clearing each detail, fixed order, "not answered" distinct; details on add; refusals per field without echo and nothing changed, 200 characters allowed; provenance per Guest across two people and a no-op edit leaving it alone; seeded provenance; removing a Guest out of the Household, counts and search with history kept; a removed Guest `404` for writes and refused as a Contact owner; owned Contacts become the Household's with a `contact_changed` entry; a removed Household's Guest `404`; another Household's Guest through this path `404` with both Households and history unchanged; Inviter, Coordinator `403` and signed-out `401`; **logs**: a Staff Note's text and the Known Seed Guest's details never in a log line). `test_households.py` covers all twelve routes in its access, 404 and route-inventory tests. `test_seed.py` (Diet mix, Food and Access Needs, Staff Notes, idempotent, the fingerprint). Web: `GuestDetails.test.tsx`, `e2e/households.e2e.ts`.
 
-**Known issues (#138)**: fixed 2026-12-20: `GuestDetails.test.tsx` (and other Households web tests) failed now and then on a busy machine because they read the sent request before the click's handler had sent it; they now wait for it (see [troubleshooting](../troubleshooting.md#web-unit-tests-fail-now-and-then-undefined-is-not-valid-json-or-a-value-the-test-just-changed-is-old)). The history keeps a Staff Note's old text after it is cleared (by design: it is the record); a medical note written there by mistake stays readable to `manage_households` holders until Closing (Spec 9.2). Birth date, age, Age Group and minors' rules wait for #140/#141 (Spec 1.2).
+**Known issues (#138)**: fixed 2026-12-20: `GuestDetails.test.tsx` (and other Households web tests) failed now and then on a busy machine because they read the sent request before the click's handler had sent it; they now wait for it (see [troubleshooting](../troubleshooting.md#web-unit-tests-fail-now-and-then-undefined-is-not-valid-json-or-a-value-the-test-just-changed-is-old)). The history keeps a Staff Note's old text after it is cleared (by design: it is the record); a medical note written there by mistake stays readable to `manage_households` holders until Closing (Spec 9.2). Birth date, age and Age Group are #140 (below); the Size Cap is #141.
+
+### Birth date or age and Age Group (#140)
+
+No migration: `guests.birth_date` and `stated_age` (at most one set) are `0010`'s.
+
+**Age Group** (`age_groups.py`, pure): `age_group(edges, birth_date, stated_age, on)` is `"infant" | "child" | "teen" | "adult"`; `age_on` is whole years on the date (a stated age is the age on the reference date, so it never ages; a 29 February birthday counts from 1 March); neither is an Adult. Band edges are read fresh from Spec 1.2's settings (`planning_settings.bands`, grouped by its `group_for`; not forked), so changing them changes every Age Group on the next read with no Guest write. **Never stored.** The reference date comes from `first_ceremony_date(conn, today)`, the one provider: it returns today (in `Asia/Kolkata`, from the injected clock) until Spec 3.1 supplies Ceremonies (and while the first is Date to be announced). A **minor** is any Age Group but Adult.
+
+**Writes** (`households.py`): `create` (with Guests), `add_guest` and `update_guest` take `birth_date` (`YYYY-MM-DD`) and `stated_age` (whole number 0–120). `422` codes, on the field, never echoing the value: `invalid_birth_date`, `birth_date_in_future`, `birth_date_too_old` (before today minus 120 years), `invalid_age` (not an integer, a boolean, out of range), `age_and_birth_date` (both non-null in one body, on `stated_age`). On a PATCH, setting one clears the other; `null` clears. The values go into the history as ISO strings.
+
+**Enter RSVPs gate.** The routes compute `access.may(user, "enter_rsvps")` (the one access check) and pass it in; the module raises `NeedsEnterRsvps` and the route answers the fixed `403` (logged as the usual refusal for `enter_rsvps`) when someone without it: sends a non-null age field on create or add; **changes** a birth date or age; or **changes** a minor's Diet, Food Needs, Access Needs or age. A request that changes nothing (the same age again) is not refused. Name, Side and Staff Note of a minor need only `manage_households`. Provenance is the existing `details_entered_by/how/at` and the `guest_changed` history entry.
+
+**Minors can't own a Contact** (`minor_cannot_own_contact`, `422` on `owner_guest_id`, or on the age field being entered): `_check_owner` refuses an owner whose Age Group is not Adult (linking, and changing a Contact's owner); `update_guest` refuses an age change that would make a Guest who owns a live Contact a minor. Nothing is written in either case.
+
+**Read** (`GET /households/{id}`): each Guest also has `birth_date` (ISO or null), `stated_age` and `age_group`. List rows are unchanged.
+
+**Web**: every Guest row shows an **Age Group** pill and "Age N", "Born 2 Feb 2020" or "Age not given". The edit and add forms have **Birth date** and **or Age in years** (typing one clears the other); both are disabled with an explanation unless `/api/my-access` lists `enter_rsvps`, and a minor's Diet, Food and Access Needs are disabled likewise (the form then sends only the Staff Note, name and Side). The Contact owner choice lists adults only. Screenshot routes: `household-detail` (Age Groups), `household-guest-edit` (Super Admin, fields open), `household-guest-age-readonly` (Admin, fields read-only).
+
+**Tests**: `api/tests/test_age_groups.py` (pure function at every band edge, birth date and stated age, two reference dates, leap day, other bands, the provider); `api/tests/test_guest_ages.py` (through HTTP: derived groups, band changes with no write, the 403 and success with provenance and history, a role granted Enter RSVPs, validation table, replace and clear, create and add, minor owner both ways, cross-Household `404`, Inviter/Coordinator `403`, signed out `401`, no age or name in a log line); seed tests in `test_seed.py`; `web/src/GuestAges.test.tsx`.
+
+**Known issues (#140)**: a request that mixes a changed adult field with an age is refused as a whole if it lacks Enter RSVPs (nothing is partly saved). The seed ages are fixed from 2026-12-20, so seeded teens and children drift across band edges as the reference date moves; that is the point of deriving them. The reference date is today until Spec 3.1: a child who turns 13 before the wedding shows as a Child until Ceremonies exist.

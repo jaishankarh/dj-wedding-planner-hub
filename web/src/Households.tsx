@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
-  ACCESS_NEED_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
+  ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
   problemOf, SIDE_LABELS,
 } from "./householdLabels";
 import { input, label, Link, primary, secondary, Select } from "./householdUi";
@@ -27,6 +27,9 @@ export type Guest = {
   food_needs: string[];
   access_needs: string[];
   staff_note: string | null;
+  birth_date?: string | null;
+  stated_age?: number | null;
+  age_group?: string;
   origin: "staff" | "household";
   details_entered?: { by: { id: string; name: string } | null; how: string | null; at: string | null };
 };
@@ -265,7 +268,8 @@ function EditHousehold({ household, onSaved, onCancel }: { household: Household;
   );
 }
 
-function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: Household) => void }) {
+function AddGuest({ household, onAdded, canEnter }: { household: Household; onAdded: (h: Household) => void; canEnter: boolean }) {
+  const [ages, setAges] = useState<Ages>(NO_AGES);
   const [name, setName] = useState("");
   const [side, setSide] = useState<string>(household.default_side);
   const [details, setDetails] = useState<Details>(NO_DETAILS);
@@ -275,9 +279,10 @@ function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: H
   async function add(event: React.FormEvent) {
     event.preventDefault();
     setProblem("");
-    const response = await apiFetch(`/households/${household.id}/guests`, { method: "POST", body: JSON.stringify({ name, side, ...detailsBody(details), how }) });
+    const response = await apiFetch(`/households/${household.id}/guests`, { method: "POST", body: JSON.stringify({ name, side, ...detailsBody(details), ...(canEnter ? agesBody(ages) : {}), how }) });
     if (response.ok) {
       setName("");
+      setAges(NO_AGES);
       setDetails(NO_DETAILS);
       onAdded(await response.json());
     } else setProblem(await problemOf(response, GUEST_LABELS));
@@ -291,6 +296,7 @@ function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: H
         <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} className={input} />
       </label>
       <Select text="Guest's Side" value={side} onChange={setSide} options={SIDE_LABELS} />
+      <AgeFields ages={ages} set={setAges} canEnter={canEnter} />
       <GuestDetailFields details={details} set={setDetails} />
       <Select text="How was this given?" value={how} onChange={setHow} options={HOW_LABELS} />
       <button type="submit" className={primary}>Add Guest</button>
@@ -301,9 +307,41 @@ function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: H
 
 type Details = { diet: string; food_needs: string[]; access_needs: string[]; staff_note: string };
 const NO_DETAILS: Details = { diet: "", food_needs: [], access_needs: [], staff_note: "" };
+type Ages = { birth_date: string; stated_age: string };
+const NO_AGES: Ages = { birth_date: "", stated_age: "" };
+const agesOf = (g: Guest): Ages => ({ birth_date: g.birth_date ?? "", stated_age: g.stated_age == null ? "" : String(g.stated_age) });
+
+/** The ages as the API takes them (only with Enter RSVPs): one of the two, the other cleared. */
+function agesBody(a: Ages) {
+  return a.birth_date ? { birth_date: a.birth_date, stated_age: null } : { birth_date: null, stated_age: a.stated_age === "" ? null : Number(a.stated_age) };
+}
+
+function AgeFields({ ages, set, canEnter }: { ages: Ages; set: (a: Ages) => void; canEnter: boolean }) {
+  const hint = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <label className={label}>
+        Birth date
+        <input type="date" value={ages.birth_date} disabled={!canEnter} aria-describedby={hint} className={input}
+          onChange={(e) => set({ birth_date: e.target.value, stated_age: "" })} />
+      </label>
+      <label className={label}>
+        or Age in years
+        <input type="number" inputMode="numeric" min={0} max={120} value={ages.stated_age} disabled={!canEnter} aria-describedby={hint} className={input}
+          onChange={(e) => set({ birth_date: "", stated_age: e.target.value })} />
+      </label>
+      <p id={hint} className="text-xs text-stone-500">
+        {canEnter
+          ? "Give a birth date or an age, not both. The age is worked out as of the first Ceremony (today until Ceremonies exist)."
+          : "Only people who hold Enter RSVPs can enter or change ages. Ask the Super Admin if you need it."}
+      </p>
+    </div>
+  );
+}
 const GUEST_LABELS = {
   name: "Guest name", side: "Guest's Side", diet: "Diet", food_needs: "Food Needs", access_needs: "Access Needs",
-  staff_note: "Staff Note", body: "This edit",
+  staff_note: "Staff Note", body: "This edit", birth_date: "Birth date", stated_age: "Age",
+  owner_guest_id: "Contact owner",
 };
 
 /** What the API takes: a blank Diet is "not answered" (null), never Veg. */
@@ -333,13 +371,16 @@ function Ticks({ legend, options, value, onChange }: { legend: string; options: 
 }
 
 /** Diet, Food Needs, Access Needs and the Staff Note, shared by the add and edit forms. */
-function GuestDetailFields({ details, set }: { details: Details; set: (d: Details) => void }) {
+function GuestDetailFields({ details, set, locked = false }: { details: Details; set: (d: Details) => void; locked?: boolean }) {
   const hint = useId();
   return (
     <>
+      {locked && <p role="status" className="text-sm text-amber-900">A minor's Diet, Food Needs and Access Needs can only be changed by people who hold Enter RSVPs.</p>}
+      <fieldset disabled={locked} className="flex flex-col gap-3">
       <Select text="Diet" value={details.diet} onChange={(diet) => set({ ...details, diet })} options={DIET_LABELS} blank="Not answered" />
       <Ticks legend="Food Needs" options={FOOD_NEED_LABELS} value={details.food_needs} onChange={(food_needs) => set({ ...details, food_needs })} />
       <Ticks legend="Access Needs" options={ACCESS_NEED_LABELS} value={details.access_needs} onChange={(access_needs) => set({ ...details, access_needs })} />
+      </fieldset>
       <div className="flex flex-col gap-1">
         <label className={label}>
           Staff Note
@@ -352,6 +393,12 @@ function GuestDetailFields({ details, set }: { details: Details; set: (d: Detail
       </div>
     </>
   );
+}
+
+function ageText(guest: Guest): string {
+  if (guest.birth_date) return `Born ${new Date(`${guest.birth_date}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
+  if (guest.stated_age != null) return `Age ${guest.stated_age}`;
+  return "Age not given";
 }
 
 function summary(guest: Guest): string {
@@ -369,8 +416,10 @@ function provenance(guest: Guest): string | null {
   return `Last entered by ${e.by?.name ?? "seed data"} · ${e.how ? HOW_LABELS[e.how] : "—"} · ${when}`;
 }
 
-function GuestRow({ household, guest, onChanged }: { household: Household; guest: Guest; onChanged: (h: Household) => void }) {
+function GuestRow({ household, guest, onChanged, canEnter }: { household: Household; guest: Guest; onChanged: (h: Household) => void; canEnter: boolean }) {
   const [open, setOpen] = useState(false);
+  const [ages, setAges] = useState<Ages>(agesOf(guest));
+  const minorLocked = !canEnter && guest.age_group !== undefined && guest.age_group !== "adult";
   const [name, setName] = useState(guest.name);
   const [side, setSide] = useState<string>(guest.side);
   const [details, setDetails] = useState<Details>({
@@ -384,7 +433,7 @@ function GuestRow({ household, guest, onChanged }: { household: Household; guest
     event.preventDefault();
     const response = await apiFetch(`/households/${household.id}/guests/${guest.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ name, side, ...detailsBody(details), how }),
+      body: JSON.stringify({ name, side, ...(minorLocked ? { staff_note: details.staff_note } : detailsBody(details)), ...(canEnter ? agesBody(ages) : {}), how }),
     });
     if (response.ok) {
       setOpen(false);
@@ -404,8 +453,10 @@ function GuestRow({ household, guest, onChanged }: { household: Household; guest
     <li data-testid="guest" className="flex flex-col gap-2 px-4 py-3">
       <p className="flex items-center justify-between gap-3">
         <span className="text-base font-medium text-stone-900">{guest.name}</span>
+        <span data-testid="age-group" className="ml-auto shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">{AGE_GROUP_LABELS[guest.age_group ?? "adult"]}</span>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${guest.side === "bride" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{SIDE_LABELS[guest.side]}</span>
       </p>
+      <p className="text-sm text-stone-700">{ageText(guest)}</p>
       <p className="text-sm text-stone-700">{summary(guest)}</p>
       {guest.staff_note && <p className="break-words text-sm text-stone-700">Staff Note: {guest.staff_note}</p>}
       {entered && <p className="text-xs text-stone-500">{entered}</p>}
@@ -419,7 +470,8 @@ function GuestRow({ household, guest, onChanged }: { household: Household; guest
             <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} className={input} />
           </label>
           <Select text="Side" value={side} onChange={setSide} options={SIDE_LABELS} />
-          <GuestDetailFields details={details} set={setDetails} />
+          <AgeFields ages={ages} set={setAges} canEnter={canEnter} />
+          <GuestDetailFields details={details} set={setDetails} locked={minorLocked} />
           <Select text="How was this given?" value={how} onChange={setHow} options={HOW_LABELS} />
           <button type="submit" className={primary}>Save</button>
           {removing ? (
@@ -445,6 +497,7 @@ export function HouseholdDetail({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
+  const [canEnter, setCanEnter] = useState(false);
 
   async function remove() {
     setProblem("");
@@ -456,6 +509,9 @@ export function HouseholdDetail({ id }: { id: string }) {
   useEffect(() => {
     let live = true;
     (async () => {
+      const access = await apiFetch("/my-access").catch(() => null);
+      const mine = access && access.ok ? await access.json().catch(() => ({})) : {};
+      if (live) setCanEnter(Array.isArray(mine.permissions) && mine.permissions.includes("enter_rsvps"));
       const response = await apiFetch(`/households/${id}`);
       if (!live) return;
       if (response.status === 403) return setState("refused");
@@ -517,11 +573,11 @@ export function HouseholdDetail({ id }: { id: string }) {
             ) : (
               <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
                 {household.guests.map((g) => (
-                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} />
+                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} canEnter={canEnter} />
                 ))}
               </ul>
             )}
-            <AddGuest key={household.default_side} household={household} onAdded={setHousehold} />
+            <AddGuest key={household.default_side} household={household} onAdded={setHousehold} canEnter={canEnter} />
           </section>
 
           <HouseholdContacts household={household} onChanged={setHousehold} />
