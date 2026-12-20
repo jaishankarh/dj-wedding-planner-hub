@@ -144,7 +144,8 @@ def test_the_list_shows_each_string_with_its_note_placeholders_english_and_three
         "text": "[ಕ] Namaste, {guest_name}!", "state": "machine", "machine_text": "[ಕ] Namaste, {guest_name}!",
         "corrected_by": None, "corrected_at": None, "hash": greeting["languages"]["kn"]["hash"],
     }
-    assert listing["total"] == len(translations.catalogue()) and listing["can_edit_legal"] is False
+    # Every catalogue string, then the seed Ceremonies' names (staff-written text, #170).
+    assert listing["total"] == len(translations.catalogue()) + 5 and listing["can_edit_legal"] is False
 
 
 def test_the_list_filters_by_language_and_state_and_searches_english_and_translations(admin):

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
+from . import translations
 from .seed_data import SEED_NAMESPACE, staff_id
 
 # (key, name, Kind, date, start time, venue); the city comes from the Kind.
@@ -50,6 +51,13 @@ def ceremonies_step(conn: sa.Connection, ctx) -> None:
             ),
             {"id": ceremony_id(key), "name": name, "kind": kind, "day": day, "start": start, "venue": venue, "by": staff_id("admin-2")},
         )
+    # Each name registered for translation as it stands now (a rename made in the app is kept); the
+    # catalogue sync (`translate-catalogue`, run after the seed) translates them (#170).
+    for row in conn.execute(
+        sa.text("SELECT id, name FROM ceremonies WHERE id = ANY(:ids) AND removed_at IS NULL"),
+        {"ids": [ceremony_id(key) for key, *_ in CEREMONIES]},
+    ):
+        translations.register(conn, "ceremony", row.id, "name", row.name)
     # One proposal waiting, made against the Ceremony's current schedule; skipped if any change exists for it.
     conn.execute(
         sa.text(
