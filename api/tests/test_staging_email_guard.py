@@ -96,7 +96,7 @@ def test_the_wrapper_reports_the_inner_provider(inner):
 def settings_for(environment, tmp_path, **extra):
     env = {"APP_ENV": environment, "FAKE_PROVIDER_DIR": str(tmp_path), "EMAIL_FROM_DOMAIN": "wedding.test"}
     if environment != "dev":
-        env.update(PRIVATE_BUCKET="p", PUBLIC_BUCKET="q")
+        env.update(PRIVATE_BUCKET="p", PUBLIC_BUCKET="q", ID_PROOFS_KEY_ARN="arn:id", HEALTH_NOTES_KEY_ARN="arn:hn")
     env.update(extra)
     return load_settings(env, ssm_client=_NoSsm())
 

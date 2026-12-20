@@ -24,6 +24,14 @@ variable "email_from_domain" {
   type        = string
 }
 
+variable "id_proofs_key_arn" {
+  type = string
+}
+
+variable "health_notes_key_arn" {
+  type = string
+}
+
 variable "app_origin" {
   description = "The app's public origin: https://<domain> (staging.<domain>), else the cloudfront.net name."
   type        = string
@@ -61,6 +69,20 @@ resource "aws_ssm_parameter" "email_from_domain" {
   name  = "${local.prefix}/email-from-domain"
   type  = "String"
   value = var.email_from_domain
+}
+
+# The ID Proofs and Health Notes keys (#158): with the AWS storage and sealed data providers
+# the API refuses to start without them. ARNs are not secret; using a key needs its key policy.
+resource "aws_ssm_parameter" "id_proofs_key_arn" {
+  name  = "${local.prefix}/id-proofs-key-arn"
+  type  = "String"
+  value = var.id_proofs_key_arn
+}
+
+resource "aws_ssm_parameter" "health_notes_key_arn" {
+  name  = "${local.prefix}/health-notes-key-arn"
+  type  = "String"
+  value = var.health_notes_key_arn
 }
 
 # The API refuses to start without these two (settings.py). Only the stack knows them,
