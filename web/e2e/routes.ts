@@ -31,6 +31,7 @@ export const routes: Record<string, Route> = {
   "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },
   "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
   "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
+  overrides: { path: "/overrides", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

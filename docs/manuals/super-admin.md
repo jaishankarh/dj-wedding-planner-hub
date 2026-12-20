@@ -342,6 +342,18 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 1. Find the person (marked **Set by the Super Admin**) and tap **Lift**, then **Confirm lift**.
 2. The value stays exactly as it is; Admins can give or take it away again from their next tap.
 
+### The Overrides screen and history
+
+**What it's for:** your final words in one place. **Overrides** on the home screen lists every value overridden right now (what, which item, its value, since when, your reason) and the full history of overrides, changes and lifts, newest first.
+
+**Steps**
+
+1. On the home screen tap **Overrides**.
+2. Under **Overridden now**, tap **Lift** on an item, add a note if you like, and tap **Confirm lift**. It works exactly as lifting from the screen where the value lives: the value stays as it is and becomes editable again.
+3. Under **History**, pick a **Kind** to see only, say, View ID Proofs. Each entry shows what happened (Overridden, Changed, Lifted), the earlier and new value, your reason or note, and when.
+
+Nobody else can open this screen or read your reasons; they only see **Set by the Super Admin** and the date on values they can already see.
+
 **If something goes wrong**
 
 - *"That person is already overridden. Change it instead."*: tap **Change**.

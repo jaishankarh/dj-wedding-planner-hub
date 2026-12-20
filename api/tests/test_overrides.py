@@ -318,3 +318,118 @@ def test_a_super_admin_only_route_refuses_everyone_else_with_the_fixed_403(dev_d
     assert boss.get("/api/test-only/boss-thing").json() == {"ok": True}
     refused = admin.get("/api/test-only/boss-thing")
     assert refused.status_code == 403 and refused.json() == FORBIDDEN
+
+
+# ---- #139: Overrides screen reads, history and the kit for later slices --------------------------
+
+from override_contract import contract_failures  # noqa: E402
+from wedding_api import overrides  # noqa: E402
+
+
+def test_the_super_admin_lists_the_registered_kinds(boss):
+    kinds = boss.get("/api/overrides/kinds").json()["kinds"]
+
+    assert {"name": KIND, "label": "View ID Proofs", "target_label": "Person"} in kinds
+    assert len(kinds) == len(overrides.REGISTRY)
+
+
+def test_the_live_overrides_list_names_the_item_the_value_when_and_the_reason(boss):
+    override(boss, "inviter-1", {"held": True, "scope": ["hotel-a"]}, REASON)
+    override(boss, "inviter-2", {"held": False})
+    override(boss, "inviter-3", {"held": False})
+    lift(boss, "inviter-3")
+
+    live = boss.get("/api/overrides").json()["overrides"]
+
+    assert [(o["target_name"], o["value_label"]) for o in live] == [("Shruti Pretendia", "Not held"), ("Nikhil Fakename", "Held, hotels: hotel-a")]
+    assert live[1]["reason"] == REASON and live[1]["kind_label"] == "View ID Proofs" and live[1]["set_at"]
+    assert boss.get(f"/api/overrides?kind={KIND}").json()["overrides"] == live
+    assert boss.get("/api/overrides?kind=headcount").status_code == 404
+
+
+def test_the_history_shows_overridden_changed_and_lifted_newest_first_with_the_earlier_value(boss):
+    override(boss, "inviter-1", {"held": True, "scope": "all"}, REASON)
+    change(boss, "inviter-1", {"held": False})
+    lift(boss, "inviter-1", "Seed lift note")
+    override(boss, "inviter-2", {"held": False})
+
+    events = boss.get(f"/api/overrides/history?kind={KIND}&target={pid('inviter-1')}").json()["events"]
+
+    assert [(e["event"], e["old_label"], e["new_label"]) for e in events] == [
+        ("lifted", "Not held", "Not held"),
+        ("changed", "Held, all hotels", "Not held"),
+        ("overridden", "Not held", "Held, all hotels"),
+    ]
+    assert events[0]["note"] == "Seed lift note" and events[2]["note"] == REASON
+    assert all(e["by"] == KNOWN_SEED_STAFF["name"] and e["target_name"] == "Nikhil Fakename" for e in events)
+    assert len(boss.get("/api/overrides/history").json()["events"]) == 4
+
+
+@pytest.mark.parametrize("key", ["admin-1", "inviter-1", "coordinator-1"])
+def test_nobody_else_sees_the_overrides_or_their_history(make_client, boss, key):
+    override(boss, "inviter-2", {"held": False}, REASON)
+    person = signed_in(make_client, key)
+
+    for path in ("/api/overrides", "/api/overrides/kinds", "/api/overrides/history", f"/api/overrides/history?kind={KIND}"):
+        refused = person.get(path)
+        assert refused.status_code == 403 and refused.json() == FORBIDDEN, path
+
+
+def test_signed_out_callers_get_401_on_the_override_reads(client):
+    for path in ("/api/overrides", "/api/overrides/kinds", "/api/overrides/history"):
+        assert client.get(path).status_code == 401
+
+
+@pytest.mark.parametrize("name", sorted(overrides.REGISTRY))
+def test_every_registered_kinds_write_routes_refuse_others_while_overridden(dev_db, name):
+    assert contract_failures(create_app(), overrides.REGISTRY[name]) == []
+
+
+def _test_kind(app, store, asks_lock):
+    """A kind registered by a test, with one write route on `app` that does or doesn't ask the lock check."""
+    from wedding_api import override_lock
+    from wedding_api.route_policy import require
+
+    @app.post("/api/test-only/things/{thing}")
+    def write_thing(thing: str, body: dict, user=require("view_staff_directory")):
+        with app.state.engine.begin() as conn:
+            if asks_lock:
+                try:
+                    override_lock.check(conn, "test_thing", thing, user)
+                except override_lock.Overridden:
+                    from fastapi.responses import JSONResponse
+
+                    return JSONResponse(override_lock.OVERRIDDEN_BODY, status_code=409)
+        store[thing] = body.get("value")
+        return {"ok": True}
+
+    return overrides.Kind(
+        name="test_thing", label="Test thing", target_label="Thing",
+        describe=lambda conn, t: "Thing one" if t == "t1" else None,
+        read=lambda conn, t: store.get(t), validate=lambda v: v,
+        apply=lambda conn, t, v, by: store.__setitem__(t, v),
+        write_routes=(overrides.WriteRoute("POST", "/api/test-only/things/{thing}", 1, lambda conn, t: (f"/api/test-only/things/{t}", {"value": 2})),),
+        contract_target=lambda conn: "t1",
+    )
+
+
+@pytest.mark.parametrize("asks_lock", [True, False])
+def test_the_contract_fails_a_kind_whose_write_route_skips_the_lock_check(dev_db, monkeypatch, asks_lock):
+    app = create_app()
+    kind = _test_kind(app, {}, asks_lock)
+    monkeypatch.setitem(overrides.REGISTRY, kind.name, kind)
+
+    failures = contract_failures(app, kind)
+
+    if asks_lock:
+        assert failures == []
+    else:
+        assert failures == ["test_thing: POST /api/test-only/things/{thing} answered HTTP 200, not 409 overridden"]
+
+
+def test_a_kind_must_list_the_routes_that_write_it():
+    with pytest.raises(ValueError):
+        overrides.register(overrides.Kind(
+            name="no_routes", label="x", target_label="x", describe=lambda c, t: None, read=lambda c, t: None,
+            validate=lambda v: v, apply=lambda c, t, v, b: None,
+        ))

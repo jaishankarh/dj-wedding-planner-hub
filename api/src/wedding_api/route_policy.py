@@ -71,6 +71,9 @@ SUPER_ADMIN_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/overrides"),
         ("PUT", "/api/overrides/{kind}/{target}"),
         ("POST", "/api/overrides/{kind}/{target}/lift"),
+        ("GET", "/api/overrides/kinds"),
+        ("GET", "/api/overrides"),
+        ("GET", "/api/overrides/history"),
     }
 )
 

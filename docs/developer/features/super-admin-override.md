@@ -30,17 +30,31 @@ All `SUPER_ADMIN_ONLY`:
 | `POST /api/overrides` | `{kind, target, value, reason?}` → `201` with `{id, kind, kind_label, target, value, value_label, previous, reason, set_at, changed_at, lifted_at, lift_note}`. `409 already_overridden` (change it instead), `404 kind_not_found` / `target_not_found`, `422 invalid_value` / `not_overridable`, `422 invalid_request` for a reason over 200 characters. |
 | `PUT /api/overrides/{kind}/{target}` | `{value, reason?}`: change while overridden; it stays overridden. `409 not_overridden`. |
 | `POST /api/overrides/{kind}/{target}/lift` | `{note?}`: the value stays as it is. `409 not_overridden`. |
+| `GET /api/overrides/kinds` | `{kinds: [{name, label, target_label}]}`: the registry. |
+| `GET /api/overrides` | `{overrides: [...]}`: every live override, newest first, each with `target_name`, `current` (the feature's value now, read through the kind), `value_label`, `reason`, `set_at`, `set_by`. `?kind=`; an unknown kind `404`. |
+| `GET /api/overrides/history` | `{events: [{event, kind, kind_label, target, target_name, old, new, old_label, new_label, note, by, at}]}`, newest first (200 at most). `?kind=`, `?target=`. |
 
 Feature responses that show an overridable value carry `override: {"since": …} | null`. Today: `GET /api/directory/staff` and `GET /api/directory/id-proof-holders`. A write by anyone but the Super Admin to an overridden value answers `409 {"error": "overridden", "message": "The Super Admin set this. Only they can change it."}`, after the usual `401` / `403`.
 
 ### Web
 
 - `web/src/OverrideMarker.tsx`: the shared **Set by the Super Admin** marker (`<OverrideMarker mark={item.override} />`, date only).
+- `web/src/Overrides.tsx` at `/overrides` (Super Admin; **Overrides** on Home): live overrides with Lift (optional note) and the history filterable by kind; `NoPermission` on `403`. Screenshot route `overrides`.
 - `web/src/IdProofs.tsx`: the marker on holders and directory people; for an Admin, an overridden person has no Revoke and isn't offered under Give. For the Super Admin, each directory person has **Override** (Not held / Held, all hotels / Held, chosen hotels, optional reason), or **Change** and **Lift** when overridden. Screenshot routes `id-proofs-override` (the form) and `id-proofs-admin` (an Admin's view).
 
 ### Logs
 
 `override set|changed|lifted kind=<kind> target=<id> by=<id>`, `override refused kind=<kind> target=<id> by=<id>`. Never reasons, notes, values (hotel identifiers) or names.
+
+## Adding an overridable value (for later slices)
+
+Approvals (Spec 6.2), bookings (6.3), Expense amounts, Payers and Split Strategies (7.1), Bearing Sides (7.3), Headcounts (6c.1) and Exclusions (3.3) each register their own value. Never build another lock.
+
+1. **Register the kind** in the feature's module (imported at startup, like `overrides.py` registers `view_id_proofs`): `overrides.register(overrides.Kind(name=..., label=..., target_label=..., describe=..., read=..., validate=..., apply=..., show=..., write_routes=(...), contract_actor=..., contract_target=...))`. `apply` sets the value through the feature's own service as the Super Admin (never raw SQL around the feature's rules). `write_routes` lists **every** route that writes the value, each with `when` (an override value under which that route would otherwise act) and `call(conn, target)` (its concrete path and body). `contract_actor` is the roster key of someone who may normally write it; `contract_target(conn)` a seeded target.
+2. **Ask the lock check** in the feature's write, after its Permission check: `override_lock.check(conn, "<kind>", target, actor)`, and answer `override_lock.Overridden` with `409` and `override_lock.OVERRIDDEN_BODY`. Put it in the service the routes share (as `grants.py` does), so no route is a side door.
+3. **Embed the marker**: in every response that shows the value, add `override: override_lock.status(conn, "<kind>", targets).get(target)`; on the web, render `<OverrideMarker mark={item.override} />` and hide the edit controls from everyone but the Super Admin when it's set.
+4. **The contract test runs by itself**: `test_every_registered_kinds_write_routes_refuse_others_while_overridden` in `api/tests/test_overrides.py` is parametrised over `overrides.REGISTRY`; it overrides `contract_target` with each route's `when`, calls the route as `contract_actor` and fails unless it answers `409 overridden`. Seed data must make the route otherwise succeed.
+5. Docs: the feature's manual pages say the value can show **Set by the Super Admin**, and this page lists the new kind.
 
 ## Tests
 
@@ -53,7 +67,10 @@ Feature responses that show an overridable value carry `override: {"since": …}
 - logs carry ids and kind names only: no reason, note, hotel identifier, name or email;
 - `SUPER_ADMIN_ONLY`: the override routes are listed; a route using the dependency but not listed fails the inventory, as does one listed without it; such a route refuses an Admin with the fixed `403`.
 
-Web: `web/src/IdProofs.test.tsx` (Admin view, override, change, lift) and `web/e2e/overrides.e2e.ts` (override, an Admin sees the marker without Revoke or the reason, lift, the Admin revokes).
+- the Overrides reads (#139): kinds; live overrides with target name, current value and reason (lifted ones gone; `?kind=`; unknown kind `404`); the history newest first with earlier values, notes and who; Admin, Inviter and Coordinator get the fixed `403` on every read, signed out `401`;
+- **the registry contract** (`api/tests/override_contract.py`, `contract_failures(app, kind)`): run over every registered kind, and proven to fail for a test kind whose write route skips the lock check (and pass when it asks); a kind without write routes can't be registered.
+
+Web: `web/src/IdProofs.test.tsx` (Admin view, override, change, lift), `web/src/Overrides.test.tsx` (live list, lift with a note, history and its filter, `NoPermission`) and `web/e2e/overrides.e2e.ts` (override, an Admin sees the marker without Revoke or the reason, lift, the Admin revokes; override, review and lift on the Overrides screen, the history).
 
 ## Known issues
 

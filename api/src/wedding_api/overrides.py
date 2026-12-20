@@ -13,6 +13,11 @@ registry contract test). The first kind is a person's View ID Proofs grant.
     POST /api/overrides                          override {kind, target, value, reason?}
     PUT  /api/overrides/{kind}/{target}          change an overridden value {value, reason?}
     POST /api/overrides/{kind}/{target}/lift     lift {note?}; the value stays as it is
+    GET  /api/overrides/kinds                    the registered kinds
+    GET  /api/overrides[?kind=]                  every live override, newest first, with its reason
+    GET  /api/overrides/history[?kind=&target=]  every override, change and lift, newest first
+
+Other endpoints embed the marker with `override_lock.status(conn, kind, targets)` (date only).
 
 All are `SUPER_ADMIN_ONLY` (route policy): Override is not a Permission and nothing can grant it.
 Logs carry kind names and ids only, never reasons, notes or values (ADR-021).
@@ -35,6 +40,7 @@ from pydantic import BaseModel, Field
 from . import grants
 from .permissions import SUPER_ADMIN
 from .route_policy import parse_uuid, require_super_admin
+from .seed_data import staff_id
 
 log = logging.getLogger("wedding_api.overrides")
 
@@ -70,8 +76,8 @@ class Kind:
     apply: Callable[[sa.Connection, str, Any, Any], None]  # (conn, target, value, by) as the Super Admin
     write_routes: tuple[WriteRoute, ...] = field(default_factory=tuple)
     show: Callable[[Any], str] = str  # the value in plain English
-    contract_actor: str = "admin-1"  # a seeded person who may normally write it (contract test)
-    contract_target: str = "inviter-1"  # a seeded target to try it on (contract test)
+    contract_actor: str = "admin-1"  # roster key of a seeded person who may normally write it (contract test)
+    contract_target: Callable[[sa.Connection], str] | None = None  # a seeded target to try it on (contract test)
 
 
 REGISTRY: dict[str, Kind] = {}
@@ -171,6 +177,7 @@ register(
         validate=_validate_id_proofs,
         apply=_apply_id_proofs,
         show=_show_id_proofs,
+        contract_target=lambda conn: str(staff_id("inviter-1")),
         write_routes=(
             WriteRoute("POST", "/api/access/people/{person_id}/grants", {"held": False}, _grant_call),
             WriteRoute("POST", "/api/access/grants/{grant_id}/revoke", {"held": True, "scope": "all"}, _revoke_call),
@@ -299,6 +306,64 @@ def lift_override(conn: sa.Connection, kind_name: str, target: str, note: str | 
     return override_json(row, kind)
 
 
+# ---- Reading: live overrides and the history ----------------------------------------------------
+
+
+def _label(kind: Kind | None, value) -> str | None:
+    return kind.show(value) if kind and value is not None else None
+
+
+def live_overrides(conn: sa.Connection, kind_name: str | None = None) -> list[dict]:
+    if kind_name is not None:
+        _kind(kind_name)
+    rows = conn.execute(
+        sa.text(
+            f"SELECT {_COLUMNS}, (SELECT name FROM users WHERE id = set_by) AS set_by_name FROM overrides"
+            " WHERE lifted_at IS NULL AND (CAST(:k AS text) IS NULL OR kind = :k) ORDER BY set_at DESC, id"
+        ),
+        {"k": kind_name},
+    ).all()
+    out = []
+    for row in rows:
+        kind = REGISTRY.get(row.kind)
+        current = kind.read(conn, row.target) if kind else row.value  # what the feature holds now
+        out.append({
+            **override_json(row, kind),
+            "target_name": kind.describe(conn, row.target) if kind else None,
+            "current": current,
+            "value_label": _label(kind, current),
+            "set_by": row.set_by_name,
+        })
+    return out
+
+
+def override_history(conn: sa.Connection, *, kind_name: str | None = None, target: str | None = None, limit: int = 200) -> list[dict]:
+    if kind_name is not None:
+        _kind(kind_name)
+    rows = conn.execute(
+        sa.text(
+            "SELECT h.kind, h.target, h.event, h.old_value, h.new_value, h.note, h.at, u.name AS by_name"
+            " FROM override_history h JOIN users u ON u.id = h.by_id"
+            " WHERE (CAST(:k AS text) IS NULL OR h.kind = :k) AND (CAST(:t AS text) IS NULL OR h.target = :t)"
+            " ORDER BY h.at DESC, h.id DESC LIMIT :limit"
+        ),
+        {"k": kind_name, "t": target, "limit": limit},
+    ).all()
+    names: dict[tuple[str, str], str | None] = {}
+    out = []
+    for r in rows:
+        kind = REGISTRY.get(r.kind)
+        if (r.kind, r.target) not in names:
+            names[(r.kind, r.target)] = kind.describe(conn, r.target) if kind else None
+        out.append({
+            "event": r.event, "kind": r.kind, "kind_label": kind.label if kind else r.kind,
+            "target": r.target, "target_name": names[(r.kind, r.target)],
+            "old": r.old_value, "new": r.new_value, "old_label": _label(kind, r.old_value), "new_label": _label(kind, r.new_value),
+            "note": r.note, "by": r.by_name, "at": r.at.isoformat(),
+        })
+    return out
+
+
 # ---- Routes ------------------------------------------------------------------------------------
 
 
@@ -329,6 +394,25 @@ def overrides_router(engine: sa.Engine) -> APIRouter:
             return JSONResponse({"error": error.code}, status_code=error.status)
         log.info("override %s kind=%s target=%s by=%s", what, kind, target, by.id)
         return JSONResponse(done, status_code=status)
+
+    def read(action):
+        try:
+            with engine.connect() as conn:
+                return action(conn)
+        except OverrideError as error:
+            return JSONResponse({"error": error.code}, status_code=error.status)
+
+    @router.get("/api/overrides/kinds")
+    def kinds(actor=require_super_admin()):
+        return {"kinds": [{"name": k.name, "label": k.label, "target_label": k.target_label} for k in REGISTRY.values()]}
+
+    @router.get("/api/overrides")
+    def the_live(kind: str | None = None, actor=require_super_admin()):
+        return read(lambda conn: {"overrides": live_overrides(conn, kind)})
+
+    @router.get("/api/overrides/history")
+    def the_history(kind: str | None = None, target: str | None = None, actor=require_super_admin()):
+        return read(lambda conn: {"events": override_history(conn, kind_name=kind, target=target)})
 
     @router.post("/api/overrides", status_code=201)
     def create(body: NewOverride, actor=require_super_admin()):

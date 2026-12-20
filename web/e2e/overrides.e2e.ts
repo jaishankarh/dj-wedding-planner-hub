@@ -35,3 +35,31 @@ test("the Super Admin overrides a person's View ID Proofs, an Admin can't change
   await admin.getByRole("button", { name: "Confirm revoke" }).click();
   await expect(admin.getByRole("status")).toContainText(`Took View ID Proofs away from ${NAME}`);
 });
+
+test("the Super Admin reviews overrides on the Overrides screen and lifts one there", async ({ page }) => {
+  const who = "Rohan Makebelieve"; // seeded Inviter
+  await signIn(page, "/id-proofs");
+  const person = page.getByTestId("directory-person").filter({ hasText: who });
+  if (await person.getByRole("button", { name: `Lift override for ${who}` }).isVisible()) {
+    await person.getByRole("button", { name: `Lift override for ${who}` }).click(); // left over from an earlier run
+    await page.getByRole("button", { name: "Confirm lift" }).click();
+  }
+  await person.getByRole("button", { name: `Override ${who}` }).click();
+  await person.getByLabel("Not held").check();
+  await person.getByLabel("Reason (optional, only you see it)").fill("Not on the hotel desk");
+  await person.getByRole("button", { name: "Save override" }).click();
+  await expect(person.getByTestId("override-marker")).toBeVisible();
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "Overrides" }).click();
+  const row = page.getByTestId("live-override").filter({ hasText: who });
+  await expect(row).toContainText("Not held");
+  await expect(row).toContainText("Not on the hotel desk");
+  await row.getByRole("button", { name: `Lift override for ${who}` }).click();
+  await page.getByLabel("Note (optional)").fill("Families agreed");
+  await page.getByRole("button", { name: "Confirm lift" }).click();
+  await expect(page.getByRole("status")).toContainText("Lifted");
+  await expect(page.getByTestId("live-override").filter({ hasText: who })).toHaveCount(0);
+  await expect(page.getByTestId("override-event").first()).toContainText(`Lifted · View ID Proofs · ${who}`);
+  await expect(page.getByTestId("override-event").first()).toContainText("Families agreed");
+});

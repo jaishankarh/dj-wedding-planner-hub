@@ -108,6 +108,11 @@ export function Home() {
           </a>
         )}
         {me?.role === "super_admin" && (
+          <a href="/overrides" onClick={(e) => { e.preventDefault(); navigate("/overrides"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Overrides
+          </a>
+        )}
+        {me?.role === "super_admin" && (
           <a href="/rsvp-access" onClick={(e) => { e.preventDefault(); navigate("/rsvp-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Enter RSVPs requests
           </a>
