@@ -399,7 +399,7 @@ The id (a UUID) one request carries from the browser through the API into any jo
 _Avoid_: Trace id, correlation id, error code
 
 **Client Error Report**:
-What the web app sends to `POST /api/client-errors` when a screen breaks (an uncaught error, an unhandled rejection) or the browser blocks something under the Content Security Policy: the kind, the screen's name, the Release, the last Request ID, the error's type and code locations in the app's own bundle, never a message, address or anything typed. Logged as one `client error` line with component `web`; a breaking error also shows "Something went wrong" with the reference.
+What the web app sends to `POST /api/client-errors` when a screen breaks (an uncaught error, an unhandled rejection) or the browser blocks something under the Content Security Policy: the kind, the screen's name and path, the Release, the last Request ID, the error's type and message, browser and OS, and its stack; never form values, page text, the query string or the `#` fragment. The API scrubs the message with the logging module's pattern net (ADR-021, amended 2026-12-20). Logged as one `client error` line with component `web`; a breaking error also shows "Something went wrong" with the reference.
 _Avoid_: Crash report, bug report, telemetry, Sentry event
 
 **Forced Deploy**:

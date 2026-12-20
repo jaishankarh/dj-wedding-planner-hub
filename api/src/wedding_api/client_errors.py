@@ -1,18 +1,21 @@
-"""Client error reports (Spec 0.2, ticket #149): `POST /api/client-errors`.
+"""Client error reports (Spec 0.2, ticket #149, as changed by the builder on 2026-12-20): `POST /api/client-errors`.
 
 The web app reports uncaught errors, unhandled promise rejections and CSP violations here, so a
-screen that breaks on a relative's phone leaves a trace. Public (in the route policy's `PUBLIC`
-list): Guests and signed-out screens report too. It never reads anything back.
+screen that breaks on a relative's phone leaves a trace detailed enough to fix it. Public (in the
+route policy's `PUBLIC` list): Guests and signed-out screens report too. It never reads anything back.
 
 The body is allow-listed: `kind`, `app`, `screen` (a name from the web app's route table,
-`web/src/screens.json`), `release`, `request_id` (the last API call's), `error_type` and at most
-20 `frames` of `file`, `line` and `column` in the app's own bundle. Messages, addresses, queries
-and anything typed are never accepted: unknown fields are dropped, a screen or error type outside
-the allow-lists becomes `unknown` / `Other`, frames outside the bundle are dropped.
+`web/src/screens.json`), `path` (the address's path), `release`, `request_id` (the last API call's),
+`error_type`, `message`, `browser`, `os` and at most 50 `frames` (`file`, `line`, `column`,
+`function`; the app's own and third-party). Unknown fields are dropped, so form values and page
+text have nowhere to go. The logging module scrubs what is kept (ADR-021, amended 2026-12-20): the
+message through the pattern net (emails, phones, digit runs, tokens) then cut to 1,000 characters;
+the path and frame files with their query string and `#` fragment cut (Magic Link tokens and
+search text live there) before the net.
 
 Answers: `204` with no body; `429` over the limit (per client address, default 30 a minute,
 counted in `client_error_hits` like code request hits, only an HMAC of the address stored);
-`413` over 8 KB; `422` when malformed, never echoing the input. Each accepted report is one
+`413` over 16 KB; `422` when malformed, never echoing the input. Each accepted report is one
 `client error` line at error level, written as the `web` component under the report's Release and
 request ID, so Logs Insights finds it beside the API lines of the call that failed.
 """
@@ -38,46 +41,30 @@ from . import logs
 from .auth import client_address
 
 PATH = "/api/client-errors"
-MAX_BODY_BYTES = 8 * 1024
-MAX_FRAMES = 20
+MAX_BODY_BYTES = 16 * 1024
+MAX_FRAMES = logs.REPORTED_MAX_FRAMES
 RATE_WINDOW = timedelta(minutes=1)
 REPORTS_PER_MINUTE = 30
 
 # The web app's route table (web/src/screens.json); a test keeps the two the same.
 SCREENS = frozenset({"home", "sign-in", "status", "people", "my-access", "rsvp-access", "id-proofs", "unknown"})
-
-# JavaScript's own error types and the DOMException names a browser throws, plus the effective
-# directives a CSP violation names. Anything else is logged as `Other` (an app's own class name
-# could be anything, so it isn't trusted).
-ERROR_TYPES = frozenset(
-    {
-        "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError",
-        "AggregateError", "DOMException", "AbortError", "NotAllowedError", "NotFoundError", "NotSupportedError",
-        "NetworkError", "SecurityError", "QuotaExceededError", "InvalidStateError", "DataCloneError",
-        "TimeoutError", "NonError", "ApiError",
-        # CSP effective directives (kind csp_violation):
-        "default-src", "script-src", "script-src-elem", "script-src-attr", "style-src", "style-src-elem",
-        "style-src-attr", "img-src", "font-src", "connect-src", "media-src", "object-src", "frame-src",
-        "child-src", "worker-src", "manifest-src", "base-uri", "form-action", "frame-ancestors",
-        "trusted-types", "require-trusted-types-for",
-    }
-)
-OTHER_ERROR_TYPE = "Other"
-
-# A file in the app's own bundle: `assets/index-B3kZ9aQx.js` when built, `src/App.tsx` in dev.
-_OWN_FILE = re.compile(r"^(?!.*\.\.)(assets|src)/[A-Za-z0-9_][A-Za-z0-9_./-]{0,190}\.(js|mjs|jsx|ts|tsx)$")
 _RELEASE = re.compile(r"^([0-9a-f]{7,40}|[a-z][a-z0-9._-]{0,39})$")
 
 logs.register_field("kind", "enum")
 logs.register_field("app", "enum")
 logs.register_field("screen", "enum")
+logs.register_field("path", "reported_path")
+logs.register_field("message", "reported_message")
+logs.register_field("browser", "reported_label")
+logs.register_field("os", "reported_label")
 
 
 class Frame(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    file: str = Field(max_length=256)
+    file: str = Field(max_length=2048)
     line: StrictInt = Field(ge=0, le=10**8)
     column: StrictInt = Field(ge=0, le=10**8)
+    function: str | None = Field(default=None, max_length=200)
 
 
 class Report(BaseModel):
@@ -85,9 +72,13 @@ class Report(BaseModel):
     kind: Literal["error", "unhandled_rejection", "csp_violation"]  # `sync_failure` arrives with Spec 8.2
     app: Literal["web"]  # `coordinator` arrives with the Coordinator app
     screen: str = Field(max_length=64)
+    path: str = Field(default="", max_length=2048)
     release: str = Field(max_length=40)
     request_id: str | None = None
     error_type: str = Field(max_length=64)
+    message: str = Field(default="", max_length=MAX_BODY_BYTES)
+    browser: str = Field(default="", max_length=100)
+    os: str = Field(default="", max_length=100)
     frames: list[Frame] = Field(default_factory=list, max_length=MAX_FRAMES)
 
     @field_validator("release")
@@ -148,10 +139,7 @@ def client_errors_router(limiter: ReportLimiter) -> APIRouter:
         except (ValueError, ValidationError):  # json errors are ValueErrors; neither is echoed
             return _refuse(422, "invalid_request")
 
-        frames = [f.model_dump() for f in report.frames if _OWN_FILE.fullmatch(f.file)]
-        error = logs.ReportedError(
-            type=report.error_type if report.error_type in ERROR_TYPES else OTHER_ERROR_TYPE, frames=frames
-        )
+        error = logs.ReportedError(type=report.error_type, frames=[f.model_dump(exclude_none=True) for f in report.frames])
         request_id = report.request_id or logs.current_request_id()
         with logs.request_context(request_id), logs.reported_context(component=report.app, release=report.release):
             logs.event(
@@ -161,6 +149,10 @@ def client_errors_router(limiter: ReportLimiter) -> APIRouter:
                 kind=report.kind,
                 app=report.app,
                 screen=report.screen if report.screen in SCREENS else "unknown",
+                path=report.path,
+                message=report.message,
+                browser=report.browser,
+                os=report.os,
             )
         return Response(status_code=204)
 

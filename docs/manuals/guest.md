@@ -4,7 +4,7 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 ## "Something went wrong"
 
-**What it's for:** if a page of the wedding site breaks, it shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button. The site has already told the wedding's helpers that something broke, without anything you typed, your name or your link; the reference lets them find exactly what happened.
+**What it's for:** if a page of the wedding site breaks, it shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button. The site has already told the wedding's helpers what broke, on which page and which phone, without anything you typed into the page or your personal link; the reference lets them find exactly what happened.
 
 **Who sees it:** any Guest, on any page. Nothing to set up. (The message is in English for now; it will follow your chosen language later.)
 

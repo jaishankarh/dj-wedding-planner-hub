@@ -1,8 +1,10 @@
-"""Client error reports (Spec 0.2, ticket #149), through the HTTP API: `POST /api/client-errors`
-is public, takes an allow-listed body, answers nothing back and writes one scrubbed
-`client error` line with component `web`."""
+"""Client error reports (Spec 0.2, ticket #149 as changed on 2026-12-20), through the HTTP API:
+`POST /api/client-errors` is public, takes an allow-listed body, answers nothing back and writes
+one scrubbed `client error` line with component `web`: the message after the pattern net, the
+path without query or fragment, browser, OS and the full stack."""
 
 import json
+import secrets
 
 import pytest
 
@@ -11,6 +13,8 @@ from wedding_api import client_errors, logs
 from wedding_api.seed_data import KNOWN_SEED_GUEST
 from conftest import seed_details_in
 
+FAKE_LINK = "A1" + secrets.token_urlsafe(24)  # made at run time, so no credential-shaped literal is committed
+FAKE_JWT = ".".join("A1" + secrets.token_urlsafe(n) for n in (12, 24, 32))
 LAST_CALL = "3f2b8f0e-6c1d-4d7a-9c3e-1a2b3c4d5e6f"
 PATH = "/api/client-errors"
 
@@ -20,12 +24,16 @@ def report(**changes):
         "kind": "error",
         "app": "web",
         "screen": "people",
+        "path": "/people",
         "release": "dev-1a2b3c4",
         "request_id": LAST_CALL,
         "error_type": "TypeError",
+        "message": "Cannot read properties of undefined (reading 'household')",
+        "browser": "Chrome 126",
+        "os": "Android 14",
         "frames": [
-            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345},
-            {"file": "src/People.tsx", "line": 88, "column": 12},
+            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345, "function": "RsvpForm"},
+            {"file": "https://127.0.0.1:5173/node_modules/.vite/deps/react-dom_client.js", "line": 88, "column": 12},
         ],
     }
     body.update(changes)
@@ -55,12 +63,14 @@ def test_a_report_without_sign_in_is_written_as_one_web_error_line(client):
     assert line["level"] == "error"
     assert (line["component"], line["release"], line["environment"]) == ("web", "dev-1a2b3c4", "dev")
     assert line["request_id"] == LAST_CALL
-    assert (line["kind"], line["app"], line["screen"]) == ("error", "web", "people")
+    assert (line["kind"], line["app"], line["screen"], line["path"]) == ("error", "web", "people", "/people")
+    assert line["message"] == "Cannot read properties of undefined (reading 'household')"
+    assert (line["browser"], line["os"]) == ("Chrome 126", "Android 14")
     assert line["exception"] == {
         "type": "TypeError",
         "frames": [
-            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345},
-            {"file": "src/People.tsx", "line": 88, "column": 12},
+            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345, "function": "RsvpForm"},
+            {"file": "https://127.0.0.1:5173/node_modules/.vite/deps/react-dom_client.js", "line": 88, "column": 12},
         ],
     }
     # The call's own request line stays the API's, under its own request ID.
@@ -87,13 +97,57 @@ def test_a_report_without_a_last_request_is_logged_under_the_reports_own_call(cl
 
 
 def test_unknown_fields_are_dropped(client):
-    planted = report(message="Cannot read name of Priya Testwani", url="https://x.example/r/abc?email=a@b.c", stack="at x", form={"name": "Priya"})
+    planted = report(url="https://x.example/r/abc?email=a@b.c", page_text="Priya Testwani", form={"name": "Priya"}, query="q=Priya")
     with logs.capture() as lines:
         assert post(client, planted).status_code == 204
 
     [line] = client_error_lines(lines)
-    assert not {"message", "url", "stack", "form"} & set(line)
+    assert not {"url", "page_text", "form", "query"} & set(line)
     assert "Priya" not in json.dumps(lines)
+
+
+def test_the_path_is_logged_without_its_query_or_fragment(client):
+    with logs.capture() as lines:
+        post(client, report(path=f"/r/welcome?q=priya#{FAKE_LINK}"))
+        post(client, report(path="/r/welcome#t=abc"))
+
+    assert [line["path"] for line in client_error_lines(lines)] == ["/r/welcome", "/r/welcome"]
+    assert FAKE_LINK not in json.dumps(lines) and "priya" not in json.dumps(lines)
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        KNOWN_SEED_GUEST["email"],
+        KNOWN_SEED_GUEST["phone"],
+        FAKE_LINK,  # shaped like a Magic Link or Session token
+        FAKE_JWT,
+    ],
+)
+def test_an_email_phone_or_token_in_a_message_never_reaches_the_log_line(client, secret):
+    with logs.capture() as lines:
+        post(
+            client,
+            report(
+                message=f"Failed to load /r/{secret} for {secret}",
+                frames=[{"file": f"https://cdn.example/{secret}.js?k={secret}", "line": 1, "column": 1, "function": secret}],
+                browser=secret,
+                os=secret,
+            ),
+        )
+
+    [line] = client_error_lines(lines)
+    assert line["message"].startswith("Failed to load ") and line["message"].endswith("[masked]")
+    assert secret.lower() not in json.dumps(lines).lower()
+    assert not seed_details_in(json.dumps(lines))
+
+
+def test_a_long_message_is_cut_to_1000_characters_after_the_scrub(client):
+    with logs.capture() as lines:
+        post(client, report(message=KNOWN_SEED_GUEST["email"] + " " + "y" * 3000))
+
+    [line] = client_error_lines(lines)
+    assert line["message"].startswith("[masked] yyy") and len(line["message"]) == 1000
 
 
 def test_a_screen_not_in_the_web_apps_route_table_is_logged_as_unknown(client):
@@ -102,35 +156,30 @@ def test_a_screen_not_in_the_web_apps_route_table_is_logged_as_unknown(client):
     assert client_error_lines(lines)[0]["screen"] == "unknown"
 
 
-def test_an_error_type_outside_the_allow_list_is_logged_as_other(client):
+def test_every_frame_of_the_stack_is_kept_up_to_fifty(client):
+    frames = [{"file": "https://cdn.example/lib.js", "line": n, "column": 1} for n in range(60)]
     with logs.capture() as lines:
-        assert post(client, report(error_type="PriyaTestwani")).status_code == 204
-    assert client_error_lines(lines)[0]["exception"]["type"] == "Other"
-
-
-def test_frames_outside_the_apps_bundle_are_dropped(client):
-    frames = [
-        {"file": "src/App.tsx", "line": 3, "column": 4},
-        {"file": "chrome-extension/inject.js?x=1", "line": 1, "column": 1},
-        {"file": "https://other.example/evil.js", "line": 1, "column": 1},
-    ]
-    with logs.capture() as lines:
-        assert post(client, report(frames=frames)).status_code == 204
-    assert client_error_lines(lines)[0]["exception"]["frames"] == [{"file": "src/App.tsx", "line": 3, "column": 4}]
+        assert post(client, report(frames=frames[:50])).status_code == 204
+        assert post(client, report(frames=frames)).status_code == 422
+    assert len(client_error_lines(lines)[0]["exception"]["frames"]) == 50
 
 
 def test_the_known_seed_guest_planted_in_every_field_never_reaches_a_log_line(client):
+    """Names and addresses can't be recognised in free text (ADR-021, 2026-12-20), so the message,
+    path, browser, OS and frames get only what the pattern net catches (emails, phones, tokens);
+    every other field gets every detail and must drop or refuse it."""
     guest = KNOWN_SEED_GUEST
-    details = [guest["name"], guest["email"], guest["phone"], guest["address"], guest["name"].lower(), guest["email"].upper()]
+    every = [guest["name"], guest["email"], guest["phone"], guest["address"], guest["name"].lower(), guest["email"].upper()]
+    detectable = [guest["email"], guest["phone"], guest["email"].upper(), "+919000000001"]
+    free_text = ("path", "message", "browser", "os")
     with logs.capture() as lines:
-        for detail in details:
-            planted = {
-                key: detail
-                for key in ("kind", "app", "screen", "release", "request_id", "error_type", "message", "url", "query", "typed")
-            }
+        for detail in every:
+            planted = {key: detail for key in ("kind", "app", "screen", "release", "request_id", "error_type", "url", "query", "typed")}
             post(client, planted)
-            post(client, report(screen=detail, error_type=detail, frames=[{"file": detail, "line": 1, "column": 1}], message=detail))
-            post(client, report(frames=[{"file": f"src/{detail}.tsx", "line": 1, "column": 1}]))
+            post(client, report(**{key: detail for key in ("screen", "error_type", "url", "query", "typed", "form")}))
+        for detail in detectable:
+            post(client, report(**{key: detail for key in free_text}, frames=[{"file": detail, "line": 1, "column": 1, "function": detail}]))
+            post(client, report(path=f"/r/x?email={detail}#{detail}"))
 
     written = json.dumps(lines)
     assert seed_details_in(written) == []
@@ -147,7 +196,8 @@ def test_the_known_seed_guest_planted_in_every_field_never_reaches_a_log_line(cl
         json.dumps(report(request_id="priya.testwani@seed.invalid")),
         json.dumps(report(release="Priya Testwani")),
         json.dumps(report(frames=[{"file": "src/App.tsx", "line": "x", "column": 1}])),
-        json.dumps(report(frames=[{"file": "src/App.tsx", "line": 1, "column": 1}] * 21)),
+        json.dumps(report(frames=[{"file": "src/App.tsx", "line": 1, "column": 1}] * 51)),
+        json.dumps(report(message=["Priya Testwani"])),
         json.dumps({k: v for k, v in report().items() if k != "kind"}),
     ],
 )
@@ -161,8 +211,8 @@ def test_a_malformed_report_is_refused_with_no_echo(client, body):
     assert "Priya" not in json.dumps(lines)
 
 
-def test_a_report_over_8_kb_is_refused_with_no_echo(client):
-    big = json.dumps(report(padding="Priya Testwani " * 600)).encode()
+def test_a_report_over_16_kb_is_refused_with_no_echo(client):
+    big = json.dumps(report(padding="Priya Testwani " * 1200)).encode()
     assert len(big) > client_errors.MAX_BODY_BYTES
     with logs.capture() as lines:
         response = post(client, big)
@@ -203,7 +253,7 @@ def test_a_report_answers_204_with_no_body_for_every_caller(make_client, caller)
     c = make_client()
     headers = {}
     if caller == "with a link token":
-        headers["X-Link-Token"] = "Zx9" * 15
+        headers["X-Link-Token"] = FAKE_LINK
     elif caller != "signed out":
         sign_in_as(c, caller)
     response = post(c, report(), **headers)

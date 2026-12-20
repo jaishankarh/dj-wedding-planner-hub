@@ -44,16 +44,16 @@ Someone sends an 8-character reference (such as `3f2b8f0e`) from a **Something w
 1. **CloudWatch → Logs Insights**, Mumbai. Select `/aws/lambda/wedding-<env>-api` (and `…-ops` if a deploy or job might be involved), a time range around when it happened, and run:
 
    ```
-   fields @timestamp, component, level, event, kind, screen, release, route, status, exception.type
+   fields @timestamp, component, level, event, kind, screen, path, message, browser, os, release, route, status, exception.type
    | filter request_id like /^3f2b8f0e/
    | sort @timestamp asc
    ```
 
-2. Read it: the `client error` line says what broke (`kind`: `error`, `unhandled_rejection` or `csp_violation`), on which `screen` (a name, never the address), in which `release` of the web app, and `exception.type` plus `exception.frames` (file, line and column in the built bundle `assets/index-….js`). Any lines before it with the same request ID are the API call the screen made just before (its `route` and `status`).
+2. Read it: the `client error` line says what broke (`kind`: `error`, `unhandled_rejection` or `csp_violation`; `message`, scrubbed of emails, phones and tokens), on which `screen` and `path` (never the query string or `#` fragment), on which `browser` and `os`, in which `release` of the web app, and `exception.type` plus `exception.frames` (file, line, column and function; the app's own in the built bundle `assets/index-….js`, third-party ones as full addresses). Any lines before it with the same request ID are the API call the screen made just before (its `route` and `status`).
 3. **Many people at once?** `filter event = "client error" | stats count(*) by screen, release, kind, exception.type` over the last hour. One screen and one Release failing for everyone points at a deploy: consider [Roll back a bad release](#roll-back-a-bad-release).
 4. **No line found?** Reports are limited to 30 a minute per client address (more answer `429`, and a page sends at most 10), and a phone that was offline sends nothing. Ask for the time and the screen and look for `client error` lines then.
 
-A frame's line and column point into the minified bundle of that Release: build the same commit (`npm --prefix web run build`) to read the code there. Names, messages and addresses are never in these lines by design; look the person up in the app.
+A frame's line and column point into the minified bundle of that Release: build the same commit with source maps (`npm --prefix web run build -- --sourcemap`) to read the code there. A message may happen to contain a name (the scrubber can't recognise names; ADR-021 amendment): don't copy it anywhere outside the logs, and look the person up in the app.
 
 ## Turn a Hot Period on or off
 

@@ -300,7 +300,7 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 ## "Something went wrong"
 
-**What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own, without anything you typed, your name or the page's address; the reference is how the builder finds that report and the server calls just before it.
+**What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.
 
 **Who sees it:** anyone, on any screen, signed in or not. Nothing to set up.
 

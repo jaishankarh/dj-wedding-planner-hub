@@ -5,6 +5,7 @@
 
 import json
 import logging
+import secrets
 import uuid
 
 import pytest
@@ -12,6 +13,7 @@ import pytest
 from wedding_api import logs
 
 MASK = logs.MASK
+FAKE_LINK = "A1" + secrets.token_urlsafe(24)  # made at run time: no credential-shaped literal in the repo
 USER = uuid.UUID("0b5c9a1e-3c52-4b7e-9a57-0d2f6c8e1a40")
 
 
@@ -257,15 +259,14 @@ def test_a_reported_line_masks_a_component_or_release_of_the_wrong_shape(lines):
     assert (line["component"], line["release"]) == (MASK, MASK)
 
 
-def test_a_reported_error_keeps_only_its_type_and_bundle_frames(lines):
+def test_a_reported_error_keeps_its_frames_with_queries_fragments_and_personal_data_cut(lines):
     error = logs.ReportedError(
         type="TypeError",
         frames=[
-            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345},
-            {"file": "src/RsvpForm.tsx", "line": 88, "column": 12},
-            {"file": "Priya Testwani lives at 12 Invented Lane", "line": 3, "column": 4},
-            {"file": "assets/../../etc/passwd.js", "line": 5, "column": 6},
-            {"file": "src/x.tsx", "line": "9000000001", "column": -1},
+            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345, "function": "RsvpForm"},
+            {"file": "https://cdn.example/lib.js?v=3#x", "line": 88, "column": 12},
+            {"file": f"src/r/{FAKE_LINK}.tsx#t={FAKE_LINK}", "line": 3, "column": 4},
+            {"file": "src/x.tsx", "line": "9000000001", "column": -1, "function": "send to priya.testwani@seed.invalid"},
         ],
     )
     logs.event("signed in", level="error", exc=error, user=USER)
@@ -274,13 +275,26 @@ def test_a_reported_error_keeps_only_its_type_and_bundle_frames(lines):
     assert line["exception"] == {
         "type": "TypeError",
         "frames": [
-            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345},
-            {"file": "src/RsvpForm.tsx", "line": 88, "column": 12},
-            {"file": MASK, "line": 3, "column": 4},
-            {"file": MASK, "line": 5, "column": 6},
-            {"file": "src/x.tsx", "line": MASK, "column": MASK},
+            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345, "function": "RsvpForm"},
+            {"file": "https://cdn.example/lib.js", "line": 88, "column": 12},
+            {"file": f"src/r/{MASK}.tsx", "line": 3, "column": 4},
+            {"file": "src/x.tsx", "line": MASK, "column": MASK, "function": f"send to {MASK}"},
         ],
     }
+
+
+def test_reported_text_kinds_net_first_then_cap(lines):
+    logs.register_field("test_reported_message", "reported_message")
+    logs.register_field("test_reported_path", "reported_path")
+    message = "Cannot read priya.testwani@seed.invalid " + "x" * 2000
+    logs.event("signed in", test_reported_message=message, test_reported_path=f"/r/abc?q=Priya#{FAKE_LINK}")
+
+    [line] = lines
+    assert line["test_reported_message"].startswith(f"Cannot read {MASK} xxx")
+    assert len(line["test_reported_message"]) == 1000
+    assert line["test_reported_path"] == "/r/abc"
+    for name in ("test_reported_message", "test_reported_path"):
+        logs.FIELDS.pop(name)
 
 
 @pytest.mark.parametrize("given", ["Priya Testwani", "priya.testwani@seed.invalid", "+91 90000 00001", "Type Error"])
@@ -290,8 +304,8 @@ def test_a_reported_error_type_of_the_wrong_shape_is_masked(lines, given):
     assert lines[0]["exception"] == {"type": MASK, "frames": []}
 
 
-def test_a_reported_error_keeps_at_most_twenty_frames(lines):
-    frames = [{"file": "src/App.tsx", "line": n, "column": 1} for n in range(30)]
+def test_a_reported_error_keeps_at_most_fifty_frames(lines):
+    frames = [{"file": "src/App.tsx", "line": n, "column": 1} for n in range(80)]
     logs.event("signed in", exc=logs.ReportedError(type="Error", frames=frames), user=USER)
 
-    assert [f["line"] for f in lines[0]["exception"]["frames"]] == list(range(20))
+    assert [f["line"] for f in lines[0]["exception"]["frames"]] == list(range(50))
