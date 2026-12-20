@@ -370,12 +370,14 @@ def ready_assets(conn: sa.Connection, storage, ceremony_ids, language: str | Non
 
     Order: the asset Shared by default for `language` (any-language when `language` is None) first, then
     any-language assets, then the rest, each group by position. Every requested Ceremony is a key (an empty
-    list when it has none). Each asset has codes only: id, ceremony_id, kind, language, content_type, size, address.
+    list when it has none), keyed exactly as given (text or UUID). Each asset has codes only: id, ceremony_id, kind, language, content_type, size, address.
     """
     ceremony_ids = list(ceremony_ids)
     result: dict = {c: [] for c in ceremony_ids}
     if not ceremony_ids:
         return result
+    # Callers may hold ids as text or as UUIDs; the answer is keyed exactly as they asked.
+    asked = {uuid.UUID(str(c)): c for c in ceremony_ids}
     rows = conn.execute(
         sa.text(
             "SELECT id, ceremony_id, kind, language, content_type, size_bytes, storage_key FROM ceremony_assets"
@@ -383,10 +385,10 @@ def ready_assets(conn: sa.Connection, storage, ceremony_ids, language: str | Non
             " ORDER BY CASE WHEN shared_by_default AND COALESCE(language, 'any') = COALESCE(:lang, 'any') THEN 0"
             " WHEN language IS NULL THEN 1 ELSE 2 END, position, uploaded_at, id"
         ),
-        {"ids": ceremony_ids, "lang": language},
+        {"ids": list(asked), "lang": language},
     ).all()
     for row in rows:
-        result[row.ceremony_id].append(
+        result[asked[row.ceremony_id]].append(
             {
                 "id": str(row.id),
                 "ceremony_id": str(row.ceremony_id),

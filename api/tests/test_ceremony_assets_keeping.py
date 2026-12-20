@@ -481,3 +481,22 @@ def test_the_new_endpoints_are_wedding_level_and_take_no_household_id():
         "/order", "/{asset_id}", "/{asset_id}/shared-by-default", "/{asset_id}/retire", "/{asset_id}/restore", "/{asset_id}/delete-file",
     }
     assert not any("household" in p.lower() for p in paths)
+
+
+def test_the_read_interface_takes_ceremony_ids_as_text_or_uuid_and_answers_with_the_same_keys(admin, dev_db):
+    """Later specs may hold Ceremony ids as text (the API returns them so); the answer is keyed as asked."""
+    import uuid as uuid_module
+
+    from sqlalchemy import create_engine
+
+    asset_id = card(admin, label="any-text")["id"]
+    engine = create_engine(dev_db)
+    try:
+        with engine.connect() as conn:
+            storage = admin.app.state.providers.storage
+            as_text = ready_assets(conn, storage, [MEHENDI])
+            as_uuid = ready_assets(conn, storage, [uuid_module.UUID(MEHENDI)])
+    finally:
+        engine.dispose()
+    assert asset_id in [a["id"] for a in as_text[MEHENDI]]
+    assert [a["id"] for a in as_text[MEHENDI]] == [a["id"] for a in as_uuid[uuid_module.UUID(MEHENDI)]]
