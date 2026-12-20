@@ -152,6 +152,24 @@ def first_ceremony_date(conn: sa.Connection) -> date | None:
     return conn.execute(sa.text("SELECT min(date) FROM ceremonies WHERE removed_at IS NULL")).scalar()
 
 
+def day_of(conn: sa.Connection, ceremony_id, lock: bool = False):
+    """One Ceremony's id, name, date and removed_at, removed or not, for modules that follow its day
+    (Ceremony Hot Periods). `lock` holds its row until the transaction ends."""
+    sql = "SELECT id, name, date, removed_at FROM ceremonies WHERE id = :id" + (" FOR UPDATE" if lock else "")
+    return conn.execute(sa.text(sql), {"id": ceremony_id}).one_or_none()
+
+
+def dated_days(conn: sa.Connection) -> list:
+    """Every dated Ceremony that isn't removed: id, name, date."""
+    return conn.execute(sa.text("SELECT id, name, date FROM ceremonies WHERE date IS NOT NULL AND removed_at IS NULL")).all()
+
+
+def name_sql(column: str) -> str:
+    """A SQL expression for the name of the Ceremony whose id is in `column` (null if none), so another
+    module can show a Ceremony's name without querying the Ceremony tables itself."""
+    return f"(SELECT c.name FROM ceremonies c WHERE c.id = {column})"
+
+
 def is_dated(conn: sa.Connection, ceremony_id) -> bool:
     row = _row(conn, ceremony_id)
     return row is not None and row.date is not None

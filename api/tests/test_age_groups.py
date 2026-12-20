@@ -93,6 +93,7 @@ def test_with_no_ceremony_or_only_date_to_be_announced_the_reference_date_is_tod
     with engine.connect() as conn:
         assert first_ceremony_date(conn, TODAY) == TODAY
     query(dev_db, "DELETE FROM schedule_changes")
+    query(dev_db, "DELETE FROM hot_periods WHERE ceremony_id IS NOT NULL")  # Ceremony days' Hot Periods (#193)
     query(dev_db, "DELETE FROM ceremonies")
     with engine.connect() as conn:
         assert first_ceremony_date(conn, TODAY) == TODAY
