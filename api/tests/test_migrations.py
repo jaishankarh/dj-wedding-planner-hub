@@ -219,7 +219,7 @@ def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_r
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0012")
+    command.upgrade(alembic_config(engine, "dev"), "0013")
     query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
 
     assert ops.main(["migrate"]) == 0
@@ -241,7 +241,7 @@ def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_r
     ):
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, insert.format(kind=kind, guest=guest, hash=digest))
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0013")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0014")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()
@@ -255,7 +255,7 @@ def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_prev
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0013")
+    command.upgrade(alembic_config(engine, "dev"), "0014")
     query(empty_db, "INSERT INTO code_request_hits (scope, key_hash, hit_at) VALUES ('client', 'h', now())")
 
     assert ops.main(["migrate"]) == 0
@@ -268,7 +268,7 @@ def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_prev
     query(app, "INSERT INTO client_error_hits (key_hash, hit_at) VALUES ('h', now())")
     query(app, "DELETE FROM client_error_hits WHERE hit_at < now() - interval '1 minute'")
     assert query(app, "SELECT count(*) FROM client_error_hits") == [(1,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0014")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0015")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()

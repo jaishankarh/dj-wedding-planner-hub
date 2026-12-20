@@ -186,7 +186,7 @@ def test_the_change_freeze_does_not_apply_to_staging():
 
 def test_production_steps_migrate_and_never_reset_and_seed():
     assert plan(production())["steps"] == [
-        "build-image", "build-web", "apply-infra", "migrate", "ensure-super-admin", "switch-api", "publish-web", "smoke",
+        "build-image", "build-web", "apply-infra", "migrate", "ensure-super-admin", "translate-catalogue", "switch-api", "publish-web", "smoke",
     ]
 
 
@@ -196,7 +196,7 @@ def test_staging_kinds_reset_and_seed_instead_of_migrating(kind):
     assert result["decision"] == "go"
     assert result["environment"] == "staging"
     assert result["steps"] == [
-        "build-image", "build-web", "apply-infra", "reset-and-seed", "ensure-super-admin", "switch-api", "publish-web", "smoke",
+        "build-image", "build-web", "apply-infra", "reset-and-seed", "ensure-super-admin", "translate-catalogue", "switch-api", "publish-web", "smoke",
     ]
 
 
@@ -383,6 +383,24 @@ def test_a_rollback_skips_migrations_and_the_super_admin_step():
     steps = plan(production(database_revision_known=False, production_image_exists=True))["steps"]
     assert "skip-migrations-rollback" in steps
     assert "ensure-super-admin" not in steps
+
+
+def test_a_rollback_skips_the_catalogue_sync():
+    # The older Release's keys were kept (retired, never deleted), so it finds its text as it is.
+    steps = plan(production(database_revision_known=False, production_image_exists=True))["steps"]
+    assert "translate-catalogue" not in steps
+
+
+@pytest.mark.parametrize("case", ["production", "main-to-staging", "branch-to-staging", "production-backup"])
+def test_the_catalogue_is_translated_after_the_database_step_and_before_the_new_api_goes_live(case):
+    if case == "production":
+        steps = plan(production())["steps"]
+    elif case == "production-backup":
+        steps = plan(production(pending_migrations=[{"revision": "0010", "phase": "expand"}], database_revision="0009"))["steps"]
+    else:
+        steps = plan(staging(case))["steps"]
+    database = max(steps.index(s) for s in ("migrate", "reset-and-seed") if s in steps)
+    assert database < steps.index("translate-catalogue") < steps.index("switch-api")
 
 
 # The run summary (#104): the deploy workflows write `wedding-deploy-plan --summary plan.json`

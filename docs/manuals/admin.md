@@ -211,3 +211,28 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"That date has already passed. Check the year."*: dates must be today or later.
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
+
+## Correcting a translation
+
+**What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.
+
+**Who can:** anyone holding **Edit Translations**: every Admin, Inviter and Coordinator by default (the Super Admin can take it away). Privacy Notice and consent wording is marked **Legal wording** and needs **Edit Legal Translations** as well; without it you see that wording but can't change it.
+
+**Steps:**
+
+1. On the home screen, tap **Translations**.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
+4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
+5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.
+6. **Earlier wordings**, at the bottom, shows who changed what and when, so the family can settle a disagreement about wording.
+
+**Placeholders.** Words in braces, such as `{guest_name}` or `{ceremony}`, are filled in with each Guest's name, a Ceremony or a date. Keep every one exactly as it is in the English (you may move it within the sentence). Never translate the word inside the braces.
+
+**If it goes wrong:**
+
+- *"Not saved: keep every placeholder exactly as in the English: {guest_name}."* You removed or changed a placeholder. Put it back exactly as listed and save again. Nothing was changed.
+- *"Not saved: type the wording first."* The box was empty.
+- *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
+- *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
+- A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).

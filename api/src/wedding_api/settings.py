@@ -17,7 +17,9 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation")  # see providers/registry.py
+# Each kind's choice outside dev when none is given (dev always defaults to "fake").
+PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google"}
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
@@ -36,7 +38,7 @@ class Settings:
     release: str
     database_url: str | None
     migrator_database_url: str | None
-    providers: dict[str, str] = field(default_factory=dict)  # kind -> "fake" | "aws"
+    providers: dict[str, str] = field(default_factory=dict)  # kind -> "fake" | "aws" | "google"
     private_bucket: str | None = None
     public_bucket: str | None = None
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
@@ -66,6 +68,10 @@ class Settings:
     family_mailbox: str | None = None
     email_allow_list: tuple[str, ...] = ()
     seed_size: str = "standard"
+    # Google Cloud Translation (Spec 4.2, #166), staging and production only, from SSM: the
+    # project id and the service account's JSON key (`/wedding/<env>/google-translation-key`).
+    google_project_id: str | None = None
+    google_translation_key: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -95,7 +101,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         database_url=database_url,
         migrator_database_url=migrator_url,
         providers={
-            kind: env.get(f"{kind.upper()}_PROVIDER") or ("fake" if app_env == "dev" else "aws")
+            kind: env.get(f"{kind.upper()}_PROVIDER") or ("fake" if app_env == "dev" else PROVIDER_DEFAULTS[kind])
             for kind in PROVIDER_KINDS
         },
         private_bucket=env.get("PRIVATE_BUCKET") or None,
@@ -118,6 +124,8 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         family_mailbox=(env.get("FAMILY_MAILBOX") or "").strip() or None,
         email_allow_list=tuple(a.strip() for a in (env.get("EMAIL_ALLOW_LIST") or "").split(",") if a.strip()),
         seed_size=seed_size,
+        google_project_id=(env.get("GOOGLE_PROJECT_ID") or "").strip() or None,
+        google_translation_key=env.get("GOOGLE_TRANSLATION_KEY") or None,
     )
 
 

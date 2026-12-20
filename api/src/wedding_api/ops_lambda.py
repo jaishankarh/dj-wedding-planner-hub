@@ -1,7 +1,7 @@
 """The ops function's Lambda handler (Spec 0.1, #70).
 
 A deploy workflow invokes the ops function with {"command": "migrate" | "seed" |
-"reset-and-seed" | "ensure-super-admin" | "sign-out-person" (with "email")}, so migrations and the staging reset run inside AWS with the
+"reset-and-seed" | "ensure-super-admin" | "translate-catalogue" | "sign-out-person" (with "email")}, so migrations and the staging reset run inside AWS with the
 migrator credential and no database owner credential reaches a GitHub runner
 (ADR-020). The function's image is the API's; its image command is
 `wedding_api.ops_lambda.handler` (infra/modules/app, `ops_image_command`).

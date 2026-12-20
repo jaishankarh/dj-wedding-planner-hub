@@ -3,6 +3,7 @@ import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
+import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { Home } from "./Home";
 import { IdProofs } from "./IdProofs";
 import { LinkLanding } from "./LinkLanding";
@@ -16,6 +17,7 @@ import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { ErrorBoundary } from "./SomethingWentWrong";
+import { Translations } from "./Translations";
 import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
@@ -34,6 +36,9 @@ const SCREENS: Record<string, () => ReactNode> = {
   overrides: () => <Overrides />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
+  translations: () => <Translations />,
+  // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
+  "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };
 
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */

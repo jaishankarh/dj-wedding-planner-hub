@@ -17,7 +17,7 @@ Usage errors (bad plan, missing settings, unknown steps) exit 2. --dry-run print
 each step would do and touches nothing (no commands, no files, no AWS).
 
 The web half (#102): build-web, publish-web. The API half (#103): build-image,
-apply-infra, reset-and-seed / migrate / skip-migrations-rollback, ensure-super-admin,
+apply-infra, reset-and-seed / migrate / skip-migrations-rollback, ensure-super-admin, translate-catalogue,
 switch-api, smoke. tofu, docker and npm run as subprocesses (the `Commands` seam); AWS
 calls go through the `Cloud` protocol (deploy_aws.Boto3Cloud in a deploy, FakeCloud in
 tests). The runner reads no database credential: database work is an invocation of the
@@ -639,6 +639,7 @@ STEPS: dict[str, Step] = {
     "migrate": _ops_step("migrate"),
     "skip-migrations-rollback": Step(needs=(), describe=describe_skip_migrations, execute=skip_migrations),
     "ensure-super-admin": _ops_step("ensure-super-admin"),
+    "translate-catalogue": _ops_step("translate-catalogue"),
     "switch-api": Step(needs=("state_bucket",), describe=describe_switch_api, execute=switch_api),
     "publish-web": Step(needs=("web_bucket", "distribution_id"), describe=describe_publish_web, execute=publish_web),
     "smoke": Step(needs=("base_url",), describe=describe_smoke, execute=smoke),

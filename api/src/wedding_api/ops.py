@@ -14,6 +14,10 @@ the API function doesn't).
                                  both say dev or staging (and agree); a brand-new
                                  database (nothing in public, so no marker) is set
                                  up instead, in dev or staging only
+    wedding-ops translate-catalogue
+                                 machine-translate new and changed Catalogue strings into
+                                 kn, ta and hi (Spec 4.2); idempotent; a provider failure
+                                 leaves strings pending and still succeeds; reports counts
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
@@ -200,6 +204,13 @@ def issue_link(engine: sa.Engine, app_env: str, settings: Settings | None = None
     origin = (settings.app_origin or DEV_APP_ORIGIN).rstrip("/")
     kind = "guest" if guest_id else "household"
     return {"command": "issue-link", "result": "issued", "kind": kind, "link": f"{origin}/{kind[0]}#{token}"}
+def translate_catalogue(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    """The catalogue sync, with the configured translator (the fake in dev, Google elsewhere)."""
+    from . import translations
+    from .providers.registry import build_translator
+
+    report = translations.sync_catalogue(engine, build_translator(settings or load_settings()))
+    return {"command": "translate-catalogue", "result": "synced", **report}
 
 
 COMMANDS = {
@@ -209,6 +220,7 @@ COMMANDS = {
     "ensure-super-admin": ensure_super_admin,
     "sign-out-person": sign_out_person,
     "issue-link": issue_link,
+    "translate-catalogue": translate_catalogue,
 }
 CLI_ONLY = frozenset({"issue-link"})  # never through the ops function (it runs only in staging and production)
 

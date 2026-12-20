@@ -86,6 +86,12 @@ Every value the Super Admin can override, listed once with its plain-English lab
 **Enter RSVPs**:
 The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
 
+**Edit Translations**:
+The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on the translation edit screen. Every Admin, Inviter and Coordinator holds it by default; the Super Admin chooses which Roles do, and grants it to anyone else.
+
+**Edit Legal Translations**:
+The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A change is a new wording version.
+
 **Enter RSVPs Request**:
 An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
 _Avoid_: access request, permission request
@@ -137,6 +143,14 @@ _Avoid_: Medium, method
 
 **Preferred Language**:
 The language a Household reads best: English, Kannada, Tamil or Hindi. Its Household Link, Guest Links and the messages sent to it use that language; anyone on the link can switch it. Staff screens are English only.
+
+**Catalogue**:
+The English source of every fixed Guest-facing string (labels, help, errors, message templates), each with a key, a note on where it appears and named placeholders for anything that comes from data. Guest pages and Guest messages take their words only from it; each string is machine-translated once into Kannada, Tamil and Hindi, and shows in English until it is.
+_Avoid_: String table, locale file, i18n file
+
+**Translation Correction**:
+A staff member's fix to the machine translation of one string in one language. It wins over the machine translation, survives later re-translation, is flagged for a second look if the English later changes, and can be put back to the machine translation. Every correction is kept with who made it and when.
+_Avoid_: Override, manual translation, review
 
 **Preferred Channel**:
 The Channel a Household is best reached on; the default suggestion when sending.

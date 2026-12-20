@@ -1,6 +1,7 @@
 """ADR-012: domain code never imports a provider SDK. Only the AWS adapter
-module (and settings, which reads SSM at cold start) may, plus the deploy
-runner's AWS adapter, which the app never imports."""
+module and the Google Cloud Translation adapter (and settings, which reads SSM
+at cold start) may, plus the deploy runner's AWS adapter, which the app never
+imports."""
 
 import ast
 from pathlib import Path
@@ -11,6 +12,7 @@ PACKAGE = Path(wedding_api.__file__).parent
 PROVIDER_SDKS = {"boto3", "botocore", "aiobotocore", "google", "googleapiclient", "anthropic", "openai", "sendgrid"}
 ALLOWED = {
     "providers/aws.py",
+    "providers/google.py",  # Google Cloud Translation (Spec 4.2, #166): google-auth for the token
     "settings.py",
     "deploy_aws.py",  # deploy tooling's AWS adapter (wedding-deploy-run), never imported by the app
 }

@@ -209,6 +209,27 @@ The Error Alarms (see [logging and alarms](features/logging-and-alarms.md#error-
 4. Test staging's alarm with the steps in [RUNBOOK → Error Alarms](../RUNBOOK.md#error-alarms).
 
 To change recipients edit the variable and deploy again. The `tofu-plan` job on pull requests reads the same variable.
+### Google Cloud Translation
+
+Guest pages and messages are machine-translated into Kannada, Tamil and Hindi by Google Cloud Translation (Spec 4.2, #166). Until this is done the API still starts (the stack writes the placeholder project id `unset`), every catalogue sync leaves strings pending, and Guests see English. Someone with the wedding's Google account, once per wedding (one project serves staging and production, or make one per Environment):
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (e.g. `wedding-translation`) and note its **project id**. Attach a billing account (the Translation API needs one; this wedding's few hundred strings cost a few rupees).
+2. **APIs & Services → Library → Cloud Translation API → Enable.**
+3. **IAM & Admin → Service accounts → Create service account** (e.g. `wedding-translator`), and give it **only** the role **Cloud Translation API User** (`roles/cloudtranslate.user`). No other role.
+4. On that account, **Keys → Add key → Create new key → JSON**. The file downloads once: it is the secret. Never paste it into chat, an issue or the repo; delete the download when step 5 is done.
+5. In AWS SSM Parameter Store (Mumbai), for each Environment (`<env>` is `staging` or `production`):
+
+    | Parameter | Type | Value |
+    | :-- | :-- | :-- |
+    | `/wedding/<env>/google-project-id` | String (the stack created it with `unset`) | the project id; **Edit**, replace `unset` |
+    | `/wedding/<env>/google-translation-key` | **SecureString** | the whole JSON key file's contents |
+    | `/wedding/<env>/ops/google-project-id` | String (created by the stack) | the same project id |
+    | `/wedding/<env>/ops/google-translation-key` | **SecureString** | the same JSON key |
+
+    The ops function reads only `ops/` and runs the catalogue sync on every deploy, so both copies are needed. OpenTofu never overwrites the project id once set, and never declares the key (`infra/modules/parameters`).
+6. Deploy (push to `main` for staging, or run Deploy branch to staging): the deploy's `translate-catalogue` step translates every string. Open a Guest page with `?lang=kn` on staging to check. If strings stay English, see the [RUNBOOK](../RUNBOOK.md#guest-pages-stay-in-english).
+
+Once the project id is a real one, the API **refuses to start** without `google-translation-key` (or with a value that isn't a service account JSON key), naming the setting, never the value. Dev never calls Google: it uses the fake translator.
 
 ### Repository variables
 

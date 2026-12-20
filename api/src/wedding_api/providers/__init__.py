@@ -5,8 +5,11 @@
 - `EmailSender`: one email from a named stream, sent from `<stream>@<domain>`.
 - `SealedData`: seal and open bytes for a named purpose (`id_proofs`, `health_notes`),
   each with its own key, the context bound to the sealed bytes (Spec 0.2, #158).
+- `Translator`: short English texts into Kannada, Tamil or Hindi, placeholders kept (Spec 4.2).
+  Only the translation store (`translations.py`) calls it, and only with fixed text, never Guest data.
 
-Implementations: `fake.py` (dev and tests, local disk) and `aws.py` (S3, SES, KMS). The
+Implementations: `fake.py` (dev and tests, local disk), `aws.py` (S3, SES, KMS) and `google.py`
+(Google Cloud Translation). The
 registry (`registry.py`) picks one per kind from settings and is the only place
 that builds them.
 """
@@ -20,6 +23,8 @@ BUCKETS = ("private", "public")
 STREAMS = ("invites", "rsvp", "codes", "updates")
 PURPOSES = ("id_proofs", "health_notes")  # each has its own KMS key (ADR-024)
 STORAGE_PURPOSES = {"id_proofs": ("private",)}  # purpose -> buckets a file may be stored in for it
+TRANSLATION_TARGETS = ("kn", "ta", "hi")  # the source is always English
+MAX_TRANSLATION_BATCH = 128
 
 # Paths of the public bucket served at a permanent public address (CloudFront's
 # `/ceremony-assets/*` behaviour, Spec 3.2). The rest of the bucket is the web app itself:
@@ -141,6 +146,20 @@ def check_context(context: dict) -> None:
 def check_storage_purpose(bucket: str, purpose: str | None) -> None:
     if purpose is not None and bucket not in STORAGE_PURPOSES.get(purpose, ()):
         raise ProviderError(f"files can't be stored in {bucket!r} for purpose {purpose!r}")
+class Translator(Protocol):
+    def translate(self, texts: list[str], target_language: str) -> list[str]:
+        """One translation per text, in order, every `{placeholder}` kept as it was. Source: English.
+
+        At most `MAX_TRANSLATION_BATCH` texts; `target_language` is one of `TRANSLATION_TARGETS`.
+        Anything else, an unreachable service or a rate limit raises `ProviderError`."""
+        ...
+
+
+def check_translation(texts: list[str], target_language: str) -> None:
+    if target_language not in TRANSLATION_TARGETS:
+        raise ProviderError(f"unknown target language {target_language!r}; expected one of {', '.join(TRANSLATION_TARGETS)}")
+    if len(texts) > MAX_TRANSLATION_BATCH:
+        raise ProviderError(f"at most {MAX_TRANSLATION_BATCH} texts per call; got {len(texts)}")
 
 
 def check_bucket(bucket: str) -> None:

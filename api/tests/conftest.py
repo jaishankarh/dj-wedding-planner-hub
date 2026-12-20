@@ -119,6 +119,7 @@ def app_env(monkeypatch):
         "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
         "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
+        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -188,3 +189,24 @@ def sealed_data(request, tmp_path, monkeypatch, app_env):
             yield harness.sealed_data
         finally:
             mock.stop()
+# An obviously fake Google service account key: the right shape, no real key material. Staging and
+# production need GOOGLE_PROJECT_ID and GOOGLE_TRANSLATION_KEY to start (Spec 4.2, #166).
+FAKE_GOOGLE_KEY = json.dumps(
+    {
+        "type": "service_account",
+        "project_id": "wedding-test",
+        "client_email": "translator@wedding-test.iam.gserviceaccount.com",
+        "private_key": "-----BEGIN PRIVATE KEY-----\nnot-a-key\n-----END PRIVATE KEY-----\n",
+        "token_uri": "https://oauth2.googleapis.com/token",
+    }
+)
+GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY}
+
+
+@pytest.fixture(params=["fake", "google"])
+def translator(request, tmp_path, app_env):
+    """Each translator implementation in turn, for the translator contract suite (Spec 4.2).
+    The fake is reached the way the app reaches it (the registry, inside a dev app)."""
+    from translator_harness import build
+
+    return build(request.param, tmp_path)

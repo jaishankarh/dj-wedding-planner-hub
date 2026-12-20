@@ -13,5 +13,7 @@
   "/setup": "setup",
   "/ceremony-kinds": "ceremony-kinds",
   "/ceremonies": "ceremonies",
-  "/schedule-changes": "schedule-changes"
+  "/schedule-changes": "schedule-changes",
+  "/translations": "translations",
+  "/dev/guest-text": "guest-text"
 }

@@ -17,10 +17,11 @@ from wedding_api.providers import ProviderError
 from wedding_api.providers.fake import FakeEmailSender
 from wedding_api.providers.registry import ProviderConfigError, build_providers
 from wedding_api.providers.staging_guard import AllowListEmailSender, RecipientRefused, mailbox_of
+
 from wedding_api.settings import load_settings
 from wedding_api.staff_sessions import Sessions
 
-from conftest import role_url, roles_env
+from conftest import GOOGLE_SETTINGS, role_url, roles_env
 
 FAMILY = "family@example.org"
 
@@ -99,6 +100,7 @@ def settings_for(environment, tmp_path, **extra):
     env = {"APP_ENV": environment, "FAKE_PROVIDER_DIR": str(tmp_path), "EMAIL_FROM_DOMAIN": "wedding.test"}
     if environment != "dev":
         env.update(PRIVATE_BUCKET="p", PUBLIC_BUCKET="q", ID_PROOFS_KEY_ARN="arn:id", HEALTH_NOTES_KEY_ARN="arn:hn")
+        env.update({name.upper(): value for name, value in GOOGLE_SETTINGS.items()})
     env.update(extra)
     return load_settings(env, ssm_client=_NoSsm())
 

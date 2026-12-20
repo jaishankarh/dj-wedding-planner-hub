@@ -8,9 +8,21 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[]; link?: { household: string; guest?: string }; fail?: boolean };
+  | {
+      path: string;
+      signedIn?: boolean;
+      as?: string;
+      otherDevices?: number;
+      environment?: string;
+      click?: string[];
+      fill?: [string, string][];
+      thenClick?: string[];
+      link?: { household: string; guest?: string };
+      fail?: boolean;
+    };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
-// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot;
+// then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
@@ -52,6 +64,23 @@ export const routes: Record<string, Route> = {
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
+  // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
+  "guest-text": "/dev/guest-text",
+  "guest-text-kn": "/dev/guest-text?lang=kn",
+  "guest-text-ta": "/dev/guest-text?lang=ta",
+  "guest-text-hi": "/dev/guest-text?lang=hi",
+  // Spec 4.2 (#167): the translation edit screen.
+  translations: { path: "/translations", signedIn: true, as: "admin-1" },
+  "translations-string": { path: "/translations", signedIn: true, as: "admin-1", click: ["Namaste, {guest_name}!"] },
+  "translations-placeholder-error": {
+    path: "/translations",
+    signedIn: true,
+    as: "admin-1",
+    click: ["Namaste, {guest_name}!"],
+    fill: [["Kannada (ಕನ್ನಡ)", "ನಮಸ್ಕಾರ!"]],
+    thenClick: ["Save Kannada"],
+  },
+  "translations-super-admin": { path: "/translations", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

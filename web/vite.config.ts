@@ -34,12 +34,20 @@ const api = { target: `http://127.0.0.1:${process.env.API_PORT ?? "8000"}`, chan
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), devConfigJson()],
-  server: { host: "127.0.0.1", port: Number(process.env.WEB_PORT ?? 5173), strictPort: true, proxy: { "/api": api }, headers: appHeaders("dev") },
+  server: {
+    host: "127.0.0.1",
+    port: Number(process.env.WEB_PORT ?? 5173),
+    strictPort: true,
+    proxy: { "/api": api },
+    // The Catalogue lives with the API (api/src/wedding_api/catalogue/en.json); Guest pages import it.
+    fs: { allow: [".", "../api/src/wedding_api/catalogue"] },
+    headers: appHeaders("dev"),
+  },
   // `vite preview` serves the production build under the exact policy CloudFront sends (security/headers.json).
   preview: { host: "127.0.0.1", port: Number(process.env.WEB_PORT ?? 5173), strictPort: true, proxy: { "/api": api }, headers: appHeaders("preview") },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "eslint-rules/**/*.test.js"],
     setupFiles: ["src/test-setup.ts"],
   },
 });
