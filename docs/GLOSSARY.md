@@ -205,7 +205,7 @@ One thing counted per person that a Vendor provides, for a Ceremony (meals by Di
 The number for one Headcount Item. The app **proposes** it, showing Confirmed (attending), Expected (Confirmed plus a likely share of the unanswered) and Maximum (all invited minus those who declined), split by diet and Side. An Admin or the Super Admin revises it and **finalizes** it; only a Finalized Headcount is given to the Vendor, and later changes to it are logged.
 
 **Timeline**:
-The wedding's milestones counted back from **C**, the date of the first Ceremony: "C − 65" means 65 days before it. Shown as calendar dates once the Super Admin sets the Ceremony dates.
+The wedding's milestones counted back from **C**, the date of the first Ceremony: "C − 65" means 65 days before it. C is the earliest date among the Ceremonies that have one (a Ceremony still Date to be announced, or removed, never holds it back); there is no C until a confirmed Schedule Change dates a Ceremony. Shown as calendar dates once there is a C.
 
 **RSVP Deadline**:
 The date by which an Admin wants each Ceremony's answers, by default three weeks before the first Ceremony. Unanswered Households are chased through the Planning Digest, grouped by Inviter. After the deadline they are unanswered, past deadline, never treated as declined, and their link still works.

@@ -636,7 +636,9 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 
 **Steps**
 
-1. On the home screen tap **Setup**. The top card shows **C**, the first Ceremony's date (or *Date to be announced* while none has a date), and how many Ceremonies still have no date. Below it are the sections.
+1. On the home screen tap **Setup**. The top card shows **C**, the first Ceremony's date (or *Date to be announced* while none has a date), and how many Ceremonies still have no date. The **Ceremonies** screen shows the same at its top. Below it are the sections.
+
+   **What C is:** the earliest date among the Ceremonies that have one. A Ceremony still *Date to be announced* never holds C back, and a removed one doesn't count. C appears as soon as you confirm the first Schedule Change that gives a Ceremony a date, and moves whenever a confirmed change makes another Ceremony the earliest (or clears the earliest date). Everything counted from C moves with it: every Guest's **Age Group** is worked out as of C (as of today while there is no C), so a Guest who turns 18 before the new C shows as an Adult on the next screen, with nothing re-entered.
 2. Tap **Ceremonies**, then **Add a Ceremony**. Type its name, choose its Kind (**Marriage**, including pre-wedding rituals such as Haldi and Mehendi, or **Reception & Party**) and tap **Add Ceremony**. Its city comes from the Kind (Bengaluru or Puducherry).
 3. To rename it or change its Kind, open it and tap **Edit name and Kind**. Changing the Kind never moves the Ceremony: if the new Kind usually sits in another city, the screen says so; propose a Schedule Change if it should move.
 
@@ -645,6 +647,7 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *"A name must be 1 to 80 characters."*: type a shorter (or any) name.
 - *"The date, time, venue and city change only through a Schedule Change."*: by design.
 - *A staff person can't see Setup*: they need Manage Setup. Everyone sees the Ceremonies list itself.
+- *C or an Age Group didn't change after a Schedule Change*: the change is only applied once you confirm it; check **Schedule Changes** for one still waiting. C is the *earliest* dated Ceremony, so moving a later Ceremony doesn't move C.
 
 ### Ceremony Kinds and their default cities
 
