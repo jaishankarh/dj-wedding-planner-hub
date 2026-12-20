@@ -2,7 +2,7 @@
 
 **What it does:** Admins and the Super Admin keep the wedding's list of Households and their Guests: add a Household (name, default Side, Preferred Language, Preferred Channel, home city) with its Guests, find it by Household or Guest name, filter by Side and Language, open it, edit it and add or rename Guests. Every change goes into the **Household history** in the same transaction.
 
-Spec 2.1 (issue #13). This page describes ticket #134, the thin slice; #136 (Contacts) and #138 (Guest details and removal) append their sections below. Decisions: [ADR-006](../../adr/006-guest-list-bulk-import.md), [ADR-009](../../adr/009-planning-proposals-and-quotas.md), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md), [ADR-022](../../adr/022-assistance-requests-approval-and-super-admin-override.md), [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md). The access check and route policy are in [people-and-permissions.md](people-and-permissions.md).
+Spec 2.1 (issue #13). This page describes ticket #134, the thin slice; #136 (Contacts, Household removal, the history screen) and #138 (Guest details and removal) append their sections below. Decisions: [ADR-006](../../adr/006-guest-list-bulk-import.md), [ADR-009](../../adr/009-planning-proposals-and-quotas.md), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md), [ADR-022](../../adr/022-assistance-requests-approval-and-super-admin-override.md), [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md). The access check and route policy are in [people-and-permissions.md](people-and-permissions.md).
 
 ## How it works
 
@@ -30,7 +30,7 @@ One migration creates the whole of Spec 2.1's data model, so #136 and #138 need 
 | :-- | :-- | :-- |
 | `POST /households` | `manage_households` | `{name, default_side, preferred_language?, preferred_channel?, home_city?, how?, guests?: [{name, side?}]}`. Guests without a Side take `default_side`. `201` with the Household. |
 | `GET /households` | `manage_households` | `q` (Household or live Guest name, any case; `%` and `_` are literal), `side` (default Side or any live Guest's Side), `language`, `limit` (1–200, default 50), `offset`. `{households: [{id, name, default_side, preferred_language, preferred_channel, home_city, guest_count, sides: {bride, groom}, warnings}], total}`, by name. Removed Households excluded. |
-| `GET /households/{household_id}` | `manage_households` | `{id, name, default_side, preferred_language, preferred_channel, home_city, created_at, removed, guests: [{id, name, side, diet, food_needs, access_needs, staff_note, origin}], contacts: [], warnings: []}`. Guests by name; removed Guests left out. |
+| `GET /households/{household_id}` | `manage_households` | `{id, name, default_side, preferred_language, preferred_channel, home_city, created_at, removed, guests: [{id, name, side, diet, food_needs, access_needs, staff_note, origin}], contacts, warnings}` (Contacts and warnings: see #136 below). Guests by name; removed Guests left out. A removed Household still answers, with `removed: true`. |
 | `PATCH /households/{household_id}` | `manage_households` | Any of the five fields, and `how`. `preferred_channel: null` and a blank `home_city` clear them. Changing `default_side` never changes existing Guests. |
 | `POST /households/{household_id}/guests` | `manage_households` | `{name, side?, how?}`. `201` with the Household. |
 | `PATCH /households/{household_id}/guests/{guest_id}` | `manage_households` | `{name?, side?, how?}`. #138 adds the other Guest fields. |
@@ -56,7 +56,7 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 - create with Guests (default Side, per-Guest Side), defaults; list row shape; the Seed Cast listed and paged; search by Guest name in any case, `%` literal; Side and Language filters; bad filters refused per field;
 - edit (default Side change leaves Guests alone, new Guests take the new default); one history entry per change with actor, how, old and new; a no-op edit writes none; seeded history; the Super Admin manages too;
 - validation per field, no echo, nothing written;
-- **access**: Inviter and Coordinator `403` on every route with the Known Seed Household unchanged; signed out `401` on every route; a deactivated Admin refused on the next request; another Household's Guest through this Household's path is `404` and both Households unchanged; unknown and malformed ids `404`; the route inventory shows all seven routes need exactly `manage_households`;
+- **access**: Inviter and Coordinator `403` on every route with the Known Seed Household unchanged; signed out `401` on every route; a deactivated Admin refused on the next request; another Household's Guest through this Household's path is `404` and both Households unchanged; unknown and malformed ids `404`; the route inventory shows every Households route (eleven from #136) needs exactly `manage_households`;
 - **logs**: after calling every route with the Known Seed Guest's Household (and their name in a search and a create), none of their name, email, phone or address appears in a server log line.
 
 `test_seed.py` covers the cast in the tables; `test_migrations.py` covers `0006` (expand, upgrades from `0005`, the database's own checks). `web/src/Households.test.tsx` and `web/e2e/households.e2e.ts` cover the screens.
@@ -64,9 +64,52 @@ Every route uses `require("manage_households")` (Admin Role default; the Super A
 ## Known issues
 
 - Search terms travel in the query string. The API writes no access log (`--no-access-log`), but anything else that logs URLs (a CloudFront access log, if ever turned on) would see Guest names. Keep such logs off or move search to a `POST` body.
-- `contacts` and `warnings` are always empty until #136; Size Cap and Age Group wait for Spec 1.2 (#140, #141).
+- Size Cap and Age Group wait for Spec 1.2 (#140, #141); `over_size_cap` is not raised yet.
 - Search is `LIKE` on lower-cased names with no index on Guest names; fine for hundreds of Households.
 
 ## Sections added by later tickets
 
-(#136 Contacts and the history screen, #138 Guest details and removal, #140 Size Cap, #141 Age Group append here.)
+(#138 Guest details and removal, #140 Size Cap, #141 Age Group append here.)
+
+### Contacts, the Preferred Channel warning, Household removal and the history screen (#136)
+
+No migration: `contacts` and `household_contacts` are `0006`'s.
+
+**Normalisation** (`contact_normalise.py`, pure; Bulk Import (Spec 2.3) and the Card QR (Spec 5.1) reuse it). Each function returns the stored spelling or raises `InvalidContact({field: code})` without the value.
+
+| Function | Rule | Code |
+| :-- | :-- | :-- |
+| `normalise_phone(raw)` | Spaces, dashes, dots and brackets ignored; `00` read as `+`. 10 digits, 11 with a leading `0`, or 12 starting `91` → `+91` + the 10 digits (never starting `0`). Otherwise a `+` country code and 8–15 digits in all; `+91` needs exactly 10 more. | `value: invalid_phone` |
+| `normalise_email(raw)` | Trimmed, lower-cased, `local@domain.tld`, at most 254 characters. | `value: invalid_email` |
+| `normalise_postal(lines, city, pin)` | Lines trimmed (blank lines dropped, ≤ 300), city trimmed (≤ 100), PIN 6 digits not starting `0` (spaces allowed). | `address_lines`/`city`: `required`, `too_long`; `pin: invalid_pin` |
+
+**Households module** (`households.py`) gains `add_contact`, `update_contact`, `remove_contact`, `remove` (the Household) and `lookup(kind, raw_value)`, the **contact lookup** (`[{id, name}]` of live Households with a live link to that phone or email, typed any way; Specs 2.2, 5.1 and 5.3 call it). Rules:
+
+- A phone or email is one `contacts` row wedding-wide. Adding links it with `INSERT … ON CONFLICT (kind, value) DO NOTHING` then `SELECT … FOR UPDATE`, so two Households adding the same value at once share one row. A postal address is always a new row. A phone's `apps` belong to the number: linking an existing phone adds any newly ticked apps (never removes); `PATCH` with `apps` sets them for everyone who shares it. A new phone defaults to `["whatsapp"]`.
+- **Correcting** (`PATCH` with `value`, or any postal field) never changes a row: it links the new value's Contact (existing or new, keeping apps and owner) and unlinks the old link (`removed_at`), in this Household only. One `contact_corrected` entry with `contact_id`, the value fields and any app or owner change, written against the new Contact. Without a value change, `contact_changed` (apps, `owner_guest_id`).
+- **Removing** sets the link's `removed_at` / `removed_by`; the Contact row stays (history refers to it) and other Households keep their links. It can be linked again later.
+- `owner_guest_id` must be a live Guest of this Household (`422 invalid_owner` otherwise); `null` is the Household's. #141 adds "not a minor" (`minor_cannot_own_contact`) in `_check_owner`. #138: when a Guest is removed, decide what happens to Contacts they own (suggest: set the link's owner to null with a `contact_changed` entry).
+- **Warnings**: `UNREACHABLE_SQL` (one SQL fragment on alias `h`) is true when the Preferred Channel is Email with no live email, Post/Courier with no postal, or WhatsApp/Signal/Telegram with no live phone carrying that app. Hand Delivery and no Channel never warn. Used by `get` (`warnings`), `search` (each row's `warnings`, and the `unreachable` filter).
+- **Search** `q` also matches a live linked Contact: an email (normalised, exact), or a phone when `q` is `+`/digits/separators with 4+ digits (exact normalised value, or the digits anywhere in the E.164 value, so `4321` finds "ends 4321").
+- **Household removal** (`remove`): `removed_at` / `removed_by` and one `household_removed` entry (`removed: false → true`). Then: out of lists, search and lookup, and of other Households' `shared_with`; every write is `404`; `GET` still answers with `removed: true`; history readable.
+
+**Endpoints** (all `manage_households`, Household id in the path):
+
+| Method and path | Body | Answer |
+| :-- | :-- | :-- |
+| `GET /households?…&unreachable=true\|false` | | as before; `unreachable` filters on the warning (`422 invalid_unreachable` otherwise). Rows carry `warnings`. |
+| `GET /households/{id}` | | `contacts: [{id, kind, value, apps, address_lines, city, pin, owner_guest_id, shared_with: [{id, name}]}]` (phones, emails, then postal; by value) and `warnings` (`unreachable_on_preferred_channel`). |
+| `POST /households/{id}/remove` | `{how?}` | `200` with the Household (`removed: true`); `409 {"error": "already_removed"}`; `404` unknown. |
+| `POST /households/{id}/contacts` | `{kind, value}` (phone, email) or `{kind: "postal", address_lines, city, pin}`; `apps?` (phone only), `owner_guest_id?`, `how?` | `201` with the Household plus `contact` (the linked one, with `shared_with`); `409 {"error": "already_linked"}` if this Household has it; `422` codes `invalid_kind`, `invalid_phone`, `invalid_email`, `required`, `too_long`, `invalid_pin`, `invalid_apps`, `invalid_owner`, `invalid_how`. |
+| `PATCH /households/{id}/contacts/{contact_id}` | any of `value` / postal fields, `apps`, `owner_guest_id` (null: the Household's), `how` | `200` with the Household; `409 already_linked` if the corrected value is already here; `422 nothing_to_change` for an empty body. |
+| `POST /households/{id}/contacts/{contact_id}/remove` | `{how?}` | `200` with the Household. |
+
+A Contact not linked (live) to the Household in the path is `404 not_found`, exactly like an unknown id, and nothing changes. Routes log `contact added household=… contact=… kind=… shared=n by=…` (ids, kind and a count only), `contact changed`, `contact removed`, `household removed`.
+
+**Web**: `HouseholdContacts.tsx` (the Contacts section: list with apps, owner and "Also a Contact of N other Households: …"; **Add a Contact** with WhatsApp ticked by default; **Correct**; **Remove** with a confirm), the warning banner (`role=status`) and **Remove Household** (confirm, then back to the list) on the detail screen, **Only those that can't be reached** and a **Can't be reached** badge on the list, and `HouseholdHistory.tsx` at `/households/<id>/history` (newest first, who · how, when, fields old → new in words; ids hidden; **Show more**). Shared bits are in `householdUi.tsx` (styles, `Link`, `Select`) and `householdLabels.ts` (labels, `formatPhone`, `problemOf`). Screenshot routes: `household-contact-correct`, `household-remove`, `household-history`.
+
+**Seed**: `seed_data.household_contacts(cast)` (same `DETAILS_RANDOM_SEED` stream, drawn after every Household's details; see [seed-data.md](seed-data.md)).
+
+**Tests**: `test_contact_normalise.py` (table-driven: one number in eight spellings, foreign numbers, refusals without echo, emails in any case, postal per field); `test_household_contacts.py` (add each kind, five spellings → one Contact, `already_linked`, foreign numbers, refusals per field with nothing written, shared Contacts reported and correcting/removing in one Household leaving the other alone, correcting onto another Household's value, apps/owner/postal changes, search by phone any format and email any case, the warning per Channel appearing and clearing plus Hand Delivery and the filter, history entries with actor/how/changes, Household removal, another Household's Contact through this path `404` and unchanged, another Household's Guest as owner refused, the lookup); `test_households.py` now covers all eleven routes for Inviter/Coordinator `403`, signed-out `401`, unknown and malformed ids `404`, the route inventory, and logs (the Known Seed Guest's phone, email and address through every Contact route); `test_seed.py` (Contacts of every kind, one shared phone, the Known Seed Guest's Contacts, a few unreachable, idempotent, details unchanged). Web: `HouseholdContacts.test.tsx`, `e2e/households.e2e.ts`.
+
+**Known issues (#136)**: a search by phone or email travels in the query string, like names (see above). Digit search is `LIKE` on Contact values with no trigram index; fine for hundreds of Households. Changing a shared phone's apps changes them for every Household that shares it, by design (they're the number's); the history entry is written only in the Household where the change was made.

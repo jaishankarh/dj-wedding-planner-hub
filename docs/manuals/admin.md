@@ -136,24 +136,49 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 ## Households
 
-**What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list. Contacts (phone numbers, emails, addresses) and each Guest's Diet and needs come in the next updates.
+**What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest's Diet and needs come in the next update.
 
 **Who can do it:** you, an Admin, and the Super Admin, with **Manage Households**. Inviters and Coordinators don't see these screens.
 
 **Steps**
 
 1. On the home screen tap **Households**. The list shows each Household with its number of Guests, how many are on each Side, its home city, Preferred Channel and Language.
-2. To find one, type part of the Household's name or any Guest's name in **Search Households**. **Side** shows Households with anyone on that Side; **Language** filters by Preferred Language. **Show more** loads the next 50.
+2. To find one, type part of the Household's name, any Guest's name, a phone number (typed any way, or just its last few digits, e.g. `4321`) or an email address (any capitals) in **Search Households**. **Side** shows Households with anyone on that Side; **Language** filters by Preferred Language. Tick **Only those that can't be reached** to list the Households marked **Can't be reached** (see the Preferred Channel warning below). **Show more** loads the next 50.
 3. To add one, tap **Add a Household**: give it a name (e.g. "Rao family, Mysuru"), its **Default Side**, **Preferred Language** (English unless they read Kannada, Tamil or Hindi better), **Preferred Channel** if you know it, and **Home city**. Type the Guests' names, one per line. Tap **Save Household**; the Household opens.
 4. Every Guest starts on the Household's default Side. To change one (a Bride's Side cousin married into a Groom's Side family), tap **Edit** under the Guest, choose the **Side**, and **Save**.
 5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
 6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
 
-Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. A screen to read it comes with the Contacts update.
+7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
+
+Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Contacts
+
+**What it's for:** the phone numbers (and which messaging apps each uses), email addresses and postal addresses that reach a Household, so that Invitations and messages later go the right way.
+
+**Who can do it:** anyone with **Manage Households**.
+
+**Steps**
+
+1. Open the Household. Its **Contacts** are listed under the Guests.
+2. In **Add a Contact**, choose the **Kind**:
+   - **Phone**: type the number any way (`98450 12345`, `098450-12345`, `+91 98450 12345` are all the same number, stored as `+91 98450 12345`). A number outside India needs its `+` country code (e.g. `+44 20 7946 0958`). Tick the apps it uses: **WhatsApp** is ticked for you; untick it if they don't use WhatsApp on that number.
+   - **Email**: capitals don't matter; it's stored in small letters.
+   - **Postal address**: the address lines, the city and the 6-digit PIN code.
+3. **Whose is it?** says whether it is one Guest's own (a Guest Link can later go to their own number) or **The Household's**. Then **How was this given?** and **Add Contact**.
+4. If the number or email is already a Contact of another Household, the app says **Also a Contact of 1 other Household: <name>** and uses the same Contact; no second copy is made. That's normal when one person (say, a son) handles his parents' family as well as his own.
+5. To fix a mistyped Contact, tap **Correct**, change it and **Save**. This changes it for **this Household only**: any other Household that had the old value keeps it. Correcting also lets you change the apps and whose it is. A phone's apps belong to the number, so a change of apps shows in every Household that shares it.
+6. To stop using a Contact, tap **Remove**, then **Yes, remove it from this Household**. Other Households that share it keep it.
+
+**The Preferred Channel warning.** When a Household's Preferred Channel has no Contact to go by (WhatsApp, Signal or Telegram chosen but no phone with that app ticked; Email but no email; Post/Courier but no postal address), the Household shows **Can't be reached by …** and is marked **Can't be reached** in the list. Add the Contact, tick the app, or change the Preferred Channel, and the warning clears. Hand Delivery never needs a Contact. The warning never stops you saving anything.
 
 **If something goes wrong**
 
 - *"Household name is needed" (or another field named)*: fill in or correct that field; nothing was saved.
 - *"That Household isn't there any more"*: it was removed, or the link is wrong. Go back to **Households** and search.
 - *"You don't have permission to do this"*: your access changed. Tap **See what you can do**.
-- *A Household appears twice*: don't add Guests to both. Removing a Household added by mistake comes in a later update; until then rename the spare one "Duplicate, do not use".
+- *A Household appears twice*: move anything only the spare one has (Guests, Contacts) to the other, then remove the spare one (step 7).
+- *"Phone number isn't a phone number we can use"*: check the digits; a number outside India needs its `+` and country code. *"must be a 6-digit PIN code"*: India's PIN codes have 6 digits. Nothing was saved, and the app never repeats what you typed.
+- *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
+- *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.

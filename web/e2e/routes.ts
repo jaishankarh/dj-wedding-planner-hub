@@ -31,6 +31,9 @@ export const routes: Record<string, Route> = {
   // The Known Seed Guest's Household (seed_data: uuid5 of "household:household-001"; ids never change).
   "household-detail": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true },
   "household-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Household"] },
+  "household-contact-correct": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Correct"] },
+  "household-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Remove Household"] },
+  "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

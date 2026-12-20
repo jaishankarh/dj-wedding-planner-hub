@@ -8,6 +8,11 @@
     households.add_guest(actor_id, household_id, body)        -> Household
     households.update_guest(actor_id, household_id, guest_id, body) -> Household
     households.history(household_id, limit=, offset=)         -> {entries, total}
+    households.remove(actor_id, household_id, body)           -> Household (removed)
+    households.add_contact(actor_id, household_id, body)      -> Household + {"contact": Contact}
+    households.update_contact(actor_id, household_id, contact_id, body) -> Household
+    households.remove_contact(actor_id, household_id, contact_id, body) -> Household
+    households.lookup(kind, raw_value)                        -> [{id, name}] (the contact lookup)
 
 Every write runs in one transaction that also appends a `household_history` row per change
 (actor, how, action, fields with old and new values). Later specs (2.2-2.4, 4.3) call this module
@@ -15,6 +20,13 @@ and never write these tables themselves; tickets #136 (Contacts) and #138 (Guest
 add methods here. Bodies are plain dicts validated here: a bad field raises `Invalid` with one
 code per field and never the submitted value. A Household that doesn't exist (or a Guest that
 isn't in the Household of the path) raises `NotFound`; a removed one is not found for writes.
+`Conflict(code)` is a refusal of the request as a whole (`already_linked`, `already_removed`).
+
+Contacts (#136): a phone or email is one `contacts` row wedding-wide, by its normalised value
+(`contact_normalise.py`); postal addresses are a row each. A Contact's value never changes:
+correcting one in a Household links the new value (existing or new) and unlinks the old, in that
+Household only. Removing unlinks in that Household only. A phone's messaging apps are the
+number's own, so they show in every Household that shares it.
 
 Nothing here logs: the route layer logs ids only (ADR-021). History holds values because it is a
 database record, not a log.
@@ -29,6 +41,8 @@ from datetime import datetime
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
+from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
+
 SIDES = ("bride", "groom")
 LANGUAGES = ("en", "kn", "ta", "hi")
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post")
@@ -39,6 +53,20 @@ PAGE_MAX = 200
 
 HOUSEHOLD_FIELDS = ("name", "default_side", "preferred_language", "preferred_channel", "home_city")
 GUEST_FIELDS = ("name", "side")  # #138 adds Diet, Food and Access Needs, Staff Note
+CONTACT_KINDS = ("phone", "email", "postal")
+APPS = ("whatsapp", "signal", "telegram")
+POSTAL_FIELDS = ("address_lines", "city", "pin")
+
+# The Household (alias h) has a Preferred Channel that no live Contact of it can carry.
+# Hand Delivery and "not chosen yet" never warn. One definition for read, list and filter.
+UNREACHABLE_SQL = (
+    "(h.preferred_channel IN ('email', 'post', 'whatsapp', 'signal', 'telegram') AND NOT EXISTS ("
+    "SELECT 1 FROM household_contacts uhc JOIN contacts uc ON uc.id = uhc.contact_id"
+    " WHERE uhc.household_id = h.id AND uhc.removed_at IS NULL AND ("
+    "(h.preferred_channel = 'email' AND uc.kind = 'email')"
+    " OR (h.preferred_channel = 'post' AND uc.kind = 'postal')"
+    " OR (uc.kind = 'phone' AND h.preferred_channel = ANY(uc.apps)))))"
+)
 
 
 class Invalid(Exception):
@@ -51,6 +79,14 @@ class Invalid(Exception):
 
 class NotFound(Exception):
     pass
+
+
+class Conflict(Exception):
+    """The request as a whole can't be done now, e.g. "already_linked", "already_removed"."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 # --- validation: each reader returns the clean value or records a code in `errors` -------------
@@ -131,6 +167,52 @@ def _check(errors: dict) -> None:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _contact_value(kind: str, body: dict, errors: dict, old=None) -> dict:
+    """The normalised value fields: {"value"} for phone and email, the postal fields for postal.
+    `old` (a contacts row) fills postal fields the body leaves out when correcting."""
+    try:
+        if kind == "phone":
+            return {"value": normalise_phone(body.get("value"))}
+        if kind == "email":
+            return {"value": normalise_email(body.get("value"))}
+        given = {f: body[f] if f in body else (getattr(old, f) if old is not None else None) for f in POSTAL_FIELDS}
+        return normalise_postal(given["address_lines"], given["city"], given["pin"])
+    except InvalidContact as exc:
+        errors.update(exc.fields)
+        return {}
+
+
+def _apps(kind: str, body: dict, errors: dict, default) -> list[str] | None:
+    """A phone's messaging apps in a fixed order; other kinds take none."""
+    if "apps" not in body:
+        return default
+    apps = body["apps"]
+    if not isinstance(apps, list) or not all(isinstance(a, str) and a in APPS for a in apps) or (kind != "phone" and apps):
+        errors["apps"] = "invalid_apps"
+        return None
+    return [a for a in APPS if a in apps]
+
+
+def _owner(body: dict, errors: dict) -> uuid.UUID | None:
+    raw = body.get("owner_guest_id")
+    if raw is None:
+        return None
+    try:
+        return uuid.UUID(str(raw))
+    except ValueError:
+        errors["owner_guest_id"] = "invalid_owner"
+        return None
+
+
+def _str(value) -> str | None:
+    return str(value) if value is not None else None
+
+
+def _shown(kind: str, value: dict) -> dict:
+    """What a Contact's value looks like in the history: phone and email {value}, postal its fields."""
+    return {"value": value.get("value")} if kind != "postal" else {f: value.get(f) for f in POSTAL_FIELDS}
 
 
 class Households:
@@ -228,14 +310,145 @@ class Households:
                 self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
         return self.get(household_id)
 
+    def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+        """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
+        history kept and readable. `Conflict("already_removed")` the second time."""
+        errors: dict[str, str] = {}
+        how = _how(body, errors)
+        _check(errors)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                sa.text("SELECT removed_at FROM households WHERE id = :id FOR UPDATE"), {"id": household_id}
+            ).one_or_none()
+            if row is None:
+                raise NotFound
+            if row.removed_at is not None:
+                raise Conflict("already_removed")
+            conn.execute(
+                sa.text("UPDATE households SET removed_at = :now, removed_by = :actor, updated_at = :now WHERE id = :id"),
+                {"id": household_id, "now": now, "actor": actor_id},
+            )
+            self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
+        return self.get(household_id)
+
+    def add_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+        """Link a phone, email or postal address. A phone or email another Household already has is
+        the same Contact (its apps gain any ticked here); `Conflict("already_linked")` if this
+        Household has it. Returns the Household with `contact` (the linked one, with `shared_with`)."""
+        errors: dict[str, str] = {}
+        how = _how(body, errors)
+        kind = body.get("kind")
+        if kind not in CONTACT_KINDS:
+            errors["kind"] = "invalid_kind"
+            kind = None
+        value = _contact_value(kind, body, errors) if kind else {}
+        apps = _apps(kind or "", body, errors, ["whatsapp"] if kind == "phone" else [])
+        owner = _owner(body, errors)
+        _check(errors)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._lock_household(conn, household_id)
+            self._check_owner(conn, household_id, owner)
+            contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
+            self._record(
+                conn, household_id, actor_id, how, "contact_added",
+                {"kind": [None, kind], **{k: [None, v] for k, v in _shown(kind, value).items()},
+                 **({"apps": [None, apps]} if kind == "phone" else {}), "owner_guest_id": [None, _str(owner)]},
+                now, contact_id=contact_id,
+            )
+        household = self.get(household_id)
+        household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
+        return household
+
+    def update_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
+        """Correct the value (relinks in this Household only), change a phone's apps, or the owner."""
+        errors: dict[str, str] = {}
+        how = _how(body, errors)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._lock_household(conn, household_id)
+            row = conn.execute(
+                sa.text(
+                    "SELECT hc.id AS link_id, hc.owner_guest_id, c.kind, c.value, c.apps, c.address_lines, c.city, c.pin"
+                    " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                    " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL FOR UPDATE OF hc"
+                ),
+                {"h": household_id, "c": contact_id},
+            ).one_or_none()
+            if row is None:
+                raise NotFound
+            kind = row.kind
+            value_fields = ("value",) if kind != "postal" else POSTAL_FIELDS
+            old_value = {"value": row.value} if kind != "postal" else {f: getattr(row, f) for f in POSTAL_FIELDS}
+            new_value = _contact_value(kind, body, errors, old=row) if any(f in body for f in value_fields) else old_value
+            apps = _apps(kind, body, errors, None)
+            owner = _owner(body, errors) if "owner_guest_id" in body else row.owner_guest_id
+            if not any(f in body for f in (*value_fields, "apps", "owner_guest_id")) and not errors:
+                errors["body"] = "nothing_to_change"
+            _check(errors)
+            self._check_owner(conn, household_id, owner)
+            changes: dict = {}
+            if owner != row.owner_guest_id:
+                changes["owner_guest_id"] = [_str(row.owner_guest_id), _str(owner)]
+            if new_value != old_value:
+                target_apps = apps if apps is not None else list(row.apps)
+                new_id = self._link(conn, household_id, actor_id, kind, new_value, target_apps, owner, now)
+                self._unlink(conn, row.link_id, actor_id, now)
+                changes = {
+                    "contact_id": [str(contact_id), str(new_id)],
+                    **{k: [old_value[k], new_value[k]] for k in value_fields if old_value[k] != new_value[k]},
+                    **({"apps": [list(row.apps), target_apps]} if apps is not None and apps != list(row.apps) else {}),
+                    **changes,
+                }
+                self._record(conn, household_id, actor_id, how, "contact_corrected", changes, now, contact_id=new_id)
+            else:
+                if apps is not None and apps != list(row.apps):
+                    conn.execute(sa.text("UPDATE contacts SET apps = :apps WHERE id = :id"), {"apps": apps, "id": contact_id})
+                    changes["apps"] = [list(row.apps), apps]
+                if "owner_guest_id" in changes:
+                    conn.execute(
+                        sa.text("UPDATE household_contacts SET owner_guest_id = :o, updated_at = :now WHERE id = :id"),
+                        {"o": owner, "now": now, "id": row.link_id},
+                    )
+                if changes:
+                    self._record(conn, household_id, actor_id, how, "contact_changed", changes, now, contact_id=contact_id)
+        return self.get(household_id)
+
+    def remove_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
+        """Unlink a Contact from this Household only; other Households keep it."""
+        errors: dict[str, str] = {}
+        how = _how(body, errors)
+        _check(errors)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._lock_household(conn, household_id)
+            row = conn.execute(
+                sa.text(
+                    "SELECT hc.id AS link_id, c.kind, c.value, c.address_lines, c.city, c.pin"
+                    " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                    " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL FOR UPDATE OF hc"
+                ),
+                {"h": household_id, "c": contact_id},
+            ).one_or_none()
+            if row is None:
+                raise NotFound
+            self._unlink(conn, row.link_id, actor_id, now)
+            old = {"value": row.value} if row.kind != "postal" else {f: getattr(row, f) for f in POSTAL_FIELDS}
+            self._record(
+                conn, household_id, actor_id, how, "contact_removed", {k: [v, None] for k, v in old.items()}, now,
+                contact_id=contact_id,
+            )
+        return self.get(household_id)
+
     # --- reads ----------------------------------------------------------------------------------
 
     def get(self, household_id: uuid.UUID) -> dict | None:
         with self._engine.connect() as conn:
             row = conn.execute(
                 sa.text(
-                    "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, created_at, removed_at"
-                    " FROM households WHERE id = :id"
+                    "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, created_at, removed_at,"
+                    f" {UNREACHABLE_SQL} AS unreachable FROM households h WHERE id = :id"
                 ),
                 {"id": household_id},
             ).one_or_none()
@@ -248,6 +461,7 @@ class Households:
                 ),
                 {"id": household_id},
             ).all()
+            contacts = self._contacts(conn, household_id)
         return {
             "id": str(row.id),
             "name": row.name,
@@ -270,15 +484,18 @@ class Households:
                 }
                 for g in guests
             ],
-            "contacts": [],  # #136
-            "warnings": [],  # #136 (unreachable_on_preferred_channel), #140 (over_size_cap)
+            "contacts": contacts,
+            "warnings": ["unreachable_on_preferred_channel"] if row.unreachable else [],  # #140 adds over_size_cap
         }
 
     def search(
-        self, q: str | None = None, side: str | None = None, language: str | None = None, limit: int = 50, offset: int = 0
+        self, q: str | None = None, side: str | None = None, language: str | None = None, limit: int = 50, offset: int = 0,
+        unreachable: bool | None = None,
     ) -> dict:
-        """Live Households, by name. `q` matches the Household's or a live Guest's name (any case);
-        `side` matches the default Side or any live Guest's Side; `language` the Preferred Language."""
+        """Live Households, by name. `q` matches the Household's or a live Guest's name (any case), a
+        linked phone (typed any way, or 4+ digits of it) or email (any case); `side` matches the
+        default Side or any live Guest's Side; `language` the Preferred Language; `unreachable` the
+        Preferred Channel warning."""
         errors: dict[str, str] = {}
         if side is not None:
             _choice(side, SIDES, errors, "side", "invalid_side")
@@ -293,10 +510,17 @@ class Households:
         params: dict = {"limit": limit, "offset": offset}
         if q and q.strip():
             params["q"] = "%" + q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            where.append(
-                "(lower(h.name) LIKE :q OR EXISTS (SELECT 1 FROM guests g WHERE g.household_id = h.id"
-                " AND g.removed_at IS NULL AND lower(g.name) LIKE :q))"
-            )
+            matches = [
+                "lower(h.name) LIKE :q",
+                "EXISTS (SELECT 1 FROM guests g WHERE g.household_id = h.id AND g.removed_at IS NULL AND lower(g.name) LIKE :q)",
+            ]
+            contact_match = self._contact_match(q.strip(), params)
+            if contact_match:
+                matches.append(
+                    "EXISTS (SELECT 1 FROM household_contacts shc JOIN contacts sc ON sc.id = shc.contact_id"
+                    f" WHERE shc.household_id = h.id AND shc.removed_at IS NULL AND ({contact_match}))"
+                )
+            where.append("(" + " OR ".join(matches) + ")")
         if side:
             params["side"] = side
             where.append(
@@ -306,6 +530,8 @@ class Households:
         if language:
             params["language"] = language
             where.append("h.preferred_language = :language")
+        if unreachable is not None:
+            where.append(UNREACHABLE_SQL if unreachable else f"NOT {UNREACHABLE_SQL}")
         clause = " AND ".join(where)
         with self._engine.connect() as conn:
             total = conn.execute(sa.text(f"SELECT count(*) FROM households h WHERE {clause}"), params).scalar_one()
@@ -313,7 +539,8 @@ class Households:
                 sa.text(
                     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city,"
                     " count(g.id) FILTER (WHERE g.side = 'bride') AS bride,"
-                    " count(g.id) FILTER (WHERE g.side = 'groom') AS groom"
+                    " count(g.id) FILTER (WHERE g.side = 'groom') AS groom,"
+                    f" bool_or({UNREACHABLE_SQL}) AS unreachable"
                     " FROM households h LEFT JOIN guests g ON g.household_id = h.id AND g.removed_at IS NULL"
                     f" WHERE {clause} GROUP BY h.id ORDER BY lower(h.name), h.id LIMIT :limit OFFSET :offset"
                 ),
@@ -330,12 +557,33 @@ class Households:
                     "home_city": r.home_city,
                     "guest_count": r.bride + r.groom,
                     "sides": {"bride": r.bride, "groom": r.groom},
-                    "warnings": [],
+                    "warnings": ["unreachable_on_preferred_channel"] if r.unreachable else [],
                 }
                 for r in rows
             ],
             "total": total,
         }
+
+    def lookup(self, kind: str, raw_value) -> list[dict]:
+        """The contact lookup: which live Households have this phone or email (typed any way)?
+        `[{id, name}]` by name; `[]` for a value that isn't a valid phone or email. Specs 2.2
+        (merging proposals), 5.1 (Card QR) and 5.3 (reply matching) call this."""
+        try:
+            value = normalise_phone(raw_value) if kind == "phone" else normalise_email(raw_value) if kind == "email" else None
+        except InvalidContact:
+            return []
+        if value is None:
+            return []
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(
+                    "SELECT h.id, h.name FROM contacts c JOIN household_contacts hc ON hc.contact_id = c.id AND hc.removed_at IS NULL"
+                    " JOIN households h ON h.id = hc.household_id AND h.removed_at IS NULL"
+                    " WHERE c.kind = :kind AND c.value = :value ORDER BY lower(h.name), h.id"
+                ),
+                {"kind": kind, "value": value},
+            ).all()
+        return [{"id": str(r.id), "name": r.name} for r in rows]
 
     def history(self, household_id: uuid.UUID, limit: int = 50, offset: int = 0) -> dict:
         """Newest first. Readable for a removed Household too."""
@@ -386,6 +634,125 @@ class Households:
         if row is None:
             raise NotFound
         return row
+
+    @staticmethod
+    def _contacts(conn: sa.Connection, household_id: uuid.UUID) -> list[dict]:
+        """This Household's live Contacts (phones, emails, postal; by value), each with the other
+        live Households that share it."""
+        rows = conn.execute(
+            sa.text(
+                "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.pin, hc.owner_guest_id"
+                " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                " WHERE hc.household_id = :id AND hc.removed_at IS NULL"
+                " ORDER BY array_position(ARRAY['phone', 'email', 'postal'], c.kind), c.value, hc.created_at, c.id"
+            ),
+            {"id": household_id},
+        ).all()
+        shared: dict = {}
+        if rows:
+            for r in conn.execute(
+                sa.text(
+                    "SELECT hc.contact_id, h.id, h.name FROM household_contacts hc JOIN households h ON h.id = hc.household_id"
+                    " WHERE hc.contact_id = ANY(:ids) AND hc.household_id <> :id AND hc.removed_at IS NULL"
+                    " AND h.removed_at IS NULL ORDER BY lower(h.name), h.id"
+                ),
+                {"ids": [r.id for r in rows], "id": household_id},
+            ):
+                shared.setdefault(r.contact_id, []).append({"id": str(r.id), "name": r.name})
+        return [
+            {
+                "id": str(r.id), "kind": r.kind, "value": r.value, "apps": list(r.apps),
+                "address_lines": r.address_lines, "city": r.city, "pin": r.pin,
+                "owner_guest_id": _str(r.owner_guest_id), "shared_with": shared.get(r.id, []),
+            }
+            for r in rows
+        ]
+
+    @staticmethod
+    def _contact_match(q: str, params: dict) -> str | None:
+        """SQL (on contacts `sc`) matching a search term as an email (any case) or a phone (typed any
+        way, or 4+ of its digits); None if the term looks like neither."""
+        try:
+            params["q_email"] = normalise_email(q)
+            return "sc.kind = 'email' AND sc.value = :q_email"
+        except InvalidContact:
+            pass
+        compact = "".join(ch for ch in q if ch not in " -().")
+        digits = compact.lstrip("+")
+        if not (digits.isascii() and digits.isdigit() and len(digits) >= 4):
+            return None
+        params["q_digits"] = "%" + digits + "%"
+        match = "sc.kind = 'phone' AND (sc.value LIKE :q_digits"
+        try:
+            params["q_phone"] = normalise_phone(q)
+            match += " OR sc.value = :q_phone"
+        except InvalidContact:
+            pass
+        return match + ")"
+
+    @staticmethod
+    def _check_owner(conn: sa.Connection, household_id: uuid.UUID, owner: uuid.UUID | None) -> None:
+        """An owning Guest must be a live Guest of this Household. (#141 adds: and not a minor.)"""
+        if owner is None:
+            return
+        found = conn.execute(
+            sa.text("SELECT 1 FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"),
+            {"g": owner, "h": household_id},
+        ).first()
+        if found is None:
+            raise Invalid({"owner_guest_id": "invalid_owner"})
+
+    @staticmethod
+    def _link(conn, household_id, actor_id, kind: str, value: dict, apps: list[str], owner, now: datetime) -> uuid.UUID:
+        """Link the Contact of this value to the Household: the existing phone or email Contact if
+        there is one (gaining `apps`), else a new Contact. `Conflict("already_linked")` if linked."""
+        if kind == "postal":
+            contact_id = uuid.uuid4()
+            conn.execute(
+                sa.text(
+                    "INSERT INTO contacts (id, kind, address_lines, city, pin, created_by, created_at)"
+                    " VALUES (:id, 'postal', :address_lines, :city, :pin, :actor, :now)"
+                ),
+                {"id": contact_id, "actor": actor_id, "now": now, **value},
+            )
+        else:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO contacts (id, kind, value, apps, created_by, created_at)"
+                    " VALUES (:id, :kind, :value, :apps, :actor, :now)"
+                    " ON CONFLICT (kind, value) WHERE kind IN ('phone', 'email') DO NOTHING"
+                ),
+                {"id": uuid.uuid4(), "kind": kind, "value": value["value"], "apps": apps, "actor": actor_id, "now": now},
+            )
+            existing = conn.execute(
+                sa.text("SELECT id, apps FROM contacts WHERE kind = :kind AND value = :value FOR UPDATE"),
+                {"kind": kind, "value": value["value"]},
+            ).one()
+            contact_id = existing.id
+            merged = [a for a in APPS if a in existing.apps or a in apps]
+            if merged != list(existing.apps):
+                conn.execute(sa.text("UPDATE contacts SET apps = :apps WHERE id = :id"), {"apps": merged, "id": contact_id})
+            linked = conn.execute(
+                sa.text("SELECT 1 FROM household_contacts WHERE household_id = :h AND contact_id = :c AND removed_at IS NULL"),
+                {"h": household_id, "c": contact_id},
+            ).first()
+            if linked:
+                raise Conflict("already_linked")
+        conn.execute(
+            sa.text(
+                "INSERT INTO household_contacts (id, household_id, contact_id, owner_guest_id, created_by, created_at, updated_at)"
+                " VALUES (:id, :h, :c, :owner, :actor, :now, :now)"
+            ),
+            {"id": uuid.uuid4(), "h": household_id, "c": contact_id, "owner": owner, "actor": actor_id, "now": now},
+        )
+        return contact_id
+
+    @staticmethod
+    def _unlink(conn, link_id, actor_id, now: datetime) -> None:
+        conn.execute(
+            sa.text("UPDATE household_contacts SET removed_at = :now, removed_by = :actor, updated_at = :now WHERE id = :id"),
+            {"id": link_id, "now": now, "actor": actor_id},
+        )
 
     def _insert_guest(self, conn, household_id, actor_id, how, guest: dict, now: datetime) -> uuid.UUID:
         guest_id = uuid.uuid4()

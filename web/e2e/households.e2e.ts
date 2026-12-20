@@ -48,3 +48,58 @@ test("an Admin adds a Household with Guests, edits it and adds a Guest on anothe
   await page.getByLabel("Search Households").fill(name);
   await expect(page.getByTestId("household").filter({ hasText: name })).toContainText("3 Guests");
 });
+
+test("an Admin adds Contacts, sees the shared one and the warning clear, finds the Household by phone and reads its history", async ({ page }) => {
+  const name = `Contact family ${Date.now()}`;
+  const digits = String(Date.now()).slice(-5);
+  await signIn(page, "/households");
+
+  await page.getByRole("button", { name: "Add a Household" }).click();
+  await page.getByLabel("Household name").fill(name);
+  await page.getByLabel("Preferred Channel").selectOption("email");
+  await page.getByLabel("Guests (one name per line)").fill("Ravi Contact");
+  await page.getByRole("button", { name: "Save Household" }).click();
+  await expect(page.getByRole("status")).toContainText("Can't be reached by Email");
+
+  const form = page.getByRole("form", { name: "Add a Contact" });
+  await form.getByLabel("Phone number").fill(`098450 ${digits}`);
+  await form.getByRole("button", { name: "Add Contact" }).click();
+  await expect(page.getByTestId("contact").first()).toContainText(`+91 98450 ${digits}`);
+
+  await form.getByLabel("Kind").selectOption("email");
+  await form.getByLabel("Email address").fill(`Ravi.${digits}@Example.com`);
+  await form.getByRole("button", { name: "Add Contact" }).click();
+  await expect(page.getByTestId("contact").filter({ hasText: `ravi.${digits}@example.com` })).toBeVisible();
+  await expect(page.getByText("Can't be reached by Email")).toHaveCount(0);
+
+  // The Known Seed Guest's phone is already the Testwani family's Contact.
+  await form.getByLabel("Kind").selectOption("phone");
+  await form.getByLabel("Phone number").fill("90000 00001");
+  await form.getByRole("button", { name: "Add Contact" }).click();
+  await expect(page.getByRole("status")).toContainText("Also a Contact of 1 other Household: Testwani family, Bengaluru");
+
+  await page.getByRole("link", { name: "Household history" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
+  await expect(page.getByTestId("history-entry").first()).toContainText("Contact added");
+
+  await page.goto("/households");
+  await page.getByLabel("Search Households").fill(`+91-98450-${digits}`);
+  await expect(page.getByTestId("household")).toHaveCount(1);
+  await expect(page.getByTestId("household")).toContainText(name);
+});
+
+test("an Admin removes a Household added by mistake", async ({ page }) => {
+  const name = `Mistake family ${Date.now()}`;
+  await signIn(page, "/households");
+  await page.getByRole("button", { name: "Add a Household" }).click();
+  await page.getByLabel("Household name").fill(name);
+  await page.getByRole("button", { name: "Save Household" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+
+  await page.getByRole("button", { name: "Remove Household" }).click();
+  await page.getByRole("button", { name: `Yes, remove ${name}` }).click();
+
+  await expect(page).toHaveURL("/households");
+  await page.getByLabel("Search Households").fill(name);
+  await expect(page.getByText("No Households match.")).toBeVisible();
+});

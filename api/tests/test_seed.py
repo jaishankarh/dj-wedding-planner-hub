@@ -265,3 +265,65 @@ def test_the_large_cast_seeds_too(dev_db, capsys, app_env, monkeypatch):
     monkeypatch.setenv("SEED_SIZE", "large")
     run(capsys, "seed")
     assert query(dev_db, "SELECT count(*) FROM households") == [(len(build_cast("large").households),)]
+
+
+# --- the cast's Contacts (Spec 2.1, #136) --------------------------------------
+
+CONTACTS_SQL = (
+    "SELECT hc.household_id::text, c.id::text, c.kind, c.value, c.apps, c.address_lines, c.city, c.pin,"
+    " hc.owner_guest_id::text FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+    " WHERE hc.removed_at IS NULL ORDER BY hc.household_id, c.id"
+)
+
+
+def test_seed_gives_the_cast_contacts_of_every_kind_and_one_phone_shared_by_two_households(dev_db, capsys):
+    run(capsys, "seed")
+
+    rows = query(dev_db, CONTACTS_SQL)
+    assert {r[2] for r in rows} == {"phone", "email", "postal"}
+    assert {a for r in rows for a in r[4]} == {"whatsapp", "signal", "telegram"}
+    phones = [r[3] for r in rows if r[2] == "phone"]
+    shared = [p for p in set(phones) if phones.count(p) > 1]
+    assert len(shared) == 1 and phones.count(shared[0]) == 2
+    assert all(r[3].startswith("+91") and len(r[3]) == 13 for r in rows if r[2] == "phone")
+    households_with_contacts = {r[0] for r in rows}
+    assert len(households_with_contacts) == len(build_cast("standard").households)
+
+
+def test_the_known_seed_guests_household_has_their_phone_email_and_address(dev_db, capsys):
+    run(capsys, "seed")
+
+    cast = build_cast("standard")
+    known = cast.households[0]
+    guest = next(g for g in known.guests if g.key == KNOWN_SEED_GUEST["key"])
+    rows = [r[2:] for r in query(dev_db, CONTACTS_SQL) if r[0] == str(known.id)]
+    assert sorted(rows, key=lambda r: r[0]) == [
+        ("email", KNOWN_SEED_GUEST["email"], [], None, None, None, str(guest.id)),
+        ("phone", "+919000000001", ["whatsapp"], None, None, None, str(guest.id)),
+        ("postal", None, [], "12 Invented Lane, Nowhere Nagar", "Bengaluru", "560000", None),
+    ]
+
+
+def test_some_seeded_households_cant_be_reached_on_their_preferred_channel_and_hand_delivery_never_warns(dev_db, capsys):
+    run(capsys, "seed")
+    unreachable = (
+        "SELECT h.preferred_channel FROM households h WHERE h.preferred_channel IN ('email','post','whatsapp','signal','telegram')"
+        " AND NOT EXISTS (SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id WHERE hc.household_id = h.id"
+        " AND hc.removed_at IS NULL AND ((h.preferred_channel = 'email' AND c.kind = 'email') OR (h.preferred_channel = 'post'"
+        " AND c.kind = 'postal') OR (c.kind = 'phone' AND h.preferred_channel = ANY(c.apps))))"
+    )
+    found = query(dev_db, unreachable)
+    assert 1 <= len(found) <= 10
+
+
+def test_seeding_contacts_twice_or_resetting_changes_nothing_and_the_cast_details_stay(dev_db, capsys):
+    from wedding_api.seed_data import household_details
+
+    before = household_details(build_cast("standard"))
+    run(capsys, "seed")
+    first = query(dev_db, CONTACTS_SQL)
+    run(capsys, "seed")
+    assert query(dev_db, CONTACTS_SQL) == first
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, CONTACTS_SQL) == first
+    assert household_details(build_cast("standard")) == before

@@ -16,3 +16,69 @@ export const HOW_LABELS: Record<string, string> = {
   in_person: "In person",
   family_list: "From the family's list",
 };
+export const APP_LABELS: Record<string, string> = { whatsapp: "WhatsApp", signal: "Signal", telegram: "Telegram" };
+export const CONTACT_KIND_LABELS: Record<string, string> = { phone: "Phone", email: "Email", postal: "Postal address" };
+
+/** What each Preferred Channel needs, for the "can't be reached" warning. */
+export const CHANNEL_NEEDS: Record<string, string> = {
+  email: "add an email address",
+  whatsapp: "add a phone with WhatsApp ticked",
+  signal: "add a phone with Signal ticked",
+  telegram: "add a phone with Telegram ticked",
+  post: "add a postal address",
+};
+
+/** The Household history's actions in plain words. */
+export const ACTION_LABELS: Record<string, string> = {
+  household_created: "Household added",
+  household_changed: "Household changed",
+  household_removed: "Household removed",
+  guest_added: "Guest added",
+  guest_changed: "Guest changed",
+  guest_removed: "Guest removed",
+  contact_added: "Contact added",
+  contact_corrected: "Contact corrected",
+  contact_changed: "Contact changed",
+  contact_removed: "Contact removed",
+};
+
+/** A phone as people read it: "+91 98450 12345" for India, the E.164 value otherwise. */
+export function formatPhone(value: string): string {
+  const india = value.match(/^\+91(\d{5})(\d{5})$/);
+  return india ? `+91 ${india[1]} ${india[2]}` : value;
+}
+
+const FIELD_MESSAGES: Record<string, string> = {
+  required: "is needed",
+  too_long: "is too long",
+  invalid_side: "must be the Bride's or the Groom's Side",
+  invalid_language: "must be one of the four languages",
+  invalid_channel: "must be one of the Channels",
+  invalid_how: "must say how the details were given",
+  nothing_to_change: "has nothing to change",
+  invalid_phone: "isn't a phone number we can use. A number outside India needs its + country code",
+  invalid_email: "isn't an email address we can use",
+  invalid_pin: "must be a 6-digit PIN code",
+  invalid_kind: "must be a phone, an email or a postal address",
+  invalid_apps: "can only be WhatsApp, Signal or Telegram",
+  invalid_owner: "must be one of this Household's Guests",
+};
+
+const CONFLICTS: Record<string, string> = {
+  already_linked: "This Household already has that Contact.",
+  already_removed: "This Household was already removed.",
+};
+
+/** A refusal in plain words: a 422's field codes ("Household name is needed."), a 409, a 404. Never repeats the value. */
+export async function problemOf(response: Response, labels: Record<string, string> = {}): Promise<string> {
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 404) return "That Household isn't there any more.";
+  if (response.status === 409) return CONFLICTS[body.error] ?? "That can't be done now.";
+  const fields = (body.fields ?? {}) as Record<string, string>;
+  const lines = Object.entries(fields).map(([field, code]) => {
+    const guest = field.match(/^guests\.(\d+)\.(.+)$/);
+    const name = guest ? `Guest ${Number(guest[1]) + 1}'s ${guest[2]}` : (labels[field] ?? field.replace(/_/g, " "));
+    return `${name} ${FIELD_MESSAGES[code] ?? "isn't right"}.`;
+  });
+  return lines.length ? lines.join(" ") : "That didn't work. Try again.";
+}

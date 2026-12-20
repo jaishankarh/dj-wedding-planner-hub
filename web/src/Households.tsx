@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { CHANNEL_LABELS, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
+import { HouseholdContacts } from "./HouseholdContacts";
+import { CHANNEL_LABELS, CHANNEL_NEEDS, HOW_LABELS, LANGUAGE_LABELS, problemOf, SIDE_LABELS } from "./householdLabels";
+import { input, label, Link, primary, secondary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
 
 // Households (Spec 2.1, #134): the list with search and filters at /households, one Household at
 // /households/<id> with its Guests, and the add and edit forms. Staff screen: English only, laid
 // out for a 390 px phone. Needs Manage Households; the API decides, this screen shows its answers.
-// Contacts (#136) and Guest details (#138) are added to the detail screen by their tickets.
+// Contacts, the Preferred Channel warning and Household removal (#136) are on the detail screen
+// (Contacts in HouseholdContacts.tsx); the history screen is HouseholdHistory.tsx. Guest details
+// (#138) are added by its ticket.
 
 export type Guest = {
   id: string;
@@ -27,61 +31,25 @@ export type Household = {
   preferred_channel: string | null;
   home_city: string | null;
   guests: Guest[];
+  contacts: Contact[];
   warnings: string[];
+  removed?: boolean;
 };
-type Row = Omit<Household, "guests"> & { guest_count: number; sides: Record<Side, number> };
+export type Contact = {
+  id: string;
+  kind: "phone" | "email" | "postal";
+  value: string | null;
+  apps: string[];
+  address_lines: string | null;
+  city: string | null;
+  pin: string | null;
+  owner_guest_id: string | null;
+  shared_with: { id: string; name: string }[];
+};
+type Row = Omit<Household, "guests" | "contacts"> & { guest_count: number; sides: Record<Side, number> };
 type Side = "bride" | "groom";
 
-const FIELD_MESSAGES: Record<string, string> = {
-  required: "is needed",
-  too_long: "is too long",
-  invalid_side: "must be the Bride's or the Groom's Side",
-  invalid_language: "must be one of the four languages",
-  invalid_channel: "must be one of the Channels",
-  invalid_how: "must say how the details were given",
-  nothing_to_change: "has nothing to change",
-};
-
-/** A 422's field codes in plain words ("Household name is needed."), else a general message. */
-async function problemOf(response: Response, labels: Record<string, string> = {}): Promise<string> {
-  const body = await response.json().catch(() => ({}));
-  if (response.status === 404) return "That Household isn't there any more.";
-  const fields = (body.fields ?? {}) as Record<string, string>;
-  const lines = Object.entries(fields).map(([field, code]) => {
-    const guest = field.match(/^guests\.(\d+)\.(.+)$/);
-    const label = guest ? `Guest ${Number(guest[1]) + 1}'s ${guest[2]}` : (labels[field] ?? field.replace(/_/g, " "));
-    return `${label} ${FIELD_MESSAGES[code] ?? "isn't right"}.`;
-  });
-  return lines.length ? lines.join(" ") : "That didn't work. Try again.";
-}
-
-const input = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base text-stone-900";
-const label = "flex flex-col gap-1 text-sm text-stone-600";
-const primary = "rounded-xl bg-rose-700 px-4 py-3 text-base font-medium text-white disabled:opacity-60";
-const secondary = "rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-medium text-stone-800";
 const HOUSEHOLD_LABELS = { name: "Household name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel", home_city: "Home city" };
-
-function Link({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) {
-  return (
-    <a href={to} onClick={(e) => { e.preventDefault(); navigate(to); }} className={className}>
-      {children}
-    </a>
-  );
-}
-
-function Select({ text, value, onChange, options, blank }: { text: string; value: string; onChange: (v: string) => void; options: Record<string, string>; blank?: string }) {
-  return (
-    <label className={label}>
-      {text}
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={input}>
-        {blank !== undefined && <option value="">{blank}</option>}
-        {Object.entries(options).map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 /** The Household fields, shared by the add and edit forms. */
 type Fields = { name: string; default_side: string; preferred_language: string; preferred_channel: string; home_city: string };
@@ -153,6 +121,7 @@ export function Households() {
   const [q, setQ] = useState("");
   const [side, setSide] = useState("");
   const [language, setLanguage] = useState("");
+  const [unreachable, setUnreachable] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async (offset: number, live: () => boolean = () => true) => {
@@ -160,6 +129,7 @@ export function Households() {
     if (q.trim()) params.set("q", q.trim());
     if (side) params.set("side", side);
     if (language) params.set("language", language);
+    if (unreachable) params.set("unreachable", "true");
     const response = await apiFetch(`/households?${params}`);
     if (!live()) return;
     if (response.status === 403) return setRefused(true);
@@ -167,7 +137,7 @@ export function Households() {
     const body = await response.json();
     setTotal(body.total);
     setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
-  }, [q, side, language]);
+  }, [q, side, language, unreachable]);
 
   useEffect(() => {
     let live = true;
@@ -197,12 +167,16 @@ export function Households() {
           <section aria-label="Find a Household" className="flex flex-col gap-3">
             <label className={label}>
               Search Households
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Household or Guest name" className={input} />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, phone or email" className={input} />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <Select text="Side" value={side} onChange={setSide} options={SIDE_LABELS} blank="Any" />
               <Select text="Language" value={language} onChange={setLanguage} options={LANGUAGE_LABELS} blank="Any" />
             </div>
+            <label className="flex items-center gap-2 text-sm text-stone-700">
+              <input type="checkbox" checked={unreachable} onChange={(e) => setUnreachable(e.target.checked)} className="h-5 w-5 accent-rose-700" />
+              Only those that can't be reached
+            </label>
           </section>
 
           {rows && rows.length === 0 && <p className="text-base text-stone-600">No Households match.</p>}
@@ -210,7 +184,12 @@ export function Households() {
             {(rows ?? []).map((h) => (
               <li key={h.id} data-testid="household">
                 <Link to={`/households/${h.id}`} className="flex flex-col gap-1 px-4 py-3">
-                  <span className="text-base font-medium text-stone-900">{h.name}</span>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="text-base font-medium text-stone-900">{h.name}</span>
+                    {h.warnings.includes("unreachable_on_preferred_channel") && (
+                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Can't be reached</span>
+                    )}
+                  </span>
                   <span className="text-sm text-stone-600">
                     {h.guest_count === 1 ? "1 Guest" : `${h.guest_count} Guests`}
                     {h.sides.bride > 0 && ` · Bride's ${h.sides.bride}`}
@@ -341,6 +320,15 @@ export function HouseholdDetail({ id }: { id: string }) {
   const [household, setHousehold] = useState<Household | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "refused" | "missing">("loading");
   const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  async function remove() {
+    setProblem("");
+    const response = await apiFetch(`/households/${id}/remove`, { method: "POST", body: JSON.stringify({ how: "app" }) });
+    if (response.ok) navigate("/households");
+    else setProblem(await problemOf(response));
+  }
 
   useEffect(() => {
     let live = true;
@@ -368,6 +356,11 @@ export function HouseholdDetail({ id }: { id: string }) {
       {state === "missing" && <p role="alert" className="text-base text-stone-700">That Household isn't there. It may have been removed.</p>}
       {household && (
         <>
+          {household.warnings.includes("unreachable_on_preferred_channel") && household.preferred_channel && (
+            <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Can't be reached by {CHANNEL_LABELS[household.preferred_channel]}: {CHANNEL_NEEDS[household.preferred_channel]}, or change the Preferred Channel.
+            </p>
+          )}
           {editing ? (
             <EditHousehold household={household} onSaved={(h) => { setHousehold(h); setEditing(false); }} onCancel={() => setEditing(false)} />
           ) : (
@@ -396,6 +389,22 @@ export function HouseholdDetail({ id }: { id: string }) {
               </ul>
             )}
             <AddGuest key={household.default_side} household={household} onAdded={setHousehold} />
+          </section>
+
+          <HouseholdContacts household={household} onChanged={setHousehold} />
+
+          <section aria-label="History and removal" className="flex flex-col gap-3">
+            <Link to={`/households/${household.id}/history`} className={`${secondary} text-center`}>Household history</Link>
+            {removing ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4">
+                <p className="text-sm text-stone-800">Remove this Household? It disappears from lists and can't be changed. Its history is kept.</p>
+                <button type="button" onClick={remove} className={primary}>Yes, remove {household.name}</button>
+                <button type="button" onClick={() => setRemoving(false)} className={secondary}>Keep it</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setRemoving(true)} className="self-start text-sm font-medium text-rose-700">Remove Household</button>
+            )}
+            {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
           </section>
         </>
       )}

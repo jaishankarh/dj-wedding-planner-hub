@@ -1,16 +1,20 @@
-"""Households endpoints (Spec 2.1, #134). Every route needs `manage_households` and keeps the
+"""Households endpoints (Spec 2.1, #134, #136). Every route needs `manage_households` and keeps the
 Household id in its path, so Spec 2.2's Household reach (#126) is one check on it.
 
     POST  /api/households                                   create (optional Guests)
-    GET   /api/households?q=&side=&language=&limit=&offset=  list and search
+    GET   /api/households?q=&side=&language=&unreachable=&limit=&offset=  list and search
     GET   /api/households/{household_id}                    read
     PATCH /api/households/{household_id}                    edit
+    POST  /api/households/{household_id}/remove             soft removal (409 already_removed)
+    POST  /api/households/{household_id}/contacts           add a Contact (409 already_linked)
+    PATCH /api/households/{household_id}/contacts/{contact_id}         correct or change it
+    POST  /api/households/{household_id}/contacts/{contact_id}/remove  unlink it here only
     POST  /api/households/{household_id}/guests             pre-list a Guest
     PATCH /api/households/{household_id}/guests/{guest_id}  edit a Guest
     GET   /api/households/{household_id}/history            Household history, newest first
 
 The Households module (`households.py`) does all the work. Errors: `404 not_found` for an id
-that isn't there (or a Guest of another Household), `422 {"error": "invalid_request", "fields":
+that isn't there (or a Guest or Contact of another Household), `409 {"error": code}`, `422 {"error": "invalid_request", "fields":
 {field: code}}` with no submitted value. Log lines carry ids and outcome only (ADR-021).
 """
 
@@ -24,7 +28,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 
-from .households import Households, Invalid, NotFound
+from .households import Conflict, Households, Invalid, NotFound
 from .route_policy import parse_uuid, require
 
 log = logging.getLogger("wedding_api.households")
@@ -55,6 +59,8 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
             return _not_found()
         except Invalid as exc:
             return _invalid(exc)
+        except Conflict as exc:
+            return JSONResponse({"error": exc.code}, status_code=409)
 
     @router.post("/api/households", status_code=201)
     def create(raw=Body(None), actor=require(NEEDS)):
@@ -66,9 +72,12 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
     @router.get("/api/households")
     def search(
         q: str | None = None, side: str | None = None, language: str | None = None,
-        limit: int = 50, offset: int = 0, actor=require(NEEDS),
+        unreachable: str | None = None, limit: int = 50, offset: int = 0, actor=require(NEEDS),
     ):
-        return run(households.search, q, side, language, limit, offset)
+        flags = {"true": True, "false": False, None: None}
+        if unreachable not in flags:
+            return _invalid(Invalid({"unreachable": "invalid_unreachable"}))
+        return run(lambda: households.search(q, side, language, limit, offset, unreachable=flags[unreachable]))
 
     @router.get("/api/households/{household_id}")
     def read(household_id: str, actor=require(NEEDS)):
@@ -84,6 +93,50 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         result = run(households.update, actor.id, hid, _body(raw))
         if isinstance(result, dict):
             log.info("household changed id=%s by=%s", hid, actor.id)
+        return result
+
+    @router.post("/api/households/{household_id}/remove")
+    def remove(household_id: str, raw=Body(None), actor=require(NEEDS)):
+        hid = parse_uuid(household_id)
+        if hid is None:
+            return _not_found()
+        result = run(households.remove, actor.id, hid, _body(raw or {}))
+        if isinstance(result, dict):
+            log.info("household removed id=%s by=%s", hid, actor.id)
+        return result
+
+    @router.post("/api/households/{household_id}/contacts", status_code=201)
+    def add_contact(household_id: str, raw=Body(None), actor=require(NEEDS)):
+        hid = parse_uuid(household_id)
+        if hid is None:
+            return _not_found()
+        result = run(households.add_contact, actor.id, hid, _body(raw))
+        if isinstance(result, dict):
+            contact = result["contact"]
+            log.info(
+                "contact added household=%s contact=%s kind=%s shared=%d by=%s",
+                hid, contact["id"], contact["kind"], len(contact["shared_with"]), actor.id,
+            )
+        return result
+
+    @router.patch("/api/households/{household_id}/contacts/{contact_id}")
+    def change_contact(household_id: str, contact_id: str, raw=Body(None), actor=require(NEEDS)):
+        hid, cid = parse_uuid(household_id), parse_uuid(contact_id)
+        if hid is None or cid is None:
+            return _not_found()
+        result = run(households.update_contact, actor.id, hid, cid, _body(raw))
+        if isinstance(result, dict):
+            log.info("contact changed household=%s contact=%s by=%s", hid, cid, actor.id)
+        return result
+
+    @router.post("/api/households/{household_id}/contacts/{contact_id}/remove")
+    def remove_contact(household_id: str, contact_id: str, raw=Body(None), actor=require(NEEDS)):
+        hid, cid = parse_uuid(household_id), parse_uuid(contact_id)
+        if hid is None or cid is None:
+            return _not_found()
+        result = run(households.remove_contact, actor.id, hid, cid, _body(raw or {}))
+        if isinstance(result, dict):
+            log.info("contact removed household=%s contact=%s by=%s", hid, cid, actor.id)
         return result
 
     @router.post("/api/households/{household_id}/guests", status_code=201)

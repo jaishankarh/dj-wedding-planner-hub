@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast
+from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, household_contacts
 
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
 RAO = {
@@ -50,7 +50,7 @@ def test_an_admin_adds_a_household_with_guests_who_start_on_its_side_unless_give
         ("Suresh Rao", "bride", "staff"),
     ]
     assert household["contacts"] == []
-    assert household["warnings"] == []
+    assert household["warnings"] == ["unreachable_on_preferred_channel"]  # WhatsApp chosen, no phone yet (#136)
 
 
 def test_preferred_language_defaults_to_english_and_channel_and_city_are_optional(admin):
@@ -74,7 +74,7 @@ def test_the_list_shows_each_household_with_guest_count_side_mix_channel_and_lan
         {
             "id": made["id"], "name": "Rao family, Mysuru", "default_side": "bride", "preferred_language": "kn",
             "preferred_channel": "whatsapp", "home_city": "Mysuru", "guest_count": 3,
-            "sides": {"bride": 2, "groom": 1}, "warnings": [],
+            "sides": {"bride": 2, "groom": 1}, "warnings": ["unreachable_on_preferred_channel"],
         }
     ]
 
@@ -227,10 +227,11 @@ def test_an_edit_with_nothing_in_it_or_a_bad_value_changes_nothing(admin):
 
 KNOWN_GUEST_ID = str(next(g.id for g in KNOWN_HOUSEHOLD.guests if g.key == KNOWN_SEED_GUEST["key"]))
 OTHER_GUEST_ID = str(OTHER_HOUSEHOLD.guests[0].id)
+KNOWN_PHONE_ID = str(next(c.id for c in household_contacts(build_cast("standard"))[KNOWN_HOUSEHOLD.key] if c.kind == "phone"))
 
 
-def every_endpoint(household_id=KNOWN_HOUSEHOLD.id, guest_id=KNOWN_GUEST_ID):
-    """(method, path, body) for every Households route, aimed at one Household and Guest."""
+def every_endpoint(household_id=KNOWN_HOUSEHOLD.id, guest_id=KNOWN_GUEST_ID, contact_id=KNOWN_PHONE_ID):
+    """(method, path, body) for every Households route, aimed at one Household, Guest and Contact."""
     base = f"/api/households/{household_id}"
     return [
         ("POST", "/api/households", RAO),
@@ -240,6 +241,10 @@ def every_endpoint(household_id=KNOWN_HOUSEHOLD.id, guest_id=KNOWN_GUEST_ID):
         ("POST", f"{base}/guests", {"name": "Sneaked In"}),
         ("PATCH", f"{base}/guests/{guest_id}", {"name": "Renamed by someone"}),
         ("GET", f"{base}/history", None),
+        ("POST", f"{base}/contacts", {"kind": "phone", "value": "9845012345"}),
+        ("PATCH", f"{base}/contacts/{contact_id}", {"value": "9845012346"}),
+        ("POST", f"{base}/contacts/{contact_id}/remove", {}),
+        ("POST", f"{base}/remove", {}),  # last: it closes the Household to writes
     ]
 
 
@@ -291,12 +296,17 @@ def test_another_households_guest_through_this_households_path_is_not_found_and_
 
 
 def test_unknown_or_malformed_ids_are_not_found_for_every_household_path(admin):
-    for household_id, guest_id in (("00000000-0000-0000-0000-000000000000", KNOWN_GUEST_ID), ("not-a-uuid", "nor-this")):
-        for method, path, body in every_endpoint(household_id, guest_id)[2:]:
+    for household_id, guest_id, contact_id in (
+        ("00000000-0000-0000-0000-000000000000", KNOWN_GUEST_ID, KNOWN_PHONE_ID), ("not-a-uuid", "nor-this", "nor-that"),
+    ):
+        for method, path, body in every_endpoint(household_id, guest_id, contact_id)[2:]:
             response = call(admin, method, path, body)
             assert (response.status_code, response.json()) == (404, {"error": "not_found"}), (method, path)
     bad_guest = admin.patch(f"/api/households/{KNOWN_HOUSEHOLD.id}/guests/not-a-uuid", json={"name": "X"})
     assert bad_guest.status_code == 404
+    for method, path in (("PATCH", "contacts/not-a-uuid"), ("POST", "contacts/not-a-uuid/remove"), ("POST", f"contacts/{KNOWN_GUEST_ID}/remove")):
+        response = admin.request(method, f"/api/households/{KNOWN_HOUSEHOLD.id}/{path}", json={"apps": []})
+        assert (response.status_code, response.json()) == (404, {"error": "not_found"}), path
 
 
 def test_the_route_inventory_shows_every_households_route_needs_manage_households(dev_db):
@@ -311,7 +321,7 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
         if getattr(route, "path", "").startswith("/api/households")
         for method in route.methods
     }
-    assert len(needs) == 7
+    assert len(needs) == 11
     assert all(found == ["manage_households"] for found in needs.values()), needs
 
 
@@ -328,11 +338,24 @@ def test_the_known_seed_guests_details_never_reach_a_log_line_whatever_is_called
     admin.post(f"/api/households/{known}/guests", json={"name": "Lognot Visible"})
     admin.post(f"/api/households/{known}/guests", json={"name": KNOWN_SEED_GUEST["address"] * 9})  # too long: refused
     admin.get(f"/api/households/{known}/history")
+    admin.get("/api/households", params={"q": KNOWN_SEED_GUEST["phone"]})
+    admin.get("/api/households", params={"q": KNOWN_SEED_GUEST["email"]})
+    admin.post(f"/api/households/{known}/contacts", json={"kind": "phone", "value": KNOWN_SEED_GUEST["phone"]})  # already linked
+    admin.post(f"/api/households/{known}/contacts", json={"kind": "phone", "value": KNOWN_SEED_GUEST["address"]})  # invalid
+    added = admin.post(f"/api/households/{known}/contacts", json={"kind": "postal", "address_lines": "77 Lognot Road", "city": "Lognotpur", "pin": "560077"})
+    postal_id = added.json()["contact"]["id"]
+    admin.patch(f"/api/households/{known}/contacts/{postal_id}", json={"address_lines": KNOWN_SEED_GUEST["address"]})
+    admin.patch(f"/api/households/{known}/contacts/{KNOWN_PHONE_ID}", json={"value": "+91 90000 00077"})
+    known_email = next(c["id"] for c in admin.get(f"/api/households/{known}").json()["contacts"] if c["kind"] == "email")
+    admin.post(f"/api/households/{known}/contacts/{known_email}/remove", json={})
+    admin.post(f"/api/households/{known}/remove", json={})
     admin.post("/api/households", json={**RAO, "name": "Testwani second home", "guests": [{"name": KNOWN_SEED_GUEST["name"]}]})
 
     # Every server-side line. The test client's own httpx lines are left out: they echo the request
     # URL, which the served API never logs (uvicorn runs with --no-access-log).
     lines = "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("httpx"))
-    assert "household changed" in lines and "guest added" in lines  # the routes did log
-    for secret in (*(KNOWN_SEED_GUEST[k] for k in ("name", "email", "phone", "address")), "Testwani", "Lognot Visible", "Suresh"):
+    assert "household changed" in lines and "guest added" in lines and "contact changed" in lines  # the routes did log
+    assert "contact added" in lines and "contact removed" in lines and "household removed" in lines
+    secrets = ("Testwani", "Lognot", "Suresh", "+919000000001", "9000000001", "90000 00001", "+919000000077", "560077")
+    for secret in (*(KNOWN_SEED_GUEST[k] for k in ("name", "email", "phone", "address")), *secrets):
         assert secret not in lines, secret

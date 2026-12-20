@@ -6,7 +6,8 @@ ids and emails, in every environment and every run. Nothing here touches a datab
 * `staff_roster()` is the contract for Spec 1.1: one stable key and one id (see
   `staff_id`) per staff person, so later seeds refer to people without lookups.
 * `build_cast(size)` is the invented wedding's families, Households and Guests;
-  `household_details(cast)` adds Spec 2.1's details from a separate random stream.
+  `household_details(cast)` and `household_contacts(cast)` add Spec 2.1's details and
+  Contacts from a separate random stream.
   `seed_households.py` writes both into the tables.
 * `KNOWN_SEED_STAFF` and `KNOWN_SEED_GUEST` are exported for tests: the log-scrubbing
   test (ADR-021) looks for these people's details and must never find them in a log
@@ -22,6 +23,8 @@ from __future__ import annotations
 import random
 import uuid
 from dataclasses import dataclass
+
+from .contact_normalise import normalise_email, normalise_phone
 
 SEED_NAMESPACE = uuid.UUID("5d0b9a1e-3c52-4b7e-9a57-0d2f6c8e1a40")
 DEV_EMAIL_DOMAIN = "seed.invalid"
@@ -180,6 +183,7 @@ def build_cast(size: str = "standard", mailbox: str | None = None) -> Cast:
     return Cast(size=size, households=tuple(households))
 
 
+APPS = ("whatsapp", "signal", "telegram")
 _CHANNELS = ["whatsapp"] * 5 + ["email"] * 2 + ["hand_delivery", "post", "signal", "telegram"]
 
 
@@ -193,6 +197,36 @@ class HouseholdDetails:
 def household_details(cast: Cast) -> dict[str, HouseholdDetails]:
     """Spec 2.1's details for each seeded Household, by key, from `DETAILS_RANDOM_SEED`.
     Pure and deterministic; the Known Seed Guest's Household is fixed (email, English)."""
+    return _details_stream(cast)[0]
+
+
+@dataclass(frozen=True)
+class SeedContact:
+    id: uuid.UUID
+    kind: str  # "phone" | "email" | "postal"
+    value: str | None  # E.164 phone or lower-case email; None for postal
+    apps: tuple[str, ...]
+    address_lines: str | None
+    city: str | None
+    pin: str | None
+    owner_guest_id: uuid.UUID | None  # None: the Household's
+
+
+def household_contacts(cast: Cast) -> dict[str, tuple[SeedContact, ...]]:
+    """Spec 2.1 #136's Contacts for each seeded Household, by key: every Household has its first
+    Guest's phone, some an email and a postal address, a few lack the Contact their Preferred
+    Channel needs (the warning), and the second Household's phone is also the third's (a shared
+    Contact). The Known Seed Guest owns their phone and email; their address is the Household's.
+    Drawn from the same stream as `household_details`, after it, so the details never move."""
+    return _details_stream(cast)[1]
+
+
+def _phone_contact(phone: str, apps, owner) -> SeedContact:
+    value = normalise_phone(phone)
+    return SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:phone:{value}"), "phone", value, tuple(apps), None, None, None, owner)
+
+
+def _details_stream(cast: Cast):
     rng = random.Random(DETAILS_RANDOM_SEED)
     details = {}
     for household in cast.households:
@@ -204,4 +238,44 @@ def household_details(cast: Cast) -> dict[str, HouseholdDetails]:
             preferred_language=household.guests[0].preferred_language,
             preferred_channel=channel,
         )
-    return details
+    # Contacts (#136): drawn after every detail above. Later details draw after these.
+    contacts: dict[str, tuple[SeedContact, ...]] = {}
+    for n, household in enumerate(cast.households):
+        first = household.guests[0]
+        channel = details[household.key].preferred_channel
+        known = first.key == KNOWN_SEED_GUEST["key"]
+        unreachable = rng.random() < 0.08 and not known
+        extra_app = rng.choice(["signal", "telegram"])
+        apps = {"whatsapp"} if rng.random() < 0.85 else set()
+        if rng.random() < 0.3:
+            apps.add(extra_app)
+        if channel in APPS:
+            apps.add(channel)
+            if unreachable:
+                apps.discard(channel)
+        wants_email = channel == "email" or rng.random() < 0.4
+        wants_postal = channel == "post" or rng.random() < 0.3
+        pin = f"{rng.randint(1, 8)}{rng.randint(0, 99999):05d}"
+        if known:
+            apps, wants_email, wants_postal = {"whatsapp"}, True, True
+        if unreachable and channel == "email":
+            wants_email = False
+        if unreachable and channel == "post":
+            wants_postal = False
+        owner = first.id if known else None
+        found = [_phone_contact(first.phone, [a for a in APPS if a in apps], owner)]
+        if wants_email:
+            value = normalise_email(first.email)
+            found.append(SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:email:{value}"), "email", value, (), None, None, None, owner))
+        if wants_postal:
+            if known:
+                lines, city, pin = "12 Invented Lane, Nowhere Nagar", "Bengaluru", "560000"
+            else:
+                lines, city = first.address.rsplit(", ", 1)[0], household.city
+            found.append(SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:postal:{household.key}"), "postal", None, (), lines, city, pin, None))
+        contacts[household.key] = tuple(found)
+    if len(cast.households) >= 3:  # the second Household's number also reaches the third (a son handling both)
+        second, third = cast.households[1].key, cast.households[2].key
+        shared = contacts[second][0]
+        contacts[third] = (*contacts[third], SeedContact(shared.id, "phone", shared.value, shared.apps, None, None, None, None))
+    return details, contacts
