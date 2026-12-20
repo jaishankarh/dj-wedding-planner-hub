@@ -98,6 +98,41 @@ def test_reset_and_seed_works_on_staging(empty_db, app_env, ssm, capsys, monkeyp
     assert (code, report["environment"]) == (0, "staging")
 
 
+def test_reset_and_seed_sets_up_a_brand_new_staging_database(empty_db, app_env, ssm, capsys, monkeypatch):
+    # The first staging deploy meets a new Supabase database: no tables, so no marker yet.
+    # Nothing there can be lost, so it migrates (writing the staging marker) and seeds.
+    monkeypatch.setenv("FAMILY_MAILBOX", "family@example.org")
+    monkeypatch.setenv("EMAIL_ALLOW_LIST", "family@example.org")
+    _ssm_database(ssm, "staging", empty_db)
+    app_env(app_env="staging")
+
+    code, report = run(capsys, "reset-and-seed")
+
+    assert (code, report["result"], report["environment"]) == (0, "seeded", "staging")
+    assert query(empty_db, "SELECT environment, seeded_at IS NOT NULL FROM environment_marker") == [("staging", True)]
+
+
+def test_reset_and_seed_refuses_a_database_with_anything_but_no_marker(empty_db, app_env, ssm, capsys):
+    _ssm_database(ssm, "staging", empty_db)
+    app_env(app_env="staging")
+    query(empty_db, "CREATE FUNCTION precious() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+
+    code, report = run(capsys, "reset-and-seed")
+
+    assert (code, report["result"]) == (REFUSED, "refused")
+    assert query(empty_db, "SELECT count(*) FROM pg_proc WHERE proname = 'precious'") == [(1,)]
+
+
+def test_reset_and_seed_never_sets_up_a_brand_new_production_database(empty_db, app_env, ssm, capsys):
+    _ssm_database(ssm, "production", empty_db)
+    app_env(app_env="production")
+
+    code, report = run(capsys, "reset-and-seed")
+
+    assert (code, report["result"]) == (REFUSED, "refused")
+    assert query(empty_db, "SELECT to_regclass('public.environment_marker')::text") == [(None,)]
+
+
 def test_reset_and_seed_refuses_when_app_env_is_production(empty_db, app_env, ssm, capsys):
     _ssm_database(ssm, "production", empty_db)
     app_env(app_env="production")

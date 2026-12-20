@@ -173,6 +173,14 @@ Other failures:
 
 **Seen (2026-12-20):** the first staging deploy failed here (5 / 1 then). Staging now reserves nothing (`infra/staging/main.tf`; `infra/modules/app/tests/test_roots_concurrency.py` pins both roots). **Before the first production deploy (#111), request the quota increase** (Service Quotas → AWS Lambda → *Concurrent executions*, Mumbai, e.g. 100), or production fails the same way.
 
+## A staging deploy fails at `reset-and-seed`: "the environment marker says nothing"
+
+**What you see:** the deploy log ends with `FAIL reset-and-seed` and `"reason": "the environment marker says nothing; APP_ENV is staging"`.
+
+**Why:** the database has no Environment Marker. On a brand-new Supabase project that was the first deploy's normal state, and the safety check refused it (fixed 2026-12-20: a database with no marker and nothing in schema `public` is now migrated and seeded). If you see it now, `public` holds something (a table, function or type) but no marker: the database was touched by hand or is not the one you meant.
+
+**Fix:** check that `/wedding/staging/ops/migrator-database-url` points at the **staging** Supabase project. If it does and the project holds nothing you need, empty it in the Supabase dashboard (SQL editor: `DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO PUBLIC;`, then re-grant the roles from [getting-started](getting-started.md)) and re-run the failed jobs. Never do this to production.
+
 ## `scripts/dev/setup.sh` exits 141 right after "OpenTofu v…"
 
 **What you see:** the `e2e-tests` job (or a fresh session's setup) prints `setup: installing OpenTofu …` and the version, then stops with exit code 141 and no `setup: done`.
