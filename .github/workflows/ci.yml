@@ -313,6 +313,9 @@ jobs:
       - name: "tofu plan, both roots (read-only, no state lock, never apply)"
         env:
           STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+          # Error Alarm recipients, so the plan doesn't show the subscriptions as removed (#151).
+          ALARM_RECIPIENTS_STAGING: ${{ secrets.ALARM_RECIPIENTS_STAGING }}
+          ALARM_RECIPIENTS_PRODUCTION: ${{ secrets.ALARM_RECIPIENTS_PRODUCTION }}
         run: |
           {
             echo "<!-- tofu-plan -->"
@@ -320,6 +323,11 @@ jobs:
             echo "_Read-only. Staging and production are applied only by the deploy workflows._"
           } > plan.md
           for root in staging production; do
+            if [ "$root" = production ]; then
+              export TF_VAR_alarm_recipients="$ALARM_RECIPIENTS_PRODUCTION"
+            else
+              export TF_VAR_alarm_recipients="$ALARM_RECIPIENTS_STAGING"
+            fi
             if tofu -chdir="infra/$root" init -input=false -no-color -backend-config="bucket=$STATE_BUCKET" > "init-$root.txt" 2>&1 \
               && tofu -chdir="infra/$root" plan -input=false -no-color -lock=false > "plan-$root.txt" 2>&1; then
               status="ok"

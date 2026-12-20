@@ -401,6 +401,10 @@ _Avoid_: Version, build number, rollback deploy
 The id (a UUID) one request carries from the browser through the API into any job it starts, written in every log line so one failure can be followed across components; returned on every API response as `X-Request-ID`. Its first 8 characters are the reference shown on the "Something went wrong" screen.
 _Avoid_: Trace id, correlation id, error code
 
+**Error Alarm**:
+A CloudWatch alarm on API errors, Lambda errors or throttles, failed email sends or a burst of client errors, emailed through one alarm topic per Environment: to the builder and the Tech Deputies in production, to the builder alone in staging. Each email names the saved Logs Insights query to open.
+_Avoid_: alert, error alert
+
 **Client Error Report**:
 What the web app sends to `POST /api/client-errors` when a screen breaks (an uncaught error, an unhandled rejection) or the browser blocks something under the Content Security Policy: the kind, the screen's name and path, the Release, the last Request ID, the error's type and message, browser and OS, and its stack; never form values, page text, the query string or the `#` fragment. The API scrubs the message with the logging module's pattern net (ADR-021, amended 2026-12-20). Logged as one `client error` line with component `web`; a breaking error also shows "Something went wrong" with the reference.
 _Avoid_: Crash report, bug report, telemetry, Sentry event

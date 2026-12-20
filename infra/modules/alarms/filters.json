@@ -1,0 +1,6 @@
+{
+  "_comment": "CloudWatch metric filter patterns on the logging module's JSON lines (ADR-021). Read by infra/modules/alarms/main.tf and by api/tests/test_alarm_filters.py, which proves each one against lines the module really writes. Only the form `{ $.key = \"value\" && ... }` is used.",
+  "api_errors": "{ $.level = \"error\" && $.component = \"api\" }",
+  "email_send_failed": "{ $.event = \"email send failed\" }",
+  "client_errors": "{ $.event = \"client error\" && $.component = \"web\" }"
+}

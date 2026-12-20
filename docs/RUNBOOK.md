@@ -20,7 +20,7 @@ For the builder and the **Tech Deputies** (ADR-017). Everything runs in AWS **Mu
 
 ## Something is failing: read the logs
 
-All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries ("errors in the last hour by page", "one request ID across components"). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
+All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries (CloudWatch → Logs Insights → **Queries**; the next section names them). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
 
 Every line is one JSON object, so Logs Insights finds its fields by name:
 
@@ -36,6 +36,25 @@ fields @timestamp, component, level, event, route, status, result, exception.typ
 ```
 
 **Recent errors by route:** `filter level = "error" or status >= 500 | stats count(*) by event, route`.
+
+## Error Alarms
+
+An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means a threshold was crossed in 5 minutes. One SNS topic per Environment sends them (production: the builder and the Tech Deputies; staging: the builder). The email names the saved query to open; the queries are prefixed `wedding-<env>-` in **CloudWatch → Logs Insights → Queries** (Mumbai). Run one, set the time range (1 hour unless the email says otherwise) and press **Run**.
+
+| Alarm (`wedding-<env>-…`) | Threshold per 5 minutes | Saved query | First steps |
+| :-- | :-- | :-- | :-- |
+| `api-error-lines` | 5 error lines (component `api`) | "errors in the last hour by route" | One route, started at a deploy: [roll back](#roll-back-a-bad-release). A database error on every route: check Supabase status ([slow or blank](#guests-say-the-site-is-slow-or-blank)). Follow one failure with "one request ID across components" (paste a `request_id` from an error line over `REQUEST-ID-OR-REFERENCE`). |
+| `api-lambda-errors`, `ops-lambda-errors` | 1 failed invocation | same | `ops` failing: the last deploy's run summary names the step. `api` failing: the function crashed before logging; read its log group's newest stream. |
+| `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. |
+| `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
+| `client-errors` | 10 `client error` lines (component `web`) | "client errors by screen and Release" | One screen and Release: a deploy broke it, roll back. Many screens: check the CSP violations (`kind` = `csp_violation`) and the CDN. Then [Find a reference](#find-a-something-went-wrong-reference). |
+
+The fourth saved query, "refused Permission checks" (`event = "permission refused"` by `permission` and `route`), has no alarm: run it when staff say a button is missing or after a Permission change.
+
+- **An alarm that never fires can't be told from a quiet system.** After the first deploy to a stack, test it: in staging, run `curl -s -X POST https://staging.<domain>/api/client-errors -H 'content-type: application/json' -d '{"kind":"error","app":"web","screen":"home","release":"local","error_type":"TypeError","frames":[]}'` ten times in a minute, and expect the `client-errors` alarm email in a few minutes.
+- **No email came?** SNS → Subscriptions: every address must show *Confirmed*. A pending one never receives anything ([Super Admin manual → Error Alarms](manuals/super-admin.md#error-alarms)).
+- **An alarm in `INSUFFICIENT_DATA`** has seen no data yet, which is normal until something logs.
+- **Silence an alarm** you've acted on by fixing the cause; don't disable it. Spec 0.3's backup alarms join the same topic.
 
 ## Find a "Something went wrong" reference
 
@@ -106,7 +125,8 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates.
 2. **SES → Verified identities:** the wedding domain must show *Verified*, with DKIM *Successful*.
 3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
-4. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
+4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
+5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
 
 ## Suspected data breach
 
