@@ -185,6 +185,32 @@ def test_the_spec_1_2_revisions_are_expands_that_keep_existing_data_working(empt
     engine.dispose()
 
 
+SPEC_3_1_REVISIONS = ("ceremonies", "ceremony_kind_history", "schedule_changes")
+
+
+def test_the_spec_3_1_revisions_are_expands_that_upgrade_a_database_with_people_on_it(empty_db, app_env):
+    """Ceremonies (Spec 3.1) upgrade from the revision before them with staff already there."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    first = next(s for s in script_directory().walk_revisions() if s.path.endswith(f"_{SPEC_3_1_REVISIONS[0]}.py"))
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), first.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM ceremony_kinds") == [(2,)]
+    assert query(empty_db, "SELECT count(*) FROM users") == [(1,)]
+    for name in SPEC_3_1_REVISIONS:
+        revision = next(s for s in script_directory().walk_revisions() if s.path.endswith(f"_{name}.py"))
+        assert revision.module.phase == "expand"
+        assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
 def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
     import sqlalchemy as sa
     from alembic import command
@@ -193,7 +219,7 @@ def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_r
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0009")
+    command.upgrade(alembic_config(engine, "dev"), "0012")
     query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
 
     assert ops.main(["migrate"]) == 0
@@ -215,9 +241,10 @@ def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_r
     ):
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, insert.format(kind=kind, guest=guest, hash=digest))
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0010")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0013")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
     engine.dispose()
 
 
@@ -228,7 +255,7 @@ def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_prev
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0010")
+    command.upgrade(alembic_config(engine, "dev"), "0013")
     query(empty_db, "INSERT INTO code_request_hits (scope, key_hash, hit_at) VALUES ('client', 'h', now())")
 
     assert ops.main(["migrate"]) == 0
@@ -241,7 +268,7 @@ def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_prev
     query(app, "INSERT INTO client_error_hits (key_hash, hit_at) VALUES ('h', now())")
     query(app, "DELETE FROM client_error_hits WHERE hit_at < now() - interval '1 minute'")
     assert query(app, "SELECT count(*) FROM client_error_hits") == [(1,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0011")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0014")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()

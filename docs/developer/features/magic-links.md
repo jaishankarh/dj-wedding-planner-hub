@@ -8,7 +8,7 @@ Every Guest-facing request is scoped by its **Magic Link** in one place. A reque
 
 ## Data
 
-`magic_links` (migration `0010`, expand):
+`magic_links` (migration `0013`, expand):
 
 | Column | Meaning |
 | :-- | :-- |
@@ -112,7 +112,7 @@ Seed keys come from the Seed Cast ([seed data](seed-data.md)): `household-001` â
 - `api/tests/test_magic_links.py`: the module (token shape and randomness, only hashes stored and keyed, resolve, revoke, reissue, one live link per Household and Guest, the database's own refusal).
 - `api/tests/test_link_route.py`: `GET /api/link` (kinds, the identical 404s, no-store, a token in query, path or cookie ignored, no token in any log line).
 - `api/tests/test_cross_household.py` with the catalogue `api/tests/cross_household.py`.
-- `api/tests/test_ops.py` (`issue-link`), `test_migrations.py` (`0010` from `0009` and from empty), `test_super_admin_config.py` (the start-up refusal).
+- `api/tests/test_ops.py` (`issue-link`), `test_migrations.py` (`0013` from `0012` and from empty), `test_super_admin_config.py` (the start-up refusal).
 - `web/src/LinkLanding.test.tsx`, `web/e2e/link.e2e.ts`.
 - The release-compat smoke calls Magic Link routes with a dev Household Link it issues in-process.
 

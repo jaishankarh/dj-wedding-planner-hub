@@ -25,7 +25,9 @@ const SCREENS: Record<string, string> = screens;
 
 /** The screen's name in the route table (web/src/screens.json), or "unknown". */
 export function screenFor(path: string): string {
-  return SCREENS[path] ?? "unknown";
+  // Screens with sub-paths (`/ceremonies/<id>`) are named by their first segment.
+  const base = /^\/(ceremonies|schedule-changes)\//.test(path) ? "/" + path.split("/")[1] : path;
+  return SCREENS[base] ?? "unknown";
 }
 
 /** A script address as reported: this app's own files as a path (`assets/index-….js`), others in

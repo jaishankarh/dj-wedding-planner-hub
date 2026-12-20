@@ -39,6 +39,19 @@ export const routes: Record<string, Route> = {
   "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
   "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
   overrides: { path: "/overrides", signedIn: true },
+  setup: { path: "/setup", signedIn: true },
+  ceremonies: { path: "/ceremonies", signedIn: true },
+  "ceremony-add": { path: "/ceremonies/new", signedIn: true },
+  // The seed's Haldi (seed_ceremonies.ceremony_id("haldi")).
+  "ceremony-edit": { path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f", signedIn: true, click: ["Edit name and Kind"] },
+  "ceremony-kinds": { path: "/ceremony-kinds", signedIn: true, click: ["Change the default city for Reception & Party"] },
+  "ceremony-kinds-admin": { path: "/ceremony-kinds", signedIn: true, as: "admin-2" },
+  // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
+  "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
+  "schedule-changes": { path: "/schedule-changes", signedIn: true },
+  "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
+  "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

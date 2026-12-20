@@ -9,5 +9,9 @@
   "/settings": "settings",
   "/overrides": "overrides",
   "/h": "link-household",
-  "/g": "link-guest"
+  "/g": "link-guest",
+  "/setup": "setup",
+  "/ceremony-kinds": "ceremony-kinds",
+  "/ceremonies": "ceremonies",
+  "/schedule-changes": "schedule-changes"
 }

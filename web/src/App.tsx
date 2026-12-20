@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Ceremonies } from "./Ceremonies";
+import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { Home } from "./Home";
@@ -8,7 +10,9 @@ import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
 import { People } from "./People";
 import { RsvpAccessAdmin } from "./RsvpAccess";
+import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
+import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { ErrorBoundary } from "./SomethingWentWrong";
@@ -16,6 +20,7 @@ import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
 // screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
+// `/ceremonies[/new|/<id>[/propose]]` and `/schedule-changes[/<id>]` name their screen by the first segment.
 const SCREENS: Record<string, () => ReactNode> = {
   "link-household": () => <LinkLanding />, // the Magic Link landings, `/h#<token>` and `/g#<token>`
   "link-guest": () => <LinkLanding />,
@@ -27,12 +32,18 @@ const SCREENS: Record<string, () => ReactNode> = {
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   overrides: () => <Overrides />,
+  setup: () => <Setup />,
+  "ceremony-kinds": () => <CeremonyKinds />,
 };
 
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
-  const screen = SCREENS[screenFor(path)] ?? (() => <Home />);
+  const name = screenFor(path);
+  const screen =
+    name === "ceremonies" ? () => <Ceremonies path={path} />
+    : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
+    : SCREENS[name] ?? (() => <Home />);
   return (
     <>
       <EnvBanner />

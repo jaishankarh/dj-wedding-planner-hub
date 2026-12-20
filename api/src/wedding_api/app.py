@@ -17,7 +17,9 @@ from fastapi.responses import JSONResponse
 
 from . import logs
 from .access import Access
+from .ceremonies import ceremonies_router
 from .client_errors import ReportLimiter, client_errors_router
+from .schedule_changes import schedule_changes_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
@@ -104,6 +106,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(rsvp_access_router(engine))
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))
+        api.include_router(ceremonies_router(engine))
+        api.include_router(schedule_changes_router(engine, clock))
     if api.state.links is not None:
         api.include_router(link_router())
 

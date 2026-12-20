@@ -1,7 +1,7 @@
 """Magic Links (Spec 0.2, #155; ADR-024, ADR-030).
 
-Revision ID: 0010
-Revises: 0009
+Revision ID: 0013
+Revises: 0012
 
 Additive only (one new table), so the previous API version still works. A row is one issued
 Magic Link: its kind, its Household (and Guest, for a Guest Link), an HMAC of the token (never
@@ -13,8 +13,8 @@ migration.
 
 from alembic import op
 
-revision = "0010"
-down_revision = "0009"
+revision = "0013"
+down_revision = "0012"
 branch_labels = None
 depends_on = None
 
