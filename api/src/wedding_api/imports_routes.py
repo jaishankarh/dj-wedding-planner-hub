@@ -1,13 +1,17 @@
 """Import endpoints (Spec 2.3, #142). Every route needs `import_households`.
 
     GET  /api/imports/template.csv                    the headings, no data
-    POST /api/imports                                 multipart `file` (and optional `kind`): reads it, makes the preview
+    POST /api/imports                                 multipart `file` (and optional `kind`): reads it; `uploaded` with its
+                                                      sheets, suggested mappings and the field list (a one-sheet file in the
+                                                      template's headings is `previewed` at once)
+    POST /api/imports/{id}/mapping                    JSON {sheet, mapping: {field: column index}}: the preview (repeatable
+                                                      until applied); 422 names the fields that are not mapped or wrong
     GET  /api/imports/{id}                            the batch record (counts only)
     GET  /api/imports/{id}/preview?action=&page=      the Households of the preview, errors first
     POST /api/imports/{id}/apply                      create the Create Households, all or nothing
     POST /api/imports/{id}/cancel                     discard the preview
 
-Until the mapping ticket there is no mapping step: the sheet must carry the template's headings. A
+A
 batch that isn't the caller's is `404 not_found` (the Super Admin may read, but applying or cancelling
 another person's gets the fixed 403). Refused files are `422 {"error": "invalid_file", "reason"}`;
 a batch that is no longer previewed is `409 {"error": "not_previewed", "status"}`. Log lines carry the
@@ -20,13 +24,13 @@ from collections.abc import Callable
 from datetime import datetime
 
 import sqlalchemy as sa
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, Body, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from . import logs
 from .households import Conflict, Households, Invalid
 from .import_mapper import template_csv
-from .import_sheet import MAX_BYTES
+from .import_sheet import MAX_BYTES, sniff_kind
 from .imports import Imports, InvalidFile, NotFound, NotYours
 from .route_policy import FORBIDDEN_BODY, parse_uuid, refuse, require
 
@@ -66,14 +70,30 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
     @router.post("/api/imports", status_code=201)
     def upload(request: Request, file: UploadFile = File(...), kind: str | None = Form(None), actor=require(NEEDS)):
         data = file.file.read(MAX_BYTES + 1)  # the bytes stay in memory; the name is only read for the kind
-        declared = kind or ("xlsx" if (file.filename or "").lower().endswith((".xlsx", ".xlsm", ".xls")) else "csv")
+        declared = kind or sniff_kind(data, file.filename)
         result = run(lambda: imports.upload(actor, data, declared), request, actor)
+        if isinstance(result, dict) and result["status"] == "previewed":
+            log_previewed(result, actor)
+        return result
+
+    def log_previewed(result: dict, actor) -> None:
+        summary = result["summary"]
+        logs.event(
+            "import previewed", batch=result["id"], by=actor.id, kind=result["file_kind"],
+            households=sum(summary["households"].values()), guests=summary["guests"], errors=summary["households"]["error"],
+        )
+
+    @router.post("/api/imports/{batch_id}/mapping")
+    def mapping(request: Request, batch_id: str, body: dict = Body(...), actor=require(NEEDS)):
+        bid = parse_uuid(batch_id)
+        if bid is None:
+            return JSONResponse({"error": "not_found"}, status_code=404)
+        sheet = body.get("sheet")
+        if sheet is not None and not isinstance(sheet, str):
+            return JSONResponse({"error": "invalid_request", "fields": {"sheet": "invalid"}}, status_code=422)
+        result = run(lambda: imports.map(actor, bid, sheet, body.get("mapping")), request, actor)
         if isinstance(result, dict):
-            summary = result["summary"]
-            logs.event(
-                "import previewed", batch=result["id"], by=actor.id, kind=result["file_kind"],
-                households=sum(summary["households"].values()), guests=summary["guests"], errors=summary["households"]["error"],
-            )
+            log_previewed(result, actor)
         return result
 
     @router.get("/api/imports/{batch_id}")

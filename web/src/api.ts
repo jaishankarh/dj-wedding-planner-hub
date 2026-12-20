@@ -14,14 +14,14 @@ export function signInPathFor(here: string): string {
   return here === "/" ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(here)}`;
 }
 
-/** Options for an API call. Bodies are text (JSON), so the wrapper can hash them. */
-export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string; headers?: Record<string, string> };
+/** Options for an API call. Bodies are text (JSON) or bytes (a file upload), so the wrapper can hash them. */
+export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string | Uint8Array<ArrayBuffer>; headers?: Record<string, string> };
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const OWN_HEADERS = new Set(["x-amz-content-sha256", "x-request-id"]);
 
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+async function sha256Hex(body: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", typeof body === "string" ? new TextEncoder().encode(body) : body);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 

@@ -269,21 +269,24 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **Steps**
 
-1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The first row must stay exactly: `Household name`, `Guest name`, `Side`, `phone`, `email`.
+1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The template's first row is `Household name`, `Guest name`, `Side`, `phone`, `email`; a family's own sheet with other headings works too (step 3).
 2. Fill it in with **one row per Guest**. Rows with the same Household name become one Household (capitals and extra spaces don't matter). **Side** is `bride` or `groom` (also "Bride's side" and the like); the Household's default Side is the first Side given in its rows. Put a phone number or email on any row of the Household: the same number typed twice is one Contact. Phones can be typed any way (`98450 12345`, `+91-9845012345`, `09845012345`); a number abroad needs its `+` country code.
-3. Save as **CSV (UTF-8)**, back on **Import a guest list** choose the file. The file may use commas or semicolons. Up to 5,000 rows and 5 MB; only `.csv` for now.
+3. Back on **Import a guest list** choose the file: an Excel workbook (`.xlsx`) as it is, or a CSV saved as **UTF-8** (commas or semicolons). Up to 5,000 rows, 60 columns and 5 MB; the first row of the sheet must be its headings. Excel's cached values are read: a formula shows what Excel last calculated, and a formula Excel never calculated is blank. Dates come in as dates. Macro-enabled (`.xlsm`), old `.xls` and password-protected files are refused: save a plain `.xlsx` without a password.
+   - **Several sheets:** the app asks **Which sheet?** (hidden sheets are marked). Import one sheet at a time; upload the file again for the next.
+   - **What is in each column?** The app guesses from English headings ("Family", "Name", "Mobile", "E-mail", "Side of family", …) and shows an example from each column. Change any column with its menu, or leave it on **Ignore**. A field has one column, and **Household name** and **Guest name** are needed before **Show the preview** works. Columns left on Ignore are dropped and never saved. Your choices are remembered for sheets with exactly the same headings, so uploading the master sheet again needs one tap. A sheet in the template's own headings skips this step.
 4. Read the preview. The summary says how many Households will be created and how many Guests are in them. **Households with errors come first**, each saying the sheet row and what is wrong ("Row 14: Phone isn't a valid phone number"). Use **Error** or **Create** to filter. A Household with any error is left out as a whole; the others are still applied.
 5. Tap **Apply** to create the Households (all or none: if anything fails nothing is saved), or **Cancel** to throw the preview away. A preview you leave alone is deleted after 24 hours.
 
 **If it goes wrong**
 
-- "The first row must be exactly…": the headings differ from the template; download it again and paste your rows under its headings.
 - A Household in error: fix the row in your sheet and upload it again. An error never half-creates a Household.
 - A Household over the **Household Size Cap** is an error too ("has more Guests than the Household Size Cap allows").
 - "Nothing was saved because a Household couldn't be added": something changed since the preview (for example the Size Cap was lowered). Upload the file again.
 - "This preview has expired or was already used": upload the file again.
 - Uploading the same sheet twice creates the Households twice for now: re-uploads that update instead come later. Check **Households** before importing a list you may have loaded already.
-- Health notes in a family sheet are never read: columns that aren't the five above are ignored and never stored. The file itself is never kept, and the preview holds only what is shown on screen.
+- A file is refused with its reason: "has macros" (save as `.xlsx`), "old Excel file" (save as `.xlsx`), "password-protected or encrypted" (remove the password and save again), "far bigger than it looks once opened" (a corrupt or hostile file), "more than 5,000 rows" or "more than 60 columns" (split the sheet), "over 5 MB".
+- "Still needed: Household name and Guest name": point a column at each before the preview can be shown.
+- Health notes in a family sheet are never read: there is no health field to map to, a column headed "Health" or "Medical" is never guessed (leave it on Ignore), and every column left on Ignore is dropped and never stored. The file itself is never kept, and the preview holds only what is shown on screen.
 
 Imported Households show in each one's **Household history** as "From the family's list".
 

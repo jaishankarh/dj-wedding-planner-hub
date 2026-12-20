@@ -215,8 +215,6 @@ def test_apply_is_all_or_nothing_when_a_household_cannot_be_written(admin, dev_d
 @pytest.mark.parametrize(
     "text,code",
     [
-        (HEADINGS.replace("phone", "mobile") + "\nA,B,groom,,\n", "wrong_headings"),
-        ("Household name,Guest name\nA,B\n", "wrong_headings"),
         (b"\xff\xfe\x00bad", "not_utf8"),
         ("", "empty_file"),
         (HEADINGS + "\n", "no_rows"),
@@ -237,13 +235,6 @@ def test_a_csv_with_a_bom_and_semicolons_reads_like_the_template(admin):
     text = "\ufeff" + SHEET.replace(",", ";")
 
     assert upload(admin, text).json()["summary"]["guests"] == 4
-
-
-def test_a_workbook_is_refused_until_excel_import_lands(admin):
-    refused = upload(admin, b"PK\x03\x04", name="family.xlsx")
-
-    assert refused.status_code == 422
-    assert refused.json() == {"error": "invalid_file", "reason": "unsupported_kind"}
 
 
 def test_the_template_is_the_headings_and_nothing_else(admin):

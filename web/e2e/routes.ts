@@ -21,14 +21,15 @@ export type Route =
       thenClick?: string[];
       link?: { household: string; guest?: string };
       fail?: boolean;
-      upload?: { label: string; name: string; text: string };
+      upload?: { label: string; name: string; text?: string; file?: string; expect?: string; then?: string[] };
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
-// `upload` picks a text file (name, contents) in the file field with that label, after `click` and before the screenshot (Import, #142).
+// `upload` picks a file in the file field with that label, after `click` and before the screenshot: a text file (name, `text`) or a
+// fixture under e2e/fixtures (`file`), then waits for the test id `expect` (default `summary`) and presses the buttons in `then` (Import, #142, #144).
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
@@ -77,7 +78,13 @@ export const routes: Record<string, Route> = {
   },
   // Spec 2.3 (#142): Import a guest list; the preview of a small sheet with one Household in error.
   import: { path: "/imports", signedIn: true },
-  "import-preview": { path: "/imports", signedIn: true, upload: { label: "Guest list (CSV file)", name: "guest-list.csv", text: IMPORT_SHEET } },
+  "import-preview": { path: "/imports", signedIn: true, upload: { label: "Guest list (CSV or Excel file)", name: "guest-list.csv", text: IMPORT_SHEET } },
+  // Spec 2.3 (#144): an Excel workbook with three sheets (one hidden), then its mapping with a Health column left on Ignore.
+  "import-sheets": { path: "/imports", signedIn: true, upload: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice" } },
+  "import-mapping": {
+    path: "/imports", signedIn: true,
+    upload: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice", then: ["Groom's side"] },
+  },
   "import-admin": { path: "/households", signedIn: true, as: "admin-1" },
   "something-went-wrong": { path: "/status", fail: true },
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
