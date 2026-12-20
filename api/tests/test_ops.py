@@ -6,7 +6,7 @@ import pytest
 
 from wedding_api import ops
 
-from conftest import query
+from conftest import query, role_url, roles_env
 
 REFUSED = 2
 
@@ -18,7 +18,7 @@ def run(capsys, *argv):
 
 @pytest.fixture
 def dev_db(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
     return empty_db
 
@@ -47,7 +47,7 @@ def test_seed_is_idempotent(dev_db, capsys):
 
 
 def _ssm_database(ssm, env, url):
-    ssm.put_parameter(Name=f"/wedding/{env}/migrator-database-url", Value=url, Type="SecureString")
+    ssm.put_parameter(Name=f"/wedding/{env}/migrator-database-url", Value=role_url(url, "wedding_migrator"), Type="SecureString")
 
 
 def test_seed_refuses_in_production(empty_db, app_env, ssm, capsys):
@@ -160,7 +160,7 @@ def test_reset_and_seed_refuses_when_the_marker_says_production(empty_db, app_en
 
 
 def test_reset_and_seed_refuses_when_there_is_no_marker(empty_db, app_env, capsys):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     query(empty_db, "CREATE TABLE precious (id int)")
 
     code, report = run(capsys, "reset-and-seed")

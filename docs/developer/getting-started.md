@@ -17,7 +17,7 @@ scripts/dev/setup.sh
 
 It installs PostgreSQL 16, uv, the API's Python dependencies, the docs site tooling (`docs-site/`, pinned MkDocs Material from PyPI), the web app's Node dependencies (`web/`) and Playwright with Chromium, and is cached between sessions. If Playwright's download host is blocked by the environment's network settings, it warns and carries on; Playwright then uses an installed Chrome or Chromium (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Allow `cdn.playwright.dev` to get Playwright's own Chromium.
 
-Each session then starts itself: the SessionStart hook in `.claude/settings.json` runs `scripts/dev/session-start.sh`, which starts Postgres, creates the `wedding_dev` database, migrates (writing the Environment Marker `dev`) and seeds. Running it again does nothing extra.
+Each session then starts itself: the SessionStart hook in `.claude/settings.json` runs `scripts/dev/session-start.sh`, which starts Postgres, creates the `wedding_dev` database and the two database roles in it (`api/sql/database-roles.sql`), migrates as `wedding_migrator` (writing the Environment Marker `dev`) and seeds. The API and the API tests connect as `wedding_app`, which can read and write rows but never change the schema, as in staging and production ([security baseline](features/security-baseline.md#least-privilege)). Running it again does nothing extra.
 
 ## Commands
 
@@ -138,20 +138,14 @@ One project per environment, both in **South Asia (Mumbai)**; production in **it
 
 1. **New project** (`wedding-staging` or `wedding-production`), region Mumbai, a generated database password kept in a password manager.
 2. **Turn off the Data API** (Project Settings → Data API). The app talks plain Postgres only; nothing in `public` may be reachable over Supabase's REST API.
-3. In the **SQL editor**, create the two login roles with two new passwords of letters and digits only (symbols break URLs), then clear the editor without saving:
+3. In the **SQL editor**, create the two roles with the repository's roles script, the same one dev and CI run: open [`api/sql/database-roles.sql`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/api/sql/database-roles.sql) on GitHub, copy it whole (the "Copy raw file" button), paste it and **Run**. It is safe to run again. Then give each role a new password of letters and digits only (symbols break URLs), run, and clear the editor without saving:
 
     ```sql
-    CREATE ROLE wedding_migrator LOGIN PASSWORD '<migrator password>';
-    CREATE ROLE wedding_app LOGIN PASSWORD '<app password>';
-    GRANT wedding_migrator TO postgres;
-    GRANT CREATE ON DATABASE postgres TO wedding_migrator;
-    ALTER SCHEMA public OWNER TO wedding_migrator;
-    GRANT USAGE ON SCHEMA public TO wedding_app;
-    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wedding_app;
-    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT USAGE, SELECT ON SEQUENCES TO wedding_app;
+    ALTER ROLE wedding_migrator PASSWORD '<migrator password>';
+    ALTER ROLE wedding_app PASSWORD '<app password>';
     ```
 
-    Why this shape: the migrator owns `public`, so it can migrate and, in staging only, `reset-and-seed` (which drops and recreates the schema, then grants `USAGE` to everyone). The default privileges are not tied to the schema, so they survive that reset: every table the migrator creates is readable and writable by the app, which can't change the schema.
+    Why this shape: the migrator owns `public`, so it can migrate and, in staging only, `reset-and-seed` (which drops and recreates the schema, then grants `USAGE` to everyone). The app gets rows only through the migrator's default privileges, which are not tied to the schema, so they survive that reset: every table the migrator creates is readable and writable by the app, which can't create, alter, drop or truncate. The API **refuses to start** in staging and production if its URL's role could change the schema ([troubleshooting](troubleshooting.md#api-refuses-to-start-its-database-role-can-change-the-schema)). Details: [security baseline](features/security-baseline.md#least-privilege).
 4. **Connect** → URI: the **transaction pooler** (port 6543) with user `wedding_app.<project-ref>` is the app URL, and the **session pooler** (port 5432) with `wedding_migrator.<project-ref>` is the migrator URL, each with `?sslmode=require`. Enter them as the SecureStrings below.
 
 ### Stacks and the SSM parameters you enter by hand

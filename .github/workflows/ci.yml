@@ -39,6 +39,8 @@ jobs:
       # The backup tests run pg_dump and psql against the PostgreSQL 16 service: use the version 16 client.
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: uv sync --frozen
+      # Each test database gets the two database roles (api/sql/database-roles.sql, via the
+      # empty_db fixture): migrations run as wedding_migrator, the API as wedding_app (#157).
       - name: API tests
         run: uv run --frozen pytest api/tests
       - name: Backup job tests (ops/db-backup)

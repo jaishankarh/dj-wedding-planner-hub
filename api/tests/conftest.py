@@ -3,12 +3,17 @@
     TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:54316/postgres uv run pytest
 
 `scripts/dev/test-all.sh` starts the local cluster and sets it for you. Each test
-that asks for `empty_db` gets its own freshly created database, dropped after.
+that asks for `empty_db` gets its own freshly created database, dropped after, with the
+two database roles set up in it (`api/sql/database-roles.sql`, #157). `empty_db` is the
+admin's URL (for checks from outside); give the app its two role URLs with
+`app_env(app_env="dev", **roles_env(empty_db))`, so the API runs as `wedding_app` and
+migrations and seed as `wedding_migrator`, as in every Environment.
 """
 
 import json
 import os
 import re
+import pathlib
 import uuid
 
 import boto3
@@ -20,6 +25,7 @@ from wedding_api import logs
 from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, staff_roster
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54316/postgres")
+ROLES_SQL = pathlib.Path(__file__).resolve().parents[1] / "sql" / "database-roles.sql"
 
 
 def _sa_url(url: str) -> str:
@@ -72,13 +78,31 @@ def no_seed_person_in_any_log_line():
     with logs.watch(check):
         yield
     assert not SUITE_LOG["leaks"], f"seed person details in log lines (event, logger, details): {SUITE_LOG['leaks'][:20]}"
+def role_url(url: str, role: str) -> str:
+    """The same database as `url`, connected as `role` (dev and CI trust local connections)."""
+    scheme, rest = url.split("://", 1)
+    return f"{scheme}://{role}@{rest.split('@', 1)[-1]}"
+
+
+def roles_env(url: str) -> dict:
+    """Settings for the app on this database: the API as the app role, ops as the migrator."""
+    return {"database_url": role_url(url, "wedding_app"), "migrator_database_url": role_url(url, "wedding_migrator")}
+
+
+def apply_roles(url: str) -> None:
+    """Run the roles script in this database as the admin (idempotent)."""
+    engine = sa.create_engine(_sa_url(url), isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.exec_driver_sql(ROLES_SQL.read_text())
+    engine.dispose()
 
 
 @pytest.fixture
 def empty_db():
-    """URL of a new, empty database."""
+    """Admin URL of a new, empty database with the two roles set up in it."""
     name = f"t_{uuid.uuid4().hex[:10]}"
     _admin(f'CREATE DATABASE "{name}"')
+    apply_roles(f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}")
     yield f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}"
     _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
