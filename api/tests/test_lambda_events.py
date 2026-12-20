@@ -16,6 +16,7 @@ import urllib.request
 import pytest
 
 from wedding_api import lambda_events
+from conftest import HEAD
 
 
 @pytest.fixture
@@ -56,7 +57,7 @@ def test_an_event_runs_the_handler_and_answers_with_its_report(serve, dev_db):
     status, report = post(f"{base}/events", {"command": "migrate"})
 
     assert status == 200
-    assert report == {"command": "migrate", "result": "upgraded", "from": None, "to": "0005"}
+    assert report == {"command": "migrate", "result": "upgraded", "from": None, "to": HEAD}
 
 
 def test_a_failed_command_answers_500_with_the_report(serve, dev_db):

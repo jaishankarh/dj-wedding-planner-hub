@@ -336,3 +336,89 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *Approve says "Their Role already has it"*: you made their Role a default holder after they asked. Nothing was granted and the request is still waiting; decline it with a note, or ignore it.
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
+
+## Settings: the planning rules
+
+**What it's for:** the rules everyone plans within. The **Household Size Cap** is the most Guests one Household may hold, including people the Household adds itself. It starts at 8 on a new wedding, so the rule holds from day one even if you never open Settings. (Households arrive with Spec 2.1, which enforces it.)
+
+**Who can do it:** only you. This is the `manage_settings` Permission, which can't be granted to anyone. Every other staff person sees the current rules, read-only, under **Planning rules** on their My access screen.
+
+**Steps**
+
+1. On the home screen tap **Settings**.
+2. Under **Household Size**, type the new **Household Size Cap** (1 to 50) and tap **Save Size Cap**. It applies on everyone's next tap.
+3. **Settings history** at the bottom lists every change, newest first: which setting, the old and new value, who and when.
+
+### Age Group bands
+
+**What it's for:** where each **Age Group** starts, so your families' own convention for child plates and minors applies. They start at **Child from 5**, **Teen from 13**, **Adult from 18**; anyone younger than Child is an **Infant**. A Guest's Age Group comes from their age at the first Ceremony and is worked out every time it's shown, so a change applies to every Guest at once and nobody's age is re-entered.
+
+**Steps:** under **Age Groups**, type the age each band starts at. The boxes below show who falls where as you type (for example *Child: 5 to 12*). Tap **Save Age Groups**.
+
+**If something goes wrong**
+
+- *"The Size Cap must be between 1 and 50."*: nothing was saved. Type a number in that range.
+- *"Each band must start after the one before"*: Child, Teen and Adult must start at rising ages (they can't overlap or run backwards). Nothing was saved.
+- *"Child must start at 1 or above"*: there must be an Infant band. *"Adult must start at 25 or below."*: pick a lower age.
+- *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
+- *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
+
+## Overriding a value (Super Admin Override)
+
+**What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).
+
+**Who can do it:** only you. Override is not a Permission: it can't be given to anyone, and nobody else sees the button.
+
+**Steps**
+
+1. On the home screen tap **ID Proofs access** and find the person under **Staff directory**.
+2. Tap **Override**. Choose **Not held**, **Held, all hotels** or **Held, chosen hotels** (then type the hotel identifiers, separated by commas). Add a reason if you like (up to 200 characters; only you ever see it). Tap **Save override**.
+3. The change happens at once (the Grant history shows it as given or taken away by you) and the person shows **Set by the Super Admin**. An Admin can no longer give or take away their View ID Proofs.
+4. To correct yourself, tap **Change**: it stays overridden. Your ordinary **Give access** and **Revoke** still work for you too, but only **Override** locks the value.
+
+### Lifting an override
+
+1. Find the person (marked **Set by the Super Admin**) and tap **Lift**, then **Confirm lift**.
+2. The value stays exactly as it is; Admins can give or take it away again from their next tap.
+
+### The Overrides screen and history
+
+**What it's for:** your final words in one place. **Overrides** on the home screen lists every value overridden right now (what, which item, its value, since when, your reason) and the full history of overrides, changes and lifts, newest first.
+
+**Steps**
+
+1. On the home screen tap **Overrides**.
+2. Under **Overridden now**, tap **Lift** on an item, add a note if you like, and tap **Confirm lift**. It works exactly as lifting from the screen where the value lives: the value stays as it is and becomes editable again.
+3. Under **History**, pick a **Kind** to see only, say, View ID Proofs. Each entry shows what happened (Overridden, Changed, Lifted), the earlier and new value, your reason or note, and when.
+
+Nobody else can open this screen or read your reasons; they only see **Set by the Super Admin** and the date on values they can already see.
+
+**If something goes wrong**
+
+- *"That person is already overridden. Change it instead."*: tap **Change**.
+- *"That override was already lifted."*: you or another tab lifted it. Reload.
+- *"Give at least one hotel identifier"*: you chose chosen hotels without typing any.
+- *"That person is deactivated"*: reactivate them first if they should hold it.
+
+### Invitation Quotas and the worst case
+
+**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. Counting what each person has used, and refusing proposals over it, arrives with Proposals (Spec 2.2).
+
+**The worst case** at the top of the section is every active proposer's Quota added up, times the Household Size Cap: the most Guests these rules allow. Give that ceiling to venues and caterers.
+
+**Steps**
+
+1. On **Settings**, under **Invitation Quotas**, change the three Default Quotas and tap **Save Default Quotas**. Everyone without their own Quota gets the new number at once.
+2. To find someone, type part of their name in **Search by name** or pick a **Role**. Each person shows their Quota and whether it's *their own* or their Role's default.
+3. Tap **Set Quota** under a person, type their own Quota (0 to 1000) and tap **Save Quota**.
+4. To put them back on their Role's Default Quota, tap **Use Role default**.
+5. Every change is in the **Settings history**, with the person it concerns.
+
+Only you see anyone's Quota. Admins and Inviters see their own on My access; nobody sees anyone else's.
+
+**If something goes wrong**
+
+- *"A Quota must be a whole number from 0 to 1000."*: nothing was saved.
+- *"Coordinators have no Quota."*: Coordinators don't propose Households. Change their Role first if they should.
+- *You lowered a Quota below what someone has already proposed*: allowed. Nothing is removed; they just can't propose more.
+- *Someone changed Role*: their own Quota stays with them between proposing Roles; without one they take the new Role's Default Quota. Moved to Coordinator, they have none (their own Quota is kept, uncounted, in case they move back).

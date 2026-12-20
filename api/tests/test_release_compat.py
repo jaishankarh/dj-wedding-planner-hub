@@ -69,7 +69,10 @@ def test_a_production_base_url_that_does_not_name_a_production_release_fails_rat
 
 # --- smoke: the Release's own requests, in-process, against the database it is given ---
 
-from conftest import query  # noqa: E402
+from alembic import command  # noqa: E402
+
+from conftest import HEAD, query  # noqa: E402
+from wedding_api.db import alembic_config, create_engine, script_directory  # noqa: E402
 from staff_harness import clock, dev_db  # noqa: E402,F401
 
 
@@ -99,13 +102,16 @@ def test_the_smoke_fails_when_a_contract_migration_dropped_a_column_the_release_
 
 
 def test_migrate_brings_the_releases_database_up_to_the_candidate_schema(dev_db, capsys):
-    query(dev_db, "UPDATE alembic_version SET version_num = '0004'")  # as if the Release were one migration behind
-    query(dev_db, "DROP TABLE enter_rsvps_requests, enter_rsvps_requester_people, enter_rsvps_rules CASCADE")
+    previous = script_directory().get_revision(HEAD).down_revision  # as if the Release were one migration behind
+    query(dev_db, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+    engine = create_engine(dev_db)
+    command.upgrade(alembic_config(engine, "dev"), previous)
+    engine.dispose()
 
     code = release_compat.main(["migrate"])
 
     assert code == 0, capsys.readouterr().out
-    assert query(dev_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(dev_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
 
 
 def test_migrate_fails_when_the_branch_does_not_contain_the_releases_migrations(dev_db, capsys):

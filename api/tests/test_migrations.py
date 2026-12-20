@@ -11,6 +11,8 @@ from wedding_api.migration_rules import check_revisions
 
 from conftest import query
 
+HEAD = script_directory().get_current_head()
+
 
 def test_every_revision_in_the_repo_follows_the_rules():
     assert check_revisions(MIGRATIONS_DIR) == []
@@ -65,7 +67,7 @@ def test_upgrade_from_empty_reaches_head_and_writes_the_environment_marker(empty
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
 
 
@@ -81,7 +83,7 @@ def test_the_staff_sign_in_revision_is_an_expand_that_upgrades_from_the_previous
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM users") == [(0,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0002")
@@ -102,7 +104,7 @@ def test_the_people_and_permissions_revision_is_an_expand_that_upgrades_from_the
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM users WHERE reports_to IS NULL") == [(1,)]  # existing rows keep working
     assert query(empty_db, "SELECT count(*) FROM grants") == [(0,)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0003")
@@ -156,4 +158,30 @@ def test_the_grant_history_revision_is_an_expand_that_keeps_existing_grants_work
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0004")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_spec_1_2_revisions_are_expands_that_keep_existing_data_working(empty_db, app_env):
+    """Settings, overrides, bands and Quotas (Spec 1.2) upgrade a database with people and grants on it."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), "0005")
+    admin = "00000000-0000-0000-0000-000000000001"
+    query(empty_db, f"INSERT INTO users (id, name, email, role) VALUES ('{admin}', 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, f"INSERT INTO grants (id, user_id, permission, scope, grantor_id) VALUES (gen_random_uuid(), '{admin}', 'view_id_proofs', '\"all\"', '{admin}')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT household_size_cap, child_from, teen_from, adult_from FROM planning_settings") == [(8, 5, 13, 18)]
+    assert query(empty_db, "SELECT count(*) FROM default_quotas WHERE quota = 20") == [(3,)]
+    assert query(empty_db, "SELECT count(*) FROM overrides") == [(0,)]  # a grant written before has no override
+    assert query(empty_db, "SELECT count(*) FROM grants WHERE revoked_at IS NULL") == [(1,)]
+    for name in ("planning_settings", "overrides", "age_group_bands", "invitation_quotas"):
+        revision = next(s for s in script_directory().walk_revisions() if s.module.__name__.endswith(name) or name in s.path)
+        assert revision.module.phase == "expand"
+        assert not hasattr(revision.module, "downgrade")
     engine.dispose()

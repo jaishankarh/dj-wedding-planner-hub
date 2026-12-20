@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from wedding_api import ops
 from wedding_api.app import create_app
+from conftest import HEAD
 
 
 def test_health_reports_environment_release_and_schema_revision(empty_db, app_env):
@@ -17,7 +18,7 @@ def test_health_reports_environment_release_and_schema_revision(empty_db, app_en
     assert response.json() == {
         "environment": "dev",
         "release": "abc1234",
-        "schema_revision": "0005",
+        "schema_revision": HEAD,
         "database": "ok",
     }
 

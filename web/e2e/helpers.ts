@@ -29,3 +29,21 @@ export async function signIn(page: Page, next?: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).not.toHaveURL(/\/sign-in/);
 }
+
+/** Signs `page` in as another seeded staff person by roster key (`admin-1`, `inviter-1`, ...), through the real flow. */
+export async function signInAsSeed(page: Page, key: string, next?: string) {
+  const email = `${key}@seed.invalid`;
+  const mine = async () => {
+    const body = (await (await page.request.get("/api/dev/outbox.json")).json()) as Outbox;
+    return body.messages.filter((m) => m.to.includes(email));
+  };
+  await page.goto(next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in");
+  const before = (await mine()).length;
+  await page.getByLabel("Your email").fill(email);
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect.poll(async () => (await mine()).length).toBeGreaterThan(before);
+  const messages = await mine();
+  await page.getByLabel("6-digit code").fill(messages[messages.length - 1].text.match(/\b(\d{6})\b/)![1]);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).not.toHaveURL(/\/sign-in/);
+}

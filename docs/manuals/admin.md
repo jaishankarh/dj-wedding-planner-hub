@@ -133,3 +133,33 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"They already hold View ID Proofs"*: nothing to do. To change the hotels, revoke and give it again.
 - *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
 - *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.
+
+## Planning rules
+
+**What it's for:** the rules the Super Admin set that you plan within. The **Household Size Cap** is the most Guests one Household may hold (including people the Household adds itself), so you can tell a relative how many people their family may bring. The **Age Groups** say where Infant, Child, Teen and Adult start (at first Child from 5, Teen from 13, Adult from 18), which is why a Guest shows as, say, a Teen: it comes from their age at the first Ceremony.
+
+**Who can see it:** every staff person, read-only. Only the Super Admin changes the rules.
+
+**Steps:** tap **My access** on the home screen and scroll to **Planning rules**. It shows the current number every time you open it.
+
+**If something goes wrong:** *a Guest's Age Group changed overnight*: the Super Admin moved a band, which applies to everyone at once. *The number changed*: the Super Admin changed it, and lowering it never removes anyone already in a Household; it only stops a Household above it adding more. Ask the Super Admin if you think it's wrong.
+
+## When the Super Admin set someone's View ID Proofs
+
+**What it's for:** the Super Admin can make the final decision about one person's View ID Proofs (a Super Admin Override). Their name then shows **Set by the Super Admin** with the date, on **ID Proofs access**.
+
+**Who can change it:** only the Super Admin. You see the marker; you don't see why.
+
+**Steps:** nothing to do. For that person, **Revoke** is hidden and they aren't offered under **Give View ID Proofs**. When the Super Admin lifts the override, the marker goes and you can give or take it away again as usual.
+
+**If something goes wrong:** *"The Super Admin set this. Only they can change it."*: the Super Admin overrode it while your screen was open. Reload; ask the Super Admin if it needs to change.
+
+## My Quota
+
+**What it's for:** how many Households you may put forward (propose), set by the Super Admin. A Quota counts Households, not people.
+
+**Who can see it:** you, on your own My access screen. Nobody but the Super Admin sees anyone else's Quota, and you never see another person's.
+
+**Steps:** tap **My access** on the home screen. **My Quota** says how many Households you may put forward and whether it's *your Role's Default Quota* or *set for you by the Super Admin*.
+
+**If something goes wrong:** *the number went down*: the Super Admin changed it. Nothing you already proposed is removed; you just can't propose more beyond it. *It says 0*: you may not propose for now; ask the Super Admin.

@@ -6,7 +6,9 @@
 Both take an open connection and never commit, so a caller can do more in the same transaction
 (ticket #86: approving an Enter RSVPs request grants with `source="request"` and its `request_id`
 and marks the request approved together). Both raise `GrantError` (code and HTTP status) for a
-refusal and write nothing. `grantor` and `revoker` are anything with `.id` and `.role`.
+refusal and write nothing. `grantor` and `revoker` are anything with `.id` and `.role`. A grant or
+revocation of an overridable Permission (`OVERRIDABLE`, Spec 1.2) asks the override lock check after
+the Permission check: anyone but the Super Admin gets `overridden` (409) while it is overridden.
 
 Who may grant is driven by the registry (`permissions.REGISTRY[name].grantable_by`, a list of Roles),
 never by code here: a later slice that lets Admins grant View ID Proofs (#85) changes only its
@@ -23,11 +25,22 @@ from dataclasses import dataclass
 
 import sqlalchemy as sa
 
-from . import permissions, role_defaults
+from . import override_lock, permissions, role_defaults
 from .permissions import REGISTRY, SUPER_ADMIN
 
 NOTE_MAX = 200
 SOURCES = ("direct", "request")
+# Overridable grants (Spec 1.2): Permission name -> Override kind. The target is the person's id.
+OVERRIDABLE = {"view_id_proofs": "view_id_proofs"}
+
+
+def _ask_lock(conn: sa.Connection, permission: str, person_id, actor) -> None:
+    kind = OVERRIDABLE.get(permission)
+    if kind is not None:
+        try:
+            override_lock.check(conn, kind, str(person_id), actor)
+        except override_lock.Overridden:
+            raise GrantError("overridden", 409) from None
 
 
 class GrantError(Exception):
@@ -102,6 +115,7 @@ def grant(
         raise GrantError("not_grantable") if grantor.role == SUPER_ADMIN else GrantError("forbidden", 403)
     if grantor.role not in entry.grantable_by or (str(person_id) == str(grantor.id) and grantor.role != SUPER_ADMIN):
         raise GrantError("forbidden", 403)  # includes granting oneself, unless you are the Super Admin
+    _ask_lock(conn, permission, person_id, grantor)
     if source not in SOURCES or (source == "request") != (request_id is not None):
         raise GrantError("invalid_source")
     stored = _scope_for(entry, scope)
@@ -148,6 +162,7 @@ def revoke(conn: sa.Connection, *, grant_id: uuid.UUID, revoker, note: str | Non
         raise GrantError("super_admin_permissions_fixed")
     if not grantable_by(row.permission, revoker.role):
         raise GrantError("forbidden", 403)
+    _ask_lock(conn, row.permission, row.user_id, revoker)
     if row.revoked_at is not None:
         raise GrantError("already_revoked", 409)
     done = conn.execute(
