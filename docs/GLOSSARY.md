@@ -196,10 +196,10 @@ Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city,
 A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household.
 
 **Household Link**:
-The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone and adds people.
+The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone, adds people, and gives details, notes and uploads for any of its Guests.
 
 **Guest Link**:
-The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Can change only that Guest's own attendance, Stay Window and ticket uploads.
+The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household just as the Household Link can (ADR-022, 2026-12-20).
 
 **Itinerary**:
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others. The source of truth for every Guest Notice, and downloadable as a calendar file.
@@ -208,7 +208,7 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
 **Travel Need**:
-Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Admins and holders of Enter RSVPs can change them on the Guest's behalf.
+Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
@@ -320,8 +320,12 @@ What one Side owes the other once every Expense's Payers are compared with its B
 **Ops Event**:
 A permanent, timestamped fact a Coordinator records, such as picked up, no-show, arrived or checked in (with the room number the Hotel gave). A Guest's on-the-ground status is derived from these and never overwritten.
 
+**Installable Web App**:
+The web app added to a phone's home screen from the browser, so it opens like an app and its Coordinator screens work without signal. The same app as in the browser, with every feature; a Capacitor Android build is deferred (ADR-003).
+_Avoid_: PWA, native app, mobile app
+
 **Offline Action Queue**:
-Ops Events recorded without signal, held on the Coordinator's phone until they reconnect.
+Ops Events recorded without signal, held on the Coordinator's phone (in the browser's storage) until they reconnect.
 
 **Ops Conflict**:
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.

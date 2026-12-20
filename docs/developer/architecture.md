@@ -8,7 +8,7 @@ How the app is put together and where everything runs. For why, see the ADRs lin
 flowchart LR
   subgraph People
     G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
-    S["Admins, Inviters, Coordinators<br/>web app; Coordinators also the Android app"]
+    S["Admins, Inviters, Coordinators<br/>web app, installable on phones"]
     V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
   end
 
