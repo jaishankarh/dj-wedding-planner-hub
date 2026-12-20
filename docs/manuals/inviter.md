@@ -170,3 +170,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
 - *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
 - A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).
+
+## Ceremony Assets and links
+
+**What it's for:** when a relative asks "where's the photo album?" or "where can I watch the stream?", open the Ceremony and read its **External Links**.
+
+**Who can do it:** you can see them (**Send to Circle**) but not change them; an Admin sets them. Coordinators don't see this section.
+
+**Steps:** tap **Ceremonies**, open the Ceremony, and look under **Assets & links** for **Photo album** and **Live stream**. Tap **Copy** to copy an address, then paste it into your message. If a link isn't there yet it says *No … link has been added*.
+
+**If something goes wrong:** *a link is missing or doesn't open*: tell an Admin; they can change it at any time.

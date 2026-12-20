@@ -54,6 +54,9 @@ export const routes: Record<string, Route> = {
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  // External Links on the seed's Muhurtham (#180): the Admin's form and the Inviter's read-only view.
+  "external-links-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "external-links-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",

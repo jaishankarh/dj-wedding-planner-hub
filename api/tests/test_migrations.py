@@ -211,3 +211,28 @@ def test_the_spec_3_1_revisions_are_expands_that_upgrade_a_database_with_people_
         assert revision.module.phase == "expand"
         assert not hasattr(revision.module, "downgrade")
     engine.dispose()
+
+
+def test_the_external_links_revision_is_a_forward_only_expand_that_upgrades_a_database_with_ceremonies(empty_db, app_env):
+    """External Links (Spec 3.2, #180) upgrade from the revision before them with a Ceremony already there."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    revision = next(s for s in script_directory().walk_revisions() if s.path.endswith("_external_links.py"))
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), revision.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+    query(
+        empty_db,
+        "INSERT INTO ceremonies (id, name, kind, city, created_by) SELECT gen_random_uuid(), 'C', 'marriage', 'Bengaluru', id FROM users",
+    )
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM ceremonies") == [(1,)]
+    assert query(empty_db, "SELECT count(*) FROM ceremony_external_links") == [(0,)]
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

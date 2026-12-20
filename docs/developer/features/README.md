@@ -28,3 +28,4 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
 - [translations.md](translations.md): the Catalogue, the translation store, the public bundle, `useT` and `render`, English fallback, the Guest page frame and its lint rules (Spec 4.2).
+- [ceremony-assets.md](ceremony-assets.md): Ceremony Assets and External Links (Photo Album and Live Stream per Ceremony), the read interface later specs use (Spec 3.2).
