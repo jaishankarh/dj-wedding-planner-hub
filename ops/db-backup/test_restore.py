@@ -140,7 +140,7 @@ def test_a_drill_restores_the_seed_backup_and_reports_counts_that_match(s3, seed
     assert report["tables"] == len(source_counts(seeded))
     assert report["schema_revision"] == psql(seeded, "SELECT version_num FROM alembic_version")
     assert report["environment_marker"] == "dev"
-    assert report["households"] == "no Households table yet"
+    assert report["households"] == source_counts(seeded)["households"]  # the table exists from migration 0016 (Spec 2.1)
     assert isinstance(report["duration_seconds"], (int, float))
     assert report["dump_postgres_major"] >= 16
     assert "## Restore Drill report" in out and "| Table | Rows |" in out

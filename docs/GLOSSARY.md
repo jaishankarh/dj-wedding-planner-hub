@@ -38,6 +38,18 @@ _Avoid_: Seat limit
 **Side**:
 Which family a Guest belongs to: the Bride's or the Groom's.
 
+**Household history**:
+The permanent record of every change to a Household, its Contacts and its Guests: who, how (typed in, by phone, in person, from the family's list), when, and what changed from what to what. Kept in the database, never in logs.
+_Avoid_: Audit log, activity log
+
+**Home location**:
+An optional pin (latitude and longitude) for where a Household lives, taken from a pasted Google Maps long link or typed coordinates, never by asking Google; Spec 6.1's place search can set it too. For later travel and cab pickups. Treated like an address: staff-only, never logged. Not a Place: it belongs to the Household and is not shared by Required Legs.
+_Avoid_: Home Place, geo-tag, address pin
+
+**Staff Note**:
+A short (at most 200 characters), staff-only note on a Guest for practical arrangements, e.g. travels with a helper, prefers lower berth. Seen only by holders of Manage Households and never logged or sent to Vendors. Not for diagnoses, which are Health Notes.
+_Avoid_: Comment, remark, medical note
+
 ## Planning & Roles
 
 **Role**:

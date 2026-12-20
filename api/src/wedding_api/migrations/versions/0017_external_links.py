@@ -1,7 +1,7 @@
 """External Links: a Photo Album and a Live Stream link per Ceremony (Spec 3.2, #180).
 
-Revision ID: 0016
-Revises: 0015
+Revision ID: 0017
+Revises: 0016
 
 Additive only (a new table), so the previous API version still works. At most one link per Ceremony
 and kind (the primary key). The address is an absolute `https` address of at most 2,000 characters;
@@ -11,8 +11,8 @@ expand migration can extend them.
 
 from alembic import op
 
-revision = "0016"
-down_revision = "0015"
+revision = "0017"
+down_revision = "0016"
 branch_labels = None
 depends_on = None
 

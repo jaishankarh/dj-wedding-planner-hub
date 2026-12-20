@@ -5,6 +5,8 @@ import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { Home } from "./Home";
+import { HouseholdHistory } from "./HouseholdHistory";
+import { HouseholdDetail, Households } from "./Households";
 import { IdProofs } from "./IdProofs";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
@@ -22,7 +24,7 @@ import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
 // screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
-// `/ceremonies[/new|/<id>[/propose]]` and `/schedule-changes[/<id>]` name their screen by the first segment.
+// `/ceremonies[/new|/<id>[/propose]]`, `/schedule-changes[/<id>]` and `/households[/<id>[/history]]` name their screen by the first segment.
 const SCREENS: Record<string, () => ReactNode> = {
   "link-household": () => <LinkLanding />, // the Magic Link landings, `/h#<token>` and `/g#<token>`
   "link-guest": () => <LinkLanding />,
@@ -41,6 +43,13 @@ const SCREENS: Record<string, () => ReactNode> = {
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };
 
+/** `/households`, `/households/<id>` and `/households/<id>/history` (Manage Households). */
+function HouseholdsScreen({ path }: { path: string }) {
+  if (path === "/households") return <Households />;
+  if (path.endsWith("/history")) return <HouseholdHistory key={path} id={path.slice("/households/".length, -"/history".length)} />;
+  return <HouseholdDetail key={path} id={path.slice("/households/".length)} />;
+}
+
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
@@ -48,6 +57,7 @@ export function App() {
   const screen =
     name === "ceremonies" ? () => <Ceremonies path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
+    : name === "households" ? () => <HouseholdsScreen path={path} />
     : SCREENS[name] ?? (() => <Home />);
   return (
     <>

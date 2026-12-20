@@ -1,7 +1,7 @@
 """Ceremony Assets (Spec 3.2, #178).
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0018
+Revises: 0017
 
 Additive only (a new table), so the previous API version still works. An asset is a file in the
 public bucket under `ceremony-assets/<128-bit random id>/<ascii-safe name>`: that key is unique and
@@ -13,8 +13,8 @@ reason code) until staff remove them.
 
 from alembic import op
 
-revision = "0017"
-down_revision = "0016"
+revision = "0018"
+down_revision = "0017"
 branch_labels = None
 depends_on = None
 

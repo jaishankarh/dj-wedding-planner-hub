@@ -11,6 +11,9 @@ import pytest
 
 from wedding_api import release_compat
 from wedding_api.release_compat import CompatError, find_release
+from wedding_api.db import script_directory
+
+HEAD = script_directory().get_current_head()
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
