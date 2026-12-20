@@ -113,13 +113,13 @@ def test_a_deactivated_person_with_a_live_session_is_refused_on_the_next_request
 
 # --- the one access check, seen through the API ---------------------------------------------------
 
-import logging  # noqa: E402
+import json  # noqa: E402
 
 import pytest  # noqa: E402
 from fastapi import Depends  # noqa: E402
 
 from conftest import query  # noqa: E402
-from wedding_api import permissions  # noqa: E402
+from wedding_api import logs, permissions  # noqa: E402
 from wedding_api.app import create_app  # noqa: E402
 from wedding_api.route_policy import PUBLIC, require, undeclared_routes  # noqa: E402
 from wedding_api.seed_data import KNOWN_SEED_STAFF, staff_id  # noqa: E402
@@ -265,20 +265,25 @@ def test_a_route_listed_as_public_or_needing_a_permission_passes_the_inventory(d
     assert ("GET", "/api/health") in PUBLIC
 
 
-def test_refused_checks_are_logged_with_ids_and_the_route_only(make_client, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_refused_checks_are_logged_with_ids_and_the_route_only(make_client):
     person = make_client()
     sign_in_as(person, "admin-1")
-
-    assert person.post("/api/people", json=NEW).status_code == 403
     boss = make_client()
     sign_in_as(boss, "super-admin")
-    assert boss.post("/api/people", json={**NEW, "name": "Zed Logcheck", "email": "zed.logcheck@example.test"}).status_code == 201
 
-    refusals = [r.getMessage() for r in caplog.records if "refused" in r.getMessage()]
-    assert refusals == [f"permission refused user={staff_id('admin-1')} permission=manage_people route=/api/people"]
+    with logs.capture() as lines:
+        assert person.post("/api/people", json=NEW).status_code == 403
+        assert boss.post("/api/people", json={**NEW, "name": "Zed Logcheck", "email": "zed.logcheck@example.test"}).status_code == 201
+
+    refusals = [line for line in lines if line["event"] == "permission refused"]
+    assert [(r["level"], r["user"], r["permission"], r["route"]) for r in refusals] == [
+        ("warning", str(staff_id("admin-1")), "manage_people", "/api/people")
+    ]
+    added = [line for line in lines if line["event"] == "person added"]
+    assert added and added[0]["role"] == "admin" and added[0]["by"] == str(staff_id("super-admin"))
+    text = json.dumps(lines)
     for secret in (KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "Arvind Seedwell", "admin-1@seed.invalid", "Priya", "Zed Logcheck", "zed.logcheck", "example.test"):
-        assert secret not in caplog.text, secret
+        assert secret not in text, secret
 
 
 def test_the_inventory_walks_routes_added_through_routers_too(dev_db, monkeypatch):

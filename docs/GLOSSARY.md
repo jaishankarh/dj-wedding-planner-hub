@@ -394,6 +394,10 @@ _Avoid_: Mail log, sent folder
 The commit SHA a running API, ops function and web bundle were built from; reported by the health endpoint. Each deploy ships one Release, and its image and web bundle are tagged with that SHA. Rolling back means deploying an earlier Release from `main`: it reuses that Release's production image if it still exists and skips migrations, never downgrading the database.
 _Avoid_: Version, build number, rollback deploy
 
+**Request ID**:
+The id (a UUID) one request carries from the browser through the API into any job it starts, written in every log line so one failure can be followed across components; returned on every API response as `X-Request-ID`. Later shown to people as the reference on a "Something went wrong" screen.
+_Avoid_: Trace id, correlation id, error code
+
 **Forced Deploy**:
 A production deploy that goes ahead even though required checks failed or are missing, because the builder said "force prod" (or "bypass checks") or the builder or a Tech Deputy set **force** themselves. The checks still run; the run is marked FORCED with the failed checks listed, the Tech Deputies are notified and a `forced-deploy` issue stays open until every required check passes on `main` again. It never overrides the Change Freeze or the rule that production deploys only from `main`.
 _Avoid_: Hotfix, override, skip checks, emergency deploy

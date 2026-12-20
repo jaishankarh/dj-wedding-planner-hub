@@ -12,7 +12,6 @@ untouched by both. Nothing here logs names or emails (ADR-021).
 
 from __future__ import annotations
 
-import logging
 import uuid
 
 import sqlalchemy as sa
@@ -20,10 +19,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from . import logs
 from .permissions import ASSIGNABLE_ROLES
 from .route_policy import parse_uuid, require
 
-log = logging.getLogger("wedding_api.people")
 
 COLUMNS = "id, name, email, role, active, reports_to"
 
@@ -112,7 +111,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
             updated = load(conn, row.id)
         if role_changed:
             request.app.state.sessions.end_all(row.id, reason="role-changed")
-        log.info("person changed id=%s role=%s role_changed=%s by=%s", row.id, role, role_changed, actor.id)
+        logs.event("person changed", person=row.id, role=role, role_changed=role_changed, by=actor.id)
         return json_of(updated)
 
     @router.post("/api/people/{person_id}/deactivate")
@@ -131,7 +130,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
             conn.execute(sa.text("UPDATE users SET active = false WHERE id = :id"), {"id": row.id})
             updated = load(conn, row.id)
         request.app.state.sessions.end_all(row.id, reason="deactivated")
-        log.info("person deactivated id=%s by=%s", row.id, actor.id)
+        logs.event("person deactivated", person=row.id, by=actor.id)
         return json_of(updated)
 
     @router.post("/api/people/{person_id}/reactivate")
@@ -152,7 +151,7 @@ def manage_router(engine: sa.Engine) -> APIRouter:
                     return error("reporting_admin_inactive", 409)
             conn.execute(sa.text("UPDATE users SET active = true WHERE id = :id"), {"id": row.id})
             updated = load(conn, row.id)
-        log.info("person reactivated id=%s by=%s", row.id, actor.id)
+        logs.event("person reactivated", person=row.id, by=actor.id)
         return json_of(updated)
 
     return router

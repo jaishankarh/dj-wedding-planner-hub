@@ -22,6 +22,21 @@ For the builder and the **Tech Deputies** (ADR-017). Everything runs in AWS **Mu
 
 All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries ("errors in the last hour by page", "one request ID across components"). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
 
+Every line is one JSON object, so Logs Insights finds its fields by name:
+
+- `level` (`info`, `warning`, `error`), `event` (a fixed name such as `request`, `permission refused`, `sign-in code not sent`, `ops command`, `unhandled error`), `environment` (`staging` or `production`), `component` (`api` or `ops`), `release` (the commit) and `request_id`.
+- Then ids and other safe fields: `user`, `person`, `by`, `permission`, `route` (a template such as `/api/access/people/{person_id}`, never the real address), `status`, `duration_ms`, `command`, `result`. Anything else shows as `[masked]`; an error shows its `exception.type` and code locations, never its message.
+
+**Follow one request.** Take its request ID: from the deploy run's output (`request ID <uuid>`), from a response's `X-Request-ID` header (browser developer tools → Network), or from an error line. Select both log groups (`/aws/lambda/wedding-<env>-api` and `…-ops`), the right time range, and run:
+
+```
+fields @timestamp, component, level, event, route, status, result, exception.type
+| filter request_id = "<the uuid>"
+| sort @timestamp asc
+```
+
+**Recent errors by route:** `filter level = "error" or status >= 500 | stats count(*) by event, route`.
+
 ## Turn a Hot Period on or off
 
 In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.

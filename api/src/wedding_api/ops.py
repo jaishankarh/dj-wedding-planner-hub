@@ -19,7 +19,9 @@ the API function doesn't).
                                  the report carries a count only, never the address
 
 Each command prints one JSON line (no connection URLs, no personal data) and
-exits 0 on success, 2 on a refusal.
+exits 0 on success, 2 on a refusal. Log lines (the logging module, component `ops`) go
+to standard error, so standard output stays that one report; each run writes an
+`ops command` line with the command and result.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from datetime import UTC, datetime
 import sqlalchemy as sa
 from alembic import command
 
+from . import logs
 from .db import alembic_config, create_engine, current_revision, known_revisions
 from .seed import Refused, SeedContext, prepare, run_steps
 from .seed_data import staff_id
@@ -176,6 +179,7 @@ def run(command_name: str, **params: str) -> tuple[int, dict]:
     Shared by the CLI (`main`) and the Lambda handler (`ops_lambda`), so both refuse alike.
     """
     settings = load_settings()
+    logs.configure(component="ops", environment=settings.app_env, release=settings.release)
     try:
         if not settings.migrator_database_url:
             raise SystemExit("MIGRATOR_DATABASE_URL is not set")
@@ -185,7 +189,9 @@ def run(command_name: str, **params: str) -> tuple[int, dict]:
         finally:
             engine.dispose()
     except Refused as refusal:
+        logs.event("ops command", level="warning", command=command_name, result="refused")
         return REFUSED, {"command": command_name, "result": "refused", "reason": str(refusal)}
+    logs.event("ops command", command=command_name, result=report.get("result"))
     return 0, report
 
 
@@ -200,7 +206,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("sign-out-person needs --email")
         params["email"] = args.email
 
-    code, report = run(args.command, **params)
+    with logs.request_context(None):  # a fresh request ID for this run's lines
+        code, report = run(args.command, **params)
     print(json.dumps(report))
     return code
 

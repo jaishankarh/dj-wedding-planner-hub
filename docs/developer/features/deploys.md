@@ -325,7 +325,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
   --payload '{"command": "reset-and-seed"}' out.json     # the report is in out.json
 ```
 
-- Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`, or `{"command": "sign-out-person", "email": "<address>"}` (a missing or empty email fails with `result: "missing-email"`). Anything else fails with `result: "unknown-command"`.
+- Event: `{"command": "migrate" | "seed" | "reset-and-seed" | "ensure-super-admin"}`, or `{"command": "sign-out-person", "email": "<address>"}` (a missing or empty email fails with `result: "missing-email"`). Anything else fails with `result: "unknown-command"`. Any event may also carry `"request_id": "<uuid>"`: every log line of the invocation carries it (a missing or malformed one is replaced by a fresh one), and the `ops command` line records the command and result ([logging-and-alarms.md](logging-and-alarms.md)).
 - Success returns the same one-line report `wedding-ops` prints. In the image the handler runs behind the Web Adapter ([the API image](#the-api-image)), so a failed invocation's error message is `{"statusCode":500,"body":"<the JSON report>"}`. A **refusal** (for example `reset-and-seed` when the Environment Marker says production), an unknown command or a missing migrator credential (`result: "not-configured"`, before #68) raises an error, so Lambda sets `FunctionError` and the workflow step fails without parsing the payload. The message is the JSON report: no connection URL, no personal data.
 - The CLI and the handler share `ops.run()`, so they refuse alike. The function reads its credential from `/wedding/<env>/ops/` only (see [infrastructure](infrastructure.md)).
 - Tests: `api/tests/test_ops_lambda.py` (reports, refusal, unknown command, missing credential, and that the API's SSM path never returns the migrator URL).
@@ -417,7 +417,7 @@ Production plans leave the step out when the production image for the commit exi
 ### reset-and-seed, migrate, ensure-super-admin
 
 1. Points the ops function (`ops_function`) at `<registry>:<commit>` with `RELEASE=<commit>`, once per run, so the command runs the Release's code and migrations (`set_function_image`: update the image, wait, set `RELEASE` keeping the other variables, wait).
-2. Invokes it with `{"command": "<step>"}` and prints the report.
+2. Invokes it with `{"command": "<step>", "request_id": "<the run's request ID>"}` and prints the report. The run makes one request ID and prints it near the top (`request ID <uuid> (the ops function's log lines carry it)`), so its ops lines can be found in Logs Insights ([RUNBOOK → read the logs](../../RUNBOOK.md#something-is-failing-read-the-logs)).
 
 A failed invocation (`FunctionError`) fails the run with the report: from `{"statusCode":500,"body":"<report>"}` (the ops handler behind the Web Adapter) it shows the body; from Lambda's own `{"errorMessage", "errorType"}` (a timeout) those. So `reset-and-seed` refused by a production Environment Marker reads `FAIL reset-and-seed: the ops function failed (Unhandled): {"command": "reset-and-seed", "result": "refused", ...}`, and nothing after it runs.
 
