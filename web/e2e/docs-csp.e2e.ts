@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   const root = join(work, "hosted"); // `assemble` empties its target, so the builds go beside it
   execFileSync("bash", ["../scripts/dev/docs.sh", "assemble", root], { env: { ...process.env, DOCS_OUT: join(work, "build") }, stdio: "ignore" });
   server = createServer((req, res) => {
-    let path = normalize(decodeURIComponent((req.url ?? "/").split("?")[0])).replace(/^(\.\.[/\\])+/, "");
+    const path = normalize(decodeURIComponent((req.url ?? "/").split("?")[0])).replace(/^(\.\.[/\\])+/, "");
     let file = join(root, path);
     if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
     if (!file.startsWith(root) || !existsSync(file)) {
