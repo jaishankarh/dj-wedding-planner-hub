@@ -159,3 +159,14 @@ def test_usage_errors_exit_2(capsys):
     with pytest.raises(SystemExit) as exit_:
         smoke_check.main(["--base-url", "http://x"])
     assert exit_.value.code == 2
+
+
+def test_names_the_status_and_start_of_the_body_when_health_is_not_json(stack, capsys):
+    # CloudFront answers a crashed API function with 502 and a plain-text body.
+    s = stack()
+    s.routes["/api/health"] = (502, {"Content-Type": "application/json"}, "Internal Server Error")
+
+    code, out = run(s, capsys)
+
+    assert code == 1
+    assert "FAIL api/health: HTTP 502, not JSON: Internal Server Error" in out

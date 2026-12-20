@@ -96,10 +96,13 @@ output "ops_path" {
 }
 
 output "entered_by_hand" {
-  description = "SecureStrings the builder enters in SSM (#68); never in code or state."
+  description = "Parameters the builder enters in SSM (#68, getting-started); never in code or state. The API won't start without them."
   value = {
-    app_url       = "${local.prefix}/database-url"
-    migrator_url  = "${local.prefix}/ops/migrator-database-url"
-    docs_pass_key = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
+    app_url           = "${local.prefix}/database-url"
+    migrator_url      = "${local.prefix}/ops/migrator-database-url"
+    docs_pass_key     = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
+    code_hash_key     = "${local.prefix}/code-hash-key (SecureString, 32+ characters, never reused)"
+    super_admin       = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
+    staging_mailboxes = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
   }
 }
