@@ -32,10 +32,10 @@ test("a full 40-character Release fits a 390 px screen without sideways scrollin
   await page.goto("/status");
 
   await expect(page.getByTestId("release")).toHaveText(release);
-  const widths = await page.evaluate(() => ({
-    page: document.documentElement.scrollWidth,
-    screen: document.documentElement.clientWidth,
-  }));
+  // A string, as e2e/ is type-checked without the DOM library.
+  const widths: { page: number; screen: number } = await page.evaluate(
+    "({ page: document.documentElement.scrollWidth, screen: document.documentElement.clientWidth })",
+  );
   expect(widths.page).toBeLessThanOrEqual(widths.screen);
   const box = (await page.getByTestId("release").boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(390);

@@ -22,6 +22,45 @@ For the builder and the **Tech Deputies** (ADR-017). Everything runs in AWS **Mu
 
 All logs are in **CloudWatch → Logs Insights**, Mumbai (ADR-021). Use the saved queries ("errors in the last hour by page", "one request ID across components"). Names and numbers are masked in logs; look a Guest up in the app, not in the logs. An error alarm email links to the matching query.
 
+Without the AWS console (from a phone, or as an agent), use **Read logs** below.
+
+### Read the logs
+
+**Read logs** (`.github/workflows/read-logs.yml`, #159) prints at most 500 matching log lines of staging or production, newest first, in its run log and as the `logs` artifact. It signs in with that Environment's read-only logs role, which can only read logs. Logs are scrubbed at the source; anything that still looks like an email address or phone number shows as `[email]` or `[phone]`. It runs only from `main`.
+
+| Input | What it does |
+| :-- | :-- |
+| `environment` | `staging` or `production` |
+| `preset` | `errors` (errors, exceptions, tracebacks, timeouts), `request` (one request: needs `request_id`), `function-start` (why a function didn't start: `INIT_*`, runtime and Web Adapter lines, tracebacks), `job` (one scheduled job: needs `job`) |
+| `minutes` | how far back, default 60, at most 10080 (7 days) |
+| `request_id`, `text`, `job` | optional narrowing: a request ID, any text the line must contain, a scheduled job's name |
+
+**From a phone (GitHub app or github.com):** Actions → **Read logs** → **Run workflow** → keep "Use workflow from" on `main` → pick the Environment and preset → Run. Open the run → job **read-logs** → step **Read the logs**. The first line says the window and how many events matched. The **logs** artifact (at the bottom of the run's summary) holds the same lines.
+
+**By an agent**, when asked, or when debugging a deployed stack (e.g. "why didn't the API start?"). From the repository root in a cloud session:
+
+```sh
+R=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+gh api -X POST "repos/$R/actions/workflows/read-logs.yml/dispatches" -f ref=main \
+  -f 'inputs[environment]=staging' -f 'inputs[preset]=function-start' -f 'inputs[minutes]=120'
+sleep 10                                      # the run takes a moment to appear
+ID=$(gh api "repos/$R/actions/workflows/read-logs.yml/runs?branch=main&event=workflow_dispatch&created=%3E%3D$SINCE" \
+  --jq '.workflow_runs[0].id')
+gh run watch "$ID" --exit-status --interval 10
+gh run view "$ID" --log | grep 'Read the logs' | cut -f3-
+```
+
+Add `-f 'inputs[request_id]=<id>'`, `-f 'inputs[text]=<text>'` or `-f 'inputs[job]=<name>'` to narrow it. Report what the lines show, with the run link; never paste more of the log than the question needs.
+
+**If something goes wrong**
+
+- *The run fails at the AWS sign-in with "Logs role missing or refused"*: the logs roles don't exist yet. **Re-apply the bootstrap from AWS CloudShell** ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)); it creates `wedding-github-logs-staging` and `wedding-github-logs-production`. It also fails this way when started from a branch other than `main`.
+- *"Logs role" fails naming `AWS_ROLE_DEPLOY_STAGING`*: that repository variable is empty; the workflow takes the AWS account from it. Set it from the bootstrap's outputs.
+- *"no log groups under /aws/lambda/wedding-<env>-"*: that Environment hasn't been deployed yet.
+- *"Capped at 500 events"*: narrow the window, or add a request ID or text filter.
+- *Not listed in Actions, or the dispatch answers 404*: the workflow isn't on `main` yet.
+
 ## Turn a Hot Period on or off
 
 In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.

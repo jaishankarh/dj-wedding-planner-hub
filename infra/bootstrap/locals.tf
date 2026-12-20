@@ -11,6 +11,7 @@ locals {
   workflow_deploy_staging        = ".github/workflows/deploy-staging.yml"
   workflow_deploy_branch_staging = ".github/workflows/deploy-branch-staging.yml"
   workflow_deploy_production     = ".github/workflows/deploy-production.yml"
+  workflow_read_logs             = ".github/workflows/read-logs.yml"
 
   # The repo's OIDC subject claim is "repo:<owner>@<id>/<repo>@<id>:ref:<ref>:job_workflow_ref:<owner>/<repo>/<file>@<ref>"
   # because github_actions_repository_oidc_subject_claim_customization_template
@@ -21,6 +22,7 @@ locals {
   sub_production      = "repo:${local.repo_claim}:ref:refs/heads/main:job_workflow_ref:${local.repo}/${local.workflow_deploy_production}@refs/heads/main"
   sub_staging_main    = "repo:${local.repo_claim}:ref:refs/heads/main:job_workflow_ref:${local.repo}/${local.workflow_deploy_staging}@refs/heads/main"
   sub_staging_branch  = "repo:${local.repo_claim}:ref:refs/heads/*:job_workflow_ref:${local.repo}/${local.workflow_deploy_branch_staging}@refs/heads/*"
+  sub_read_logs       = "repo:${local.repo_claim}:ref:refs/heads/main:job_workflow_ref:${local.repo}/${local.workflow_read_logs}@refs/heads/main"
   sub_pull_request_ci = "repo:${local.repo_claim}:ref:refs/pull/*/merge:job_workflow_ref:${local.repo}/${local.workflow_ci}@refs/pull/*/merge"
 
   # Names. Staging resources are wedding-staging-*, production wedding-production-*,
@@ -35,9 +37,13 @@ locals {
   staging_state_key    = "staging/terraform.tfstate"
   production_state_key = "production/terraform.tfstate"
 
-  plan_role_name           = "wedding-github-plan"
-  staging_role_name        = "wedding-github-deploy-staging"
-  production_role_name     = "wedding-github-deploy-production"
+  plan_role_name       = "wedding-github-plan"
+  staging_role_name    = "wedding-github-deploy-staging"
+  production_role_name = "wedding-github-deploy-production"
+  logs_role_names = {
+    staging    = "wedding-github-logs-staging"
+    production = "wedding-github-logs-production"
+  }
   staging_boundary_name    = "wedding-boundary-staging"
   production_boundary_name = "wedding-boundary-production"
   staging_boundary_arn     = "arn:aws:iam::${local.account_id}:policy/${local.staging_boundary_name}"
