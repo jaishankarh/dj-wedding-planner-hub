@@ -4,12 +4,13 @@ The guard wraps the email provider when APP_ENV is staging: only mailboxes on th
 allow-list (case-insensitive, `+tag` removed) get mail, and subjects start [TEST].
 """
 
-import logging
+import json
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from wedding_api import logs
 from wedding_api.auth import auth_router, utcnow
 from wedding_api.one_time_codes import OneTimeCodes
 from wedding_api.providers import ProviderError
@@ -17,9 +18,10 @@ from wedding_api.providers.fake import FakeEmailSender
 from wedding_api.providers.registry import ProviderConfigError, build_providers
 from wedding_api.providers.staging_guard import AllowListEmailSender, RecipientRefused, mailbox_of
 
-from conftest import GOOGLE_SETTINGS
 from wedding_api.settings import load_settings
 from wedding_api.staff_sessions import Sessions
+
+from conftest import GOOGLE_SETTINGS, role_url, roles_env
 
 FAMILY = "family@example.org"
 
@@ -78,13 +80,12 @@ def test_an_empty_allow_list_refuses_everyone(inner):
         AllowListEmailSender(inner, []).send("codes", FAMILY, "Hi", "x")
 
 
-def test_the_refusal_is_logged_without_the_address(inner, caplog):
-    caplog.set_level(logging.DEBUG)
-    with pytest.raises(RecipientRefused) as raised:
+def test_the_refusal_is_logged_without_the_address(inner):
+    with logs.capture() as lines, pytest.raises(RecipientRefused) as raised:
         AllowListEmailSender(inner, [FAMILY]).send("codes", "stranger.person@realdomain.com", "Hi", "x")
 
-    assert "refused" in caplog.text
-    for text in (caplog.text, str(raised.value)):
+    assert [(line["event"], line["level"], line["stream"]) for line in lines] == [("staging email refused", "warning", "codes")]
+    for text in (json.dumps(lines), str(raised.value)):
         assert "stranger" not in text and "realdomain" not in text
 
 
@@ -98,7 +99,7 @@ def test_the_wrapper_reports_the_inner_provider(inner):
 def settings_for(environment, tmp_path, **extra):
     env = {"APP_ENV": environment, "FAKE_PROVIDER_DIR": str(tmp_path), "EMAIL_FROM_DOMAIN": "wedding.test"}
     if environment != "dev":
-        env.update(PRIVATE_BUCKET="p", PUBLIC_BUCKET="q")
+        env.update(PRIVATE_BUCKET="p", PUBLIC_BUCKET="q", ID_PROOFS_KEY_ARN="arn:id", HEALTH_NOTES_KEY_ARN="arn:hn")
         env.update({name.upper(): value for name, value in GOOGLE_SETTINGS.items()})
     env.update(extra)
     return load_settings(env, ssm_client=_NoSsm())
@@ -146,25 +147,25 @@ def test_staging_refuses_to_start_without_an_allow_list(tmp_path, monkeypatch):
 # --- A refused code request looks like an unknown address ---------------------------
 
 
-def test_a_refused_code_request_answers_exactly_like_an_unknown_address(empty_db, app_env, tmp_path, caplog):
+def test_a_refused_code_request_answers_exactly_like_an_unknown_address(empty_db, app_env, tmp_path):
     from wedding_api import ops
     from wedding_api.db import create_engine
     from wedding_api.seed_data import KNOWN_SEED_STAFF
 
-    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
     assert ops.main(["migrate"]) == 0 and ops.main(["seed"]) == 0
-    engine = create_engine(empty_db)
+    engine = create_engine(role_url(empty_db, "wedding_app"))
     fake = FakeEmailSender(tmp_path / "outbox")
     guard = AllowListEmailSender(fake, [FAMILY])  # the seed Super Admin is not on the list
     api = FastAPI()
     api.include_router(auth_router(engine, OneTimeCodes(engine, "k" * 32, utcnow), Sessions(engine, utcnow), guard))
     client = TestClient(api, base_url="https://testserver")
-    caplog.set_level(logging.DEBUG)
-
-    refused = client.post("/api/auth/code", json={"email": KNOWN_SEED_STAFF["email"]})
-    unknown = client.post("/api/auth/code", json={"email": "nobody@seed.invalid"})
+    with logs.capture() as lines:
+        refused = client.post("/api/auth/code", json={"email": KNOWN_SEED_STAFF["email"]})
+        unknown = client.post("/api/auth/code", json={"email": "nobody@seed.invalid"})
 
     assert (refused.status_code, refused.content) == (unknown.status_code, unknown.content)
     assert fake.messages() == []
-    assert KNOWN_SEED_STAFF["email"] not in caplog.text
-    assert "seed.invalid" not in caplog.text
+    assert {"staging email refused", "sign-in code not sent"} <= {line["event"] for line in lines}
+    assert KNOWN_SEED_STAFF["email"] not in json.dumps(lines)
+    assert "seed.invalid" not in json.dumps(lines)

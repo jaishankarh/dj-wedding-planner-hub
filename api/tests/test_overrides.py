@@ -1,14 +1,14 @@
 """Super Admin Override on a View ID Proofs grant, with the lock check and lift (Spec 1.2, #133),
 through the HTTP API against a real PostgreSQL with the seed wedding."""
 
-import logging
+import json
 
 import pytest
 from fastapi.testclient import TestClient
 
 from conftest import query
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api import permissions
+from wedding_api import logs, permissions
 from wedding_api.app import create_app
 from wedding_api.route_policy import require_super_admin, undeclared_routes
 from wedding_api.seed_data import KNOWN_SEED_STAFF, staff_id
@@ -255,22 +255,25 @@ def test_admins_see_the_marker_and_date_but_never_the_reason(boss, admin):
         assert REASON not in body
 
 
-def test_overrides_log_ids_and_kind_names_only(boss, admin, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_overrides_log_ids_and_kind_names_only(boss, admin):
+    with logs.capture() as lines:
+        override(boss, "inviter-1", {"held": True, "scope": ["hotel-secret-1"]}, REASON)
+        give(admin, "inviter-1")
+        change(boss, "inviter-1", {"held": True, "scope": ["hotel-secret-2"]}, REASON)
+        lift(boss, "inviter-1", "Seed lift note")
+        admin.post("/api/overrides", json={"kind": KIND, "target": pid("inviter-2"), "value": {"held": False}})
 
-    override(boss, "inviter-1", {"held": True, "scope": ["hotel-secret-1"]}, REASON)
-    give(admin, "inviter-1")
-    change(boss, "inviter-1", {"held": True, "scope": ["hotel-secret-2"]}, REASON)
-    lift(boss, "inviter-1", "Seed lift note")
-    admin.post("/api/overrides", json={"kind": KIND, "target": pid("inviter-2"), "value": {"held": False}})
+    def logged(event, **fields):
+        return any(line["event"] == event and all(line.get(k) == v for k, v in fields.items()) for line in lines)
 
-    lines = [r.getMessage() for r in caplog.records if r.name.startswith("wedding_api")]
-    assert f"override set kind={KIND} target={pid('inviter-1')} by={pid('super-admin')}" in lines
-    assert f"override lifted kind={KIND} target={pid('inviter-1')} by={pid('super-admin')}" in lines
-    assert f"override refused kind={KIND} target={pid('inviter-1')} by={pid('admin-1')}" in lines
-    assert f"permission refused user={pid('admin-1')} permission=super_admin_only route=/api/overrides" in lines
+    who = {"kind": KIND, "target": pid("inviter-1")}
+    assert logged("override set", **who, by=pid("super-admin"))
+    assert logged("override lifted", **who, by=pid("super-admin"))
+    assert logged("override refused", **who, by=pid("admin-1"))
+    assert logged("permission refused", user=pid("admin-1"), permission="super_admin_only", route="/api/overrides")
+    text = json.dumps(lines)
     for secret in (REASON, "Seed lift note", "hotel-secret-1", "hotel-secret-2", KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "Nikhil Fakename"):
-        assert secret not in caplog.text, secret
+        assert secret not in text, secret
 
 
 # ---- Route policy: SUPER_ADMIN_ONLY --------------------------------------------------------------

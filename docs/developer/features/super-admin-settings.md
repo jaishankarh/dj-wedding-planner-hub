@@ -44,7 +44,7 @@ Writes go through `change(conn, Changes, by)`, which validates (never the routes
 
 - **`manage_settings`** (group Settings) is registered with `grantable_by=()`: never granted, in no Role's bundle, so only the Super Admin holds it (like `manage_people`). A grant naming it gets `400 not_grantable` for the Super Admin and the fixed `403` for anyone else.
 - `GET /api/planning-rules`, `GET /api/planning-rules/age-group/{age}` and `GET /api/my-quota` are listed in `SIGNED_IN_ONLY` (route inventory). Only the Super Admin sees anyone else's Quota.
-- Logs: `settings changed settings=<names> by=<id>`, `quota set|cleared person=<id> by=<id>` and the standard refusal line. Never values of personal settings, names or emails.
+- Logs (through `logs.event`): `settings changed` with `count` and `by`, `quota set` / `quota cleared` with `person` and `by`, and the standard `permission refused` event. Never values of personal settings, names or emails.
 
 ### Web
 
@@ -61,7 +61,7 @@ Writes go through `change(conn, Changes, by)`, which validates (never the routes
 - every change is in the history with who, old and new; saving the same value adds nothing;
 - `manage_settings` is never grantable and in no Role's bundle; a grant naming it is refused;
 - Admin, Inviter and Coordinator get the fixed `403` on every settings route, nothing changes; signed out `401` everywhere; every Role reads the planning rules and the body never mentions a Quota;
-- logs carry ids and setting names only; the Known Seed Staff person never appears;
+- logs carry ids and counts only; the Known Seed Staff person never appears;
 - bands (#135): defaults on a fresh migrate; every Role reads them; the Age Group answer at each edge (0, 4, 5, 12, 13, 17, 18, 95) and impossible ages refused; a change applies on the next request and is in the history; each band rule refused with its code and nothing changed (not even a Size Cap sent with it); only the Super Admin changes them.
 
 - Quotas (#137): defaults on a fresh migrate and no own Quotas there (the seed's invented ones never reach production); the proposer list (no Coordinators), Role filter and name search; Default Quota changes apply to everyone without their own and are in the history; set and clear (history names the person); range and Coordinator refusals; an own Quota survives a Role change and is ignored while a Coordinator; the worst case before and after a Size Cap change and a deactivation; lowering below use allowed; Admin, Inviter and Coordinator get the fixed `403` on every Quota route and the everyone-read has no Quotas; My Quota ignores any attempt to name someone else; signed out `401`; logs carry ids only.

@@ -2,6 +2,8 @@
 theme:
   name: material
   custom_dir: overrides
+  # No Google Fonts: the docs site's Content Security Policy allows only its own files (#152).
+  font: false
   features:
     - navigation.instant
     - navigation.top
@@ -10,7 +12,8 @@ theme:
   palette:
     scheme: default
 markdown_extensions:
-  - tables
+  - tables:
+      use_align_attribute: true  # `align=`, not an inline style="text-align" the policy would block
   - admonition
   - toc:
       permalink: true

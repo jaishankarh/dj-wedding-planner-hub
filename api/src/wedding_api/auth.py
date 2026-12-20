@@ -13,7 +13,6 @@ event names and ids only (ADR-021). Auth responses are never cached.
 
 from __future__ import annotations
 
-import logging
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -24,6 +23,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from . import logs
 from . import docs_pass
 from . import one_time_codes as codes
 from .one_time_codes import OneTimeCodes
@@ -31,7 +31,6 @@ from .providers import EmailSender
 from .settings import Settings
 from .staff_sessions import SESSION_LIFE, Sessions, SignedInUser, device_label
 
-log = logging.getLogger("wedding_api.auth")
 
 COOKIE = "__Host-session"
 PURPOSE = "staff-sign-in"
@@ -131,10 +130,10 @@ def auth_router(
                     "It works once and expires in 10 minutes.\n"
                     "If you didn't ask for it, ignore this email.\n",
                 )
-                log.info("sign-in code sent user=%s", user.id)
-            except Exception:
+                logs.event("sign-in code sent", user=user.id)
+            except Exception as failure:
                 # The caller must not learn whether this address has an account.
-                log.warning("sign-in code not sent user=%s", user.id)
+                logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
         return {"ok": True}
 
     @router.post("/verify")
@@ -148,7 +147,7 @@ def auth_router(
         token, _ = sessions.start(user.id, device_label(request.headers.get("user-agent")))
         response = JSONResponse(public_user(user))
         response.set_cookie(COOKIE, token, max_age=int(SESSION_LIFE.total_seconds()), **COOKIE_ATTRIBUTES)
-        log.info("signed in user=%s", user.id)
+        logs.event("signed in", user=user.id)
         return response
 
     @router.get("/me")
@@ -160,7 +159,7 @@ def auth_router(
         sessions.end(user.session_id)
         response = JSONResponse({"ok": True})
         response.delete_cookie(COOKIE, **COOKIE_ATTRIBUTES)
-        log.info("signed out user=%s", user.id)
+        logs.event("signed out", user=user.id)
         return response
 
     @router.get("/sessions")
@@ -170,7 +169,7 @@ def auth_router(
     @router.post("/sign-out-others")
     def sign_out_others(user: SignedInUser = Depends(signed_in_user)):
         ended = sessions.end_all(user.id, keep=user.session_id, reason="signed-out-others")
-        log.info("signed out other devices user=%s count=%d", user.id, ended)
+        logs.event("signed out other devices", user=user.id, count=ended)
         return {"ended": ended}
 
     if settings is not None and settings.docs_pass_key and settings.docs_origin:
@@ -204,7 +203,7 @@ def auth_router(
                 httponly=True,
                 samesite="lax",
             )
-            log.info("docs pass issued user=%s", user.id)
+            logs.event("docs pass issued", user=user.id)
             return response
 
     return router

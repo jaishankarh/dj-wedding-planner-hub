@@ -43,11 +43,11 @@ export default defineConfig({
     command: "../scripts/dev/run.sh",
     url: `http://127.0.0.1:${webPort}/config.json`,
     reuseExistingServer: isScreenshots,
-    timeout: 180_000,
+    timeout: 240_000, // the preview builds the web app first
     stdout: "pipe",
     // The tests sign in many times an hour, so the dev stack's code rate limits are raised.
     env: isScreenshots
       ? { WEB_PORT: String(webPort), API_PORT: String(apiPort), ...rateLimits }
-      : { WEB_PORT: String(webPort), API_PORT: String(apiPort), RELEASE: process.env.E2E_RELEASE, ...rateLimits },
+      : { WEB_PORT: String(webPort), API_PORT: String(apiPort), RELEASE: process.env.E2E_RELEASE, WEB_MODE: "preview", ...rateLimits }, // the production build under the exact CSP (#152)
   },
 });

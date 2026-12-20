@@ -408,16 +408,21 @@ def test_a_view_permission_granted_to_nobody_else_is_not_obtainable_by_grant(cli
     assert grant(client, "admin-2", "manage_permissions").status_code == 400
 
 
-def test_logs_carry_ids_only(client, caplog):
-    import logging
+def test_logs_carry_ids_only(client):
+    import json
 
-    caplog.set_level(logging.INFO)
+    from wedding_api import logs
+
     sign_in_as(client, "super-admin")
-    made = grant(client, "inviter-3", "view_health_notes", note="Dr. Secretnote's patients").json()
-    client.post(f"/api/access/grants/{made['id']}/revoke", json={"note": "private reason"})
+    with logs.capture() as lines:
+        made = grant(client, "inviter-3", "view_health_notes", note="Dr. Secretnote's patients").json()
+        client.post(f"/api/access/grants/{made['id']}/revoke", json={"note": "private reason"})
 
-    text = "\n".join(r.getMessage() for r in caplog.records)
-    assert "permission granted" in text and "permission revoked" in text
+    events = {line["event"]: line for line in lines}
+    granted, revoked = events["permission granted"], events["permission revoked"]
+    assert (granted["id"], granted["permission"], granted["person"]) == (made["id"], "view_health_notes", str(staff_id("inviter-3")))
+    assert revoked["by"] == str(staff_id("super-admin"))
+    text = json.dumps(lines)
     for secret in ("Rohan", "Makebelieve", "Secretnote", "private reason", "inviter-3@seed.invalid", "Meera"):
         assert secret not in text
 

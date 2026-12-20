@@ -11,14 +11,16 @@ All from the repo root. Each is safe to run again.
 | Command | What it does |
 | :-- | :-- |
 | `scripts/dev/setup.sh` | Installs PostgreSQL 16 (if missing), uv, the API's Python dependencies, the docs site tooling (`docs-site/`), the web app's Node dependencies (`web/`) and Playwright with Chromium. The cloud environment runs and caches it; so does the `.devcontainer`. |
-| `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev`, migrates (writing the Environment Marker `dev`), seeds and translates the Catalogue with the fake translator (`translate-catalogue`). A second run reports `up-to-date`, `already-seeded` and `translated: 0`. |
+| `scripts/dev/session-start.sh` | The SessionStart hook in `.claude/settings.json`: starts Postgres, creates `wedding_dev` and runs the database roles script in it (`api/sql/database-roles.sql`; a database made before the roles is adopted by `scripts/dev/adopt-dev-database.sql`), migrates as `wedding_migrator` (writing the Environment Marker `dev`), seeds and translates the Catalogue with the fake translator (`translate-catalogue`). A second run reports `up-to-date`, `already-seeded` and `translated: 0`. |
 | `scripts/dev/test-all.sh` | Runs every test CI runs: the API tests, the backup job tests, `infra/check.sh` (OpenTofu fmt/validate when `tofu` is installed, and the bootstrap IAM tests) the docs site tests and strict builds ([docs-site.md](docs-site.md)) and `npm run test:all` in `web/` (type-check, lint, unit tests, Playwright at 390 px). Starts Postgres itself. Extra arguments go to the API's pytest, e.g. `-k health`. |
 | `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
-| `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
+| `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. `WEB_MODE=preview` serves the production build under the exact Content Security Policy (what Playwright uses). See [web-shell.md](web-shell.md). |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). `--base-url` photographs a deployed stack such as staging instead: it starts nothing and skips routes that sign in or fake `config.json` (a deployed stack has no dev outbox). See [web-shell.md](web-shell.md). |
+| `scripts/dev/scan.sh install\|dependency\|image\|secret` | The scan checks locally (not part of `test-all.sh`: they need Go, Docker and a vulnerability database download). See [security-baseline.md](security-baseline.md#scans). |
 | `scripts/dev/status.sh [--all]` | Where the build stands, read live from GitHub (`gh` and `git` only): per epic and spec, tickets done, building, in a PR, ready or blocked (and by what), human work, open PRs with their checks, and next steps. A spec counts as building once it has the `in-progress` label, a `claude/spec-<x>-<y>` branch or an open PR. The `/status` skill (`.claude/skills/status/`) runs it and reports the next step. |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
 | `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|translate-catalogue\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
+| `uv run wedding-ops issue-link --household <seed key> [--guest <seed key>]` | Dev only: (re)issues a Magic Link for a seed Household (or one of its Guests) and prints it (`http://127.0.0.1:5173/h#<token>`); refuses unless `APP_ENV` and the Environment Marker say `dev`. See [magic-links.md](magic-links.md). |
 
 ## How it works
 
@@ -32,6 +34,7 @@ All from the repo root. Each is safe to run again.
   - `migration_rules.py`: the forward-only and phase checks.
   - `ops.py`: the ops entrypoint (`wedding-ops`).
   - `deploy_plan.py`: the Deploy Plan and `wedding-deploy-plan` CLI (see [deploys.md](deploys.md)).
+- `api/sql/database-roles.sql`: the two database roles, run in every Environment ([security baseline](security-baseline.md#least-privilege)).
 - `scripts/dev/`: the commands above; `common.sh` holds the shared dev settings.
 - `.claude/settings.json`: the SessionStart hook, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` so subagents that sessions and skills launch run on Sonnet (AGENTS.md).
 - `.devcontainer/devcontainer.json`: the same environment in GitHub Codespaces. It runs `scripts/dev/setup.sh` on create and `scripts/dev/session-start.sh` on every start, and forwards port 5173 (web app) for `scripts/dev/run.sh`.
@@ -42,7 +45,7 @@ All from the repo root. Each is safe to run again.
 - `APP_ENV` must be `dev`, `staging` or `production`; anything else stops startup.
 - In staging and production, the parameters under `/wedding/<APP_ENV>/` (or `SSM_PREFIX`) are read once at cold start. A parameter's last segment names the setting: `/wedding/staging/database-url` → `DATABASE_URL`. Environment variables win over SSM.
 - Dev never calls SSM. Sessions hold no AWS credentials.
-- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; in dev it falls back to `DATABASE_URL`, elsewhere it must be set). Sign-in settings: `CODE_HASH_KEY` (dev has an obviously fake one), `APP_ORIGIN`, `CODE_REQUESTS_PER_ADDRESS`, `CODE_REQUESTS_PER_CLIENT` (see [staff-sign-in.md](staff-sign-in.md)). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
+- Settings used now: `RELEASE` (the commit SHA; `local` if unset), `DATABASE_URL` (the API's app URL), `MIGRATOR_DATABASE_URL` (the ops function's URL; elsewhere it must be set). In dev `scripts/dev/common.sh` sets both: the API as `wedding_app`, `wedding-ops` as `wedding_migrator` ([security baseline](security-baseline.md#least-privilege)); if `MIGRATOR_DATABASE_URL` is unset, dev falls back to `DATABASE_URL`, and migrations then fail as the app role. Sign-in settings: `CODE_HASH_KEY` and `LINK_HASH_KEY` (dev has obviously fake ones; [magic-links.md](magic-links.md)), `APP_ORIGIN`, `CODE_REQUESTS_PER_ADDRESS`, `CODE_REQUESTS_PER_CLIENT` (see [staff-sign-in.md](staff-sign-in.md)). `CLIENT_ERRORS_PER_MINUTE` (default 30) limits browser error reports per client address ([logging-and-alarms.md](logging-and-alarms.md#client-error-reports)). Provider settings (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, buckets, `EMAIL_FROM_DOMAIN`, `FAKE_PROVIDER_DIR`) are on [providers.md](providers.md).
 - Settings never print connection URLs.
 
 ### Health endpoint

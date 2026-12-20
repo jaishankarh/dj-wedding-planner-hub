@@ -45,7 +45,8 @@ def _clean(node):
 class Root:
     """One OpenTofu root directory, parsed, with simple references resolved."""
 
-    def __init__(self, directory: pathlib.Path):
+    def __init__(self, directory: pathlib.Path, variables: dict | None = None):
+        """`variables` stands in for a module's inputs (what its caller passes)."""
         self.directory = directory
         self.files = sorted(directory.glob("*.tf"))
         merged: dict[str, list] = {}
@@ -58,6 +59,7 @@ class Root:
         for block in merged.get("variable", []):
             for name, body in block.items():
                 self.variables[name] = body.get("default")
+        self.variables.update(variables or {})
         self.locals = {}
         for block in merged.get("locals", []):
             self.locals.update(block)
@@ -107,6 +109,8 @@ class Root:
             return self.variables.get(expr[len("var."):])
         if expr == "data.aws_caller_identity.current.account_id":
             return ACCOUNT_ID
+        if expr in ("data.aws_region.current.region", "data.aws_region.current.name"):
+            return REGION
         return None
 
     def _document(self, expr):

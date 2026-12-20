@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn } from "./helpers";
 
 test("the Super Admin opens My access from Home and sees their Permissions and each Role's default bundle", async ({ page }) => {

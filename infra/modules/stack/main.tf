@@ -141,6 +141,9 @@ locals {
 locals {
   # The boundary every role this stack creates must carry (infra/bootstrap).
   permissions_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/wedding-boundary-${var.environment}"
+  # The bootstrap's GitHub roles (infra/bootstrap/locals.tf), named in the data keys' policies.
+  deploy_role_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/wedding-github-deploy-${var.environment}"
+  plan_role_arn   = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/wedding-github-plan"
 }
 
 module "registry" {
@@ -160,6 +163,16 @@ module "storage" {
   source     = "../storage"
   prefix     = local.prefix
   app_origin = local.app_origin
+}
+
+# The ID Proofs and Health Notes keys: only the API role uses them (#158).
+module "keys" {
+  source          = "../keys"
+  prefix          = local.prefix
+  account_id      = data.aws_caller_identity.current.account_id
+  api_role_arn    = module.app.api_role_arn
+  deploy_role_arn = local.deploy_role_arn
+  plan_role_arn   = local.plan_role_arn
 }
 
 module "email" {
@@ -197,14 +210,16 @@ module "backup" {
 }
 
 module "parameters" {
-  source            = "../parameters"
-  environment       = var.environment
-  private_bucket    = module.storage.private_bucket
-  public_bucket     = module.storage.public_bucket
-  app_origin        = local.app_origin
-  docs_origin       = module.docs.docs_origin
-  cookie_domain     = local.site_host
-  email_from_domain = local.email_from_domain
+  source               = "../parameters"
+  environment          = var.environment
+  private_bucket       = module.storage.private_bucket
+  public_bucket        = module.storage.public_bucket
+  app_origin           = local.app_origin
+  docs_origin          = module.docs.docs_origin
+  cookie_domain        = local.site_host
+  email_from_domain    = local.email_from_domain
+  id_proofs_key_arn    = module.keys.id_proofs_key_arn
+  health_notes_key_arn = module.keys.health_notes_key_arn
 }
 
 module "app" {
@@ -218,10 +233,26 @@ module "app" {
   private_bucket_arn        = module.storage.private_bucket_arn
   public_bucket_arn         = module.storage.public_bucket_arn
   private_key_arn           = module.storage.private_key_arn
+  id_proofs_key_arn         = module.keys.id_proofs_key_arn
+  health_notes_key_arn      = module.keys.health_notes_key_arn
   ses_configuration_set_arn = module.email.configuration_set_arn
   api_parameter_path        = module.parameters.api_path
   ops_parameter_path        = module.parameters.ops_path
   backup_parameter_path     = module.parameters.backup_path
+}
+
+# Error Alarms: metric filters, alarms and saved queries (#151), publishing to the alerts topic.
+module "alarms" {
+  source             = "../alarms"
+  prefix             = local.prefix
+  environment        = var.environment
+  alerts_topic_arn   = module.alerts.topic_arn
+  api_log_group_name = module.app.api_log_group_name
+  ops_log_group_name = module.app.ops_log_group_name
+  function_names = {
+    api = module.app.api_function_name
+    ops = module.app.ops_function_name
+  }
 }
 
 module "cdn" {

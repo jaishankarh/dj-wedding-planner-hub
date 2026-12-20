@@ -2,7 +2,7 @@
 HTTP API against a real PostgreSQL with the seed wedding. The test clock says 4 Jan 2027.
 admin-2 holds Manage Setup in the seed; admin-1 does not (but proposes as an Admin)."""
 
-import logging
+import json
 import uuid
 
 import pytest
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from conftest import query
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api import permissions, schedule_changes
+from wedding_api import logs, permissions, schedule_changes
 from wedding_api.route_policy import FORBIDDEN_BODY, require_any, undeclared_routes
 from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_data import staff_id
@@ -83,15 +83,20 @@ def test_require_any_passes_with_either_permission(dev_db, clock, key):
         assert c.get("/api/test-only/either").json() == {"ok": True}
 
 
-def test_require_any_refuses_with_neither_with_the_fixed_body_and_logs_the_first_name(dev_db, clock, caplog):
-    caplog.set_level(logging.DEBUG)
-    with TestClient(app_needing_any("view_costs", "manage_setup"), base_url="https://testserver") as c:
+def test_require_any_refuses_with_neither_with_the_fixed_body_and_logs_the_first_name(dev_db, clock):
+    with logs.capture() as lines, TestClient(app_needing_any("view_costs", "manage_setup"), base_url="https://testserver") as c:
         sign_in_as(c, "inviter-1")
         refused = c.get("/api/test-only/either")
         assert refused.status_code == 403 and refused.json() == FORBIDDEN_BODY
         c.cookies.clear()
         assert c.get("/api/test-only/either").status_code == 401
-    assert f"permission refused user={staff_id('inviter-1')} permission=view_costs route=/api/test-only/either" in [r.getMessage() for r in caplog.records]
+    assert any(
+        line["event"] == "permission refused"
+        and line.get("user") == str(staff_id("inviter-1"))
+        and line.get("permission") == "view_costs"
+        and line.get("route") == "/api/test-only/either"
+        for line in lines
+    )
 
 
 def test_require_any_counts_as_declared_in_the_route_inventory(dev_db):
@@ -346,7 +351,7 @@ def test_confirm_runs_every_registered_reaction_in_the_same_transaction(admin, b
     assert seen == [(change["id"], BEACH, None, "2027-02-15", "2027-02-15")]
 
 
-def test_a_reaction_that_fails_rolls_the_whole_confirm_back(admin, boss, monkeypatch, caplog):
+def test_a_reaction_that_fails_rolls_the_whole_confirm_back(admin, boss, monkeypatch):
     def broken(conn, change_id, ceremony_id, before, after):
         raise RuntimeError("downstream broke")
 
@@ -423,16 +428,18 @@ def test_the_seed_has_dated_and_undated_ceremonies_and_one_proposal_waiting(boss
     assert len(waiting) == 1 and waiting[0]["ceremony"]["name"] == "Haldi"
 
 
-def test_schedule_change_logs_carry_ids_and_codes_never_reasons_or_venues(admin, boss, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_schedule_change_logs_carry_ids_and_codes_never_reasons_or_venues(admin, boss):
+    with logs.capture() as lines:
+        change = propose(admin, reason="Zebracorn reason", venue="Zebracorn Hall", date="2027-02-15").json()
+        propose(admin, reason="Zebracorn again", date="2027-02-16")
+        confirm(boss, change["id"])
 
-    change = propose(admin, reason="Zebracorn reason", venue="Zebracorn Hall", date="2027-02-15").json()
-    propose(admin, reason="Zebracorn again", date="2027-02-16")
-    confirm(boss, change["id"])
+    def logged(event, **fields):
+        return any(line["event"] == event and all(line.get(k) == v for k, v in fields.items()) for line in lines)
 
-    lines = [r.getMessage() for r in caplog.records if r.name.startswith("wedding_api")]
-    assert f"schedule change proposed change={change['id']} ceremony={BEACH} by={staff_id('admin-1')}" in lines
-    assert f"schedule change refused code=change_already_proposed by={staff_id('admin-1')}" in lines
-    assert f"schedule change confirmed change={change['id']} ceremony={BEACH} reach=0 by={staff_id('super-admin')}" in lines
+    assert logged("schedule change proposed", change=change["id"], ceremony=BEACH, by=str(staff_id("admin-1")))
+    assert logged("schedule change refused", code="change_already_proposed", by=str(staff_id("admin-1")))
+    assert logged("schedule change confirmed", change=change["id"], ceremony=BEACH, reach=0, by=str(staff_id("super-admin")))
+    text = json.dumps(lines)
     for secret in ("Zebracorn", "Seed Palace Grounds", "Puducherry", "2027-02-15"):
-        assert secret not in caplog.text, secret
+        assert secret not in text, secret

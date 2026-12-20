@@ -1,4 +1,6 @@
-import { expect, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { expect, type Browser, type Page } from "@playwright/test";
+import type { Route } from "./routes";
 
 /** The fixed, invented dev Super Admin from the seed (api/src/wedding_api/seed_data.py). */
 export const SEED_STAFF = { name: "Meera Seedwell", email: "meera.seedwell@seed.invalid" };
@@ -28,6 +30,51 @@ export async function signIn(page: Page, next?: string) {
   await page.getByLabel("6-digit code").fill(code);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).not.toHaveURL(/\/sign-in/);
+}
+
+/**
+ * A fresh Magic Link token for a seed Household (or one of its Guests), from
+ * `wedding-ops issue-link` against the dev database (dev only; it reissues, so the
+ * previous link of that Household or Guest stops working). Returns the token only.
+ */
+export function issueLink(household: string, guest?: string): string {
+  const args = ["--household", household, ...(guest ? ["--guest", guest] : [])].map((a) => `'${a}'`).join(" ");
+  const out = execFileSync("bash", ["-c", `source ../scripts/dev/common.sh && "$UV" run --frozen --project "$REPO/api" wedding-ops issue-link ${args}`], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const report = JSON.parse(out.trim().split("\n").pop()!) as { link: string };
+  return report.link.split("#")[1];
+}
+
+const ANDROID_PHONE =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+/**
+ * Opens a named route of routes.ts as the screenshots and the policy test both need it: signed in,
+ * with other devices, a faked environment, an issued Magic Link, buttons pressed or a thrown
+ * error, as the route says.
+ */
+export async function openRoute(page: Page, browser: Browser, route: Route) {
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], fill = [], thenClick = [], link, fail = false } =
+    typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
+  for (let n = 0; n < otherDevices; n++) {
+    const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
+    await signIn(await phone.newPage());
+    await phone.close();
+  }
+  if (signedIn) await (as ? signInAsSeed(page, as) : signIn(page));
+  if (environment)
+    await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
+  await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
+  for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
+  for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
+  for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();
+  await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
+  if (fail) {
+    await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));
+    await expect(page.getByTestId("reference")).toBeVisible();
+  }
 }
 
 /** Signs `page` in as another seeded staff person by roster key (`admin-1`, `inviter-1`, ...), through the real flow. */

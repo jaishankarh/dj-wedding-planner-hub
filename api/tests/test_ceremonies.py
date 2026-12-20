@@ -1,14 +1,14 @@
 """Ceremonies and Ceremony Kinds (Spec 3.1, #181), through the HTTP API against a real PostgreSQL
 with the seed wedding. admin-2 holds Manage Setup in the seed; admin-1 does not."""
 
-import logging
+import json
 import uuid
 
 import pytest
 
-from conftest import query
+from conftest import query, roles_env
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api import ops
+from wedding_api import logs, ops
 from wedding_api.seed_data import staff_id
 
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
@@ -43,7 +43,7 @@ def names(person):
 
 
 def test_a_fresh_migrate_without_seed_has_both_kinds_and_no_ceremonies(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT key, label, default_city FROM ceremony_kinds ORDER BY key") == [
@@ -269,17 +269,20 @@ def test_the_seed_has_ceremonies_of_both_kinds_and_a_second_seed_adds_none(dev_d
     assert query(dev_db, "SELECT count(*) FROM ceremonies")[0][0] == count
 
 
-def test_ceremony_writes_log_ids_and_outcomes_only_never_names(setup_holder, make_client, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_ceremony_writes_log_ids_and_outcomes_only_never_names(setup_holder, make_client):
     seed_name = names(setup_holder)[0]
 
-    made = add(setup_holder, "Zebracorn Haldi").json()
-    setup_holder.patch(f"/api/ceremonies/{made['id']}", json={"name": "Zebracorn Mehendi", "kind": "reception_party"})
-    add(signed_in(make_client, "inviter-1"), "Zebracorn Refused")
-    setup_holder.get("/api/ceremonies")
+    with logs.capture() as lines:
+        made = add(setup_holder, "Zebracorn Haldi").json()
+        setup_holder.patch(f"/api/ceremonies/{made['id']}", json={"name": "Zebracorn Mehendi", "kind": "reception_party"})
+        add(signed_in(make_client, "inviter-1"), "Zebracorn Refused")
+        setup_holder.get("/api/ceremonies")
 
-    lines = [r.getMessage() for r in caplog.records if r.name.startswith("wedding_api")]
-    assert f"ceremony added ceremony={made['id']} by={staff_id('admin-2')}" in lines
-    assert f"ceremony edited ceremony={made['id']} fields=kind,name by={staff_id('admin-2')}" in lines
+    def logged(event, **fields):
+        return any(line["event"] == event and all(line.get(k) == v for k, v in fields.items()) for line in lines)
+
+    assert logged("ceremony added", ceremony=made["id"], by=str(staff_id("admin-2")))
+    assert logged("ceremony edited", ceremony=made["id"], count=2, by=str(staff_id("admin-2")))
+    text = json.dumps(lines)
     for secret in ("Zebracorn", seed_name, "Bengaluru", "Puducherry"):
-        assert secret not in caplog.text, secret
+        assert secret not in text, secret

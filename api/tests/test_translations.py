@@ -1,14 +1,14 @@
 """The translation layer's root (Spec 4.2, #164): the Catalogue, the public bundle, `text()` and `render()`,
 English fallback string by string. Through the HTTP API and the store's interface, against a real PostgreSQL."""
 
-import logging
+import json
 
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from staff_harness import client, clock, dev_db, make_client  # noqa: F401
-from wedding_api import translations
+from wedding_api import logs, translations
 from wedding_api.app import create_app
 from wedding_api.route_policy import PUBLIC
 from wedding_api.seed_data import KNOWN_SEED_STAFF
@@ -119,11 +119,11 @@ def test_a_key_no_longer_in_the_catalogue_is_not_served(client, db):
     assert "retired.key" not in client.get("/api/translations/kn").json()
 
 
-def test_the_bundle_is_cacheable_for_five_minutes_with_an_etag(client, db):
+def test_the_bundle_has_an_etag_and_is_never_cached_like_every_api_response(client, db):
     machine(db, "rsvp.save", "kn", "ಉಳಿಸಿ")
     first = client.get("/api/translations/kn")
 
-    assert "max-age=300" in first.headers["cache-control"]
+    assert first.headers["cache-control"] == "no-store"
     etag = first.headers["etag"]
     again = client.get("/api/translations/kn", headers={"If-None-Match": etag})
     assert again.status_code == 304 and again.content == b""
@@ -209,16 +209,16 @@ def test_render_message_gives_subject_and_body_in_the_language(db):
     assert message.body == "आपका कोड 111222 है। यह 15 मिनट तक चलेगा।"
 
 
-def test_render_logs_no_text_and_no_values(db, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_render_logs_no_text_and_no_values(db):
     machine(db, "guest.preview.greeting", "kn", "ನಮಸ್ಕಾರ")  # lost {guest_name}: falls back, and says so
 
-    with db.connect() as conn:
+    with logs.capture() as lines, db.connect() as conn:
         translations.render(conn, "guest.preview.greeting", "kn", {"guest_name": "Secretname Testperson"})
         translations.render(conn, "guest.preview.invited", "kn", {})
 
-    assert "Secretname" not in caplog.text and "ನಮಸ್ಕಾರ" not in caplog.text and "Namaste" not in caplog.text
-    assert "guest.preview.greeting" in caplog.text  # the key and language only
+    text = json.dumps(lines, ensure_ascii=False)
+    assert "Secretname" not in text and "ನಮಸ್ಕಾರ" not in text and "Namaste" not in text
+    assert any(line["event"] == "translation fallback" and line.get("key") == "guest.preview.greeting" for line in lines)  # the key and language only
 
 
 def test_the_bundle_works_without_a_signed_in_person(dev_db, clock):

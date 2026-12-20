@@ -2,13 +2,12 @@
 against a real PostgreSQL with the seed wedding and a catalogue synced by the fake translator."""
 
 import json
-import logging
 
 import pytest
 import sqlalchemy as sa
 
 from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
-from wedding_api import ops, permissions, translations
+from wedding_api import logs, ops, permissions, translations
 from wedding_api.providers import ProviderError
 from wedding_api.translations import Entry
 
@@ -316,12 +315,12 @@ def test_a_legal_string_needs_edit_legal_translations(make_client, synced, legal
 # ---- Logs ------------------------------------------------------------------------------------
 
 
-def test_corrections_are_never_logged_and_errors_dont_echo_the_text(admin, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_corrections_are_never_logged_and_errors_dont_echo_the_text(admin):
+    with logs.capture() as lines:
+        admin.put(f"/api/staff/translations/{GREETING}/kn", json={"text": "Secretwording {guest_name}"})
+        refused = admin.put(f"/api/staff/translations/{GREETING}/kn", json={"text": "Otherwording"})
 
-    admin.put(f"/api/staff/translations/{GREETING}/kn", json={"text": "Secretwording {guest_name}"})
-    refused = admin.put(f"/api/staff/translations/{GREETING}/kn", json={"text": "Otherwording"})
-
-    assert "Secretwording" not in caplog.text and "Otherwording" not in caplog.text
+    text = json.dumps(lines, ensure_ascii=False)
+    assert "Secretwording" not in text and "Otherwording" not in text
     assert "Otherwording" not in json.dumps(refused.json())
-    assert GREETING in caplog.text
+    assert any(line.get("key") == GREETING for line in lines)

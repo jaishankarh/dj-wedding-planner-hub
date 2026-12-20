@@ -29,7 +29,6 @@ Logs carry ids, field names and outcomes only: never names, venues or cities (AD
 
 from __future__ import annotations
 
-import logging
 import uuid
 from datetime import date, time
 
@@ -37,9 +36,11 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from . import logs
 from .route_policy import parse_uuid, require, signed_in_user
 
-log = logging.getLogger("wedding_api.ceremonies")
+logs.register_field("code", "enum")
+logs.register_field("ceremony", "id")
 
 SCHEDULE_FIELDS = ("date", "start_time", "venue", "city")
 EDITABLE_FIELDS = ("name", "kind")
@@ -330,10 +331,10 @@ def ceremonies_router(engine: sa.Engine) -> APIRouter:
             with engine.begin() as conn:
                 result, changed = set_kind_city(conn, kind, body, actor)
         except CeremonyError as error:
-            log.info("ceremony kind refused code=%s by=%s", error.code, actor.id)
+            logs.event("ceremony kind refused", code=error.code, by=actor.id)
             return _refusal(error)
         if changed:
-            log.info("ceremony kind city changed kind=%s by=%s", result["key"], actor.id)
+            logs.event("ceremony kind city changed", kind=result["key"], by=actor.id)
         return result
 
     @router.post("/api/ceremonies", status_code=201)
@@ -343,9 +344,9 @@ def ceremonies_router(engine: sa.Engine) -> APIRouter:
             with engine.begin() as conn:
                 made = add(conn, body, actor)
         except CeremonyError as error:
-            log.info("ceremony refused code=%s by=%s", error.code, actor.id)
+            logs.event("ceremony refused", code=error.code, by=actor.id)
             return _refusal(error)
-        log.info("ceremony added ceremony=%s by=%s", made["id"], actor.id)
+        logs.event("ceremony added", ceremony=made["id"], by=actor.id)
         return JSONResponse(made, status_code=201)
 
     @router.patch("/api/ceremonies/{ceremony_id}")
@@ -355,10 +356,10 @@ def ceremonies_router(engine: sa.Engine) -> APIRouter:
             with engine.begin() as conn:
                 result, changed = edit(conn, parse_uuid(ceremony_id), body, actor)
         except CeremonyError as error:
-            log.info("ceremony refused code=%s by=%s", error.code, actor.id)
+            logs.event("ceremony refused", code=error.code, by=actor.id)
             return _refusal(error)
         if changed:
-            log.info("ceremony edited ceremony=%s fields=%s by=%s", result["id"], ",".join(changed), actor.id)
+            logs.event("ceremony edited", ceremony=result["id"], count=len(changed), by=actor.id)
         return result
 
     return router

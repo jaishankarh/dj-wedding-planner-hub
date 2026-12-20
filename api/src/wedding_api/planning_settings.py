@@ -26,16 +26,14 @@ Logs carry setting names and ids only (ADR-021).
 
 from __future__ import annotations
 
-import logging
-
 import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from . import logs
 from .route_policy import parse_uuid, require, signed_in_user
 
-log = logging.getLogger("wedding_api.settings")
 
 SIZE_CAP_RANGE = (1, 50)
 BAND_EDGES = ("child_from", "teen_from", "adult_from")
@@ -334,7 +332,7 @@ def settings_router(engine: sa.Engine) -> APIRouter:
         except SettingsError as error:
             return JSONResponse({"error": error.code}, status_code=error.status)
         if changed:
-            log.info("settings changed settings=%s by=%s", ",".join(changed), actor.id)
+            logs.event("settings changed", count=len(changed), by=actor.id)
         return result
 
     @router.get("/api/settings/quotas")
@@ -350,7 +348,7 @@ def settings_router(engine: sa.Engine) -> APIRouter:
                 result = action(conn, parse_uuid(person_id))
         except SettingsError as error:
             return JSONResponse({"error": error.code}, status_code=error.status)
-        log.info("quota %s person=%s by=%s", what, person_id, actor.id)
+        logs.event(f"quota {what}", person=parse_uuid(person_id), by=actor.id)
         return result or {"quota": None, "source": None}
 
     @router.put("/api/settings/quotas/{person_id}")

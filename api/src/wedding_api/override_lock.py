@@ -10,11 +10,10 @@ route that reaches the write asks it. Kept free of imports so any feature servic
 
 from __future__ import annotations
 
-import logging
-
 import sqlalchemy as sa
 
-log = logging.getLogger("wedding_api.overrides")
+from . import logs
+
 
 SUPER_ADMIN = "super_admin"
 OVERRIDDEN_BODY = {"error": "overridden", "message": "The Super Admin set this. Only they can change it."}
@@ -34,7 +33,7 @@ def is_overridden(conn: sa.Connection, kind: str, target: str) -> bool:
 
 def check(conn: sa.Connection, kind: str, target: str, actor) -> None:
     if actor.role != SUPER_ADMIN and is_overridden(conn, kind, target):
-        log.info("override refused kind=%s target=%s by=%s", kind, target, actor.id)  # ids and the kind only
+        logs.event("override refused", kind=kind, target=target, by=actor.id)  # ids and the kind only
         raise Overridden(kind, target)
 
 

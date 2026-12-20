@@ -9,12 +9,11 @@ it happened, never to whom.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Iterable
 
+from .. import logs
 from . import EmailSender, ProviderError, SentEmail
 
-log = logging.getLogger("wedding_api.providers.staging_guard")
 
 SUBJECT_PREFIX = "[TEST] "
 
@@ -48,6 +47,6 @@ class AllowListEmailSender:
     def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
         mailbox = mailbox_of(to)
         if mailbox is None or mailbox not in self.allow_list:
-            log.warning("staging email refused: recipient not on the allow-list stream=%s", stream)
+            logs.event("staging email refused", level="warning", stream=stream)
             raise RecipientRefused("recipient is not on staging's email allow-list")
         return self._inner.send(stream, to, SUBJECT_PREFIX + subject, text, html)

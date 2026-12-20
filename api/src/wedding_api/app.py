@@ -2,7 +2,8 @@
 
 Startup builds the providers through the registry, which refuses fakes outside
 dev and AWS providers in dev (`ProviderConfigError`), so a misconfigured
-deploy fails at cold start. Dev-only routes are mounted only when APP_ENV=dev.
+deploy fails at cold start. Outside dev it also refuses a database role that can change
+the schema (`check_app_role`, #157), so the deploy's smoke check fails. Dev-only routes are mounted only when APP_ENV=dev.
 """
 
 from __future__ import annotations
@@ -14,18 +15,22 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from . import logs
 from .access import Access
 from .ceremonies import ceremonies_router
+from .client_errors import ReportLimiter, client_errors_router
 from .schedule_changes import schedule_changes_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
-from .db import create_engine, current_revision
+from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
+from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp_access import rsvp_access_router
 from .overrides import overrides_router
 from .people import people_router
+from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
 from .providers.registry import build_providers
 from .route_policy import Forbidden, forbidden_response
@@ -36,9 +41,12 @@ from .translations import translations_router
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
     settings = settings or load_settings()
+    logs.configure(component="api", environment=settings.app_env, release=settings.release)
     providers = build_providers(settings)
     check_sign_in_secrets(settings)
     engine = create_engine(settings.database_url) if settings.database_url else None
+    if engine is not None and settings.app_env != "dev":
+        check_app_role(engine)  # a role that can change the schema refuses to start (#157)
     api = FastAPI(title="Wedding planner API", docs_url=None, redoc_url=None, openapi_url=None)
     api.state.settings = settings
     api.state.providers = providers
@@ -46,9 +54,11 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     sessions = Sessions(engine, clock) if engine is not None else None
     api.state.sessions = sessions
     api.state.access = Access(engine) if engine is not None else None
+    api.state.links = MagicLinks(engine, settings.link_hash_key, clock) if engine is not None and settings.link_hash_key else None
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
     api.add_exception_handler(Forbidden, forbidden_response)
+    api.add_exception_handler(LinkNotFound, link_not_found_response)
 
     @api.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -63,6 +73,9 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         if request.url.path.startswith("/api/auth/"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    # Added last, so outermost: every answer (a cross-origin 403 too) carries the request ID.
+    api.add_middleware(RequestIdMiddleware)
 
     if engine is not None and settings.code_hash_key:
         api.include_router(
@@ -82,6 +95,10 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
             )
         )
 
+    if engine is not None and settings.code_hash_key:
+        limiter = ReportLimiter(engine, settings.code_hash_key, clock, settings.client_errors_per_minute)
+        api.include_router(client_errors_router(limiter))
+
     if engine is not None:
         api.include_router(people_router(engine, providers.email, settings))
         api.include_router(grants_router(engine))
@@ -93,6 +110,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
+    if api.state.links is not None:
+        api.include_router(link_router())
 
     @api.get("/api/health")
     def health():

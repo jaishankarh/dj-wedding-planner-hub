@@ -3,7 +3,6 @@
 
 import ast
 import json
-import logging
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,7 @@ import sqlalchemy as sa
 
 import wedding_api
 from staff_harness import client, clock, dev_db, make_client  # noqa: F401
-from wedding_api import ops, translations
+from wedding_api import logs, ops, translations
 from wedding_api.providers import ProviderError
 from wedding_api.providers.fake import FakeTranslator
 from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, build_cast
@@ -167,14 +166,14 @@ def test_a_result_with_the_wrong_number_of_texts_leaves_the_batch_pending(db):
     assert report["pending"] == 9
 
 
-def test_the_sync_logs_counts_and_languages_never_text(db, fake, caplog):
-    caplog.set_level(logging.DEBUG)
+def test_the_sync_logs_counts_and_languages_never_text(db, fake):
+    with logs.capture() as lines:
+        translations.sync_catalogue(db, fake, A)
+        translations.sync_catalogue(db, Down(), entries(**{"t.z": "Secret wording"}))
 
-    translations.sync_catalogue(db, fake, A)
-    translations.sync_catalogue(db, Down(), entries(**{"t.z": "Secret wording"}))
-
-    assert "Attending" not in caplog.text and "Secret wording" not in caplog.text and "[ಕ]" not in caplog.text
-    assert "catalogue sync" in caplog.text
+    text = json.dumps(lines, ensure_ascii=False)
+    assert "Attending" not in text and "Secret wording" not in text and "[ಕ]" not in text
+    assert any(line["event"] == "catalogue sync" for line in lines)
 
 
 # ---- The ops command, the dev session and the bundle --------------------------------------------

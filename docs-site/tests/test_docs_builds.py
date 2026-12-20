@@ -3,7 +3,9 @@
 Seams: `mkdocs build --strict` per config, the staff build's search index, the
 exit code when a manual links outside `manuals/`, Mermaid in the built HTML.
 """
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -85,3 +87,49 @@ def test_build_output_is_gitignored():
     for path in ("site/staff/index.html", "site/full/index.html"):
         r = subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO)
         assert r.returncode == 0, path
+
+
+# --- The docs site under its own Content Security Policy (Spec 0.2, #152) -----------------------
+
+MERMAID_SHA256 = "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"  # keep in step with overrides/assets/javascripts/vendor/README.md
+
+
+def pages(site: Path):
+    return sorted(site.rglob("*.html"))
+
+
+@pytest.mark.parametrize("build_name", ["staff", "full"])
+def test_pages_need_no_inline_script_inline_style_or_outside_host(build_name, request):
+    """The policy is self only: no inline script or style (element or attribute), and nothing a page
+    loads (script, stylesheet, image, font, frame) comes from another origin."""
+    site = request.getfixturevalue(build_name)
+    inline_script = re.compile(r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>", re.I)
+    inline_style = re.compile(r"<style\b|\sstyle=\"", re.I)
+    outside = re.compile(r"""<(?:script|img|iframe|source|video|audio|embed)\b[^>]*\bsrc="(?:https?:)?//|<link\b[^>]*\bhref="(?:https?:)?//""", re.I)
+    assert pages(site)
+    for page in pages(site):
+        text = page.read_text()
+        assert not inline_script.search(text), f"{page}: inline script"
+        assert not inline_style.search(text), f"{page}: inline style"
+        assert not outside.search(text), f"{page}: loads from another origin"
+
+
+def test_the_theme_has_no_third_party_font_or_unpkg_dependency_in_its_own_files(full):
+    for page in pages(full):
+        assert "fonts.googleapis.com" not in page.read_text(), page
+
+
+def test_diagram_pages_load_the_vendored_mermaid_and_the_file_is_the_pinned_one(full):
+    html = (full / "developer" / "architecture" / "index.html").read_text()
+    assert 'src="../../assets/javascripts/vendor/mermaid.min.js"' in html
+    assert html.index("vendor/mermaid.min.js") < html.index("bundle."), "mermaid first, so the theme finds it"
+    vendored = full / "assets" / "javascripts" / "vendor" / "mermaid.min.js"
+    assert hashlib.sha256(vendored.read_bytes()).hexdigest() == MERMAID_SHA256
+    plain = (full / "GLOSSARY" / "index.html").read_text()
+    assert "mermaid.min.js" not in plain, "pages with no diagram don't load it"
+
+
+def test_the_inline_scripts_of_the_theme_are_files(full):
+    scope = (full / "assets" / "javascripts" / "md-scope.js").read_text()
+    assert "__md_scope" in scope and "document.currentScript" in scope
+    assert (full / "assets" / "javascripts" / "md-tabbed-target.js").exists()

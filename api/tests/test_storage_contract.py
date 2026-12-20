@@ -1,10 +1,11 @@
 """Object storage contract: the same behaviour from the fake and from S3 (under moto)."""
 
-import logging
+import json
 import time
 
 import pytest
 
+from wedding_api import logs
 from wedding_api.providers import ObjectNotFound, ProviderError
 
 
@@ -52,6 +53,40 @@ def test_a_time_limited_link_serves_the_file(provider_harness):
 def test_unknown_buckets_and_escaping_keys_are_refused(storage, bucket, key):
     with pytest.raises(ProviderError):
         storage.put(bucket, key, b"x")
+
+
+# Storage purpose (Spec 0.2, #158): a file stored for a purpose is encrypted with that purpose's key.
+
+
+def test_a_file_put_for_id_proofs_is_stored_with_the_id_proofs_key(provider_harness):
+    storage = provider_harness.storage
+    storage.put("private", "proofs/p1.jpg", b"masked proof", content_type="image/jpeg", purpose="id_proofs")
+
+    assert provider_harness.stored_purpose("private", "proofs/p1.jpg") == "id_proofs"
+    assert storage.get("private", "proofs/p1.jpg") == b"masked proof"
+
+
+def test_a_file_put_without_a_purpose_uses_the_bucket_default(provider_harness):
+    provider_harness.storage.put("private", "tickets/t1.pdf", b"ticket")
+
+    assert provider_harness.stored_purpose("private", "tickets/t1.pdf") is None
+
+
+def test_a_file_put_for_id_proofs_then_again_without_one_loses_the_purpose(provider_harness):
+    storage = provider_harness.storage
+    storage.put("private", "proofs/p1.jpg", b"masked proof", purpose="id_proofs")
+    storage.put("private", "proofs/p1.jpg", b"replaced")
+
+    assert provider_harness.stored_purpose("private", "proofs/p1.jpg") is None
+
+
+@pytest.mark.parametrize("bucket, purpose", [("private", "health_notes"), ("private", "bills"), ("public", "id_proofs")])
+def test_purposes_other_than_id_proofs_in_the_private_bucket_are_refused(storage, bucket, purpose):
+    with pytest.raises(ProviderError):
+        storage.put(bucket, "proofs/p1.jpg", b"x", purpose=purpose)
+
+    with pytest.raises(ObjectNotFound):
+        storage.get(bucket, "proofs/p1.jpg")
 
 
 # --- Direct uploads, stat, first bytes and public addresses (Spec 3.2, #177) ------------------
@@ -177,18 +212,18 @@ def test_direct_uploads_are_refused_for_the_private_bucket_and_outside_the_asset
             storage.upload_form(bucket, key, content_type="image/png", content_disposition="inline", max_size=10)
 
 
-def test_storage_logs_carry_no_key_file_name_or_form_field(provider_harness, caplog):
+def test_storage_logs_carry_no_key_file_name_or_form_field(provider_harness):
     storage = provider_harness.storage
-    caplog.set_level(logging.INFO)
 
-    form = card_form(storage)
-    provider_harness.upload(form, PNG)
-    provider_harness.upload(card_form(storage), PNG, change={"Content-Type": "text/html"})
-    storage.stat("public", CARD_KEY)
-    storage.first_bytes("public", CARD_KEY, 8)
-    storage.public_address("public", CARD_KEY)
-    storage.delete("public", CARD_KEY)
+    with logs.capture() as lines:
+        form = card_form(storage)
+        provider_harness.upload(form, PNG)
+        provider_harness.upload(card_form(storage), PNG, change={"Content-Type": "text/html"})
+        storage.stat("public", CARD_KEY)
+        storage.first_bytes("public", CARD_KEY, 8)
+        storage.public_address("public", CARD_KEY)
+        storage.delete("public", CARD_KEY)
 
-    text = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("wedding_api"))
+    text = json.dumps(lines)
     for secret in ["0f3c9a7e21d84b6f9e0a1b2c3d4e5f60", "wedding-card", *form.fields.values()]:
         assert secret not in text

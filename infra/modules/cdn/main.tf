@@ -1,7 +1,8 @@
 # CloudFront (ADR-026 hosts the docs later): the web app from the public bucket by
 # default, and /api/* to the API function's Function URL through origin access
 # control, never cached. One address serves both, so there is no cross-origin setup.
-# HSTS everywhere; X-Robots-Tag noindex on staging. The CSP itself is #6.
+# HSTS, the strict Content Security Policy, Permissions-Policy and Cross-Origin-Opener-Policy
+# everywhere (security/headers.json, #152); X-Robots-Tag noindex on staging.
 # A viewer-request function gives the web app its single-page-app fallback (#101).
 # With a host (the wedding domain, #225) the distribution answers on it with the stack's
 # us-east-1 certificate, and with a zone too its A/AAAA alias records are written.
@@ -64,6 +65,12 @@ locals {
 
   api_origin_domain = trimsuffix(trimprefix(var.api_function_url, "https://"), "/")
 
+  # The one browser security policy (Spec 0.2, #152): security/headers.json, also read by the web
+  # app's dev and preview servers and by the tests, so a screen that breaks under it fails a test first.
+  headers_policy     = jsondecode(file("${path.module}/../../../security/headers.json"))
+  csp                = join("; ", [for name, sources in local.headers_policy.app.csp : join(" ", concat([name], sources))])
+  permissions_policy = join(", ", [for feature in local.headers_policy.permissions_policy_denied : "${feature}=()"])
+
   # AWS managed policies (ids are fixed by AWS).
   caching_optimized                 = "658327ea-f89d-4fab-a63d-7e88639e58f6"
   caching_disabled                  = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
@@ -104,12 +111,26 @@ resource "aws_cloudfront_response_headers_policy" "this" {
       referrer_policy = "same-origin"
       override        = true
     }
+    content_security_policy {
+      content_security_policy = local.csp
+      override                = true
+    }
   }
 
-  dynamic "custom_headers_config" {
-    for_each = var.noindex ? [1] : []
-    content {
-      items {
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = local.permissions_policy
+      override = true
+    }
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = local.headers_policy.cross_origin_opener_policy
+      override = true
+    }
+    dynamic "items" {
+      for_each = var.noindex ? [1] : []
+      content {
         header   = "X-Robots-Tag"
         value    = "noindex, nofollow"
         override = true

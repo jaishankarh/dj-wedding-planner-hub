@@ -1,0 +1,43 @@
+{
+  "_comment": "The one browser security policy (Spec 0.2, #152). Read by infra/modules/cdn and infra/modules/docs (CloudFront response headers), by web/vite.config.ts via web/headers.mjs (dev and preview servers) and by the tests. Proposing a change: docs/developer/features/security-baseline.md#widening-the-policy-for-one-screen.",
+  "permissions_policy_denied": ["camera", "microphone", "geolocation", "payment"],
+  "cross_origin_opener_policy": "same-origin",
+  "app": {
+    "csp": {
+      "default-src": ["'self'"],
+      "script-src": ["'self'"],
+      "style-src": ["'self'"],
+      "img-src": ["'self'", "data:", "blob:"],
+      "font-src": ["'self'"],
+      "connect-src": ["'self'"],
+      "object-src": ["'none'"],
+      "base-uri": ["'none'"],
+      "form-action": ["'self'"],
+      "frame-ancestors": ["'none'"],
+      "upgrade-insecure-requests": []
+    },
+    "dev_additions": {
+      "_comment": "Only what hot reload needs, only on `vite` (dev), never on the production build or CloudFront.",
+      "script-src": ["'unsafe-inline'"],
+      "style-src": ["'unsafe-inline'"],
+      "connect-src": ["ws://127.0.0.1:*", "ws://localhost:*"]
+    },
+    "widenings": []
+  },
+  "docs": {
+    "_comment": "Scripts: its own files only (the theme's inline scripts are files, Mermaid is vendored). Styles also allow inline, because Mermaid's diagrams carry inline <style> and style attributes; a style cannot run code. The docs build's own pages use none (a test checks).",
+    "csp": {
+      "default-src": ["'self'"],
+      "script-src": ["'self'"],
+      "style-src": ["'self'", "'unsafe-inline'"],
+      "img-src": ["'self'", "data:"],
+      "font-src": ["'self'"],
+      "connect-src": ["'self'"],
+      "object-src": ["'none'"],
+      "base-uri": ["'none'"],
+      "form-action": ["'self'"],
+      "frame-ancestors": ["'none'"],
+      "upgrade-insecure-requests": []
+    }
+  }
+}

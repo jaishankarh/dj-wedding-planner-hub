@@ -47,3 +47,14 @@ def test_the_image_runs_the_web_adapter_and_leaves_500s_to_each_function():
     for path in (DOCKERFILE, DOCKERFILE.parent / "docker-entrypoint.sh"):
         code = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
         assert not any("AWS_LWA_ERROR_STATUS_CODES" in line for line in code), path.name
+
+
+def test_the_final_image_drops_pip():
+    # #154: the runtime never installs anything, and pip's vendored copies of urllib3,
+    # msgpack and setuptools were the image scan's only fixable findings. image-check.sh
+    # proves the built image has no pip.
+    final_stage = DOCKERFILE.read_text().rsplit("\nFROM ", 1)[1]
+
+    assert re.search(r"RUN .*pip uninstall .*-y.* pip\b", final_stage)
+    assert final_stage.index("pip uninstall") < final_stage.index("USER nobody")
+    assert "no pip" in (API / "image-check.sh").read_text()
