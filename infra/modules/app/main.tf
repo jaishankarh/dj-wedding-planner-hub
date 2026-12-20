@@ -2,7 +2,8 @@
 # (the Lambda Web Adapter serves the API; the ops entrypoint runs migrate, seed and
 # reset-and-seed). They differ in credentials:
 #   - the API reads /wedding/<env>/ and can never read /wedding/<env>/ops/;
-#   - the ops function reads only /wedding/<env>/ops/ (the migrator credential).
+#   - the ops function reads only /wedding/<env>/ops/ (the migrator credential);
+#   - only the API uses the ID Proofs and Health Notes keys (modules/keys); ops is denied them.
 # The deploy steps own the function image and RELEASE; an apply never reverts a Release.
 
 variable "prefix" {
@@ -51,6 +52,16 @@ variable "public_bucket_arn" {
 
 variable "private_key_arn" {
   type = string
+}
+
+variable "id_proofs_key_arn" {
+  description = "The ID Proofs KMS key (modules/keys)."
+  type        = string
+}
+
+variable "health_notes_key_arn" {
+  description = "The Health Notes KMS key (modules/keys)."
+  type        = string
 }
 
 variable "ses_configuration_set_arn" {
@@ -141,6 +152,30 @@ data "aws_iam_policy_document" "api" {
     resources = [var.private_key_arn]
   }
 
+  # The ID Proofs and Health Notes keys, each only with its own purpose in the encryption
+  # context (the key policies in modules/keys say the same and are what count).
+  statement {
+    sid       = "IdProofsKey"
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [var.id_proofs_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:purpose"
+      values   = ["id_proofs"]
+    }
+  }
+
+  statement {
+    sid       = "HealthNotesKey"
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [var.health_notes_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:purpose"
+      values   = ["health_notes"]
+    }
+  }
+
   statement {
     sid       = "SendMail"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
@@ -173,6 +208,15 @@ data "aws_iam_policy_document" "ops" {
     sid       = "ReadMigratorCredential"
     actions   = ["ssm:GetParametersByPath", "ssm:GetParameter", "ssm:GetParameters"]
     resources = ["${local.ssm_arn}${var.ops_parameter_path}", "${local.ssm_arn}${var.ops_parameter_path}/*"]
+  }
+
+  # Migrations and seeding never open ID Proofs or Health Notes (the key policies don't name
+  # this role either).
+  statement {
+    sid       = "NeverTheDataKeys"
+    effect    = "Deny"
+    actions   = ["kms:*"]
+    resources = [var.id_proofs_key_arn, var.health_notes_key_arn]
   }
 }
 
@@ -270,4 +314,9 @@ output "ops_function_name" {
 
 output "api_function_url" {
   value = aws_lambda_function_url.api.function_url
+}
+
+output "api_role_arn" {
+  description = "The API function's role: the only user of the ID Proofs and Health Notes keys."
+  value       = aws_iam_role.api.arn
 }

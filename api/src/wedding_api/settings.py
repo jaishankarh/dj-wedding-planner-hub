@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data")  # see providers/registry.py
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
@@ -39,6 +39,9 @@ class Settings:
     private_bucket: str | None = None
     public_bucket: str | None = None
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
+    # The ID Proofs and Health Notes KMS keys (Spec 0.2, #158), written to SSM by the stack.
+    id_proofs_key_arn: str | None = None
+    health_notes_key_arn: str | None = None
     fake_provider_dir: str = DEFAULT_FAKE_PROVIDER_DIR
     # Staff sign-in. The key hashes One-Time Codes; dev gets an obviously fake one.
     # `check_sign_in_secrets` refuses to start staging and production without them.
@@ -94,6 +97,8 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         private_bucket=env.get("PRIVATE_BUCKET") or None,
         public_bucket=env.get("PUBLIC_BUCKET") or None,
         email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
+        id_proofs_key_arn=env.get("ID_PROOFS_KEY_ARN") or None,
+        health_notes_key_arn=env.get("HEALTH_NOTES_KEY_ARN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
         code_hash_key=env.get("CODE_HASH_KEY") or (DEV_CODE_HASH_KEY if app_env == "dev" else None),
         docs_pass_key=env.get("DOCS_PASS_KEY") or (DEV_DOCS_PASS_KEY if app_env == "dev" else None),

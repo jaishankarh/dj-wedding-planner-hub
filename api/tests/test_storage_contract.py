@@ -49,3 +49,37 @@ def test_a_time_limited_link_serves_the_file(provider_harness):
 def test_unknown_buckets_and_escaping_keys_are_refused(storage, bucket, key):
     with pytest.raises(ProviderError):
         storage.put(bucket, key, b"x")
+
+
+# Storage purpose (Spec 0.2, #158): a file stored for a purpose is encrypted with that purpose's key.
+
+
+def test_a_file_put_for_id_proofs_is_stored_with_the_id_proofs_key(provider_harness):
+    storage = provider_harness.storage
+    storage.put("private", "proofs/p1.jpg", b"masked proof", content_type="image/jpeg", purpose="id_proofs")
+
+    assert provider_harness.stored_purpose("private", "proofs/p1.jpg") == "id_proofs"
+    assert storage.get("private", "proofs/p1.jpg") == b"masked proof"
+
+
+def test_a_file_put_without_a_purpose_uses_the_bucket_default(provider_harness):
+    provider_harness.storage.put("private", "tickets/t1.pdf", b"ticket")
+
+    assert provider_harness.stored_purpose("private", "tickets/t1.pdf") is None
+
+
+def test_a_file_put_for_id_proofs_then_again_without_one_loses_the_purpose(provider_harness):
+    storage = provider_harness.storage
+    storage.put("private", "proofs/p1.jpg", b"masked proof", purpose="id_proofs")
+    storage.put("private", "proofs/p1.jpg", b"replaced")
+
+    assert provider_harness.stored_purpose("private", "proofs/p1.jpg") is None
+
+
+@pytest.mark.parametrize("bucket, purpose", [("private", "health_notes"), ("private", "bills"), ("public", "id_proofs")])
+def test_purposes_other_than_id_proofs_in_the_private_bucket_are_refused(storage, bucket, purpose):
+    with pytest.raises(ProviderError):
+        storage.put(bucket, "proofs/p1.jpg", b"x", purpose=purpose)
+
+    with pytest.raises(ObjectNotFound):
+        storage.get(bucket, "proofs/p1.jpg")

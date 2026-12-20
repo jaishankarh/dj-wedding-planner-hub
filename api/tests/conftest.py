@@ -68,7 +68,8 @@ def app_env(monkeypatch):
     """Set the environment the app reads its settings from; returns a setter."""
     for key in (
         "APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX",
-        "STORAGE_PROVIDER", "EMAIL_PROVIDER", "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
+        "STORAGE_PROVIDER", "EMAIL_PROVIDER", "SEALED_DATA_PROVIDER", "ID_PROOFS_KEY_ARN", "HEALTH_NOTES_KEY_ARN",
+        "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
         "CODE_HASH_KEY", "DOCS_PASS_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
     ):
@@ -125,3 +126,18 @@ def storage(provider_harness):
 @pytest.fixture
 def email_sender(provider_harness):
     return provider_harness.email
+
+
+@pytest.fixture(params=["fake", "aws"])
+def sealed_data(request, tmp_path, monkeypatch, app_env):
+    """The sealed data provider from the fake and from KMS under moto (#158)."""
+    from providers_harness import aws_harness, fake_harness
+
+    if request.param == "fake":
+        yield fake_harness(tmp_path).sealed_data
+    else:
+        harness, mock = aws_harness(monkeypatch)
+        try:
+            yield harness.sealed_data
+        finally:
+            mock.stop()
