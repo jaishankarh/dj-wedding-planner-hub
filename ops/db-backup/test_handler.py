@@ -45,11 +45,11 @@ def test_backup_round_trip(databases, monkeypatch):
     s3 = boto3.client("s3", region_name="ap-south-1")
     s3.create_bucket(Bucket="backups", CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
     ssm = boto3.client("ssm", region_name="ap-south-1")
-    ssm.put_parameter(Name="/wedding/db/backup-url", Value=src, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/backup/database-url", Value=src, Type="SecureString")
 
     monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-south-1")
     monkeypatch.setenv("BACKUP_BUCKET", "backups")
-    monkeypatch.setenv("DATABASE_URL_PARAM", "/wedding/db/backup-url")
+    monkeypatch.setenv("DATABASE_URL_PARAM", "/wedding/staging/backup/database-url")
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     summary = handler.handler()

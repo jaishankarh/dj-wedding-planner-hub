@@ -13,7 +13,7 @@ production role can be had (ADR-020):
         role, using this checkout's own infra/production (never the target's): reads the
         stack's url from `tofu output`, the live /api/health, and ECR. Prints
         {"production_image_exists", "pending_migrations", "database_revision_known",
-        "previous_release"}. No stack yet (the first deploy) means an empty database.
+        "database_revision", "previous_release"}. No stack yet (the first deploy) means an empty database.
 
 JSON goes to stdout; tofu's own output goes to stderr. Exit 0 with facts, 2 with
 {"error": …} on stderr when a fact can't be known: a live stack whose /api/health
@@ -76,7 +76,13 @@ def live_facts(chain: list[dict], commit: str, *, cloud: Cloud, outputs: dict, f
                 "migrations are pending. Bring the database back first (RUNBOOK)."
             )
         revision, previous = body.get("schema_revision") or None, body.get("release") or None
-    return {"production_image_exists": image_exists, **facts_from_chain(chain, revision), "previous_release": previous}
+    return {
+        "production_image_exists": image_exists,
+        **facts_from_chain(chain, revision),
+        # The plan backs up a database that has a revision before migrating it (Spec 0.3, #122).
+        "database_revision": revision,
+        "previous_release": previous,
+    }
 
 
 def stack_outputs(infra_dir: Path, state_bucket: str, commands: Commands) -> dict:

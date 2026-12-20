@@ -77,3 +77,4 @@ The status page needs no sign-in and holds no personal data. The signed-in home 
 
 - Playwright's own Chromium can't be downloaded in some cloud sessions; see Chromium above.
 - `crypto.subtle` exists only in secure contexts (HTTPS, `localhost`, `127.0.0.1`). Opening the dev server by a LAN address over plain HTTP makes every write fail in the browser before it is sent.
+- Fixed (#161): on `/status` the full 40-character Release id was one unbroken line, so at 390 px the card and the page were wider than the screen and scrolled sideways. The value now wraps anywhere (`[overflow-wrap:anywhere]`, and the row's value may shrink), still showing the whole id; `e2e/shell.e2e.ts` checks a 40-character Release causes no horizontal overflow, and the `staging-status` screenshot route shows it.

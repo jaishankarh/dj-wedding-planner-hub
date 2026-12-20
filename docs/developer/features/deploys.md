@@ -15,6 +15,7 @@ The three kinds of deploy are `main-to-staging` (every push to `main`, once CI h
 | Every required check must pass (missing counts as failed) | Stops otherwise, unless `force`: then it goes as a **Forced Deploy**, marked FORCED with the failed checks listed. **Waived checks:** when the commit's production image already exists (`production_image_exists`: that exact commit was built for production and let through its gate once, e.g. a rollback), a required check that is **missing** doesn't stop it (it was added to the list after that commit, e.g. `docs-build` and `api-image` before #105, `release-compat` before #110); the plan lists them in `waived_checks` and its summary says "Waived", and the run is **not** FORCED. A check that **failed** still stops it. | Stops otherwise (CI must have passed); `force` is ignored | Goes anyway and reports the check results |
 | Change Freeze: from `CHANGE_FREEZE_FROM` (inclusive), no pending contract migration | Stops, **even when forced**. A migration without `phase = "expand"` counts as contract. Expand migrations and rollbacks go. | Not frozen | Not frozen |
 | Database step | `migrate`, or `skip-migrations-rollback` when the database is at a revision the target code doesn't know (a rollback to an earlier Release) | `reset-and-seed` (the ops function also checks the Environment Marker says staging) | `reset-and-seed` |
+| Backup before migrating (Spec 0.3, #122) | `backup` right before `migrate` when migrations are pending and the live database has a schema revision (`database_revision`; absent counts as having one, to be safe). None for an empty or never-migrated database, nothing pending, or a rollback. A failed backup stops the deploy before `migrate`, **even a Forced Deploy** (force is about checks, not runtime steps) | Never (reset and seeded) | Never |
 | Image | Reuses the production image for the commit if it still exists (tags are immutable; this is how a rollback gets its old image), else builds its own. Never uses anything a staging run built. | Always builds | Always builds |
 | Notifications | Every plan, go or stop: a deploy-log comment mentioning the Tech Deputies. Only a Forced Deploy that goes opens a `forced-deploy` issue. | None | None |
 
@@ -26,7 +27,7 @@ The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deplo
 
 - `api/src/wedding_api/deploy_plan.py`: `plan(request, facts) -> dict`, pure (no database, network or clock; "today" is a fact), plus the CLI `wedding-deploy-plan` (`[project.scripts]` in `api/pyproject.toml`).
 - Steps always come in this order; a stopped plan has none:
-  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` / `skip-migrations-rollback`, then `ensure-super-admin` (not on a rollback), `switch-api`, `publish-web`, `smoke`.
+  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` (with `backup` right before it, see the rules) / `skip-migrations-rollback`, then `ensure-super-admin` (not on a rollback), `switch-api`, `publish-web`, `smoke`.
 
 ### CLI
 
@@ -172,7 +173,7 @@ uv run --project api wedding-deploy-production-facts on-main compare.json
 
 uv run --project api wedding-deploy-facts --chain --script-location target/api/src/wedding_api/migrations > chain.json
 uv run --project api wedding-deploy-production-facts live --migrations chain.json --commit <sha> [--state-bucket B] [--infra-dir infra]
-#  {"production_image_exists", "pending_migrations", "database_revision_known", "previous_release"}
+#  {"production_image_exists", "pending_migrations", "database_revision_known", "database_revision", "previous_release"}
 ```
 
 - `live` needs the production role. It runs `tofu init` and `tofu output -json` in this checkout's `infra/production` (never the target's), reads the stack's `url`, GETs `<url>/api/health` and asks ECR whether `wedding-production-app:<commit>` exists (no registry: no image). With no stack yet (the first deploy) the database counts as empty: every migration pending, no previous Release.
@@ -190,17 +191,18 @@ Tests: `api/tests/test_deploy_production_facts.py` (compare statuses; the comman
 ```sh
 uv run --project api wedding-deploy-log --plan plan.json --commit <sha> --actor <login> \
   --facts-result success --deploy-result failure --run-url <url> --repo-url <url> \
-  [--requested-by TEXT] [--reason TEXT] [--tech-deputies "alice, @bob"] [--failed-step STEP]
+  [--requested-by TEXT] [--reason TEXT] [--tech-deputies "alice, @bob"] [--failed-step STEP] [--backup-key KEY]
 ```
 
 - Says: the commit (linked), who asked (`requested_by`, else the person who started the run) and who started the run, the reason (else "(none given)"), the changes (a compare link from `previous_release`; "first Release" when nothing was live; "already live" when it is the same commit), the result and the run link.
 - Results: **Deployed to production** (with the steps; **(FORCED)** with `required checks bypassed: <checks>` for a Forced Deploy, also on its Failed or Cancelled results); **Stopped by the Deploy Plan** (with its reasons, and "force was asked for; a stopped plan is never forced" when it was); **Failed while deploying** or **Cancelled while deploying** (a go plan whose job didn't succeed); **Failed / Cancelled before a Deploy Plan was made** (no plan: the facts job, the role or the plan step failed; the plan file is missing, empty or not JSON).
 - `--failed-step` (the runner's `--failed-step-file`, empty when none failed) adds `failed step: <step>` to a **Failed while deploying** result, then:
   - at `switch-api`, `publish-web` or `smoke` (`deploy_log.LIVE_STEPS`: the new Release may be live) a **Roll back?** section: "Nothing has been rolled back", the Release live before this run (`previous_release`, full commit), the builder's "roll back prod" in chat, the GitHub mobile steps and a ready-to-run `gh api … deploy-production.yml/dispatches -f ref=main -f "inputs[commit]=<previous>" -f "inputs[reason]=Roll back: smoke check failed on <commit>"`. With no previous Release (the first one) or the same commit redeployed: "nothing to roll back to", fix forward;
-  - before `switch-api`: "The new Release never went live: `<previous>` is still live".
+  - before `switch-api`: "The new Release never went live: `<previous>` is still live". At `backup`, also "no migration ran: the database is as it was"; at `migrate` with a backup key, which backup to restore if the data must go back (RUNBOOK).
+- `--backup-key` (the runner's `--backup-key-file`: the key of the backup production took right before `migrate`, empty when none was) adds **Backup before migrating:** `<key>` (Spec 0.3, #122).
 - Mentions every handle in `TECH_DEPUTIES` once (commas or spaces, with or without `@`) whenever the plan's notifications include `mention-tech-deputies` (every production plan) or there is no plan; an empty variable is said in the comment, not hidden.
 
-Tests: `api/tests/test_deploy_log.py` (including the roll back suggestion after a failed smoke check or `publish-web`, none before `switch-api` or after a success, nothing to roll back to on the first Release or a redeploy, and `--failed-step`).
+Tests: `api/tests/test_deploy_log.py` (including the backup's key, what a failed `backup` or `migrate` means, the roll back suggestion after a failed smoke check or `publish-web`, none before `switch-api` or after a success, nothing to roll back to on the first Release or a redeploy, and `--failed-step`).
 
 ## Rolling back production
 
@@ -381,7 +383,8 @@ It runs every check each time and prints one line per check (`ok   <check>` or `
 uv run --project api wedding-deploy-plan facts.json > plan.json
 uv run --project api wedding-deploy-run plan.json --state-bucket "$TOFU_STATE_BUCKET" [--dry-run]
 # options: --only build-web,publish-web  --web-bucket B  --distribution-id D  --base-url URL
-#          --web-dir web  --api-dir api  --infra-dir infra
+#          --web-dir web  --api-dir api  --infra-dir infra  --backup-dir ops/db-backup
+#          --failed-step-file F  --backup-key-file F
 ```
 
 - **Run it from the repository root** with the environment's deploy role (OIDC) in `ap-south-1`. `--state-bucket` defaults to `$TOFU_STATE_BUCKET`; every API step needs it. Variables for the stack (`TF_VAR_domain`, `TF_VAR_zone_id`, `TF_VAR_docs_certificate_arn`) pass through to `tofu` from the environment.
@@ -393,15 +396,19 @@ uv run --project api wedding-deploy-run plan.json --state-bucket "$TOFU_STATE_BU
 
 ### build-image
 
-1. Looks up the registry `wedding-<env>-app`. **On an empty account** (no registry yet) it first runs `tofu init` and `tofu apply -target=module.stack.module.registry` in `infra/<env>`, then looks again.
+Builds two images per Release, each tagged with the commit: the API's (`api/`, into `wedding-<env>-app`) and the backup function's (`ops/db-backup/`, `--backup-dir`, into `wedding-<env>-backup`; Spec 0.3, #122). For each:
+
+1. Looks up its registry. **On an empty account** (no registry yet) it first runs `tofu init` and `tofu apply -target=module.stack.module.registry -target=module.stack.module.backup_registry` in `infra/<env>`, then looks again.
 2. If `<registry>:<commit>` already exists it is not built again (tags are immutable, so redeploying the same commit to staging would otherwise fail on push).
-3. Otherwise logs Docker in with an ECR token (on stdin, never printed), then `docker build --platform linux/amd64 --provenance=false -t <registry>:<commit> api` and `docker push`. Lambda runs `x86_64` and refuses image indexes carrying build attestations, hence the two flags.
+3. Otherwise logs Docker in with an ECR token (once, on stdin, never printed), then `docker build --platform linux/amd64 --provenance=false -t <registry>:<commit> <context>` and `docker push`. Lambda runs `x86_64` and refuses image indexes carrying build attestations, hence the two flags.
+
+The backup image's PostgreSQL client major is the build setting `PG_MAJOR` in `ops/db-backup/Dockerfile` (17): it must be at least production's server major (`SHOW server_version;`), or `pg_dump` refuses to dump.
 
 Production plans leave the step out when the production image for the commit exists (`image: reuse`); the later steps use `<registry>:<commit>` either way.
 
 ### apply-infra
 
-`tofu init -input=false -backend-config=bucket=<state bucket>` (once per run), then `tofu apply -input=false -auto-approve -var image_uri=<registry>:<commit>` in `infra/<env>`. The image only matters when the functions are first created: `image_uri` and `RELEASE` are in `ignore_changes`, so on every later run the steps below set them. A failing apply stops the run before the database is touched.
+`tofu init -input=false -backend-config=bucket=<state bucket>` (once per run), then `tofu apply -input=false -auto-approve -var image_uri=<registry>:<commit> -var backup_image_uri=<backup registry>:<commit>` in `infra/<env>` (the backup variable only when the root declares it: a rollback applies the target commit's `infra/`, and a root from before Spec 0.3 would refuse it). When `TF_VAR_alert_emails` (the `ALERT_EMAILS` repository variable) is empty it first prints `warning: ALERT_EMAILS is empty: the alerts topic emails nobody`. The image only matters when the functions are first created: `image_uri` and `RELEASE` are in `ignore_changes`, so on every later run the steps below set them. A failing apply stops the run before the database is touched.
 
 ### reset-and-seed, migrate, ensure-super-admin
 
@@ -412,9 +419,17 @@ A failed invocation (`FunctionError`) fails the run with the report: from `{"sta
 
 `skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin`.
 
+### backup
+
+Production only, right before `migrate` (the plan decides when; Spec 0.3, #122):
+
+1. Points the backup function (`backup_function`) at `<backup registry>:<commit>` with `RELEASE=<commit>`, once per run, when that image exists (built this run, or already in the registry).
+2. Invokes it synchronously with `{}` and waits (the adapter's read timeout, 630 s, outlasts the function's 600 s).
+3. A failed invocation (`FunctionError`: `pg_dump` failed, a timeout), an AWS error (the call timed out) or an answer without a `key` fails the step, so `migrate` never runs. Otherwise prints `backup: <key>` and writes the key to `--backup-key-file` (emptied at the start of every run), which Deploy production hands to the Production deploy log.
+
 ### switch-api
 
-Points the ops function (if a database step didn't already) and then the API function at `<registry>:<commit>` with `RELEASE=<commit>`. From then on `/api/health` reports the new Release.
+Points the ops function (if a database step didn't already) and then the API function at `<registry>:<commit>` with `RELEASE=<commit>`. From then on `/api/health` reports the new Release. Then the backup function (if `backup` didn't already) at `<backup registry>:<commit>`, so hourly backups run the same Release as the API; a Release with no backup image (a rollback to a commit from before Spec 0.3) leaves the backup function on its image and says so.
 
 ### build-web
 
@@ -497,4 +512,6 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 - `release-compat` passes without checking anything until `PRODUCTION_BASE_URL` is set: set it as soon as production first answers (RUNBOOK → Deploy production). A fork's pull request may not see repository variables, so it would also skip. - **Fixed: `release-compat` failed forever while production ran a Release from before #110.** `release-compat.sh` exited 1 ("predates #110"), so every pull request was red until production was redeployed. Such a Release now passes without checking, with the reason in the job summary (`wedding-release-compat inspect`): nothing can be checked until production runs #110 or later.
 - `REQUIRED_CHECKS` names must match the CI job names; if a job is renamed, change the list in the same change (a test enforces it).
 - **Fixed: rollbacks stopped on checks that never existed for the target.** A commit from before #105 has no `docs-build`/`api-image` result and one from before #110 no `release-compat`, so "roll back prod" stopped on missing checks unless forced. When the commit's production image exists, missing checks are now waived (listed, not FORCED); failed ones still stop. A rollback to a commit whose image was deleted still needs every check, or "force prod".
+- **A rollback to a commit from before Spec 0.3 (#121) applies an `infra/` with no backup module**, so OpenTofu tries to destroy the backup function, schedule, alarms and the locked bucket; the bucket can't be deleted while it holds backups, so `apply-infra` fails and nothing goes live. Production has never run such a commit with real data; if it ever matters, roll back to a commit from Spec 0.3 on.
+- The backup image is first built in a real deploy: CI builds only the API image (`api-image`). A broken `ops/db-backup/Dockerfile` fails `build-image` on staging first.
 - The roll back suggestion names the Release live before the failed run; it can't know whether that Release was itself good (e.g. after two bad deploys in a row): check the log's earlier comments.

@@ -477,3 +477,55 @@ def test_the_summary_names_the_waived_checks_and_is_not_forced():
     assert "FORCED" not in text
     assert "Waived" in text and "docs-build, api-image, release-compat" in text
     assert "Goes anyway" not in text
+
+
+# --- A backup before every production migration (Spec 0.3, #122) -------------------
+
+PENDING = [{"revision": "0006", "phase": "expand"}]
+
+
+@pytest.mark.parametrize(
+    "case, backup",
+    [
+        # Production, migrations pending, the live database at a known revision: back it up first.
+        (production(pending_migrations=PENDING, database_revision="0005"), True),
+        # A Forced Deploy is about checks, not runtime steps: it still backs up.
+        (production(pending_migrations=PENDING, database_revision="0005", force=True,
+                    checks={**ALL_PASS, "api-tests": "fail"}), True),
+        # Reusing an existing image changes nothing about the database.
+        (production(pending_migrations=PENDING, database_revision="0005", production_image_exists=True), True),
+        # Nothing to migrate: as fast as today.
+        (production(pending_migrations=[], database_revision="0005"), False),
+        # An empty or never-migrated database (the first deploy): nothing to lose.
+        (production(pending_migrations=PENDING, database_revision=None), False),
+        (production(pending_migrations=PENDING, database_revision=""), False),
+        # A rollback runs no migrations.
+        (production(pending_migrations=[], database_revision="0009", database_revision_known=False,
+                    production_image_exists=True), False),
+        # Staging is reset and seeded, never migrated in place.
+        (staging("main-to-staging", pending_migrations=PENDING, database_revision="0005"), False),
+        (staging("branch-to-staging", pending_migrations=PENDING, database_revision="0005"), False),
+    ],
+)
+def test_production_backs_up_right_before_it_migrates_a_database_that_has_data(case, backup):
+    steps = plan(case)["steps"]
+    assert ("backup" in steps) is backup
+    if backup:
+        assert steps.index("backup") == steps.index("migrate") - 1
+        assert steps.index("apply-infra") < steps.index("backup")  # the function exists by then
+
+
+def test_a_production_plan_without_the_live_revision_backs_up_to_be_safe():
+    # Older fact gatherers never said; a backup too many costs a minute, one too few a day.
+    steps = plan(production(pending_migrations=PENDING))["steps"]
+    assert steps.index("backup") == steps.index("migrate") - 1
+
+
+def test_the_live_revision_must_be_text_or_null():
+    with pytest.raises(deploy_plan.PlanInputError, match="database_revision"):
+        plan(production(database_revision=5))
+
+
+def test_a_stopped_plan_has_no_backup():
+    result = plan(production(pending_migrations=PENDING, database_revision="0005", commit_on_main=False))
+    assert result["decision"] == "stop" and result["steps"] == []
