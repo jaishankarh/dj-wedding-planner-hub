@@ -115,14 +115,14 @@ How many Households (not people) one proposer may put forward, set by the Super 
 ## Ceremonies & Invitations
 
 **Ceremony**:
-One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date.
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date. A Ceremony is **dated** once it has a date (a venue still to be announced doesn't matter). Its schedule may also carry an optional **start time** (Indian Standard Time; no end time).
 _Avoid_: Function, event
 
 **Ceremony Update**:
 A Household-level Guest Notice telling Households already sent an Invitation to a Ceremony that its schedule has been set or changed, with the Household Link and any updated Ceremony Asset. Not a new Invitation. Emailed automatically when the Super Admin confirms the Schedule Change; every Household it did not reach (no email, bounced, postal only) stays marked as needing one until it is sent from a Notice Run or marked done.
 
 **Schedule Change**:
-Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out.
+Setting or changing a Ceremony's date, venue or city, including setting its first date. Anyone holding Manage Setup, and any Admin, may propose one; only the Super Admin confirms it, seeing how many Households it reaches before the Ceremony Updates go out. It is **Proposed** while it waits for the Super Admin (at most one per Ceremony) and **Confirmed** once the Super Admin applies it; confirmed ones are the Ceremony's schedule history. Its **reach** is the number of Households already sent an Invitation to the Ceremony: the people a confirmed change will need to tell.
 _Avoid_: Reschedule, date change
 
 **Ceremony Kind**:
@@ -202,7 +202,7 @@ The date by which an Admin wants each Ceremony's answers, by default three weeks
 What is on offer in each city: its Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types.
 
 **Setup Panel**:
-Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change.
+Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change. Each area of the panel (Ceremonies, Places, Hotels…) is a **Setup section**, shown only to people holding the Permission it needs.
 
 ## Links & RSVP
 

@@ -46,7 +46,7 @@ Never write literal English on a Guest page: the lint rule below refuses it.
 
 **Fallback, per string:** an unknown language (or none), a missing translation, machine text made from older English (its `source_hash` differs from the current English's), or a translation whose placeholders differ from the English all give the English. An unknown key raises `UnknownKey`: it is a programming error.
 
-**Data** (migration `0010`, expand):
+**Data** (migration `0013`, expand):
 
 - `translation_sources`: one row per key: English, context note, placeholders, `legal`, `origin` (`catalogue`, or an owner kind such as `ceremony`), owner id, `retired_at`. Written by the catalogue sync and by registered staff-written text; retired keys are kept, never deleted.
 - `translations`: per key and language (`kn`, `ta`, `hi`; English is never stored here): `machine_text`, `source_hash`, `state` (`machine`, `pending`, `failed`), the correction (`corrected_text`, `corrected_by`, `corrected_at`), `english_changed`.

@@ -134,6 +134,18 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 **If something goes wrong:** *the number went down*: the Super Admin changed it. Nothing you already proposed is removed; you just can't propose more beyond it. *It says 0*: you may not propose for now; ask the Super Admin.
 
+## Ceremonies (the programme)
+
+**What it's for:** answering "when is it, and where?" without asking. Every Ceremony is listed with its Kind, date and start time (or **Date to be announced**), venue (or *Venue to be announced*) and city, in date order with the ones still to be announced after them. **C**, the first Ceremony's date, is at the top.
+
+**Who can see it:** every staff person, read-only. If the Super Admin grants you **Manage Setup**, you also get **Setup** on your home screen, where you can add Ceremonies and change their name and Kind.
+
+**Steps:** tap **Ceremonies** on the home screen; tap a Ceremony to see its schedule.
+
+**If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them, through a Schedule Change; tell an Admin or the Super Admin. *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
+
+**Proposing a Schedule Change:** if the Super Admin gave you **Manage Setup**, you can also propose a new date, start time, venue or city for a Ceremony: open it, tap **Propose a Schedule Change**, change what's new, give a reason and tap **Propose**. The Super Admin confirms it before anything changes; **Schedule Changes** on your home screen shows its status. Without Manage Setup, tell an Admin instead.
+
 ## Correcting a translation
 
 **What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.

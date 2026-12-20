@@ -1,7 +1,7 @@
 """The translation store (Spec 4.2, #164): sources, translations per key and language, correction history.
 
-Revision ID: 0010
-Revises: 0009
+Revision ID: 0013
+Revises: 0012
 
 Additive only (new tables), so the previous API version still works. English is never stored per
 language: it is the Catalogue in the repository (`catalogue/en.json`) or, for staff-written fixed text,
@@ -22,8 +22,8 @@ whoever keeps it (#167).
 
 from alembic import op
 
-revision = "0010"
-down_revision = "0009"
+revision = "0013"
+down_revision = "0012"
 branch_labels = None
 depends_on = None
 

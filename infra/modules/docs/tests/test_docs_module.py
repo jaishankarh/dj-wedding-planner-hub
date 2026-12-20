@@ -102,9 +102,11 @@ class Roots(unittest.TestCase):
             stack[env] = {k for k in call if k != "environment"}
         self.assertEqual(stack["staging"], stack["production"])
         stack_vars = set(names(load(INFRA / "modules" / "stack" / "main.tf")["variable"]))
-        for name in ("domain", "docs_certificate_arn", "zone_id"):
+        for name in ("domain", "zone_id"):
             self.assertIn(name, stack_vars)
             self.assertIn(name, stack["staging"])
+        # The stack makes the certificate itself (#225); it is no longer entered by hand.
+        self.assertNotIn("docs_certificate_arn", stack_vars)
 
     def test_stack_calls_the_docs_module(self):
         self.assertIn("docs", names(load(INFRA / "modules" / "stack" / "main.tf")["module"]))
