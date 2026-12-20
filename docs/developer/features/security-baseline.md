@@ -2,7 +2,7 @@
 
 **What it does:** gathers the security controls of Spec 0.2 (#6) that aren't a feature of their own, so a Tech Deputy can see in one place what protects the families' data and who can reach it. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (security baseline), [ADR-005](../../adr/005-guest-uploads-and-id-security.md) (ID Proofs), [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md) (Health Notes), [ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md) (provider-neutral interfaces), [ADR-020](../../adr/020-staging-for-testing-production-holds-all-real-data.md) (the migrator credential stays with the ops function), [ADR-027](../../adr/027-infrastructure-as-code-with-opentofu.md) (all of it is OpenTofu code).
 
-Other Spec 0.2 tickets add their own sections to this page.
+Other Spec 0.2 tickets add their own sections to this page: [Keys](#keys), [Browser policy and API headers](#browser-policy-and-api-headers), [Scans](#scans), [Least privilege](#least-privilege).
 
 ## Keys
 
@@ -52,6 +52,65 @@ The stack writes the keys' ARNs to SSM (`/wedding/<env>/id-proofs-key-arn`, `/we
 - **Administration goes through IAM too (decided 2026-12-20, #158).** The key policies name the account root for administration only (`AccountAdministersOnly`), so if the deploy role were deleted or renamed, an account administrator could still change a key policy. The cost: anyone with IAM rights to `kms:PutKeyPolicy` on a key could rewrite the policy to give themselves use; CloudTrail records every policy change. Keep key-policy administration out of every role's IAM policy except the deploy roles'.
 - **Not yet applied to AWS.** Checked by `tofu validate` and the HCL tests only; read the first plan comment and the first staging apply.
 - Nothing uses the keys yet: Health Notes (Spec 2.4) and ID Proof uploads (Spec 9.1) do.
+
+## Browser policy and API headers
+
+**What it does:** keeps every script, style, font and request of the app on its own origin, so a compromised outside script can never read a relative's page (ticket #152; [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md)), and marks every API answer as never to be cached. The policy is written **once**, in `security/headers.json`, and read by CloudFront, the web app's dev and preview servers and the tests, so a screen that breaks under it fails a test before it reaches a phone.
+
+### The policy file
+
+`security/headers.json` holds:
+
+| Entry | What it is |
+| :-- | :-- |
+| `app.csp` | The app's Content Security Policy: `default-src 'self'`; `script-src 'self'`; `style-src 'self'`; `img-src 'self' data: blob:`; `font-src 'self'`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`; `upgrade-insecure-requests`. No inline script or style, no `eval`, no other host. |
+| `app.dev_additions` | What hot reload needs and nothing else, added **only by `vite` (dev)**: `'unsafe-inline'` for scripts and styles (the React refresh preamble, injected styles) and the dev server's WebSocket. Never in the production build, `vite preview` or CloudFront. |
+| `app.widenings` | Per-screen widenings: empty. See below. |
+| `docs.csp` | The docs site's own policy, below. |
+| `permissions_policy_denied`, `cross_origin_opener_policy` | `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()` and `Cross-Origin-Opener-Policy: same-origin`, sent by both distributions. |
+
+Who reads it:
+
+- **CloudFront.** `infra/modules/cdn` (the app, and `/api/*`) and `infra/modules/docs` call `jsondecode(file("../../../security/headers.json"))` and build the response headers policy: the CSP in `security_headers_config`, `Permissions-Policy` and `Cross-Origin-Opener-Policy` as custom headers (CloudFront has no native field for them). `tofu validate` fails if the file is missing or not JSON, and `infra/modules/cdn/tests/test_security_headers.py` (run by `infra/check.sh`) pins the policy's exact directives, forbids `unsafe-*`, wildcards and plain `http:` in a production policy, checks that both modules read the file and never repeat a directive in HCL, and that every distribution behaviour has a response headers policy.
+- **The web app's servers.** `web/headers.ts` builds the same headers for `vite` (dev, with the additions) and `vite preview` (the production build, the exact policy); `web/vite.config.ts` sets them as `server.headers` and `preview.headers`.
+- **The Playwright tests.** `scripts/dev/run.sh` with `WEB_MODE=preview` builds the web app and serves the production build under the exact policy; `web/playwright.config.ts` starts it that way, so **every end-to-end test runs under the policy**. `web/e2e/fixtures.ts` is the `test` every spec imports: it fails a test on any `securitypolicyviolation` or "Refused to …" console message, unless the test says `test.use({ expectViolations: true })`.
+
+### Widening the policy for one screen
+
+A screen that needs more (place search on Guest pages, Spec 6.1, [ADR-015](../../adr/015-place-search-google-with-manual-pins.md)) is a **named, ADR-referenced entry** in `app.widenings`, never an edit of `app.csp`:
+
+```json
+{ "name": "place-search", "adr": "ADR-015", "screens": ["/h", "/g"], "directives": { "connect-src": ["https://places.googleapis.com"] } }
+```
+
+To propose one: write or amend the ADR that says why and for which screens; add the entry (`name`, `adr`, `screens`, `directives`); give those paths their own CloudFront behaviour and response headers policy in `infra/modules/cdn` built from the entry (no widening is served yet, so nothing does this today, and `test_no_widening_yet_so_the_cdn_has_nothing_to_serve_for_one` fails the build when an entry is added without that work); make the Playwright route for the screen pass under it. The strict policy stays everywhere else.
+
+### The docs site's policy
+
+`docs.csp` is the same, with `img-src 'self' data:`, and no third-party font or script. The Material theme needed three changes to meet it (all in `docs-site/`, see [docs-site.md](docs-site.md)): its two inline scripts are files (`overrides/assets/javascripts/md-scope.js`, `md-tabbed-target.js`, loaded by overriding the theme's `partials/javascripts/base.html` and `content.html`), Google Fonts is off (`theme.font: false`), and Mermaid, which the theme loads from `unpkg.com`, is **vendored** (`overrides/assets/javascripts/vendor/mermaid.min.js`, version and hash in its `README.md`) and loaded only on pages that have a diagram. **`style-src` also allows `'unsafe-inline'`** on the docs site because Mermaid's drawings carry inline styles; a style cannot run code, `script-src` stays `'self'`, and a test proves the site's own pages use no inline style.
+
+### API headers
+
+`RequestIdMiddleware` (`api/src/wedding_api/request_ids.py`, the outermost middleware) sets `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` on **every** response, replacing any other value: public, signed-in, refused (401, 403, 404, 422, cross-origin) and the 500 it makes itself. CloudFront never caches `/api/*` anyway; the header keeps a shared phone's browser and any proxy from keeping a relative's data.
+
+### Reports
+
+A violation in a browser is reported by the web app's `securitypolicyviolation` listener to `POST /api/client-errors` as `csp_violation` ([logging-and-alarms.md](logging-and-alarms.md#post-apiclient-errors)), so a policy that blocks a real screen on a phone is noticed.
+
+### Tests
+
+- `api/tests/test_api_headers.py`: both headers on a public read and write, three signed-in routes, a 401, a missing link, an unknown path, a Permission refusal (403), a cross-origin refusal and a 422.
+- `web/e2e/csp.e2e.ts` (production build, 390 px): the app sends the policy file's headers; **every route of `web/e2e/routes.ts`** loads with no violation and no horizontal scroll; a deliberate inline script is blocked, never runs and is reported to `/api/client-errors` as `csp_violation` (`script-src-elem`, "blocked inline").
+- `web/e2e/docs-csp.e2e.ts`: builds the real docs site, serves it with the docs headers, and checks that a page loads, the Mermaid diagram draws and search answers with no violation.
+- `docs-site/tests/test_docs_builds.py`: no inline script or style attribute or element and no resource from another origin in either build; the theme's script files exist; a diagram page loads the vendored Mermaid first, the file's SHA-256 is the pinned one and other pages don't load it.
+- `infra/modules/cdn/tests/test_security_headers.py`: above.
+
+### Known issues
+
+- **Docs `style-src` allows inline styles** (Mermaid); decided in #152, above.
+- **The vendored Mermaid is not scanned.** Trivy reads lock files and this file has none. When updating it, read the new version's advisories (`docs-site/overrides/assets/javascripts/vendor/README.md`).
+- **`content.tabs.link` must stay off** in the docs theme: its inline script is not copied to a file, so the policy would block it.
+- **Not yet applied to AWS.** The headers are checked by `tofu validate`, the HCL tests and the browsers above; read the first staging apply and open a screen on a phone.
 
 ## Scans
 

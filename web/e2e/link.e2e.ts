@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { issueLink } from "./helpers";
 
 // Magic Links (Spec 0.2, #155; ADR-030): the token is in the fragment and reaches the API only in X-Link-Token.

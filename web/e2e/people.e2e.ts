@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn } from "./helpers";
 
 test("the Super Admin adds an Admin from the People screen and the Admin appears in the list", async ({ page }) => {

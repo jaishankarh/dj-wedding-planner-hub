@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { appHeaders } from "./headers";
 
 // The deploy writes /config.json next to the built bundle, so one build serves
 // every environment. In dev (and `vite preview`) this plugin serves it from the
@@ -33,8 +34,9 @@ const api = { target: `http://127.0.0.1:${process.env.API_PORT ?? "8000"}`, chan
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), devConfigJson()],
-  server: { host: "127.0.0.1", port: Number(process.env.WEB_PORT ?? 5173), strictPort: true, proxy: { "/api": api } },
-  preview: { host: "127.0.0.1", port: Number(process.env.WEB_PORT ?? 5173), strictPort: true, proxy: { "/api": api } },
+  server: { host: "127.0.0.1", port: Number(process.env.WEB_PORT ?? 5173), strictPort: true, proxy: { "/api": api }, headers: appHeaders("dev") },
+  // `vite preview` serves the production build under the exact policy CloudFront sends (security/headers.json).
+  preview: { host: "127.0.0.1", port: Number(process.env.WEB_PORT ?? 5173), strictPort: true, proxy: { "/api": api }, headers: appHeaders("preview") },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],

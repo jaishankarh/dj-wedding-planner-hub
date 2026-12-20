@@ -8,6 +8,10 @@ there). A call no route matched is logged with route `unmatched`.
 
 An exception nothing else handled is logged as `unhandled error` (type and frames only)
 and answered `500 {"error": "internal"}` with the request ID, which a person can quote.
+
+It also stamps every response, whatever answered it (a route, a refusal, a 404, a 500), with
+`Cache-Control: no-store` and `X-Content-Type-Options: nosniff` (#152), so no relative's data is
+kept by a shared phone's browser or a proxy and no answer is read as another content type.
 """
 
 from __future__ import annotations
@@ -18,6 +22,8 @@ import time
 from . import logs
 
 HEADER = b"x-request-id"
+# Set on every answer, replacing any other value (#152).
+PRIVATE_HEADERS = ((b"cache-control", b"no-store"), (b"x-content-type-options", b"nosniff"))
 UNMATCHED = "unmatched"
 
 
@@ -37,8 +43,9 @@ class RequestIdMiddleware:
 
             async def send_with_id(message):
                 if message["type"] == "http.response.start":
-                    headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != HEADER]
-                    message = {**message, "headers": [*headers, (HEADER, request_id.encode())]}
+                    replaced = {HEADER, *(name for name, _ in PRIVATE_HEADERS)}
+                    headers = [(k, v) for k, v in message.get("headers", []) if k.lower() not in replaced]
+                    message = {**message, "headers": [*headers, (HEADER, request_id.encode()), *PRIVATE_HEADERS]}
                     status["code"], status["sent"] = message["status"], True
                 await send(message)
 

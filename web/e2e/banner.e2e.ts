@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // The banner follows the runtime config (/config.json), so each case serves its own.
 async function withEnvironment(page: import("@playwright/test").Page, environment: string) {

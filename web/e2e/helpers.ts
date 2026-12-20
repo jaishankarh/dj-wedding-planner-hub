@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
+import type { Route } from "./routes";
 
 /** The fixed, invented dev Super Admin from the seed (api/src/wedding_api/seed_data.py). */
 export const SEED_STAFF = { name: "Meera Seedwell", email: "meera.seedwell@seed.invalid" };
@@ -44,4 +45,32 @@ export function issueLink(household: string, guest?: string): string {
   });
   const report = JSON.parse(out.trim().split("\n").pop()!) as { link: string };
   return report.link.split("#")[1];
+}
+
+const ANDROID_PHONE =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+/**
+ * Opens a named route of routes.ts as the screenshots and the policy test both need it: signed in,
+ * with other devices, a faked environment, an issued Magic Link, buttons pressed or a thrown
+ * error, as the route says.
+ */
+export async function openRoute(page: Page, browser: Browser, route: Route) {
+  const { path, signedIn, otherDevices = 0, environment, click = [], link, fail = false } =
+    typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
+  for (let n = 0; n < otherDevices; n++) {
+    const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
+    await signIn(await phone.newPage());
+    await phone.close();
+  }
+  if (signedIn) await signIn(page);
+  if (environment)
+    await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "screenshot", apiBase: "/api" } }));
+  await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
+  for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
+  await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
+  if (fail) {
+    await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));
+    await expect(page.getByTestId("reference")).toBeVisible();
+  }
 }

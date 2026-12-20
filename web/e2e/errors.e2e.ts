@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
 
 // Client error reports (#149) at phone width (playwright.config.ts): an uncaught error or an
 // unhandled rejection anywhere is reported to /api/client-errors with its message, path, browser,
