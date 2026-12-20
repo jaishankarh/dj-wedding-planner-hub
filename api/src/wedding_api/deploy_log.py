@@ -8,10 +8,15 @@ comment; the workflow only posts it.
     wedding-deploy-log --plan plan.json --commit SHA --actor LOGIN
                        --facts-result R --deploy-result R --run-url URL --repo-url URL
                        [--requested-by TEXT] [--reason TEXT] [--tech-deputies "a, b"]
+                       [--failed-step STEP]
 
 The results are the GitHub job results (success, failure, cancelled, skipped). A plan
 file that is missing, empty or not JSON means the run failed before a plan was made;
-that is logged too. Prints Markdown and exits 0.
+that is logged too. `--failed-step` is the step the deploy runner says failed (its
+`--failed-step-file`). When it failed at or after `switch-api`, the new Release may be
+live, so the comment adds a ready-to-run roll back to the previous Release (#109): the
+builder's "roll back prod" in chat, the GitHub mobile steps and the `gh api` dispatch.
+Nothing rolls back by itself. Prints Markdown and exits 0.
 """
 
 from __future__ import annotations
@@ -35,12 +40,13 @@ def comment(
     run_url: str,
     repo_url: str,
     tech_deputies: str,
+    failed_step: str = "",
 ) -> str:
     request = (plan or {}).get("request") or {}
     commit = request.get("commit") or commit
     requested_by = request.get("requested_by") or requested_by or actor
     reason = request.get("reason") or reason or "(none given)"
-    result, details = _result(plan, facts_result, deploy_result)
+    result, details = _result(plan, facts_result, deploy_result, failed_step)
 
     lines = [
         f"### Deploy production: {result}",
@@ -54,13 +60,15 @@ def comment(
         f"- **Run:** {run_url}",
         "",
     ]
+    if plan is not None and plan.get("decision") == "go" and deploy_result == "failure" and failed_step:
+        lines += _after_a_failed_step(plan, commit, failed_step, repo_url)
     mention = plan is None or "mention-tech-deputies" in plan.get("notifications", [])
     if mention:
         lines.append(_mentions(tech_deputies))
     return "\n".join(lines) + "\n"
 
 
-def _result(plan: dict | None, facts_result: str, deploy_result: str) -> tuple[str, list[str]]:
+def _result(plan: dict | None, facts_result: str, deploy_result: str, failed_step: str = "") -> tuple[str, list[str]]:
     if plan is None:
         cancelled = "cancelled" in (facts_result, deploy_result)
         return ("Cancelled" if cancelled else "Failed") + " before a Deploy Plan was made", ["see the run"]
@@ -74,7 +82,50 @@ def _result(plan: dict | None, facts_result: str, deploy_result: str) -> tuple[s
         return f"Deployed to production{forced}", bypassed + [f"steps: {', '.join(plan.get('steps') or [])}"]
     if deploy_result == "cancelled":
         return f"Cancelled while deploying{forced}", bypassed + ["see the run for the steps that ran"]
+    if failed_step:
+        return f"Failed while deploying{forced}", bypassed + [f"failed step: `{failed_step}` (the run's summary says why)"]
     return f"Failed while deploying{forced}", bypassed + ["see the run: its summary names the failed step"]
+
+
+# The runner's steps from `switch-api` on (deploy_plan._steps): when one of them fails, the
+# new Release's API may already be live.
+LIVE_STEPS = ("switch-api", "publish-web", "smoke")
+
+
+def _after_a_failed_step(plan: dict, commit: str, failed_step: str, repo_url: str) -> list[str]:
+    """What is live after a failed step, and how to roll back when the new Release may be."""
+    previous = plan.get("previous_release") or None
+    if failed_step not in LIVE_STEPS:
+        live = f"`{previous[:7]}` is still live" if previous else "nothing was live before"
+        return [f"The new Release never went live: {live}. Fix forward and deploy again.", ""]
+    if not previous or previous == commit:
+        return [
+            f"**`{commit[:7]}` may be live and failed at `{failed_step}`.** There is nothing to roll back to "
+            "(no earlier Release was live before this run): fix forward and deploy again.",
+            "",
+        ]
+    what = "smoke check" if failed_step == "smoke" else failed_step
+    reason = f"Roll back: {what} failed on {commit[:7]}"
+    repo = repo_url.rstrip("/").split("github.com/")[-1]
+    dispatch = (
+        f"gh api -X POST repos/{repo}/actions/workflows/deploy-production.yml/dispatches "
+        f'-f ref=main -f "inputs[commit]={previous}" -f "inputs[reason]={reason}"'
+    )
+    return [
+        f"**Roll back?** `{commit[:7]}` may be live and failed at `{failed_step}`. Nothing has been rolled back. "
+        f"The Release live before this run was `{previous[:7]}`. To put it back (it reuses that Release's production image if it still exists "
+        "and leaves the database alone):",
+        "",
+        '- **Builder:** tell Claude in chat "roll back prod".',
+        "- **Tech Deputy, GitHub mobile:** the repository → Actions → **Deploy production** → **Run workflow**, "
+        f"branch `main`, **commit** `{previous}`, reason `{reason}` → **Run workflow**.",
+        "- **From a terminal:**",
+        "",
+        "```",
+        dispatch,
+        "```",
+        "",
+    ]
 
 
 def _changes(plan: dict | None, commit: str, repo_url: str) -> str:
@@ -120,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--repo-url", required=True)
     parser.add_argument("--tech-deputies", default="", help="GitHub handles, comma or space separated")
+    parser.add_argument("--failed-step", default="", help="the step the deploy runner says failed (empty: none)")
     args = parser.parse_args(argv)
     print(
         comment(
@@ -133,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
             run_url=args.run_url,
             repo_url=args.repo_url,
             tech_deputies=args.tech_deputies,
+            failed_step=args.failed_step.strip(),
         ),
         end="",
     )
