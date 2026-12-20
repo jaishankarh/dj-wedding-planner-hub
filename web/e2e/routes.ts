@@ -69,7 +69,8 @@ export const routes: Record<string, Route> = {
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h", link: { household: "household-001" } },
   "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },
-  "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued
+  "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
+  "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
   "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
@@ -84,6 +85,8 @@ export const routes: Record<string, Route> = {
   "ceremony-edit": { path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f", signedIn: true, click: ["Edit name and Kind"] },
   "ceremony-kinds": { path: "/ceremony-kinds", signedIn: true, click: ["Change the default city for Reception & Party"] },
   "ceremony-kinds-admin": { path: "/ceremony-kinds", signedIn: true, as: "admin-2" },
+  "help-number": { path: "/help-number", signedIn: true }, // Spec 5.1 (#273)
+  "card-qr": { path: "/card-qr", signedIn: true }, // Spec 5.1 (#280)
   // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
   "schedule-changes": { path: "/schedule-changes", signedIn: true },

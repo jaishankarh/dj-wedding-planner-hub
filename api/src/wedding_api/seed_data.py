@@ -51,6 +51,9 @@ KNOWN_SEED_GUEST = {
     "address": "12 Invented Lane, Nowhere Nagar, Bengaluru 560000",
 }
 
+# The seed wedding's Help Number (Spec 5.1, #273): an invented person and an unused number.
+SEED_HELP_NUMBER = {"name": "Seema Helpwell", "phone": "+919000000999"}
+
 # The Super Admin first; later specs extend this list (never reorder or rename).
 _STAFF = [
     ("super-admin", KNOWN_SEED_STAFF["name"], "super_admin", True),

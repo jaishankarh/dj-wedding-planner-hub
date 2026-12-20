@@ -180,6 +180,10 @@ A printed card sent by post or courier to a Household's postal address, with car
 **Card QR**:
 The QR code printed identically on every card. It leads to a phone-number or email entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
 
+**Help Number**:
+The name and phone number of the person a Guest calls when they can't get into their link or the Card QR; shown on the Card QR page, on "link not found" pages and in every Auto-Reply. One for the whole wedding, set by Manage Setup holders.
+_Avoid_: helpline, support number, Coordinator's number
+
 **One-Time Code**:
 A 6-digit code sent to an email address, proving the person typing it in controls that address. Valid 10 minutes, usable once, dead after 5 wrong tries, and replaced when a new one is asked for. Used for staff sign-in and, later, Contacts on the Card QR.
 

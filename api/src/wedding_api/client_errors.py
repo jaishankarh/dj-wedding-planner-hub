@@ -95,17 +95,22 @@ class Report(BaseModel):
 
 
 class ReportLimiter:
-    """Counts reports per client address in `client_error_hits`; only an HMAC of the address is kept."""
+    """Counts requests per client address a minute in `client_error_hits`; only an HMAC of the purpose
+    and address is kept. Also counts reads of the public Help Number (#273), under its own purpose."""
 
-    def __init__(self, engine: sa.Engine, key: str, clock: Callable[[], datetime], per_minute: int = REPORTS_PER_MINUTE):
+    def __init__(
+        self, engine: sa.Engine, key: str, clock: Callable[[], datetime], per_minute: int = REPORTS_PER_MINUTE,
+        purpose: str = "client-errors",
+    ):
         self._engine = engine
+        self._purpose = purpose  # each purpose counts separately (its own HMAC), e.g. "help-number" (#273)
         self._key = key.encode()
         self._clock = clock
         self._limit = per_minute
 
     def allow(self, address: str) -> bool:
         now = self._clock()
-        key_hash = hmac.new(self._key, f"client-errors\n{address}".encode(), hashlib.sha256).hexdigest()
+        key_hash = hmac.new(self._key, f"{self._purpose}\n{address}".encode(), hashlib.sha256).hexdigest()
         with self._engine.begin() as conn:
             conn.execute(sa.text("DELETE FROM client_error_hits WHERE hit_at <= :old"), {"old": now - RATE_WINDOW})
             conn.execute(sa.text("INSERT INTO client_error_hits (key_hash, hit_at) VALUES (:k, :t)"), {"k": key_hash, "t": now})
