@@ -9,6 +9,7 @@ import json
 
 import pytest
 
+from wedding_api.db import script_directory
 from wedding_api import release_compat
 from wedding_api.release_compat import CompatError, find_release
 
@@ -101,11 +102,12 @@ def test_the_smoke_fails_when_a_contract_migration_dropped_a_column_the_release_
 def test_migrate_brings_the_releases_database_up_to_the_candidate_schema(dev_db, capsys):
     query(dev_db, "UPDATE alembic_version SET version_num = '0004'")  # as if the Release were one migration behind
     query(dev_db, "DROP TABLE enter_rsvps_requests, enter_rsvps_requester_people, enter_rsvps_rules CASCADE")
+    query(dev_db, "DROP TABLE client_error_hits")
 
     code = release_compat.main(["migrate"])
 
     assert code == 0, capsys.readouterr().out
-    assert query(dev_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(dev_db, "SELECT version_num FROM alembic_version") == [(script_directory().get_current_head(),)]
 
 
 def test_migrate_fails_when_the_branch_does_not_contain_the_releases_migrations(dev_db, capsys):

@@ -1,0 +1,9 @@
+{
+  "/": "home",
+  "/sign-in": "sign-in",
+  "/status": "status",
+  "/people": "people",
+  "/my-access": "my-access",
+  "/rsvp-access": "rsvp-access",
+  "/id-proofs": "id-proofs"
+}

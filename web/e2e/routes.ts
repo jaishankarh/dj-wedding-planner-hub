@@ -8,8 +8,9 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[] };
+  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[]; fail?: boolean };
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const routes: Record<string, Route> = {
@@ -24,6 +25,7 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  "something-went-wrong": { path: "/status", fail: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

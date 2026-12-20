@@ -26,7 +26,7 @@ def dev_db(empty_db, app_env):
 def test_migrate_at_head_changes_nothing(dev_db, capsys):
     code, report = run(capsys, "migrate")
     assert code == 0
-    assert report == {"command": "migrate", "result": "up-to-date", "from": "0005", "to": "0005"}
+    assert report == {"command": "migrate", "result": "up-to-date", "from": "0006", "to": "0006"}
 
 
 def test_migrate_skips_and_reports_a_revision_the_code_does_not_know(dev_db, capsys):
@@ -81,7 +81,7 @@ def test_reset_and_seed_rebuilds_a_dev_database(dev_db, capsys):
     code, report = run(capsys, "reset-and-seed")
 
     assert code == 0
-    assert report == {"command": "reset-and-seed", "result": "seeded", "environment": "dev", "schema_revision": "0005"}
+    assert report == {"command": "reset-and-seed", "result": "seeded", "environment": "dev", "schema_revision": "0006"}
     assert query(dev_db, "SELECT to_regclass('public.leftover')") == [(None,)]
     assert query(dev_db, "SELECT environment, seeded_at IS NOT NULL FROM environment_marker") == [("dev", True)]
 

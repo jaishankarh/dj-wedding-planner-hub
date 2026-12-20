@@ -232,3 +232,66 @@ def test_the_suite_wide_check_is_watching_this_run():
 
     logs.event("signed in", user=USER)
     assert SUITE_LOG["lines"] > 0
+
+
+# --- Lines reported by another component (client errors, ticket #149) --------------------
+
+
+def test_a_reported_line_carries_the_reporting_components_context(lines):
+    with logs.request_context("3f2b8f0e-6c1d-4d7a-9c3e-1a2b3c4d5e6f"):
+        with logs.reported_context(component="web", release="dev-1a2b3c4"):
+            logs.event("signed in", user=USER)
+        logs.event("signed out", user=USER)
+
+    reported, own = lines
+    assert (reported["component"], reported["release"], reported["environment"]) == ("web", "dev-1a2b3c4", "staging")
+    assert reported["request_id"] == "3f2b8f0e-6c1d-4d7a-9c3e-1a2b3c4d5e6f"
+    assert (own["component"], own["release"]) == ("api", "abc1234")
+
+
+def test_a_reported_line_masks_a_component_or_release_of_the_wrong_shape(lines):
+    with logs.reported_context(component="Priya Testwani", release="priya.testwani@seed.invalid"):
+        logs.event("signed in", user=USER)
+
+    [line] = lines
+    assert (line["component"], line["release"]) == (MASK, MASK)
+
+
+def test_a_reported_error_keeps_only_its_type_and_bundle_frames(lines):
+    error = logs.ReportedError(
+        type="TypeError",
+        frames=[
+            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345},
+            {"file": "src/RsvpForm.tsx", "line": 88, "column": 12},
+            {"file": "Priya Testwani lives at 12 Invented Lane", "line": 3, "column": 4},
+            {"file": "assets/../../etc/passwd.js", "line": 5, "column": 6},
+            {"file": "src/x.tsx", "line": "9000000001", "column": -1},
+        ],
+    )
+    logs.event("signed in", level="error", exc=error, user=USER)
+
+    [line] = lines
+    assert line["exception"] == {
+        "type": "TypeError",
+        "frames": [
+            {"file": "assets/index-B3kZ9aQx.js", "line": 1, "column": 2345},
+            {"file": "src/RsvpForm.tsx", "line": 88, "column": 12},
+            {"file": MASK, "line": 3, "column": 4},
+            {"file": MASK, "line": 5, "column": 6},
+            {"file": "src/x.tsx", "line": MASK, "column": MASK},
+        ],
+    }
+
+
+@pytest.mark.parametrize("given", ["Priya Testwani", "priya.testwani@seed.invalid", "+91 90000 00001", "Type Error"])
+def test_a_reported_error_type_of_the_wrong_shape_is_masked(lines, given):
+    logs.event("signed in", exc=logs.ReportedError(type=given, frames=[]), user=USER)
+
+    assert lines[0]["exception"] == {"type": MASK, "frames": []}
+
+
+def test_a_reported_error_keeps_at_most_twenty_frames(lines):
+    frames = [{"file": "src/App.tsx", "line": n, "column": 1} for n in range(30)]
+    logs.event("signed in", exc=logs.ReportedError(type="Error", frames=frames), user=USER)
+
+    assert [f["line"] for f in lines[0]["exception"]["frames"]] == list(range(20))

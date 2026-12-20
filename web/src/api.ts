@@ -32,7 +32,13 @@ export function lastRequestId(): string | null {
   return lastId;
 }
 
-function newRequestId(): string {
+/** For tests: as if no API call was made yet. */
+export function forgetLastRequestId() {
+  lastId = null;
+}
+
+/** A fresh request ID (a v4 UUID); also an error report's reference when no API call was made yet. */
+export function newRequestId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
@@ -50,7 +56,7 @@ function newRequestId(): string {
  * Every call also carries a fresh `X-Request-ID` (ADR-021, #148): the API logs it on every
  * line of that call and echoes it; `lastRequestId()` remembers it for error reports.
  */
-async function send(path: string, init: ApiInit): Promise<Response> {
+async function send(path: string, init: ApiInit, reportFor?: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
@@ -59,8 +65,8 @@ async function send(path: string, init: ApiInit): Promise<Response> {
     if (!OWN_HEADERS.has(name.toLowerCase())) headers[name] = value;
   }
   if (WRITES.has(method)) headers["x-amz-content-sha256"] = await sha256Hex(init.body ?? "");
-  lastId = newRequestId();
-  headers["X-Request-ID"] = lastId;
+  if (reportFor) headers["X-Request-ID"] = reportFor;
+  else headers["X-Request-ID"] = lastId = newRequestId();
   return fetch(`/api${path}`, { ...init, method, credentials: "same-origin", headers });
 }
 
@@ -71,6 +77,18 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
     navigate(signInPathFor(window.location.pathname + window.location.search), { replace: true });
   }
   return response;
+}
+
+/**
+ * An error report (#149): sent under the request ID it names, so `lastRequestId()` keeps naming
+ * the call before the failure. `keepalive` lets it finish while the page reloads. Never throws.
+ */
+export async function postReport(path: string, body: unknown, requestId: string): Promise<void> {
+  try {
+    await send(path, { method: "POST", body: JSON.stringify(body), keepalive: true }, requestId);
+  } catch {
+    // Reporting must never cause another error.
+  }
 }
 
 /** A call that is allowed to answer 401 itself (the sign-in calls). */

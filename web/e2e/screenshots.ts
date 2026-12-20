@@ -17,7 +17,7 @@ for (const name of wanted) {
   test(`screenshot: ${name}`, async ({ page, browser }) => {
     const route = routes[name];
     expect(route, `unknown route name "${name}"; add it to web/e2e/routes.ts`).toBeDefined();
-    const { path, signedIn, otherDevices = 0, environment, click = [] } = typeof route === "string" ? { path: route, signedIn: false, otherDevices: 0, environment: undefined, click: [] } : route;
+    const { path, signedIn, otherDevices = 0, environment, click = [], fail = false } = typeof route === "string" ? { path: route, signedIn: false, otherDevices: 0, environment: undefined, click: [], fail: false } : route;
     test.skip(remote && (!!signedIn || otherDevices > 0 || !!environment), `"${name}" needs the dev stack (signs in or fakes config.json)`);
     mkdirSync(outDir, { recursive: true });
     for (let n = 0; n < otherDevices; n++) {
@@ -31,6 +31,10 @@ for (const name of wanted) {
     await page.goto(path);
     for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
+    if (fail) {
+      await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));
+      await expect(page.getByTestId("reference")).toBeVisible();
+    }
     await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
   });
 }

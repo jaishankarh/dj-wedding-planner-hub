@@ -46,6 +46,7 @@ import sys
 import traceback
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 MASK = "[masked]"
@@ -61,6 +62,7 @@ _TOKEN = re.compile(r"[A-Za-z0-9_-]{20,}")
 _MIN_DIGITS = 8
 
 _request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
+_reported: contextvars.ContextVar[dict] = contextvars.ContextVar("reported", default={})
 _context = {"environment": "dev", "component": "api", "release": "local"}
 _sinks: list[Callable[[dict], None]] = []
 
@@ -72,6 +74,10 @@ _ENUM = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,63}$")
 _ROUTE = re.compile(r"^/[A-Za-z0-9_.{}/-]{0,199}$")
 _RELEASE = re.compile(r"^([0-9a-f]{7,40}|[a-z][a-z0-9._-]{0,39})$")
 _LOGGER = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,99}$")
+# A reported error's type (a JavaScript constructor name, a CSP directive) and a frame's file
+# within the app's own bundle (`assets/index-B3kZ9aQx.js`, in dev `src/App.tsx`).
+_ERROR_TYPE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$")
+_BUNDLE_FILE = re.compile(r"^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.(js|mjs|jsx|ts|tsx)$")
 
 
 def _id(value):
@@ -230,6 +236,19 @@ def current_request_id() -> str | None:
 
 
 @contextlib.contextmanager
+def reported_context(*, component: str, release: str) -> Iterator[None]:
+    """Lines written inside the block are another component's, reported to the API (a browser's
+    client error): they carry that component and its Release, both checked by shape."""
+    token = _reported.set(
+        {"component": component if isinstance(component, str) and _ENUM.fullmatch(component) else MASK, "release": _release(release)}
+    )
+    try:
+        yield
+    finally:
+        _reported.reset(token)
+
+
+@contextlib.contextmanager
 def request_context(request_id: str) -> Iterator[str]:
     """Every line written inside the block carries this request ID (made safe first)."""
     rid = request_id_from(request_id)
@@ -242,21 +261,47 @@ def request_context(request_id: str) -> Iterator[str]:
 
 # --- Writing ----------------------------------------------------------------------------
 
+
+@dataclass(frozen=True)
+class ReportedError:
+    """An error another component reported (the web app): a type and frames of file, line and
+    column. Never a message. Pass it as `exc=`; it is scrubbed like everything else."""
+
+    type: object
+    frames: list = field(default_factory=list)
+
+
+def _reported_exception(error: ReportedError) -> dict:
+    kind = error.type if isinstance(error.type, str) and _ERROR_TYPE.fullmatch(error.type) else MASK
+    frames = []
+    for frame in list(error.frames or [])[:MAX_FRAMES]:
+        frame = frame if isinstance(frame, dict) else {}
+        file = frame.get("file")
+        frames.append(
+            {
+                "file": net(file) if isinstance(file, str) and _BUNDLE_FILE.fullmatch(file) else MASK,
+                "line": _count(frame.get("line")),
+                "column": _count(frame.get("column")),
+            }
+        )
+    return {"type": net(kind), "frames": frames}
+
+
 _logger_for_events = logging.getLogger("wedding")
 
 
-def event(name: str, /, *, level: str = "info", exc: BaseException | None = None, **fields) -> None:
+def event(name: str, /, *, level: str = "info", exc: BaseException | ReportedError | None = None, **fields) -> None:
     """Write one event line. `name` is a fixed string; fields are checked by kind."""
     if not isinstance(name, str) or not _EVENT_NAME.fullmatch(name):
         raise ValueError("an event name is a fixed lowercase phrase, with nothing interpolated into it")
     clean = scrub_fields(fields)
-    exc_info = (type(exc), exc, exc.__traceback__) if exc is not None else None
-    _logger_for_events.log(
-        logging.getLevelNamesMapping()[level.upper()],
-        name,
-        exc_info=exc_info,
-        extra={"wedding_event": name, "wedding_fields": clean},
-    )
+    extra = {"wedding_event": name, "wedding_fields": clean}
+    exc_info = None
+    if isinstance(exc, ReportedError):
+        extra["wedding_exception"] = _reported_exception(exc)
+    elif exc is not None:
+        exc_info = (type(exc), exc, exc.__traceback__)
+    _logger_for_events.log(logging.getLevelNamesMapping()[level.upper()], name, exc_info=exc_info, extra=extra)
 
 
 def _frame_file(path: str) -> str:
@@ -281,6 +326,7 @@ def format_line(record: logging.LogRecord) -> dict:
         "time": datetime.fromtimestamp(record.created, UTC).strftime("%Y-%m-%dT%H:%M:%S.") + f"{int(record.msecs):03d}Z",
         "level": record.levelname.lower(),
         **_context,
+        **_reported.get(),
         "request_id": _request_id.get(),
     }
     name = getattr(record, "wedding_event", None)
@@ -292,6 +338,8 @@ def format_line(record: logging.LogRecord) -> dict:
         line.update(scrub_fields({"logger": record.name}))
     if record.exc_info and record.exc_info[0] is not None:
         line["exception"] = _exception(record.exc_info)
+    elif getattr(record, "wedding_exception", None) is not None:
+        line["exception"] = record.wedding_exception
     return line
 
 
