@@ -8,7 +8,7 @@ comment; the workflow only posts it.
     wedding-deploy-log --plan plan.json --commit SHA --actor LOGIN
                        --facts-result R --deploy-result R --run-url URL --repo-url URL
                        [--requested-by TEXT] [--reason TEXT] [--tech-deputies "a, b"]
-                       [--failed-step STEP]
+                       [--failed-step STEP] [--backup-key KEY]
 
 The results are the GitHub job results (success, failure, cancelled, skipped). A plan
 file that is missing, empty or not JSON means the run failed before a plan was made;
@@ -16,7 +16,9 @@ that is logged too. `--failed-step` is the step the deploy runner says failed (i
 `--failed-step-file`). When it failed at or after `switch-api`, the new Release may be
 live, so the comment adds a ready-to-run roll back to the previous Release (#109): the
 builder's "roll back prod" in chat, the GitHub mobile steps and the `gh api` dispatch.
-Nothing rolls back by itself. Prints Markdown and exits 0.
+Nothing rolls back by itself. `--backup-key` is the backup production took right before
+migrating (the runner's `--backup-key-file`, Spec 0.3): the comment names it, and after a
+failed `migrate` says to restore it if the data must go back. Prints Markdown and exits 0.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ def comment(
     repo_url: str,
     tech_deputies: str,
     failed_step: str = "",
+    backup_key: str = "",
 ) -> str:
     request = (plan or {}).get("request") or {}
     commit = request.get("commit") or commit
@@ -57,11 +60,12 @@ def comment(
         f"- **Changes:** {_changes(plan, commit, repo_url)}",
         f"- **Result:** {result}",
         *[f"  - {line}" for line in details],
+        *([f"- **Backup before migrating:** `{backup_key}`"] if backup_key else []),
         f"- **Run:** {run_url}",
         "",
     ]
     if plan is not None and plan.get("decision") == "go" and deploy_result == "failure" and failed_step:
-        lines += _after_a_failed_step(plan, commit, failed_step, repo_url)
+        lines += _after_a_failed_step(plan, commit, failed_step, repo_url, backup_key)
     mention = plan is None or "mention-tech-deputies" in plan.get("notifications", [])
     if mention:
         lines.append(_mentions(tech_deputies))
@@ -99,12 +103,21 @@ def _result(plan: dict | None, facts_result: str, deploy_result: str, failed_ste
 LIVE_STEPS = ("switch-api", "publish-web", "smoke")
 
 
-def _after_a_failed_step(plan: dict, commit: str, failed_step: str, repo_url: str) -> list[str]:
+def _after_a_failed_step(plan: dict, commit: str, failed_step: str, repo_url: str, backup_key: str = "") -> list[str]:
     """What is live after a failed step, and how to roll back when the new Release may be."""
     previous = plan.get("previous_release") or None
     if failed_step not in LIVE_STEPS:
         live = f"`{previous[:7]}` is still live" if previous else "nothing was live before"
-        return [f"The new Release never went live: {live}. Fix forward and deploy again.", ""]
+        lines = [f"The new Release never went live: {live}. Fix forward and deploy again."]
+        if failed_step == "backup":
+            lines.append("The backup before migrating failed, so no migration ran: the database is as it was.")
+        if failed_step == "migrate" and backup_key:
+            lines.append(
+                f"The migration failed partway, so the database may be partly migrated. If its data must go back to "
+                f"before this deploy, restore `{backup_key}` into a new database (RUNBOOK: Restore the latest backup "
+                "into a new database, naming this backup)."
+            )
+        return [*lines, ""]
     if not previous or previous == commit:
         return [
             f"**`{commit[:7]}` may be live and failed at `{failed_step}`.** There is nothing to roll back to "
@@ -179,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-url", required=True)
     parser.add_argument("--tech-deputies", default="", help="GitHub handles, comma or space separated")
     parser.add_argument("--failed-step", default="", help="the step the deploy runner says failed (empty: none)")
+    parser.add_argument("--backup-key", default="", help="the backup taken before migrating (empty: none)")
     args = parser.parse_args(argv)
     print(
         comment(
@@ -193,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
             repo_url=args.repo_url,
             tech_deputies=args.tech_deputies,
             failed_step=args.failed_step.strip(),
+            backup_key=args.backup_key.strip(),
         ),
         end="",
     )

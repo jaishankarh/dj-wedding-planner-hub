@@ -105,7 +105,7 @@ jobs:
           TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
         run: |
           uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" \
-            --web-dir target/web --api-dir target/api --infra-dir target/infra \
+            --web-dir target/web --api-dir target/api --infra-dir target/infra --backup-dir target/ops/db-backup \
             | tee "$RUNNER_TEMP/run.txt"
 
       - name: Add the run to the summary

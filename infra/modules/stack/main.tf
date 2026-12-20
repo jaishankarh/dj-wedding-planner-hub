@@ -57,6 +57,12 @@ variable "image_uri" {
   default     = "unset"
 }
 
+variable "backup_image_uri" {
+  description = "Backup image (ops/db-backup) for the backup function's first creation only; deploys set every Release after that."
+  type        = string
+  default     = "unset"
+}
+
 variable "alert_emails" {
   description = "Comma-separated addresses the alerts topic emails (the ALERT_EMAILS repository variable); empty means nobody."
   type        = string
@@ -115,6 +121,13 @@ module "registry" {
   keep_images = var.ecr_keep_images
 }
 
+# The backup function's image, built from ops/db-backup per Release (Spec 0.3, #122).
+module "backup_registry" {
+  source      = "../registry"
+  name        = "${local.prefix}backup"
+  keep_images = var.ecr_keep_images
+}
+
 module "storage" {
   source = "../storage"
   prefix = local.prefix
@@ -141,7 +154,7 @@ module "backup" {
   source                   = "../backup"
   prefix                   = local.prefix
   environment              = var.environment
-  image_uri                = var.image_uri
+  image_uri                = var.backup_image_uri
   permissions_boundary_arn = local.permissions_boundary_arn
   schedule_group           = module.scheduler.schedule_group
   scheduler_role_name      = module.scheduler.role_name
@@ -229,6 +242,10 @@ output "docs_distribution_id" {
 
 output "ecr_repository" {
   value = module.registry.url
+}
+
+output "backup_ecr_repository" {
+  value = module.backup_registry.url
 }
 
 output "api_function" {

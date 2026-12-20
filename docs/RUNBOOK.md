@@ -37,6 +37,20 @@ aws s3 cp "s3://$B/db-backups/latest.json" - | python3 -c 'import json,sys,datet
 
 Under about 60 minutes ago is healthy. Over 3 hours, the missing-backup alarm has emailed everyone in `ALERT_EMAILS`; read the backup function's log (CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup`) and run one by hand: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout`.
 
+## The backup alarm fired
+
+An email from AWS Notifications names the alarm: `wedding-<env>-backup-failed` (a backup failed this hour) or `wedding-<env>-backup-missing` (no backup has run for 3 hours). `staging` can wait; `production` is today's job, though nothing is lost yet (only the copies stopped). You need CloudShell in Mumbai with your own login.
+
+1. **Read the function's log:** CloudWatch → Log groups → `/aws/lambda/wedding-<env>-backup` → the newest stream, or in CloudShell: `aws logs tail /aws/lambda/wedding-<env>-backup --since 3h`. A good run prints one line `{"backup": "ok", "key": …}`; a failed one ends with the error. The log never shows the database password.
+2. **Usual causes:**
+   - `could not translate host name` / `connection refused` / `password authentication failed`: the URL in `/wedding/<env>/backup/database-url` is wrong or the `wedding_backup` password changed. Re-enter it (session pooler, port 5432; getting-started).
+   - `server version mismatch` / `aborting because of server version mismatch`: Supabase was upgraded past the image's client. Raise `PG_MAJOR` in `ops/db-backup/Dockerfile` and deploy.
+   - `permission denied for table …`: a new table isn't readable by `wedding_backup` (only with the fallback grants): run the `ALTER DEFAULT PRIVILEGES … TO wedding_backup` lines and `GRANT SELECT ON ALL TABLES IN SCHEMA public TO wedding_backup` again.
+   - `Task timed out after 600.00 seconds`: the database outgrew 10 minutes; raise the module's timeout (`infra/modules/backup`) and deploy.
+   - **Only `backup-missing`, no errors:** the schedule isn't running. Check EventBridge Scheduler → Schedules → `wedding-<env>-backup` is enabled; a deploy puts it back as code says.
+   - The project is paused (Supabase Free's inactivity pause, staging): resume it in the dashboard.
+3. **Run one by hand** once fixed: `aws lambda invoke --function-name wedding-<env>-backup /dev/stdout` prints the backup's key; then [check the backups are running](#check-the-backups-are-running). The alarm clears by itself within the hour.
+
 ## Restore the latest backup into a new database
 
 Full details: [`ops/db-backup/README.md`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md).
@@ -187,13 +201,15 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 - *Stopped: "Change Freeze since …: contract migration … can't ship"*: see [Change freeze](#change-freeze). Forcing doesn't help.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
 - *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable (a reachable database that was never migrated doesn't stop it: every migration is pending). Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
+- *Fails at `backup`*: a deploy that migrates production first takes a fresh backup and waits for it; that backup failed, so **no migration ran** and the old Release is still live. Fix the backup first ([The backup alarm fired](#the-backup-alarm-fired) has the usual causes), then deploy again. Forcing doesn't skip it.
+- *Fails at `migrate`*: the log comment's **Backup before migrating** names the backup taken a minute before. The previous Release still works on a partly migrated database (expand then contract), so usually fix forward. Only if the data itself must go back to before the deploy, [restore that backup into a new database](#restore-the-latest-backup-into-a-new-database) (name it instead of the latest) with the builder's agreement.
 - *A step fails* (`FAIL <step>: <why>`): the run is red. The old Release keeps running unless the failure came at `switch-api` or after (`publish-web`, `smoke`); then the log comment has a ready-to-run **Roll back?** section. Fix forward, or [roll back](#roll-back-a-bad-release).
 - *After the first production deploy*: set the repository variable `PRODUCTION_BASE_URL` to production's address (GitHub → Settings → Secrets and variables → Actions → Variables), so CI's `release-compat` check starts protecting the live Release; until then it passes saying "no production stack yet". If `release-compat` fails on a pull request, see [troubleshooting](developer/troubleshooting.md#ci-release-compat-fails).
 - *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
 
 ## Roll back a bad release
 
-Rolling back is a [Deploy production](#deploy-production) run with an earlier commit on `main`. It reuses that Release's production image if it still exists (else builds it), skips migrations when the database is newer than that code (`skip-migrations-rollback`, no `ensure-super-admin`) and never touches the database. Migrations are written so the previous Release still works (ADR-020); never roll back the database by hand. Nothing rolls back by itself: a person always starts it.
+Rolling back is a [Deploy production](#deploy-production) run with an earlier commit on `main`. It reuses that Release's production image (and its backup image) if it still exists (else builds it), skips migrations when the database is newer than that code (`skip-migrations-rollback`, no `ensure-super-admin`) and never touches the database. Rolling back the code never needs a backup. If a migration damaged data, that is a restore, not a roll back: the Production deploy log comment of the bad deploy names its **Backup before migrating**, the backup to restore ([Restore the latest backup into a new database](#restore-the-latest-backup-into-a-new-database), naming that backup). Migrations are written so the previous Release still works (ADR-020); never roll back the database by hand. Nothing rolls back by itself: a person always starts it.
 
 **Which commit:** when a run fails at `switch-api`, `publish-web` or `smoke`, its Production deploy log comment has a **Roll back?** section naming the Release that was live before, with the full commit and the commands below filled in. Otherwise read the log's earlier comments: the last **Deployed to production** before the bad one.
 

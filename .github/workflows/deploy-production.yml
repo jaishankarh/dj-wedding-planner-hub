@@ -117,12 +117,14 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       failed_step: ${{ steps.summary.outputs.failed_step }}
+      backup_key: ${{ steps.summary.outputs.backup_key }}
     steps:
       # First, so the summary step below never fails for want of it.
       - name: Start the runner log
         run: |
           : > "$RUNNER_TEMP/run.txt"
           : > "$RUNNER_TEMP/failed-step.txt"
+          : > "$RUNNER_TEMP/backup-key.txt"
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -183,11 +185,12 @@ jobs:
           TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
         run: |
           uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" \
-            --web-dir target/web --api-dir target/api --infra-dir target/infra \
-            --failed-step-file "$RUNNER_TEMP/failed-step.txt" \
+            --web-dir target/web --api-dir target/api --infra-dir target/infra --backup-dir target/ops/db-backup \
+            --failed-step-file "$RUNNER_TEMP/failed-step.txt" --backup-key-file "$RUNNER_TEMP/backup-key.txt" \
             | tee "$RUNNER_TEMP/run.txt"
 
-      # Also hands the failed step (empty when none failed) to the log job's roll back suggestion.
+      # Also hands the failed step (empty when none failed) to the log job's roll back suggestion,
+      # and the key of the backup taken before migrating (empty when none was) to the log (Spec 0.3).
       - name: Add the run to the summary
         id: summary
         if: always()
@@ -199,6 +202,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "failed_step=$(cat "$RUNNER_TEMP/failed-step.txt")" >> "$GITHUB_OUTPUT"
+          echo "backup_key=$(cat "$RUNNER_TEMP/backup-key.txt")" >> "$GITHUB_OUTPUT"
 
   log:
     name: production-deploy-log
@@ -224,6 +228,7 @@ jobs:
           FACTS_RESULT: ${{ needs.facts.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           FAILED_STEP: ${{ needs.deploy.outputs.failed_step }}
+          BACKUP_KEY: ${{ needs.deploy.outputs.backup_key }}
           TECH_DEPUTIES: ${{ vars.TECH_DEPUTIES }}
           DEPLOY_LOG_ISSUE: ${{ vars.DEPLOY_LOG_ISSUE }}
         run: |
@@ -231,6 +236,7 @@ jobs:
           uv run --frozen wedding-deploy-log --plan "$RUNNER_TEMP/plan.json" --commit "$COMMIT" \
             --requested-by "$REQUESTED_BY" --reason "$REASON" --actor "$GITHUB_TRIGGERING_ACTOR" \
             --facts-result "$FACTS_RESULT" --deploy-result "$DEPLOY_RESULT" --failed-step "$FAILED_STEP" \
+            --backup-key "$BACKUP_KEY" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES" \
             > "$RUNNER_TEMP/comment.md"

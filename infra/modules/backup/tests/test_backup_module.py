@@ -212,6 +212,20 @@ class Stacks(unittest.TestCase):
         self.assertEqual(backup["parameter_name"], "${module.parameters.backup_url}")
         self.assertEqual(backup["permissions_boundary_arn"], "${local.permissions_boundary_arn}")
 
+    def test_the_function_runs_its_own_image_from_its_own_repository(self):
+        """#122: the deploy runner builds ops/db-backup per Release into wedding-<env>-backup
+        (deploy_runner.REGISTRY_TARGETS) and passes it as backup_image_uri for the first creation."""
+        self.assertEqual(module_call(STACK, "backup")["image_uri"], "${var.backup_image_uri}")
+        registry = module_call(STACK, "backup_registry")
+        self.assertEqual(registry["source"], "../registry")
+        self.assertEqual(registry["name"], "${local.prefix}backup")
+        for root in ("staging", "production"):
+            doc = load(INFRA / root / "main.tf")
+            self.assertEqual(module_call(doc, "stack")["backup_image_uri"], "${var.backup_image_uri}")
+            self.assertIn("backup_ecr_repository", (INFRA / root / "main.tf").read_text())
+        runner = (REPO / "api" / "src" / "wedding_api" / "deploy_runner.py").read_text()
+        self.assertIn('"module.stack.module.backup_registry"', runner)
+
     def test_production_keeps_30_days_and_locks_7(self):
         stack = module_call(load(INFRA / "production" / "main.tf"), "stack")
         self.assertEqual(stack["backup_schedule"], "rate(1 hour)")
