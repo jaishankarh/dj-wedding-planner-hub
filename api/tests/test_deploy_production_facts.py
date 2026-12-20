@@ -103,14 +103,25 @@ def test_only_the_production_registry_is_asked_never_staging():
     assert all("wedding-staging-app" not in call for call in cloud.calls)
 
 
+def test_a_reachable_database_that_was_never_migrated_is_empty_so_every_migration_is_pending():
+    # The stack exists (e.g. infra applied, then the first deploy failed before `migrate`).
+    live = facts.live_facts(CHAIN, "abc1234", cloud=FakeCloud(), outputs={"url": URL}, fetch=health(revision=None))
+
+    assert live["pending_migrations"] == CHAIN
+    assert live["database_revision_known"] is True
+    assert live["previous_release"] == "0ld0001"
+
+
 @pytest.mark.parametrize(
     "fetch",
     [
         health(revision=None, database="unreachable", status=503),
         lambda url: (None, None),  # nothing answered
         lambda url: (200, None),  # not JSON
+        health(revision=None, database="unreachable"),  # says 200, but not that the database answered
+        lambda url: (200, {"environment": "production", "release": "0ld0001", "schema_revision": None}),
     ],
-    ids=["database down", "no answer", "not json"],
+    ids=["database down", "no answer", "not json", "database not ok", "database not said"],
 )
 def test_a_live_stack_that_cannot_say_its_revision_stops_the_facts(fetch):
     # Guessing would skip migrations, or miss a contract migration in the Change Freeze.

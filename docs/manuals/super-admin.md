@@ -172,7 +172,7 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 **If something goes wrong**
 
 - *The comment says there is nothing to roll back to*: this was the first Release (or the same one again); ask Claude to fix forward.
-- *Stopped because checks didn't pass on the old commit*: it can be forced only on your "force prod".
+- *Stopped because checks didn't pass on the old commit*: it can be forced only on your "force prod". (Checks that simply didn't exist yet when the old version was built don't stop a rollback while that version's image is still kept; the run summary lists them as "Waived".)
 - *The rollback is red too*: the problem is probably not the code. Ask Claude to read both runs (RUNBOOK, "Roll back a bad release", has the details).
 
 ## Forcing a deploy ("force prod")

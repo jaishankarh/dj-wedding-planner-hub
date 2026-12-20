@@ -17,7 +17,9 @@ production role can be had (ADR-020):
 
 JSON goes to stdout; tofu's own output goes to stderr. Exit 0 with facts, 2 with
 {"error": …} on stderr when a fact can't be known: a live stack whose /api/health
-doesn't give its schema revision stops the deploy rather than guess.
+doesn't give its schema revision stops the deploy rather than guess, unless it says its
+database answered (`database: ok`) with no revision: an empty, never-migrated database.
+
 Details: docs/developer/features/deploys.md.
 """
 
@@ -63,13 +65,17 @@ def live_facts(chain: list[dict], commit: str, *, cloud: Cloud, outputs: dict, f
         revision, previous = None, None  # no stack yet: the first production deploy
     else:
         status, body = fetch(f"{url.rstrip('/')}/api/health")
-        if status != 200 or not isinstance(body, dict) or not body.get("schema_revision"):
+        answered = status == 200 and isinstance(body, dict)
+        # The database answered but was never migrated (e.g. the first deploy failed before
+        # `migrate`): an empty database, so every migration is pending.
+        empty = answered and body.get("database") == "ok" and not body.get("schema_revision")
+        if not answered or not (body.get("schema_revision") or empty):
             why = "no answer" if status is None else f"HTTP {status}"
             raise FactsError(
                 f"production's /api/health gave no schema revision ({why}): the deploy can't tell which "
                 "migrations are pending. Bring the database back first (RUNBOOK)."
             )
-        revision, previous = body["schema_revision"], body.get("release") or None
+        revision, previous = body.get("schema_revision") or None, body.get("release") or None
     return {"production_image_exists": image_exists, **facts_from_chain(chain, revision), "previous_release": previous}
 
 

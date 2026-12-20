@@ -5,6 +5,11 @@
         {"action": "skip", "reason"} when URL is empty (no production stack yet), else
         {"action": "check", "release", "schema_revision"}. Exit 2 with {"error"} on stderr when
         production doesn't name a production Release: never guess. --summary appends a note.
+    wedding-release-compat inspect --release-dir DIR [--release SHA] [--summary FILE]
+        Can the Release checked out in DIR be checked? Prints {"action": "check"}, or
+        {"action": "skip", "reason"} when it predates #110 (no `wedding-release-compat` of
+        its own to smoke with): nothing can be checked until production runs #110 or later,
+        so the check passes with a note. Exit 2 with {"error"} when DIR isn't a checkout.
     wedding-release-compat migrate
         This checkout's migrations onto DATABASE_URL; exit 1 if the database's revision is
         unknown here (the branch lacks production's migrations: merge main).
@@ -13,7 +18,7 @@
         (APP_ENV=dev, seed data): health, sign in as the Super Admin, every parameterless GET
         route, sign out. One `ok`/`FAIL` line per check; exit 0 or 1.
 
-scripts/dev/release-compat.sh runs migrate and smoke in order. Details:
+scripts/dev/release-compat.sh runs inspect, migrate and smoke in order. Details:
 docs/developer/features/deploys.md (Migration compatibility).
 """
 
@@ -23,6 +28,8 @@ import argparse
 import json
 import re
 import sys
+import tomllib
+from pathlib import Path
 from typing import Callable
 
 from .deploy_production_facts import fetch_json
@@ -55,6 +62,23 @@ def find_release(base_url: str | None, fetch: Fetch) -> dict:
     if not isinstance(release, str) or not COMMIT.fullmatch(release):
         raise CompatError(f"{url} names release {release!r}, which is not a commit ({VARIABLE}).")
     return {"action": "check", "release": release, "schema_revision": body.get("schema_revision")}
+
+
+def inspect_release(release_dir: str, release: str = "") -> dict:
+    """Check the Release in release_dir, or skip it when it has no smoke of its own (before #110)."""
+    pyproject = Path(release_dir) / "api" / "pyproject.toml"
+    try:
+        scripts = tomllib.loads(pyproject.read_text()).get("project", {}).get("scripts", {})
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise CompatError(f"{pyproject} can't be read ({type(error).__name__}): is {release_dir} a checkout of the Release?") from None
+    if "wedding-release-compat" in scripts:
+        return {"action": "check"}
+    name = f"`{release[:7]}`" if release else "the Release in production"
+    return {
+        "action": "skip",
+        "reason": f"{name} predates #110 (it has no release-compat smoke of its own), so nothing can be "
+        "checked until production runs #110 or later",
+    }
 
 
 # --- smoke: run inside the Release's checkout, so these are the Release's own requests ---
@@ -143,22 +167,36 @@ def _migrate_main() -> int:
     return OK if code == 0 else FAILED
 
 
-def _find_main(base_url: str, summary: str | None) -> int:
-    def note(text: str) -> None:
-        if summary:
-            with open(summary, "a") as handle:
-                handle.write(f"### release-compat\n\n{text}\n")
+def _note(summary: str | None, text: str) -> None:
+    if summary:
+        with open(summary, "a") as handle:
+            handle.write(f"### release-compat\n\n{text}\n")
 
+
+def _inspect_main(release_dir: str, release: str, summary: str | None) -> int:
     try:
-        decision = find_release(base_url, fetch_json)
+        decision = inspect_release(release_dir, release)
     except CompatError as error:
-        note(f"**Failed:** {error}")
+        _note(summary, f"**Failed:** {error}")
         print(json.dumps({"error": str(error)}), file=sys.stderr)
         return INVALID
     if decision["action"] == "skip":
-        note(f"Passed without checking: {decision['reason']}.")
+        _note(summary, f"Passed without checking: {decision['reason']}.")
+    print(json.dumps(decision))
+    return OK
+
+
+def _find_main(base_url: str, summary: str | None) -> int:
+    try:
+        decision = find_release(base_url, fetch_json)
+    except CompatError as error:
+        _note(summary, f"**Failed:** {error}")
+        print(json.dumps({"error": str(error)}), file=sys.stderr)
+        return INVALID
+    if decision["action"] == "skip":
+        _note(summary, f"Passed without checking: {decision['reason']}.")
     else:
-        note(f"Checking production's Release `{decision['release']}` against this commit's schema.")
+        _note(summary, f"Checking production's Release `{decision['release']}` against this commit's schema.")
     print(json.dumps(decision))
     return OK
 
@@ -169,6 +207,10 @@ def main(argv: list[str] | None = None) -> int:
     find = commands.add_parser("find", help="the Release in production, from its /api/health")
     find.add_argument("--base-url", default="", help=f"production's address (the {VARIABLE} repository variable)")
     find.add_argument("--summary", help="append a note for the job summary to this file ($GITHUB_STEP_SUMMARY)")
+    inspect = commands.add_parser("inspect", help="whether the Release checked out in a directory can be checked")
+    inspect.add_argument("--release-dir", required=True, help="a checkout of the Release")
+    inspect.add_argument("--release", default="", help="the Release's commit, for the note")
+    inspect.add_argument("--summary", help="append a note for the job summary to this file ($GITHUB_STEP_SUMMARY)")
     commands.add_parser("migrate", help="this checkout's migrations onto DATABASE_URL (the candidate schema)")
     commands.add_parser("smoke", help="the Release's smoke against DATABASE_URL (APP_ENV=dev)")
     args = parser.parse_args(argv)
@@ -176,6 +218,8 @@ def main(argv: list[str] | None = None) -> int:
         return _smoke_main()
     if args.command == "migrate":
         return _migrate_main()
+    if args.command == "inspect":
+        return _inspect_main(args.release_dir, args.release, args.summary)
     if args.command == "find":
         return _find_main(args.base_url, args.summary)
     return INVALID

@@ -175,7 +175,7 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 - *Stopped: "required checks did not pass: …"*: fix those checks on `main` first. Only if guests are blocked and the failures are unrelated to the fix: [Forced deploy](#forced-deploy-checks-failing-fix-is-urgent).
 - *Stopped: "Change Freeze since …: contract migration … can't ship"*: see [Change freeze](#change-freeze). Forcing doesn't help.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
-- *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable. Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
+- *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable (a reachable database that was never migrated doesn't stop it: every migration is pending). Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
 - *A step fails* (`FAIL <step>: <why>`): the run is red. The old Release keeps running unless the failure came at `switch-api` or after (`publish-web`, `smoke`); then the log comment has a ready-to-run **Roll back?** section. Fix forward, or [roll back](#roll-back-a-bad-release).
 - *After the first production deploy*: set the repository variable `PRODUCTION_BASE_URL` to production's address (GitHub → Settings → Secrets and variables → Actions → Variables), so CI's `release-compat` check starts protecting the live Release; until then it passes saying "no production stack yet". If `release-compat` fails on a pull request, see [troubleshooting](developer/troubleshooting.md#ci-release-compat-fails).
 - *The deploy-log step fails with "DEPLOY_LOG_ISSUE is not set"*: set the repository variable to the Production deploy log issue's number (#71). The comment is in that run's summary; paste it onto the issue by hand.
@@ -200,7 +200,7 @@ Rolling back is a [Deploy production](#deploy-production) run with an earlier co
 **If something goes wrong**
 
 - *Stopped: "production deploys only from a commit on main"*: the commit isn't on `main` (e.g. a branch commit). Pick one from the log.
-- *Stopped: "required checks did not pass"*: the old commit's checks are missing or failed (e.g. too old for its check results to be kept). Only with the builder's "force prod", tick **force**.
+- *Stopped: "required checks did not pass"*: the old commit's checks failed, or are missing and its production image no longer exists. Checks that are only missing because they were added after that commit (`docs-build`, `api-image`, `release-compat`) don't stop a rollback while the old Release's production image still exists: the run summary lists them as **Waived** and the run is not FORCED. Otherwise, only with the builder's "force prod", tick **force**.
 - *The log comment says there is nothing to roll back to*: it was the first Release, or the same commit was redeployed. Fix forward.
 - *The rollback's smoke check fails too*: the fault is probably outside the code (database, AWS, CloudFront): [read the logs](#something-is-failing-read-the-logs) and [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 
@@ -214,12 +214,12 @@ What happens:
 
 1. The checks still run and are all listed in the run summary. Failed or missing required checks don't stop the plan; it goes **FORCED**.
 2. The Production deploy log comment says **Deployed to production (FORCED)**, who asked and which checks were bypassed, mentioning the Tech Deputies.
-3. An issue **Fix checks bypassed on `<date>`** (label `forced-deploy`) is opened, assigned to the Tech Deputies, listing the failed checks and the run link.
+3. An issue **Fix checks bypassed on `<date>`** (label `forced-deploy`) is opened, mentioning the Tech Deputies, listing the failed checks and the run link, and then assigned to them.
 4. Fix the checks on `main` the same day. The first CI run on `main` where every required check passes closes that issue by itself, with a comment linking the run (Deploy to staging's `close-forced-deploy-issues` job).
 
 Forcing never overrides the Change Freeze or the rule that only commits on `main` deploy; such a run stops and is not FORCED. Forcing with every check passing is a normal deploy (not FORCED, no issue).
 
-**If something goes wrong:** *no issue appeared after a FORCED run*: read the run's "Open the forced-deploy issue" step; if GitHub refused the label, create the `forced-deploy` label once by hand (Issues → Labels) and open the issue by hand from the run. *The issue stays open*: some required check is still not green on `main`; it closes after the next fully green run.
+**If something goes wrong:** *no issue appeared after a FORCED run*: read the run's "Open the forced-deploy issue" step; if GitHub refused the label, create the `forced-deploy` label once by hand (Issues → Labels) and open the issue by hand from the run. *The issue has no assignees*: a `TECH_DEPUTIES` handle can't be assigned (misspelt, or not a collaborator); the step's warning names it. Fix the variable and assign by hand ([troubleshooting](developer/troubleshooting.md#a-forced-deploy-issue-has-no-assignees)). *The issue stays open*: some required check is still not green on `main`; it closes after the next fully green run.
 
 ## Infrastructure changes
 

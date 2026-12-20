@@ -23,10 +23,11 @@ done
 RELEASE_DIR="$(cd "$RELEASE_DIR" && pwd)"
 RELEASE_SHA="${RELEASE_SHA:-$(git -C "$RELEASE_DIR" rev-parse HEAD)}"
 
-if ! grep -q '^wedding-release-compat' "$RELEASE_DIR/api/pyproject.toml"; then
-  echo "FAIL: Release $RELEASE_SHA has no wedding-release-compat smoke (it predates #110); it can't be checked" >&2
-  exit 1
-fi
+# A Release from before #110 has no smoke of its own: the check passes with a note.
+DECISION="$("$UV" run --frozen --project "$REPO/api" wedding-release-compat inspect \
+  --release-dir "$RELEASE_DIR" --release "$RELEASE_SHA" --summary "${GITHUB_STEP_SUMMARY:-}")"
+echo "$DECISION"
+case "$DECISION" in *'"skip"'*) exit 0 ;; esac
 
 if [ -z "${RELEASE_COMPAT_ADMIN_URL:-}" ]; then
   "$REPO/scripts/dev/pg.sh" start >/dev/null

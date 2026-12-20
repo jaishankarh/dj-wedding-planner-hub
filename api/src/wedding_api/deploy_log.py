@@ -75,9 +75,16 @@ def _result(plan: dict | None, facts_result: str, deploy_result: str, failed_ste
     if plan.get("decision") != "go":
         asked = ["force was asked for; a stopped plan is never forced"] if (plan.get("request") or {}).get("force") else []
         return "Stopped by the Deploy Plan", list(plan.get("reasons") or []) + asked
-    # A Forced Deploy (#108): the plan went past failed or missing required checks.
+    # A Forced Deploy (#108): the plan went past failed or missing required checks. Missing
+    # checks waived for a commit already built for production (#109) are not bypassed.
     forced = " (FORCED)" if plan.get("forced") else ""
-    bypassed = [f"required checks bypassed: {', '.join(plan.get('failed_checks') or [])}"] if forced else []
+    waived = plan.get("waived_checks") or []
+    unwaived = [name for name in plan.get("failed_checks") or [] if name not in waived]
+    bypassed = [f"required checks bypassed: {', '.join(unwaived)}"] if forced else []
+    if waived:
+        bypassed.append(
+            f"required checks waived (never ran for this commit; its production image exists): {', '.join(waived)}"
+        )
     if deploy_result == "success":
         return f"Deployed to production{forced}", bypassed + [f"steps: {', '.join(plan.get('steps') or [])}"]
     if deploy_result == "cancelled":

@@ -248,7 +248,7 @@ jobs:
           printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
           uv run --frozen wedding-deploy-forced open --plan "$RUNNER_TEMP/plan.json" --today "$(TZ=Asia/Kolkata date +%F)" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES"
+            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES" | tee -a "$GITHUB_STEP_SUMMARY"
 
   docs:
     name: publish-docs-production

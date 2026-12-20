@@ -260,3 +260,20 @@ def test_the_command_takes_the_failed_step(tmp_path, capsys):
 
     assert code == 0
     assert f'"inputs[commit]={PREVIOUS}"' in capsys.readouterr().out
+
+
+# A commit already built for production (e.g. a rollback) has missing checks waived, not forced.
+def test_a_deploy_with_waived_checks_names_them_and_is_not_forced():
+    text = render(go_plan(failed_checks=["release-compat"], waived_checks=["release-compat"]))
+
+    assert "FORCED" not in text
+    assert "required checks waived (never ran for this commit; its production image exists): release-compat" in text
+
+
+def test_a_forced_deploy_names_only_the_checks_it_bypassed_not_the_waived_ones():
+    plan = go_plan(forced=True, failed_checks=["api-tests", "release-compat"], waived_checks=["release-compat"])
+
+    text = render(plan)
+
+    assert "required checks bypassed: api-tests" in text
+    assert "bypassed: api-tests, release-compat" not in text

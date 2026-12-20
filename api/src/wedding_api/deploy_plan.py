@@ -62,6 +62,11 @@ def plan(request: dict, facts: dict) -> dict:
     # Production never uses anything a staging run built; an existing production
     # image (immutable tag) for this commit is reused, e.g. for a rollback.
     reuse_image = kind == PRODUCTION and facts["production_image_exists"] is True
+    # That image means this exact commit was built for production and let through its gate
+    # once, so required checks added since (they never ran for it) are waived; a check that
+    # ran and failed still stops it (#109 rollbacks to commits before #105 or #110).
+    waived = [name for name in failed if checks[name] == "missing"] if reuse_image else []
+    blocking = [name for name in failed if name not in waived]
 
     reasons: list[str] = []
     forced = False
@@ -70,11 +75,11 @@ def plan(request: dict, facts: dict) -> dict:
             reasons.append(f"Deploy production runs only from main, not {facts['workflow_ref']}")
         if facts["commit_on_main"] is not True:
             reasons.append("production deploys only from a commit on main")
-        if failed:
+        if blocking:
             if force:
                 forced = True
             else:
-                reasons.append(f"required checks did not pass: {', '.join(failed)}")
+                reasons.append(f"required checks did not pass: {', '.join(blocking)}")
         # Applies even when forced. A rollback runs no migrations, so none can block it.
         freeze_from = facts.get("change_freeze_from") or None
         if freeze_from and not rollback and date.fromisoformat(facts["today"]) >= date.fromisoformat(freeze_from):
@@ -99,6 +104,7 @@ def plan(request: dict, facts: dict) -> dict:
         "reasons": reasons,
         "forced": forced,
         "failed_checks": failed,
+        "waived_checks": waived,
         "checks": checks,
         "environment": PRODUCTION if kind == PRODUCTION else "staging",
         "rollback": rollback,
@@ -120,8 +126,16 @@ def summary(result: dict) -> str:
         f"**{decision}**" + (" (FORCED: required checks bypassed)" if result["forced"] else ""),
     ]
     lines += [f"- {reason}" for reason in result["reasons"]]
-    if result["decision"] == "go" and result["failed_checks"] and not result["forced"]:
-        lines += ["", f"Goes anyway; these checks did not pass: {', '.join(result['failed_checks'])}"]
+    waived = result.get("waived_checks") or []
+    if waived and result["decision"] == "go":
+        lines += [
+            "",
+            f"Waived: {', '.join(waived)} never ran for this commit; its production image exists, "
+            "so production's gate already let it through once.",
+        ]
+    unwaived = [name for name in result["failed_checks"] if name not in waived]
+    if result["decision"] == "go" and unwaived and not result["forced"]:
+        lines += ["", f"Goes anyway; these checks did not pass: {', '.join(unwaived)}"]
     lines += ["", "| Check | Result |", "| :-- | :-- |"]
     for name, outcome in result["checks"].items():
         lines.append(f"| `{name}` | {outcome if outcome == 'pass' else f'**{outcome}**'} |")

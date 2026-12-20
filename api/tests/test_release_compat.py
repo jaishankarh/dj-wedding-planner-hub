@@ -151,3 +151,43 @@ def test_find_fails_by_name_when_production_does_not_say_its_release(tmp_path, c
     assert code == 2
     assert "no answer" in json.loads(capsys.readouterr().err)["error"]
     assert "no answer" in summary.read_text()
+
+
+# --- a Release from before #110 has no smoke: nothing to check until production runs #110 ---
+
+
+def release_checkout(tmp_path, scripts):
+    (tmp_path / "api").mkdir(parents=True)
+    lines = "\n".join(f'{name} = "wedding_api.x:main"' for name in scripts)
+    (tmp_path / "api" / "pyproject.toml").write_text(f'[project]\nname = "wedding-api"\n\n[project.scripts]\n{lines}\n')
+    return tmp_path
+
+
+def test_a_release_with_its_own_smoke_is_checked(tmp_path, capsys):
+    release = release_checkout(tmp_path, ["wedding-ops", "wedding-release-compat"])
+
+    code = release_compat.main(["inspect", "--release-dir", str(release), "--release", SHA])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["action"] == "check"
+
+
+def test_a_release_that_predates_the_check_passes_without_checking_and_says_why(tmp_path, capsys):
+    release = release_checkout(tmp_path / "release", ["wedding-ops"])
+    summary = tmp_path / "summary.md"
+
+    code = release_compat.main(["inspect", "--release-dir", str(release), "--release", SHA, "--summary", str(summary)])
+
+    assert code == 0
+    decision = json.loads(capsys.readouterr().out)
+    assert decision["action"] == "skip"
+    assert "predates #110" in decision["reason"]
+    assert "Passed without checking" in summary.read_text()
+    assert SHA[:7] in summary.read_text()
+
+
+def test_a_release_dir_that_is_not_a_checkout_fails(tmp_path, capsys):
+    code = release_compat.main(["inspect", "--release-dir", str(tmp_path), "--release", SHA])
+
+    assert code == 2
+    assert "pyproject" in json.loads(capsys.readouterr().err)["error"]

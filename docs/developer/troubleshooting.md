@@ -61,7 +61,27 @@ Other failures:
 | `… gave no answer` / `HTTP …, not the API's health` | `PRODUCTION_BASE_URL` is wrong, or production is down (RUNBOOK). The check never guesses a Release. |
 | `… is 'staging', not production` | `PRODUCTION_BASE_URL` points at staging: set it to production's address. |
 | `… gave no release` / `… which is not a commit` | Production's `/api/health` doesn't name a commit: it isn't a deployed Release. Check what is serving production. |
-| `Release … has no wedding-release-compat smoke` | The Release predates #110 and can't be checked. |
+| `Passed without checking: … predates #110` (job summary, job green) | Production runs a Release from before #110, which has no smoke of its own. Nothing to fix: the check starts protecting production once a Release from #110 on is deployed. (**Fixed:** before, this failed every pull request with `has no wedding-release-compat smoke`.) |
+
+## Deploy production stops at the live facts
+
+**What you see:** "Gather facts (the live production stack)" fails with `production's /api/health gave no schema revision (…)`.
+
+**Why:** the deploy can't tell which migrations are pending, and won't guess: production's `/api/health` gave no answer, not HTTP 200 (503 = the database is unreachable), or no `database: ok`.
+
+**How to fix:** bring production's database back first ([RUNBOOK → read the logs](../RUNBOOK.md#something-is-failing-read-the-logs)), then run Deploy production again.
+
+**Fixed (#109 review):** a database that answers but was never migrated (`database: ok`, `schema_revision: null`, e.g. the first deploy failed before `migrate`) used to stop here for good. It now counts as empty: every migration is pending and the deploy migrates it. See [deploys](features/deploys.md#production-facts).
+
+## A forced-deploy issue has no assignees
+
+**What you see:** a FORCED run opened **Fix checks bypassed on `<date>`**, but nobody is assigned; the "Open the forced-deploy issue" step (and the run summary) says `warning: GitHub refused assigning …: HTTP 422 …; the issue is open and mentions them`.
+
+**Why:** a handle in the `TECH_DEPUTIES` repository variable isn't a GitHub login that can be assigned here (misspelt, or not a collaborator). GitHub refuses the whole assignment.
+
+**How to fix:** correct `TECH_DEPUTIES` (Settings → Secrets and variables → Actions → Variables) and assign the issue by hand. The issue's body already @-mentions every deputy, so they were notified.
+
+**Fixed (#108 review):** the issue used to be created with its assignees in one call, so a single bad handle (422) meant no issue at all. It is now created first and assigned separately. See [deploys](features/deploys.md#the-forced-deploy-and-its-issue).
 
 ## Deploy branch to staging can't be started (not listed, or the dispatch answers 404)
 
