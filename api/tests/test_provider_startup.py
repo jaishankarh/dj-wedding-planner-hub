@@ -161,3 +161,47 @@ def test_before_the_google_setup_the_api_starts_and_every_translation_waits(app_
 
     with pytest.raises(ProviderError, match="not set up yet"):
         translator.translate(["Attending"], "kn")
+
+
+# ---- The Gmail account (Spec 4.5, #188) -----------------------------------------------------------
+
+GMAIL_PARAMETER = "/wedding/staging/gmail/refresh-token"
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+@pytest.mark.parametrize(
+    ("given", "missing"),
+    [({"google_oauth_client_id": "id.apps.googleusercontent.com"}, "GOOGLE_OAUTH_CLIENT_SECRET"), ({"google_oauth_client_secret": "s3cret"}, "GOOGLE_OAUTH_CLIENT_ID")],
+)
+def test_startup_refuses_a_half_configured_gmail(app_env, ssm, environment, given, missing):
+    app_env(app_env=environment, **AWS_SETTINGS, gmail_refresh_token_parameter=GMAIL_PARAMETER, **given)
+
+    with pytest.raises(ProviderConfigError, match=f"Gmail is half configured: {missing} is missing") as refused:
+        create_app()
+    assert "s3cret" not in str(refused.value)
+
+
+def test_startup_refuses_a_gmail_client_without_the_parameter_for_its_refresh_token(app_env, ssm):
+    app_env(app_env="staging", **AWS_SETTINGS, google_oauth_client_id="id", google_oauth_client_secret="s3cret")
+
+    with pytest.raises(ProviderConfigError, match="GMAIL_REFRESH_TOKEN_PARAMETER"):
+        create_app()
+
+
+def test_startup_without_any_gmail_setting_has_no_gmail_account(app_env, ssm):
+    app_env(app_env="staging", **AWS_SETTINGS)
+
+    app = create_app()
+
+    assert app.state.providers.gmail_email is None and app.state.providers.gmail_oauth is None
+
+
+def test_a_fully_configured_gmail_builds_the_adapter_behind_the_staging_guard(app_env, ssm):
+    from wedding_api.providers.staging_guard import AllowListEmailSender
+
+    app_env(app_env="staging", **AWS_SETTINGS, google_oauth_client_id="id", google_oauth_client_secret="s3cret", gmail_refresh_token_parameter=GMAIL_PARAMETER)
+
+    providers = create_app().state.providers
+
+    assert isinstance(providers.gmail_email, AllowListEmailSender)
+    assert providers.gmail_oauth is not None and providers.gmail_tokens is not None

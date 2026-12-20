@@ -2,7 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { leaveFor } from "./redirect";
 import { sent } from "./test-calls";
+
+vi.mock("./redirect", () => ({ leaveFor: vi.fn() }));
 
 type Route = { status?: number; body?: unknown };
 
@@ -132,5 +135,73 @@ describe("Settings → Email", () => {
     render(<App />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("queue is held");
+  });
+
+  it("connects Gmail by sending the address and going to Google's page", async () => {
+    const calls = serve({
+      ...config,
+      "/api/settings/sending-account": { body: NOT_CONNECTED },
+      "/api/settings/sending-account/gmail/connect": { body: { authorization_url: "https://accounts.example/auth?x=1" } },
+    });
+    render(<App />);
+
+    await userEvent.type(await screen.findByLabelText("Gmail address to connect"), "wedding.dev@gmail.invalid");
+    await userEvent.click(screen.getByRole("button", { name: "Connect Gmail" }));
+
+    const post = await sent(calls, (c) => c.path.endsWith("/gmail/connect"));
+    expect(JSON.parse(String(post.init?.body))).toEqual({ address: "wedding.dev@gmail.invalid" });
+    expect(leaveFor).toHaveBeenCalledWith("https://accounts.example/auth?x=1");
+  });
+
+  it("says plainly when Gmail can't be connected on this stack", async () => {
+    serve({
+      ...config,
+      "/api/settings/sending-account": { body: NOT_CONNECTED },
+      "/api/settings/sending-account/gmail/connect": { status: 409, body: { error: "gmail_not_configured" } },
+    });
+    render(<App />);
+
+    await userEvent.type(await screen.findByLabelText("Gmail address to connect"), "a@gmail.com");
+    await userEvent.click(screen.getByRole("button", { name: "Connect Gmail" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("hasn't been done for this stack");
+  });
+
+  it("shows what Google's return said, and then drops it from the address", async () => {
+    window.history.replaceState(null, "", "/settings/email?gmail=denied");
+    serve({ ...config, "/api/settings/sending-account": { body: NOT_CONNECTED } });
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("didn't give Google permission");
+    expect(window.location.search).toBe("");
+  });
+
+  it("disconnects Gmail and says email goes out from the Wedding domain", async () => {
+    let now: unknown = { ...CONNECTED, account: "gmail" };
+    const calls = serve({
+      ...config,
+      "/api/settings/sending-account": () => ({ body: now }),
+      "/api/settings/sending-account/gmail": () => {
+        now = NOT_CONNECTED;
+        return { body: NOT_CONNECTED };
+      },
+    });
+    render(<App />);
+
+    expect(await screen.findByTestId("gmail-caveat")).toHaveTextContent("no delivery or bounce status");
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect Gmail" }));
+
+    await sent(calls, (c) => c.init?.method === "DELETE");
+    expect(await screen.findByRole("status")).toHaveTextContent("Wedding domain");
+    expect(screen.getByTestId("readiness-gmail")).toHaveTextContent("Not connected");
+  });
+
+  it("shows a refused grant on Gmail and offers to reconnect", async () => {
+    const refused = { ...CONNECTED, accounts: [CONNECTED.accounts[0], { ...CONNECTED.accounts[1], ready: false, state: "grant_refused" }] };
+    serve({ ...config, "/api/settings/sending-account": { body: refused } });
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Google refused the grant");
+    expect(screen.getByRole("button", { name: "Reconnect Gmail" })).toBeDisabled();
   });
 });

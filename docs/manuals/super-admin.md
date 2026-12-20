@@ -556,7 +556,7 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 **Steps**
 
 1. On the home screen tap **Settings**, then **Email: the Sending Account**.
-2. Each account shows whether it is **ready**. The Wedding domain is ready once the wedding's domain is set up. The Gmail account is **Not connected** until it is connected (connecting Gmail arrives in a later update), and until then its button stays greyed out.
+2. Each account shows whether it is **ready**. The Wedding domain is ready once the wedding's domain is set up. The Gmail account is **Not connected** until it is connected (connect it as below), and until then its button stays greyed out.
 3. Tap **Use the …** on the account you want. It says **In use** from then on.
 4. A change applies only to emails sent after it. Emails already sent are not touched, and each email is kept on record with the Sending Account that sent it.
 5. Every change is in the **Settings history** at the bottom of Settings: who, from which account to which, and when.
@@ -567,6 +567,28 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *"The Gmail account isn't connected, so it can't be chosen yet."*: nothing was changed. Connect it first.
 - *A sign-in code doesn't arrive after a switch*: the account you chose may not be set up to send from this stack. Switch back to the other account, then ask the builder or a Tech Deputy to check the logs ([Reading the logs from your phone](#reading-the-logs-from-your-phone)); the lines name the Sending Account and a code such as `account_not_ready`, never an address.
 - *On staging*: only the family mailbox gets email, and the subject starts with **[TEST]**, whichever account is chosen.
+
+### Connecting and disconnecting the Gmail account
+
+**What it's for:** letting the app send email from a Gmail address, for example before the wedding domain's email is ready.
+
+**Who can do it:** only you.
+
+**Before you start:** use a Gmail account made just for the wedding, with **2-Step Verification** turned on, not your personal one. The app asks Google only for the send-only permission ("send email on your behalf"): it can never read the inbox. Replies land in that Gmail inbox, and there is no delivery or bounce status.
+
+**Steps**
+
+1. **Settings → Email**, on the Gmail account, type the Gmail address and tap **Connect Gmail**.
+2. Sign in on Google's own page (the app never sees your password) and allow "send email". You come back to Settings, which says **Gmail is connected**.
+3. Tap **Use the Gmail account** to send from it. While it is in use, Settings says there is no delivery or bounce status and replies land in that inbox.
+4. To stop, tap **Disconnect Gmail**. If Gmail was in use, email goes back to the Wedding domain. You can also remove the app in your Google account's security settings at any time.
+
+**If something goes wrong**
+
+- *"You didn't give Google permission"*: you tapped Cancel on Google's page; nothing changed. Connect again.
+- *"That connection attempt expired or wasn't started here"*: start **Connect Gmail** again (each attempt works once, for ten minutes).
+- *"Gmail can't be connected here yet"*: the builder still has to set up the Google sign-in for this stack ([getting started](../developer/getting-started.md#gmail-oauth-client)).
+- *"Google refused the grant"* on the Gmail account: Google no longer lets the app send. Waiting emails are kept; sign-in codes go from the Wedding domain meanwhile. Type the address and tap **Reconnect Gmail**; if it keeps happening, see "Gmail grant refused" in the [Runbook](../RUNBOOK.md#gmail-grant-refused).
 
 ### The daily budget and the email queue
 

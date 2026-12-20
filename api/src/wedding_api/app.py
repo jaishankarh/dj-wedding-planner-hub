@@ -62,7 +62,10 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.state.access = Access(engine) if engine is not None else None
     # The only holder of the email senders: everything the app emails goes through `sending.submit`.
     sending = (
-        SendingAccount(engine, {"wedding_domain": providers.email, "gmail": providers.gmail_email}, clock, settings.app_origin)
+        SendingAccount(
+            engine, {"wedding_domain": providers.email, "gmail": providers.gmail_email}, clock, settings.app_origin,
+            oauth=providers.gmail_oauth, tokens=providers.gmail_tokens,
+        )
         if engine is not None else None
     )
     api.state.sending_account = sending

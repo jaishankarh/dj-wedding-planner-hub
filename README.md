@@ -27,6 +27,7 @@ flowchart LR
     R53["Route 53<br/>thedjwedding.com DNS<br/>(registered at GoDaddy)"]
     ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
+    GMAIL["Gmail API<br/>the wedding Gmail address, send-only grant<br/>refresh token in SSM"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
@@ -60,6 +61,8 @@ flowchart LR
   JOBS -->|"warm ping every 5 min in a Hot Period"| API
   API --> SES
   JOBS --> SES
+  API -. "Gmail Sending Account" .-> GMAIL
+  JOBS -. "queued email on Gmail" .-> GMAIL
   SES --> INB --> DB
   API --> BR
   API --> GM

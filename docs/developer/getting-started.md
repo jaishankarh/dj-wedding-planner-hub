@@ -231,6 +231,27 @@ Guest pages and messages are machine-translated into Kannada, Tamil and Hindi by
 
 Once the project id is a real one, the API **refuses to start** without `google-translation-key` (or with a value that isn't a service account JSON key), naming the setting, never the value. Dev never calls Google: it uses the fake translator.
 
+### Gmail OAuth client
+
+Only when the Gmail account is to be a Sending Account (Spec 4.5, ADR-029; optional, the Wedding domain works without it). A human step ([#194](https://github.com/jaishankarh/dj-wedding-planner-hub/issues/194)); the code never creates it.
+
+1. In the Google Cloud console (a project of your own; the Translation one works), **APIs & Services → Library → Gmail API → Enable.**
+2. **OAuth consent screen:** External, app name "Wedding planner", the Super Admin's address as test user (Testing mode is enough for one wedding; add the wedding Gmail address as a test user too). Scope: `https://www.googleapis.com/auth/gmail.send` only.
+3. **Credentials → Create credentials → OAuth client ID → Web application.** Authorised redirect URI, one per Environment: `https://<app origin>/api/settings/sending-account/gmail/callback` (staging: `https://staging.<domain>/...`).
+4. In SSM Parameter Store (Mumbai), for each Environment:
+
+    | Parameter | Type | Value |
+    | :-- | :-- | :-- |
+    | `/wedding/<env>/google-oauth-client-id` | String | the client id |
+    | `/wedding/<env>/google-oauth-client-secret` | **SecureString** | the client secret |
+    | `/wedding/<env>/ops/google-oauth-client-id` | String | the same client id |
+    | `/wedding/<env>/ops/google-oauth-client-secret` | **SecureString** | the same client secret |
+
+    The ops function runs the queue worker, so it needs both copies. Both parameters or neither: the API **refuses to start** with one of them (naming the setting, never the value). Never enter the refresh token: Connect Gmail on Settings → Email writes it (`/wedding/<env>/gmail/refresh-token`).
+5. Open Settings → Email as the Super Admin, type the wedding Gmail address and tap **Connect Gmail**. A Testing-mode grant expires after 7 days (`invalid_grant`): publish the consent screen to Production (no verification is needed for a send-only app used by one account) before relying on it, or reconnect weekly.
+
+Dev never calls Google: `GET /api/dev/google/authorize` is a fake consent screen and `fake-gmail` the sender.
+
 ### Repository variables
 
 GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.

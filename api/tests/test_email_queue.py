@@ -11,7 +11,7 @@ import pytest
 import sqlalchemy as sa
 
 from conftest import query, role_url
-from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
+from staff_harness import client, clock, connect_gmail, dev_db, make_client, outbox, refuse_gmail_grant, sign_in_as  # noqa: F401
 from wedding_api import email_queue, logs, ops, ops_lambda
 from wedding_api.db import create_engine
 from wedding_api.sending_account import MessageRef, PlainMessage, SendingAccount, register_renderer
@@ -38,12 +38,9 @@ def boss(make_client):
 @pytest.fixture
 def sending(dev_db, tmp_path):
     """The Sending Account as the API builds it (the app role), with the fake senders the app uses."""
-    from wedding_api.providers.fake import GMAIL_FAKE_ADDRESS, FakeEmailSender
+    from wedding_api.providers.fake import FakeEmailSender, FakeGmailSender
 
-    senders = {
-        "wedding_domain": FakeEmailSender(tmp_path / "fakes"),
-        "gmail": FakeEmailSender(tmp_path / "fakes", provider="fake-gmail", from_address=GMAIL_FAKE_ADDRESS),
-    }
+    senders = {"wedding_domain": FakeEmailSender(tmp_path / "fakes"), "gmail": FakeGmailSender(tmp_path / "fakes")}
     return SendingAccount(create_engine(role_url(dev_db, "wedding_app")), senders)
 
 
@@ -82,7 +79,10 @@ def set_budget(boss, value):
 
 
 def gmail(boss, state="connected"):
-    assert boss.post("/api/dev/gmail-connection", json={"state": state}).status_code == 200
+    if state == "grant_refused":
+        refuse_gmail_grant(boss)  # the worker's next Gmail send is refused, which marks the connection and holds the queue
+    else:
+        connect_gmail(boss)
 
 
 # ---- What is stored: a reference, never a body or a token --------------------------------------

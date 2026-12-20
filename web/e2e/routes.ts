@@ -21,12 +21,14 @@ export type Route =
       thenClick?: string[];
       link?: { household: string; guest?: string };
       fail?: boolean;
+      gmail?: "not_connected" | "connected" | "grant_refused";
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
+// `gmail` first puts Settings → Email's Gmail account in that state through the real Connect flow against the fake Google (signedIn only).
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
@@ -77,7 +79,10 @@ export const routes: Record<string, Route> = {
   "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued
   settings: { path: "/settings", signedIn: true },
-  "settings-email": { path: "/settings/email", signedIn: true }, // with the daily budget and the Email Queue summary (#189)
+  "settings-email": { path: "/settings/email", signedIn: true, gmail: "not_connected" }, // with the daily budget and the Email Queue summary (#189)
+  // Spec 4.5 (#188): Connect Gmail. Connected (not in use), and a refused grant (Gmail chosen, Google revoked it).
+  "settings-email-connected": { path: "/settings/email", signedIn: true, gmail: "connected" },
+  "settings-email-grant-refused": { path: "/settings/email", signedIn: true, gmail: "grant_refused" },
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
   "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
   "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },

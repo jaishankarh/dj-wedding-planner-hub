@@ -274,12 +274,23 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
 5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
 
+## Gmail grant refused
+
+**You see:** Settings → Email says "Google refused the grant" on the Gmail account (and "the queue is held"), the Error Alarm "failed email sends" fired with `error_code=grant_refused` (at most once an hour), or Read logs shows `email send failed` with `account=gmail`.
+
+**Why:** Google answered `invalid_grant`: the app was removed in the Gmail account's Google security settings, the password was changed, the grant went unused for six months, or (Testing-mode OAuth client) seven days passed. Nothing is lost: queued emails wait; sign-in codes go from the Wedding domain meanwhile.
+
+1. As the Super Admin open **Settings → Email**, type the wedding Gmail address and tap **Reconnect Gmail**. Sign in on Google's page and allow "send email". The queue releases within 5 minutes.
+2. Declined or refused again? Check the OAuth consent screen is **In production** (not Testing) and the redirect URI matches `https://<app origin>/api/settings/sending-account/gmail/callback` exactly.
+3. Can't fix it now? Tap **Disconnect Gmail** (it switches to the Wedding domain) once the domain's email works; waiting emails go from there.
+4. Still stuck: Read logs, preset `text`, text `gmail connect`, for `gmail connect failed` / `refused` lines (error codes only, never an address or code).
+
 ## The email queue isn't emptying
 
 Emails other than sign-in codes wait in the Email Queue; a worker hands them over every 5 minutes. On **Settings → Email** the **Email queue** card shows how many are waiting and since when (the Super Admin, Bulk Send and Manage Hot Periods holders can see counts).
 
 1. **Is the Gmail budget the limit?** On Gmail, "Gmail used in 24 hours" equal to the budget, and an "Expected empty" time in the future, is normal: emails go in order as the 24 hours free. Raise the **Daily budget** if the Gmail account allows, or switch the Sending Account to the Wedding domain (no budget; everything waiting goes from there).
-2. **"Google refused the grant, so the queue is held":** reconnect the Gmail account, or switch to the Wedding domain. Nothing is lost.
+2. **"Google refused the grant, so the queue is held":** follow [Gmail grant refused](#gmail-grant-refused). Nothing is lost.
 3. **Is the worker running?** Run **Read logs** (see [Read the logs](#read-the-logs)) on the right environment with preset `job` and job `send-queue`, or `text` "email queue run": one line should appear every 5 minutes with `count`, `failed_count` and `waiting_count`. No lines: in AWS (Scheduler → schedule group `wedding-<env>-schedules` → `wedding-<env>-email-queue`) check it is enabled; the code is in `infra/modules/email_queue`.
 4. **Lines say `held` with `gmail_not_ready`:** Gmail isn't connected here or has no sender in this environment; switch to the Wedding domain.
 5. **The ops function fails at start ("refusing to start"):** the ops parameter path is missing `email-from-domain` (or, on staging, `EMAIL_ALLOW_LIST`). Enter it under `/wedding/<env>/ops/` (SSM) and wait for the next run.

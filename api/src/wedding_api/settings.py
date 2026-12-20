@@ -77,6 +77,11 @@ class Settings:
     schedule_group: str | None = None
     scheduler_role_arn: str | None = None
     warm_ping_target_arn: str | None = None
+    # The Gmail account's OAuth client (Spec 4.5, #188), staging and production only, from SSM, set by hand once
+    # (and again under ops/ for the queue worker). Both or neither. The refresh token's parameter is named by the stack.
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    gmail_refresh_token_parameter: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -134,6 +139,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         schedule_group=env.get("SCHEDULE_GROUP") or None,
         scheduler_role_arn=env.get("SCHEDULER_ROLE_ARN") or None,
         warm_ping_target_arn=env.get("WARM_PING_TARGET_ARN") or None,
+        google_oauth_client_id=(env.get("GOOGLE_OAUTH_CLIENT_ID") or "").strip() or None,
+        google_oauth_client_secret=(env.get("GOOGLE_OAUTH_CLIENT_SECRET") or "").strip() or None,
+        gmail_refresh_token_parameter=env.get("GMAIL_REFRESH_TOKEN_PARAMETER") or None,
     )
 
 

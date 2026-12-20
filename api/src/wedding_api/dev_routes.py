@@ -10,29 +10,24 @@
 - `GET /api/dev/outbox`: a page listing every email the fake sender "sent".
 - `GET /api/dev/outbox.json`: the same, for tests and scripts. Each message names its `provider`
   (`fake` for the Wedding domain, `fake-gmail` for the Gmail account), so it shows which Sending Account sent it.
-- `POST /api/dev/gmail-connection`: `{"state": "connected" | "not_connected" | "grant_refused", "address"?}`, a
-  stand-in for Connect Gmail until Google can be connected, so choosing the Gmail account can be tried (Spec 4.5).
+- `GET /api/dev/google/authorize`: the fake Google's consent screen for Connect Gmail (Spec 4.5, #188): approves at
+  once and redirects back with a code and the state (an address containing `deny` is declined, like Cancel).
+- `POST /api/dev/google/revoke`: the fake Google revokes the grant, so the next Gmail send is refused (`invalid_grant`).
 """
 
 from __future__ import annotations
 
 from html import escape
+from urllib.parse import urlencode
 
 import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from . import logs
 from .providers import ObjectNotFound, ProviderError, check_public_asset
-from .providers.fake import GMAIL_FAKE_ADDRESS
 from .providers.registry import Providers
-from .sending_account import SendingAccount, SendingAccountError
-
-
-class GmailConnection(BaseModel):
-    state: str
-    address: str | None = None
+from .sending_account import SendingAccount
 
 
 # What CloudFront adds to every asset it serves (infra/modules/cdn, the asset behaviour).
@@ -86,16 +81,29 @@ def dev_router(providers: Providers, engine: sa.Engine | None = None, sending: S
                 raise HTTPException(404, "no such file") from None
             return Response(data, media_type=storage.content_type("public", key), headers=ASSET_HEADERS)
 
-    if engine is not None and sending is not None:
+    google = providers.gmail_oauth
+    if google is not None and hasattr(google, "authorize"):
 
-        @router.post("/gmail-connection")
-        def fake_gmail_connection(body: GmailConnection):
-            try:
-                with engine.begin() as conn:
-                    sending.set_gmail_connection(conn, body.state, body.address or GMAIL_FAKE_ADDRESS)
-            except SendingAccountError as error:
-                return JSONResponse({"error": error.code}, status_code=error.status)
-            logs.event("dev gmail connection set", outcome=body.state)
+        @router.get("/google/authorize")
+        def fake_google_consent(request: Request):
+            """The fake Google's consent screen: approves at once and sends the browser back with a code and the
+            state, unless the address asked for contains `deny` (then it answers `access_denied`, like Cancel)."""
+            params = dict(request.query_params)
+            redirect = params.get("redirect_uri", "")
+            if not redirect.startswith(("http://", "https://")):
+                raise HTTPException(400, "redirect_uri is missing")
+            joiner = "&" if "?" in redirect else "?"
+            if "deny" in params.get("login_hint", ""):
+                return RedirectResponse(f"{redirect}{joiner}{urlencode({'error': 'access_denied', 'state': params.get('state', '')})}", status_code=303)
+            code = google.authorize(params)
+            if code is None:
+                raise HTTPException(400, "the fake Google refuses this request (scope, PKCE)")
+            return RedirectResponse(f"{redirect}{joiner}{urlencode({'code': code, 'state': params.get('state', '')})}", status_code=303)
+
+        @router.post("/google/revoke")
+        def fake_google_revoke():
+            google.revoke()
+            logs.event("dev google grant revoked")
             return {"ok": True}
 
     if hasattr(email, "messages"):

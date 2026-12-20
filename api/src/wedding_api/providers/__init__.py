@@ -127,6 +127,36 @@ class EmailSender(Protocol):
         ...
 
 
+class RefreshTokenStore(Protocol):
+    """Where the Gmail account's refresh token lives: one SSM SecureString, nowhere else (Spec 4.5, #188).
+    Never the database, a response, a log line or the web app."""
+
+    def put(self, token: str) -> None: ...
+
+    def get(self) -> str | None:
+        """The token, or None if Gmail isn't connected."""
+        ...
+
+    def delete(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class GmailGrant:
+    """What Google gave back for a code: the refresh token (stored by the caller, never shown)."""
+
+    refresh_token: str
+
+
+class GmailOAuth(Protocol):
+    """Google's OAuth for the Gmail account: authorization-code flow with PKCE, scope `gmail.send` only."""
+
+    def authorization_url(self, redirect_uri: str, state: str, code_challenge: str, login_hint: str | None) -> str: ...
+
+    def exchange(self, code: str, code_verifier: str, redirect_uri: str) -> GmailGrant:
+        """Raises `GrantRefused` if Google refuses the code (`invalid_grant`), `ProviderError` otherwise."""
+        ...
+
+
 class Scheduler(Protocol):
     def put(self, name: str, starts_at: datetime, ends_at: datetime, payload: dict) -> None:
         """Create the schedule `name`, or update it if it exists: `rate(5 minutes)` between the two

@@ -126,15 +126,45 @@ KINDS = (
 )
 
 
-def _gmail_sender(settings: Settings) -> object | None:
-    """The Gmail account's sender: the fake in dev (`fake-gmail`); None elsewhere until the Gmail adapter exists.
+@dataclass(frozen=True)
+class GmailParts:
+    """The Gmail account's three pieces: its sender, Google's OAuth and where the refresh token lives."""
 
-    A None sender makes `SendingAccount` record the send as failed (`account_not_ready`) instead of sending."""
-    if settings.app_env != "dev":
-        return None
-    from .fake import GMAIL_FAKE_ADDRESS, FakeEmailSender
+    sender: object | None = None
+    oauth: object | None = None
+    tokens: object | None = None
 
-    return FakeEmailSender(_fake_dir(settings), provider="fake-gmail", from_address=GMAIL_FAKE_ADDRESS)
+
+def check_gmail_settings(settings: Settings) -> None:
+    """Staging and production: the OAuth client id and secret are both set or both missing (the Gmail
+    account is then not available). Half of it would only fail later, at the first Connect."""
+    if settings.app_env == "dev":
+        return
+    if bool(settings.google_oauth_client_id) != bool(settings.google_oauth_client_secret):
+        missing = "GOOGLE_OAUTH_CLIENT_SECRET" if settings.google_oauth_client_id else "GOOGLE_OAUTH_CLIENT_ID"
+        raise ProviderConfigError(f"refusing to start: Gmail is half configured: {missing} is missing")
+    if settings.google_oauth_client_id and not settings.gmail_refresh_token_parameter:
+        raise ProviderConfigError("refusing to start: Gmail is half configured: GMAIL_REFRESH_TOKEN_PARAMETER is missing")
+
+
+def _gmail(settings: Settings) -> GmailParts:
+    """The fakes in dev (`fake-gmail`); the Gmail adapter in staging and production once the OAuth client is
+    set up; nothing before. No sender makes `SendingAccount` record a Gmail send as failed (`account_not_ready`)."""
+    if settings.app_env == "dev":
+        from .fake import FakeGmailSender, FakeGoogleOAuth, FakeRefreshTokenStore
+
+        root = _fake_dir(settings)
+        return GmailParts(FakeGmailSender(root), FakeGoogleOAuth(root), FakeRefreshTokenStore(root))
+    check_gmail_settings(settings)
+    if not settings.google_oauth_client_id:
+        return GmailParts()
+    from .aws import build_refresh_token_store
+    from .email_failures import FailureLoggingEmailSender
+    from .gmail import GmailSender, GoogleOAuth
+
+    tokens = build_refresh_token_store(settings.gmail_refresh_token_parameter)
+    sender = FailureLoggingEmailSender(GmailSender(settings.google_oauth_client_id, settings.google_oauth_client_secret, tokens))
+    return GmailParts(sender, GoogleOAuth(settings.google_oauth_client_id, settings.google_oauth_client_secret), tokens)
 
 
 def _guarded_email(settings: Settings, email: object) -> object:
@@ -154,6 +184,8 @@ class Providers:
     translation: Translator
     scheduler: Scheduler
     gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
+    gmail_oauth: object | None = None  # Google's OAuth for Connect Gmail
+    gmail_tokens: object | None = None  # where the refresh token lives (SSM; a file in dev)
 
 
 def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:
@@ -183,8 +215,9 @@ def build_providers(settings: Settings) -> Providers:
     choices = check_choices(settings)
     built = {kind.name: kind.build[choices[kind.name]](settings) for kind in KINDS}
     built["email"] = _guarded_email(settings, built["email"])
-    gmail = _gmail_sender(settings)
-    built["gmail_email"] = _guarded_email(settings, gmail) if gmail is not None else None
+    gmail = _gmail(settings)
+    built["gmail_email"] = _guarded_email(settings, gmail.sender) if gmail.sender is not None else None
+    built["gmail_oauth"], built["gmail_tokens"] = gmail.oauth, gmail.tokens
     return Providers(**built)
 
 
@@ -202,5 +235,5 @@ def build_email_senders(settings: Settings) -> dict[str, object | None]:
     (kind,) = [k for k in KINDS if k.name == "email"]
     choice = check_choices(settings, (kind,))["email"]
     wedding = _guarded_email(settings, kind.build[choice](settings))
-    gmail = _gmail_sender(settings)
+    gmail = _gmail(settings).sender
     return {"wedding_domain": wedding, "gmail": _guarded_email(settings, gmail) if gmail is not None else None}

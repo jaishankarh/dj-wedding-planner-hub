@@ -422,6 +422,9 @@ _Avoid_: Mailing list, channel (Email itself is the Channel)
 Where the app's email goes out from, chosen by the Super Admin and switchable at any time: the **Wedding domain** (Amazon SES Mumbai, one address per Email Stream, delivery and bounce status, replies into the Triage Inbox) or a **Gmail account** (the Gmail API with a send-only grant, all Streams from one address, a daily budget with the rest queued for the next day, no delivery status, replies read in Gmail). ADR-029.
 _Avoid_: Mail server, from-address, mailbox
 
+**Grant refused**:
+The state of the Gmail connection once Google answers `invalid_grant`: the app can no longer send from that Gmail account (it was removed in Google's settings, the password changed, or the grant expired). Settings → Email says so, the Gmail account can't be chosen, its emails wait in the Email Queue, a One-Time Code goes from the Wedding domain instead, and the failed-send event is raised at most once an hour. **Reconnect Gmail** clears it. _Avoid_: Token expired, Gmail down
+
 **Email Queue**:
 Where every email except a One-Time Code waits until the worker hands it over, oldest first. A queued row holds a message reference (kind and id), never a rendered body or a Magic Link token; the kind's renderer builds the message when it goes. On the Wedding domain it empties at SES's per-second rate; on a Gmail account it empties within the Daily Budget. A refused Gmail grant holds it and nothing is lost. The queue summary (counts only) is for Bulk Send, Manage Settings and Manage Hot Periods holders.
 _Avoid_: Outbox (that is the Dev Outbox), mail queue, send list

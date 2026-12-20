@@ -223,6 +223,42 @@ def build_ses_sender(from_domain: str) -> SesEmailSender:
     return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain)
 
 
+class SsmRefreshTokenStore:
+    """The Gmail refresh token as one SSM SecureString; the API role may put and delete exactly this
+    parameter (infra/modules/app), the ops function (the queue worker) may read it."""
+
+    def __init__(self, client, name: str):
+        self._client, self._name = client, name
+
+    def put(self, token: str) -> None:
+        try:
+            self._client.put_parameter(Name=self._name, Value=token, Type="SecureString", Overwrite=True)
+        except Exception:  # noqa: BLE001 - its text could hold the parameter's value
+            raise ProviderError("could not store the Gmail refresh token") from None
+
+    def get(self) -> str | None:
+        try:
+            return self._client.get_parameter(Name=self._name, WithDecryption=True)["Parameter"]["Value"]
+        except self._client.exceptions.ParameterNotFound:
+            return None
+        except Exception:  # noqa: BLE001
+            raise ProviderError("could not read the Gmail refresh token") from None
+
+    def delete(self) -> None:
+        try:
+            self._client.delete_parameter(Name=self._name)
+        except self._client.exceptions.ParameterNotFound:
+            return
+        except Exception:  # noqa: BLE001
+            raise ProviderError("could not delete the Gmail refresh token") from None
+
+
+def build_refresh_token_store(name: str) -> SsmRefreshTokenStore:
+    import boto3
+
+    return SsmRefreshTokenStore(boto3.client("ssm", region_name=REGION), name)
+
+
 class EventBridgeScheduler:
     """One `rate(5 minutes)` EventBridge Scheduler schedule per Hot Period, in the stack's schedule
     group, invoking the API function through the scheduler role (Spec 4.5). It ends itself: the

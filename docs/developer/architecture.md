@@ -25,6 +25,7 @@ flowchart LR
     R53["Route 53<br/>thedjwedding.com DNS<br/>(registered at GoDaddy)"]
     ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
+    GMAIL["Gmail API<br/>the wedding Gmail address, send-only grant<br/>refresh token in SSM"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
@@ -58,6 +59,8 @@ flowchart LR
   JOBS -->|"warm ping every 5 min in a Hot Period"| API
   API --> SES
   JOBS --> SES
+  API -. "Gmail Sending Account" .-> GMAIL
+  JOBS -. "queued email on Gmail" .-> GMAIL
   SES --> INB --> DB
   API --> BR
   API --> GM
@@ -91,6 +94,7 @@ flowchart LR
 | Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
 | S3 private bucket + KMS | ID Proofs, tickets, vouchers, invoices. ID Proofs are written with their own KMS key, and Health Notes are sealed with theirs; only the API role can use either ([security baseline → Keys](features/security-baseline.md#keys)) | [ADR-005](../adr/005-guest-uploads-and-id-security.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
 | Backup Lambda + backup bucket | Hourly portable `pg_dump`, Object Lock | [`ops/db-backup`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md) |
+| Gmail API | The Gmail account as a Sending Account (`gmail.send` only, OAuth with PKCE, refresh token in one SSM parameter, [sending account](features/sending-account.md)); chosen by the Super Admin instead of SES | [ADR-029](../adr/029-email-sending-account-domain-or-gmail.md) |
 | Amazon SES | Bulk email, One-Time Codes, Guest Notices, inbound replies | [ADR-011](../adr/011-channel-agnostic-dispatch-email-first.md) |
 | Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |

@@ -128,7 +128,7 @@ def _pass(sending: SendingAccount, limit, seconds, per_second, pause) -> dict:
             break
         outcome, detail = _hand_over(sending, sender, account, row, context)
         if outcome == "held":
-            engine_hold(engine)
+            sending.mark_grant_refused()
             report["result"], report["reason"] = "held", "grant_refused"
             break
         report[outcome] += 1
@@ -137,12 +137,6 @@ def _pass(sending: SendingAccount, limit, seconds, per_second, pause) -> dict:
     with engine.connect() as conn:
         report["waiting"] = _waiting(conn)
     return report
-
-
-def engine_hold(engine: sa.Engine) -> None:
-    """The sender says Google refused the grant: say so, so the queue holds until it is reconnected."""
-    with engine.begin() as conn:
-        conn.execute(sa.text("UPDATE sending_account_settings SET gmail_state = 'grant_refused', updated_at = now() WHERE id = 1 AND gmail_state = 'connected'"))
 
 
 def _hand_over(sending: SendingAccount, sender, account, row, context) -> tuple[str, str | None]:

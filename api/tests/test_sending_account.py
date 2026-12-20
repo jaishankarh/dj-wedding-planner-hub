@@ -8,7 +8,7 @@ import pathlib
 import pytest
 
 from conftest import query, role_url, roles_env
-from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
+from staff_harness import client, clock, connect_gmail, dev_db, make_client, outbox, refuse_gmail_grant, sign_in_as  # noqa: F401
 from wedding_api import logs, ops, permissions
 from wedding_api.db import create_engine
 from wedding_api.providers import ProviderError, SentEmail
@@ -30,10 +30,6 @@ def signed_in(make_client, key):
 @pytest.fixture
 def boss(make_client):
     return signed_in(make_client, "super-admin")
-
-
-def connect_gmail(client, state="connected"):
-    return client.post("/api/dev/gmail-connection", json={"state": state, "address": "wedding.dev@gmail.invalid"})
 
 
 def emails(db):
@@ -92,7 +88,9 @@ def test_choosing_an_unknown_account_is_refused(boss):
 
 
 def test_a_grant_that_google_refused_cannot_be_chosen_either(boss):
-    connect_gmail(boss, "grant_refused")
+    connect_gmail(boss)
+    refuse_gmail_grant(boss)
+    boss.app.state.sending_account.mark_grant_refused()  # the next send Google refuses marks it
 
     assert boss.put(SETTINGS, json={"account": "gmail"}).json() == {"error": "gmail_not_connected"}
 
@@ -101,6 +99,7 @@ def test_once_gmail_is_connected_it_can_be_chosen_and_every_change_is_in_the_his
     connect_gmail(boss)
     assert boss.get(SETTINGS).json()["accounts"][1] == {
         "id": "gmail", "label": "Gmail account", "ready": True, "state": "connected", "address": "wedding.dev@gmail.invalid",
+        "can_connect": True,
     }
 
     chosen = boss.put(SETTINGS, json={"account": "gmail"})

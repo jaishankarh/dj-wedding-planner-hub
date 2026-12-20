@@ -13,7 +13,7 @@ failed send.
 from __future__ import annotations
 
 from .. import logs
-from . import EmailSender, SentEmail
+from . import EmailSender, GrantRefused, SentEmail
 
 
 class FailureLoggingEmailSender:
@@ -27,6 +27,8 @@ class FailureLoggingEmailSender:
     def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
         try:
             return self._inner.send(stream, to, subject, text, html)
+        except GrantRefused:
+            raise  # the Sending Account raises this event itself, at most once an hour (sending_account.py)
         except Exception as failure:
             logs.event("email send failed", level="warning", exc=failure, stream=stream)
             raise

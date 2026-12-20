@@ -108,6 +108,9 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   region     = data.aws_region.current.region
   ssm_arn    = "arn:aws:ssm:${local.region}:${local.account_id}:parameter"
+  # The Gmail account's refresh token (Spec 4.5, #188): one SecureString the Super Admin's Connect Gmail writes and
+  # Disconnect deletes. Not created here (so the token never reaches code or state); only these two roles touch it.
+  gmail_refresh_token_parameter = "${var.api_parameter_path}/gmail/refresh-token"
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -166,6 +169,13 @@ data "aws_iam_policy_document" "api" {
     effect    = "Deny"
     actions   = ["ssm:*"]
     resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
+  }
+
+  # Connect Gmail writes the refresh token and Disconnect deletes it: exactly this one parameter, nothing else.
+  statement {
+    sid       = "PutAndDeleteTheGmailRefreshToken"
+    actions   = ["ssm:PutParameter", "ssm:DeleteParameter"]
+    resources = ["${local.ssm_arn}${local.gmail_refresh_token_parameter}"]
   }
 
   statement {
@@ -272,6 +282,13 @@ data "aws_iam_policy_document" "ops" {
     resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
   }
 
+  # The Email Queue worker sends through the Gmail account, so it reads the refresh token (this one parameter).
+  statement {
+    sid       = "ReadTheGmailRefreshToken"
+    actions   = ["ssm:GetParameter"]
+    resources = ["${local.ssm_arn}${local.gmail_refresh_token_parameter}"]
+  }
+
   # The Email Queue worker (Spec 4.5) hands queued emails over from here, as the API does.
   statement {
     sid       = "SendMail"
@@ -303,6 +320,8 @@ resource "aws_lambda_function" "api" {
       APP_ENV    = var.environment
       RELEASE    = "unreleased"
       SSM_PREFIX = "${var.api_parameter_path}/"
+      # Where Connect Gmail keeps the refresh token (the API role may put and delete exactly this parameter).
+      GMAIL_REFRESH_TOKEN_PARAMETER = local.gmail_refresh_token_parameter
       # Warm pings (Spec 4.5) arrive as non-HTTP events; the Web Adapter forwards them here (api/src/wedding_api/events.py).
       AWS_LWA_PASS_THROUGH_PATH = "/events"
     }
@@ -337,9 +356,10 @@ resource "aws_lambda_function" "ops" {
 
   environment {
     variables = {
-      APP_ENV    = var.environment
-      RELEASE    = "unreleased"
-      SSM_PREFIX = "${var.ops_parameter_path}/"
+      APP_ENV                       = var.environment
+      RELEASE                       = "unreleased"
+      SSM_PREFIX                    = "${var.ops_parameter_path}/"
+      GMAIL_REFRESH_TOKEN_PARAMETER = local.gmail_refresh_token_parameter
       # The Web Adapter turns the ops server's 500 into a failed invocation (FunctionError),
       # so a failed command stops the deploy. Ops only: on the API it would turn every
       # 500 into a Lambda error, which CloudFront shows as a 502.

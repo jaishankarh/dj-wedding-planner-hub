@@ -23,30 +23,45 @@ an address, subject or text (ADR-021). Nothing is stored of the body.
 
     GET /api/settings/sending-account    the choice and each account's readiness (manage_settings)
     PUT /api/settings/sending-account    choose: {"account": "wedding_domain" | "gmail"} (manage_settings)
-    POST /api/dev/gmail-connection       dev only: stand-in for Connect Gmail until it exists (dev_routes.py)
+    POST   /api/settings/sending-account/gmail/connect   start Connect Gmail: {"address"} -> {"authorization_url"}
+    GET    /api/settings/sending-account/gmail/callback  Google's return (code and state): finish, then redirect
+                                                         to /settings/email?gmail=<outcome>
+    DELETE /api/settings/sending-account/gmail           Disconnect (back to the Wedding domain if Gmail was chosen)
 
 Choosing is refused with a code naming the rule (`gmail_not_connected`, `unknown_sending_account`)
 and every change lands in the settings history (Spec 1.2).
+
+Connect Gmail (#188): authorization-code flow with PKCE (S256) and a one-time `state` (stored hashed, used once,
+ten minutes, only by the person who started it), scope `gmail.send` only. On return the refresh token goes to
+the refresh-token store (one SSM SecureString) and nowhere else; the connection is `connected`. A refused grant
+(`GrantRefused` from the Gmail sender: Google's `invalid_grant`) marks it `grant_refused`, holds Gmail sends
+(the queue holds; a sign-in code is sent from the Wedding domain instead, so nobody is locked out) and raises
+the `email send failed` event, at most once an hour.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import secrets
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 
 from . import logs
-from .providers import EmailSender, ProviderError, SentEmail, check_stream
+from .providers import EmailSender, GmailOAuth, GrantRefused, ProviderError, RefreshTokenStore, SentEmail, check_stream
 from .providers.staging_guard import RecipientRefused
 
 ACCOUNTS = ("wedding_domain", "gmail")
 ACCOUNT_LABELS = {"wedding_domain": "Wedding domain", "gmail": "Gmail account"}
 GMAIL_STATES = ("not_connected", "connected", "grant_refused")
 PRIORITIES = ("code", "normal")
+CONNECT_MINUTES = 10  # how long a Connect Gmail may take on Google's screen
+GRANT_EVENT_EVERY = timedelta(hours=1)  # the refused-grant event goes out at most this often
 
 logs.register_field("email", "id")  # the emails row the line is about
 logs.register_field("account", "enum")  # the Sending Account
@@ -113,22 +128,29 @@ def error_code_for(failure: Exception) -> str:
     """A fixed code for a failed send, never the exception's text (it could hold an address)."""
     if isinstance(failure, RecipientRefused):
         return "recipient_refused"
+    if isinstance(failure, GrantRefused):
+        return "grant_refused"
     if isinstance(failure, ProviderError):
         return "provider_error"
     return "send_failed"
 
 
 class SendingAccount:
-    def __init__(self, engine: sa.Engine, senders: dict[str, EmailSender | None], clock=None, app_origin: str | None = None):
-        """`senders` maps each account to its sender, or None where that account can't send here."""
+    def __init__(
+        self, engine: sa.Engine, senders: dict[str, EmailSender | None], clock=None, app_origin: str | None = None,
+        oauth: GmailOAuth | None = None, tokens: RefreshTokenStore | None = None,
+    ):
+        """`senders` maps each account to its sender, or None where that account can't send here.
+        `oauth` and `tokens` are Connect Gmail's pieces (None where Gmail can't be connected)."""
         self._engine = engine
         self._senders = senders
+        self._oauth, self._tokens = oauth, tokens
         self.app_origin = app_origin
         self._now = clock or (lambda: datetime.now(UTC))
 
     # ---- The one way out --------------------------------------------------------------------
 
-    def submit(self, stream: str, recipient: str, message: PlainMessage, priority: str, origin: str, contact_id=None) -> EmailRecord:
+    def submit(self, stream: str, recipient: str, message: PlainMessage, priority: str, origin: str, contact_id=None, _account: str | None = None) -> EmailRecord:
         check_stream(stream)
         if priority not in PRIORITIES:
             raise ValueError(f"priority must be one of {', '.join(PRIORITIES)}")
@@ -136,7 +158,9 @@ class SendingAccount:
             return self._queue(stream, recipient, message, priority, origin, contact_id)
         if not isinstance(message, PlainMessage):
             raise TypeError("submit takes a PlainMessage or a MessageRef")
-        account = self.chosen_account()
+        account = _account or self.chosen_account()
+        if _account is None and account == "gmail" and priority == "code" and self.gmail_state() != "connected" and self._senders.get("wedding_domain"):
+            account = "wedding_domain"  # the grant was refused earlier: a code never waits on it
         sender = self._senders.get(account)
         sent: SentEmail | None = None
         error_code: str | None = None
@@ -145,6 +169,9 @@ class SendingAccount:
         else:
             try:
                 sent = sender.send(stream, recipient, message.subject, message.text, message.html)
+            except GrantRefused as failure:
+                error_code = error_code_for(failure)
+                self.mark_grant_refused()
             except Exception as failure:
                 error_code = error_code_for(failure)
         status = "handed_over" if sent else "failed"
@@ -159,6 +186,9 @@ class SendingAccount:
             logs.event("email handed over", **fields)
         else:
             logs.event("email not handed over", level="warning", error_code=error_code, **fields)
+            if error_code == "grant_refused" and priority == "code" and account == "gmail" and self._senders.get("wedding_domain"):
+                # Nobody is locked out by a refused grant: the code goes from the Wedding domain (recorded as such).
+                return self.submit(stream, recipient, message, priority, origin, contact_id, _account="wedding_domain")
         return record
 
     def _queue(self, stream, recipient, message: MessageRef, priority, origin, contact_id) -> EmailRecord:
@@ -247,7 +277,7 @@ class SendingAccount:
                 },
                 {
                     "id": "gmail", "label": ACCOUNT_LABELS["gmail"], "ready": gmail_ready,
-                    "state": row.gmail_state, "address": row.gmail_address,
+                    "state": row.gmail_state, "address": row.gmail_address, "can_connect": self.can_connect_gmail,
                 },
             ],
         }
@@ -269,15 +299,104 @@ class SendingAccount:
 
         record_text_change(conn, "sending_account", row.chosen_account, account, by)
 
-    def set_gmail_connection(self, conn: sa.Connection, state: str, address: str | None, by=None) -> None:
-        """Dev stand-in for the Connect Gmail flow (a later ticket replaces its caller)."""
-        if state not in GMAIL_STATES:
-            raise SendingAccountError("unknown_gmail_state")
+    # ---- Connect Gmail ----------------------------------------------------------------------
+
+    @property
+    def can_connect_gmail(self) -> bool:
+        return self._oauth is not None and self._tokens is not None
+
+    def gmail_state(self) -> str:
+        with self._engine.connect() as conn:
+            return conn.execute(sa.text("SELECT gmail_state FROM sending_account_settings WHERE id = 1")).scalar_one()
+
+    def begin_connect(self, address: str, by, redirect_uri: str) -> str:
+        """Start Connect Gmail for the Super Admin: remember the one-time state and PKCE verifier, return Google's address."""
+        if not self.can_connect_gmail:
+            raise SendingAccountError("gmail_not_configured", 409)
+        state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        now = self._now()
+        with self._engine.begin() as conn:
+            conn.execute(sa.text("DELETE FROM gmail_connect_attempts WHERE expires_at < :now"), {"now": now})
+            conn.execute(
+                sa.text(
+                    "INSERT INTO gmail_connect_attempts (state_hash, code_verifier, address, started_by, started_at, expires_at)"
+                    " VALUES (:h, :v, :a, :by, :now, :until)"
+                ),
+                {"h": _hash(state), "v": verifier, "a": address, "by": by.id, "now": now, "until": now + timedelta(minutes=CONNECT_MINUTES)},
+            )
+        logs.event("gmail connect started", by=by.id)
+        return self._oauth.authorization_url(redirect_uri, state, challenge, address)  # type: ignore[union-attr]
+
+    def finish_connect(self, state: str | None, code: str | None, denied: bool, by, redirect_uri: str) -> str:
+        """Google's return. Returns the outcome shown on Settings: `connected`, `denied` (declined on Google's
+        screen), `refused` (Google refused the code) or `invalid_state` (wrong, reused, expired or someone else's)."""
+        if not state or not self.can_connect_gmail:
+            return "invalid_state"
+        now = self._now()
+        with self._engine.begin() as conn:  # one time: the attempt is gone once looked at, whatever follows
+            attempt = conn.execute(
+                sa.text("DELETE FROM gmail_connect_attempts WHERE state_hash = :h RETURNING code_verifier, address, started_by, expires_at"),
+                {"h": _hash(state)},
+            ).first()
+        if attempt is None or attempt.expires_at < now or str(attempt.started_by) != str(by.id):
+            logs.event("gmail connect refused", level="warning", outcome="invalid_state")
+            return "invalid_state"
+        if denied or not code:
+            logs.event("gmail connect declined")
+            return "denied"
+        try:
+            grant = self._oauth.exchange(code, attempt.code_verifier, redirect_uri)  # type: ignore[union-attr]
+            self._tokens.put(grant.refresh_token)  # type: ignore[union-attr]
+        except (GrantRefused, ProviderError) as failure:
+            logs.event("gmail connect failed", level="warning", error_code=error_code_for(failure))
+            return "refused"
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "UPDATE sending_account_settings SET gmail_state = 'connected', gmail_address = :a, gmail_connected_at = :now,"
+                    " gmail_connected_by = :by, gmail_event_at = NULL, updated_at = :now WHERE id = 1"
+                ),
+                {"a": attempt.address, "by": by.id, "now": now},
+            )
+        logs.event("gmail connected", by=by.id)
+        return "connected"
+
+    def disconnect(self, conn: sa.Connection, by) -> None:
+        """Delete the refresh token; if Gmail was chosen, go back to the Wedding domain (in the settings history)."""
+        if self._tokens is None:
+            raise SendingAccountError("gmail_not_configured", 409)
+        self._tokens.delete()
+        chosen = conn.execute(sa.text("SELECT chosen_account FROM sending_account_settings WHERE id = 1 FOR UPDATE")).scalar_one()
         conn.execute(
             sa.text(
-                "UPDATE sending_account_settings SET gmail_state = :s, gmail_address = :a,"
-                " gmail_connected_at = CASE WHEN :connected THEN now() END,"
-                " gmail_connected_by = CASE WHEN :connected THEN CAST(:by AS uuid) END, updated_at = now() WHERE id = 1"
-            ),
-            {"s": state, "a": address if state != "not_connected" else None, "by": by, "connected": state == "connected"},
+                "UPDATE sending_account_settings SET gmail_state = 'not_connected', gmail_address = NULL, gmail_connected_at = NULL,"
+                " gmail_connected_by = NULL, gmail_event_at = NULL, updated_at = now() WHERE id = 1"
+            )
         )
+        if chosen == "gmail":
+            self.choose(conn, "wedding_domain", by)
+        logs.event("gmail disconnected", by=by.id)
+
+    def mark_grant_refused(self) -> None:
+        """Google answered `invalid_grant`: mark the connection (Gmail sends hold) and raise the failed-send
+        event the Error Alarm watches, at most once an hour."""
+        now = self._now()
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                sa.text(
+                    "UPDATE sending_account_settings SET gmail_state = 'grant_refused', updated_at = :now WHERE id = 1"
+                    " AND gmail_state = 'connected' RETURNING gmail_event_at"
+                ),
+                {"now": now},
+            ).first()
+            last = row.gmail_event_at if row else conn.execute(sa.text("SELECT gmail_event_at FROM sending_account_settings WHERE id = 1")).scalar_one()
+            raise_event = last is None or now - last >= GRANT_EVENT_EVERY
+            if raise_event:
+                conn.execute(sa.text("UPDATE sending_account_settings SET gmail_event_at = :now WHERE id = 1"), {"now": now})
+        if raise_event:
+            logs.event("email send failed", level="warning", account="gmail", error_code="grant_refused")
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()

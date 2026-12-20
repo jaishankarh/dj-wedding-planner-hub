@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiFetch } from "./api";
 import { NoPermission } from "./NoPermission";
-import { Page, card, primary } from "./ui";
+import { leaveFor } from "./redirect";
+import { Page, card, input, primary, secondary } from "./ui";
 
 // Settings → Email (Super Admin): where the app's email goes out from. The API decides what can be
 // chosen and records every change in the settings history; this screen shows readiness and asks.
 
-type Account = { id: "wedding_domain" | "gmail"; label: string; ready: boolean; state?: string; address?: string | null };
+type Account = { id: "wedding_domain" | "gmail"; label: string; ready: boolean; state?: string; address?: string | null; can_connect?: boolean };
 type Overview = { account: Account["id"]; daily_budget: number; accounts: Account[] };
 type Summary = {
   account: Account["id"]; grant_state: string; daily_budget: number; used_24h: number; waiting: number;
@@ -16,7 +17,17 @@ type Summary = {
 const PROBLEMS: Record<string, string> = {
   gmail_not_connected: "The Gmail account isn't connected, so it can't be chosen yet.",
   unknown_sending_account: "That isn't one of the Sending Accounts.",
+  gmail_not_configured: "Gmail can't be connected here yet: the Google sign-in setup (an OAuth client) hasn't been done for this stack.",
+  invalid_request: "That doesn't look like an email address.",
   invalid_daily_budget: "The daily budget is a whole number from 1 to 2000.",
+};
+
+// What Google's return says, from the address Settings is opened at after Connect Gmail (?gmail=...).
+const RETURNS: Record<string, { kind: "status" | "alert"; text: string }> = {
+  connected: { kind: "status", text: "Gmail is connected. Choose it below when you want email to go out from it." },
+  denied: { kind: "alert", text: "You didn't give Google permission, so nothing changed. Connect Gmail again when you're ready." },
+  refused: { kind: "alert", text: "Google refused the connection. Try Connect Gmail again; if it keeps happening, see \"Gmail grant refused\" in the runbook." },
+  invalid_state: { kind: "alert", text: "That connection attempt expired or wasn't started here. Start Connect Gmail again." },
 };
 
 function when(iso: string | null): string {
@@ -42,7 +53,11 @@ export function SendingAccountSettings() {
   const [denied, setDenied] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [budget, setBudget] = useState("");
-  const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(() => {
+    const returned = new URLSearchParams(window.location.search).get("gmail");
+    return returned ? (RETURNS[returned] ?? null) : null;
+  });
+  const [address, setAddress] = useState("");
 
   const fetchAll = useCallback(async () => {
     const r = await apiFetch("/settings/sending-account");
@@ -95,6 +110,26 @@ export function SendingAccountSettings() {
     }
   }
 
+  useEffect(() => {
+    if (window.location.search.includes("gmail=")) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  async function connect(event: FormEvent) {
+    event.preventDefault();
+    const r = await apiFetch("/settings/sending-account/gmail/connect", { method: "POST", body: JSON.stringify({ address: address.trim() }) });
+    const body = (await r.json().catch(() => ({}))) as { authorization_url?: string; error?: string };
+    if (r.ok && body.authorization_url) leaveFor(body.authorization_url);
+    else setMessage({ kind: "alert", text: (body.error && PROBLEMS[body.error]) || "That didn't work. Check the address and try again." });
+  }
+
+  async function disconnect() {
+    const r = await apiFetch("/settings/sending-account/gmail", { method: "DELETE" });
+    if (r.ok) {
+      setMessage({ kind: "status", text: "Gmail is disconnected. Email goes out from the Wedding domain." });
+      await load();
+    } else setMessage({ kind: "alert", text: "That didn't work. Try again." });
+  }
+
   if (denied) return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
 
   return (
@@ -121,6 +156,35 @@ export function SendingAccountSettings() {
               )}
               {!chosen && a.id === "gmail" && !a.ready && (
                 <p className="text-sm text-stone-500">The Gmail account can't be chosen until it is connected.</p>
+              )}
+              {a.id === "gmail" && chosen && (
+                <p data-testid="gmail-caveat" className="text-sm font-medium text-stone-800">
+                  While Gmail is in use there is no delivery or bounce status for any email, and replies land in that Gmail inbox.
+                </p>
+              )}
+              {a.id === "gmail" && a.state === "grant_refused" && (
+                <p role="alert" className="text-sm font-medium text-amber-900">
+                  Google refused the grant, so nothing can go out from Gmail. Emails waiting in the queue are kept and go once you reconnect. Sign-in codes go from the Wedding domain meanwhile.
+                </p>
+              )}
+              {a.id === "gmail" && a.state === "connected" && (
+                <button type="button" onClick={() => void disconnect()} className={secondary}>Disconnect Gmail</button>
+              )}
+              {a.id === "gmail" && a.state !== "connected" && (
+                <form onSubmit={(e) => void connect(e)} className="flex flex-col gap-2">
+                  <label className="flex flex-col gap-1 text-sm font-medium text-stone-800">
+                    Gmail address to connect
+                    <input type="email" inputMode="email" autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="the wedding's own Gmail address" className={input} />
+                  </label>
+                  <p className="text-sm text-stone-500">
+                    Use a Gmail account made just for the wedding, with 2-Step Verification on. You sign in on Google's own page and allow only "send email": the app can't read the inbox.
+                  </p>
+                  <button type="submit" disabled={!address.trim()} className={primary}>
+                    {a.state === "grant_refused" ? "Reconnect Gmail" : "Connect Gmail"}
+                  </button>
+                  {a.can_connect === false && <p className="text-sm text-stone-500">Connecting isn't set up on this stack yet.</p>}
+                  {a.state === "grant_refused" && <button type="button" onClick={() => void disconnect()} className={secondary}>Disconnect Gmail</button>}
+                </form>
               )}
             </li>
           );

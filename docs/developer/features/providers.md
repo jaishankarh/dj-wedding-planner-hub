@@ -10,9 +10,10 @@ Code lives in `api/src/wedding_api/providers/`:
 | :-- | :-- |
 | `__init__.py` | The interfaces `ObjectStorage`, `EmailSender`, `SealedData`, `Translator` and `Scheduler`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
 | `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
-| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator` and `FakeScheduler`: everything on local disk |
-| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API), `KmsSealedData` and `EventBridgeScheduler`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
-| `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError`. `Providers.email` is the Wedding domain's sender; `Providers.gmail_email` is the Gmail account's sender (the `fake-gmail` fake in dev, `None` elsewhere until the Gmail adapter lands) |
+| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator` and `FakeScheduler`, plus `FakeGmailSender`, `FakeGoogleOAuth` and `FakeRefreshTokenStore` for the Gmail flow: everything on local disk |
+| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API), `KmsSealedData` and `EventBridgeScheduler` and `SsmRefreshTokenStore` (the Gmail refresh token, one SecureString), always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
+| `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError`. `Providers.email` is the Wedding domain's sender; `Providers.gmail_email` is the Gmail account's sender (the `fake-gmail` fake in dev; the Gmail adapter in staging and production once the OAuth client is set up, else `None`); `Providers.gmail_oauth` and `Providers.gmail_tokens` are Connect Gmail's OAuth client and refresh-token store; `check_gmail_settings` refuses a half-configured Gmail at startup |
+| `gmail.py` | The Gmail account's adapter (#188): `GmailSender` (`users.messages.send` over plain HTTPS from a refreshed access token; `invalid_grant` is `GrantRefused`) and `GoogleOAuth` (authorization-code flow with PKCE, scope `gmail.send` only). No Google SDK; endpoints and HTTP client injectable for the contract tests against a stub server |
 
 `api/src/wedding_api/dev_routes.py` holds the dev-only routes for the fakes.
 
