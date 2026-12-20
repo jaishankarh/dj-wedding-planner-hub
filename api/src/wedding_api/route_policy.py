@@ -60,6 +60,7 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/rsvp-access/requests"),
         # The planning rules every staff person works within (Size Cap, Age Group bands): no Quotas, no personal data.
         ("GET", "/api/planning-rules"),
+        ("GET", "/api/planning-rules/age-group"),
     }
 )
 # Super Admin Override: decided by identity, never by Permission. Each route here uses `require_super_admin()`.

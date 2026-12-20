@@ -23,3 +23,20 @@ test("the Super Admin changes the Household Size Cap, sees it in the history, an
   await page.getByRole("button", { name: "Save Size Cap" }).click();
   await expect(page.getByTestId("settings-change").first()).toContainText("12 → 8");
 });
+
+test("the Super Admin moves the Teen band with a live preview, and staff see the new bands", async ({ page, browser }) => {
+  await signIn(page, "/settings");
+  const teen = page.getByLabel("Teen from");
+  await teen.fill("12");
+  await expect(page.getByTestId("band-child")).toHaveText("Child: 5 to 11");
+  await page.getByRole("button", { name: "Save Age Groups" }).click();
+  await expect(page.getByTestId("settings-change").first()).toContainText("Teen from (age): 13 → 12");
+
+  const inviter = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAsSeed(inviter, "inviter-2", "/my-access");
+  await expect(inviter.getByTestId("rule-bands")).toHaveText("Infant under 5 · Child 5–11 · Teen 12–17 · Adult 18+");
+
+  await teen.fill("13"); // back to the default, so the test can run again
+  await page.getByRole("button", { name: "Save Age Groups" }).click();
+  await expect(page.getByTestId("settings-change").first()).toContainText("12 → 13");
+});

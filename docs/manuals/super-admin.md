@@ -310,9 +310,17 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 2. Under **Household Size**, type the new **Household Size Cap** (1 to 50) and tap **Save Size Cap**. It applies on everyone's next tap.
 3. **Settings history** at the bottom lists every change, newest first: which setting, the old and new value, who and when.
 
+### Age Group bands
+
+**What it's for:** where each **Age Group** starts, so your families' own convention for child plates and minors applies. They start at **Child from 5**, **Teen from 13**, **Adult from 18**; anyone younger than Child is an **Infant**. A Guest's Age Group comes from their age at the first Ceremony and is worked out every time it's shown, so a change applies to every Guest at once and nobody's age is re-entered.
+
+**Steps:** under **Age Groups**, type the age each band starts at. The boxes below show who falls where as you type (for example *Child: 5 to 12*). Tap **Save Age Groups**.
+
 **If something goes wrong**
 
 - *"The Size Cap must be between 1 and 50."*: nothing was saved. Type a number in that range.
+- *"Each band must start after the one before"*: Child, Teen and Adult must start at rising ages (they can't overlap or run backwards). Nothing was saved.
+- *"Child must start at 1 or above"*: there must be an Infant band. *"Adult must start at 25 or below."*: pick a lower age.
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
 

@@ -17,7 +17,21 @@ type Change = { setting: string; setting_label: string; person: { id: string; na
 
 const PROBLEMS: Record<string, string> = {
   size_cap_out_of_range: "The Size Cap must be between 1 and 50.",
+  no_infant_band: "Child must start at 1 or above, so there is an Infant band.",
+  adult_from_out_of_range: "Adult must start at 25 or below.",
+  bands_out_of_order: "Each band must start after the one before: Child, then Teen, then Adult.",
+  invalid_request: "Type whole numbers only.",
 };
+
+/** Plain-English bands: who falls where. */
+function bandRanges(b: Bands) {
+  return [
+    { key: "infant", label: "Infant", text: `under ${b.child_from}` },
+    { key: "child", label: "Child", text: `${b.child_from} to ${b.teen_from - 1}` },
+    { key: "teen", label: "Teen", text: `${b.teen_from} to ${b.adult_from - 1}` },
+    { key: "adult", label: "Adult", text: `${b.adult_from} and over` },
+  ];
+}
 
 const input = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base text-stone-900";
 const card = "flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm";
@@ -33,6 +47,7 @@ export function Settings() {
   const [changes, setChanges] = useState<Change[] | null>(null);
   const [denied, setDenied] = useState(false);
   const [cap, setCap] = useState("");
+  const [edges, setEdges] = useState({ child_from: "", teen_from: "", adult_from: "" });
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
 
   const apply = useCallback(async (s: Response, h: Response) => {
@@ -41,6 +56,7 @@ export function Settings() {
       const body: AllSettings = await s.json();
       setSettings(body);
       setCap(String(body.size_cap));
+      if (body.bands) setEdges({ child_from: String(body.bands.child_from), teen_from: String(body.bands.teen_from), adult_from: String(body.bands.adult_from) });
     }
     if (h.ok) setChanges((await h.json()).changes);
   }, []);
@@ -70,6 +86,8 @@ export function Settings() {
   if (denied) return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
 
   const lowering = settings !== null && cap !== "" && Number(cap) < settings.size_cap;
+  const typed = { child_from: Number(edges.child_from), teen_from: Number(edges.teen_from), adult_from: Number(edges.adult_from) };
+  const previewable = Object.values(edges).every((v) => /^\d+$/.test(v)) && typed.child_from < typed.teen_from && typed.teen_from < typed.adult_from;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8">
@@ -90,6 +108,30 @@ export function Settings() {
           <p className="text-sm text-stone-500">The most Guests one Household may hold, including people it adds itself.</p>
           {lowering && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Lowering the Size Cap doesn't remove anyone. It only stops Households above it from adding more.</p>}
           <button type="submit" disabled={!settings} className={primary}>Save Size Cap</button>
+        </form>
+      </section>
+
+      <section aria-labelledby="bands-heading" className="flex flex-col gap-3">
+        <h2 id="bands-heading" className="text-lg font-semibold text-stone-900">Age Groups</h2>
+        <form onSubmit={(e) => { e.preventDefault(); void save(typed); }} className={card}>
+          <p className="text-sm text-stone-500">Where each Age Group starts, in whole years. Younger than Child is Infant. A change applies to every Guest at once.</p>
+          <div className="grid grid-cols-3 gap-2">
+            {(["child_from", "teen_from", "adult_from"] as const).map((edge) => (
+              <label key={edge} className="flex flex-col gap-1 text-sm text-stone-600">{edge === "child_from" ? "Child from" : edge === "teen_from" ? "Teen from" : "Adult from"}
+                <input type="number" inputMode="numeric" required disabled={!settings} value={edges[edge]} onChange={(e) => setEdges({ ...edges, [edge]: e.target.value })} className={input} />
+              </label>
+            ))}
+          </div>
+          {previewable ? (
+            <ul aria-label="Who falls where" className="grid grid-cols-2 gap-2">
+              {bandRanges(typed).map((b) => (
+                <li key={b.key} data-testid={`band-${b.key}`} className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-800"><span className="font-medium">{b.label}</span>: {b.text}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Each band must start after the one before: Child, then Teen, then Adult.</p>
+          )}
+          <button type="submit" disabled={!settings} className={primary}>Save Age Groups</button>
         </form>
       </section>
 
@@ -130,8 +172,16 @@ export function PlanningRules() {
           <dt className="text-sm text-stone-500">Household Size Cap</dt>
           <dd data-testid="rule-size-cap" className="text-base font-medium text-stone-900">{rules.size_cap} Guests</dd>
         </div>
+        {rules.bands && (
+          <div className="flex flex-col gap-1 px-4 py-3">
+            <dt className="text-sm text-stone-500">Age Groups</dt>
+            <dd data-testid="rule-bands" className="text-base text-stone-900">
+              Infant under {rules.bands.child_from} · Child {rules.bands.child_from}–{rules.bands.teen_from - 1} · Teen {rules.bands.teen_from}–{rules.bands.adult_from - 1} · Adult {rules.bands.adult_from}+
+            </dd>
+          </div>
+        )}
       </dl>
-      <p className="text-sm text-stone-500">Set by the Super Admin. A Household can't hold more Guests than the Size Cap.</p>
+      <p className="text-sm text-stone-500">Set by the Super Admin. A Household can't hold more Guests than the Size Cap. A Guest's Age Group comes from their age at the first Ceremony.</p>
     </section>
   );
 }

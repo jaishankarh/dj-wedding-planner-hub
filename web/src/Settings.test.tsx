@@ -92,6 +92,47 @@ describe("the Settings screen", () => {
   });
 });
 
+describe("the Age Group bands on Settings", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/settings"));
+
+  it("previews which ages fall where as the edges are edited, and saves all three", async () => {
+    const calls = serve({
+      ...config,
+      "/api/settings": (init) => ({ body: init?.method === "PUT" ? { ...SETTINGS, bands: { child_from: 5, teen_from: 12, adult_from: 18 } } : SETTINGS }),
+      "/api/settings/history": { body: { changes: [] } },
+      "/api/settings/quotas": { body: quotas },
+    });
+    render(<App />);
+
+    const teen = await screen.findByLabelText("Teen from");
+    expect(screen.getByTestId("band-child")).toHaveTextContent("Child: 5 to 12");
+    await userEvent.clear(teen);
+    await userEvent.type(teen, "12");
+    expect(screen.getByTestId("band-infant")).toHaveTextContent("Infant: under 5");
+    expect(screen.getByTestId("band-child")).toHaveTextContent("Child: 5 to 11");
+    expect(screen.getByTestId("band-teen")).toHaveTextContent("Teen: 12 to 17");
+    expect(screen.getByTestId("band-adult")).toHaveTextContent("Adult: 18 and over");
+    await userEvent.click(screen.getByRole("button", { name: "Save Age Groups" }));
+
+    const put = calls.find((c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    expect(JSON.parse(String(put?.init?.body))).toEqual({ child_from: 5, teen_from: 12, adult_from: 18 });
+  });
+
+  it("says which band rule was broken", async () => {
+    serve({
+      ...config,
+      "/api/settings": (init) => (init?.method === "PUT" ? { status: 422, body: { error: "bands_out_of_order" } } : { body: SETTINGS }),
+      "/api/settings/history": { body: { changes: [] } },
+      "/api/settings/quotas": { body: quotas },
+    });
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Save Age Groups" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Each band must start after the one before: Child, then Teen, then Adult.");
+  });
+});
+
 describe("the Planning rules on My access", () => {
   beforeEach(() => window.history.replaceState(null, "", "/my-access"));
 
@@ -104,6 +145,7 @@ describe("the Planning rules on My access", () => {
     render(<App />);
 
     expect(await screen.findByTestId("rule-size-cap")).toHaveTextContent("8 Guests");
+    expect(screen.getByTestId("rule-bands")).toHaveTextContent("Infant under 5 · Child 5–12 · Teen 13–17 · Adult 18+");
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ Spec 1.2 (issue #11), tickets #132 (Size Cap), #135 (Age Group bands), #137 (Quo
 
 ### Data (migration `0006`, phase `expand`, no downgrade)
 
-- `planning_settings`: one row (`id = 1`, like `enter_rsvps_rules`): `household_size_cap` (1–50, default 8; a `CHECK` backs the service's validation), `updated_at`, `updated_by`. The migration inserts the defaults, so every environment (production included) has them without seeding.
+- `planning_settings`: one row (`id = 1`, like `enter_rsvps_rules`): `household_size_cap` (1–50, default 8; a `CHECK` backs the service's validation), `updated_at`, `updated_by`. The migration inserts the defaults, so every environment (production included) has them without seeding. Migration `0008` (#135, expand) adds `child_from` (5), `teen_from` (13), `adult_from` (18) with a `CHECK` for 1 ≤ Child from < Teen from < Adult from ≤ 25; an age below Child from is Infant.
 - `settings_history`: append-only, never updated or deleted: `setting` (a name such as `size_cap`), `person_id` (the person a per-person setting concerns, else null), `old_value`, `new_value` (integers; null means "none"), `changed_by`, `changed_at`. One row per value that actually changed, written in the same transaction as the change.
 
 ### Module (`api/src/wedding_api/planning_settings.py`)
@@ -18,6 +18,8 @@ The service later specs call. Each function takes an open connection and reads t
 | Call | Answers |
 | :-- | :-- |
 | `size_cap(conn)` | the current Household Size Cap (Spec 2.1: Household Link, Admin edits and Bulk Import all enforce this one number) |
+| `bands(conn)` | `{child_from, teen_from, adult_from}` |
+| `age_group(conn, age)` | `"infant"`, `"child"`, `"teen"` or `"adult"` for a whole age in years, from the current bands (Specs 2.1, 4.3, 8.1). Age Groups are derived on read, never stored: Spec 2.1 passes the Guest's age as of the first Ceremony (or today while Date to be announced). `group_for(edges, age)` is the pure rule, for computing many Guests from one `bands()` read. |
 
 Writes go through `change(conn, Changes, by)`, which validates (never the routes), records the history and raises `SettingsError(code)` (HTTP `422`) changing nothing. `history(conn, setting=, person_id=)` reads the history newest first.
 
@@ -25,21 +27,22 @@ Writes go through `change(conn, Changes, by)`, which validates (never the routes
 
 | Method and path | Needs | Notes |
 | :-- | :-- | :-- |
-| `GET /api/planning-rules` | signed in (`SIGNED_IN_ONLY`) | `{size_cap}`: the rules every staff person works within. No Quotas, no personal data. |
+| `GET /api/planning-rules` | signed in (`SIGNED_IN_ONLY`) | `{size_cap, bands: {child_from, teen_from, adult_from}}`: the rules every staff person works within. No Quotas, no personal data. |
+| `GET /api/planning-rules/age-group?age=N` | signed in (`SIGNED_IN_ONLY`) | `{age, age_group, label}`; `422 invalid_age` unless a whole number 0–130. |
 | `GET /api/settings` | `manage_settings` | every setting. |
-| `PUT /api/settings` | `manage_settings` | any of `{size_cap}`; answers with every setting. `422 size_cap_out_of_range`. Saving the same value records nothing. |
+| `PUT /api/settings` | `manage_settings` | any of `{size_cap, child_from, teen_from, adult_from}` (strict whole numbers); answers with every setting. Everything is validated before anything is written: `422 size_cap_out_of_range`, `no_infant_band` (Child from below 1), `adult_from_out_of_range` (above 25), `bands_out_of_order` (overlap or backwards), `invalid_request` (not a whole number). Saving the same value records nothing. |
 | `GET /api/settings/history` | `manage_settings` | `{changes: [{setting, setting_label, person, old, new, by, at}]}`, newest first; `?setting=`, `?person=<id>`. |
 
 ### Permissions and access checks
 
 - **`manage_settings`** (group Settings) is registered with `grantable_by=()`: never granted, in no Role's bundle, so only the Super Admin holds it (like `manage_people`). A grant naming it gets `400 not_grantable` for the Super Admin and the fixed `403` for anyone else.
-- `GET /api/planning-rules` is listed in `SIGNED_IN_ONLY` (route inventory).
+- `GET /api/planning-rules` and `GET /api/planning-rules/age-group` are listed in `SIGNED_IN_ONLY` (route inventory).
 - Logs: `settings changed settings=<names> by=<id>` and the standard refusal line. Never values of personal settings, names or emails.
 
 ### Web
 
-- `web/src/Settings.tsx` at `/settings` (Super Admin; **Settings** on Home): the Size Cap form, with a warning when the number typed is lower than the current one ("doesn't remove anyone"), and the settings history. `NoPermission` on `403`. Screenshot route `settings`.
-- `PlanningRules` (same file) on My access for everyone: the Size Cap, read-only. Screenshot route `planning-rules` (signed in as a Coordinator; `as` in `web/e2e/routes.ts` signs the screenshot in as another seeded person).
+- `web/src/Settings.tsx` at `/settings` (Super Admin; **Settings** on Home): the Size Cap form, with a warning when the number typed is lower than the current one ("doesn't remove anyone"); the Age Groups form with a live "who falls where" preview; and the settings history. `NoPermission` on `403`. Screenshot route `settings`.
+- `PlanningRules` (same file) on My access for everyone: the Size Cap and the bands, read-only. Screenshot route `planning-rules` (signed in as a Coordinator; `as` in `web/e2e/routes.ts` signs the screenshot in as another seeded person).
 
 ## Tests
 
@@ -50,10 +53,11 @@ Writes go through `change(conn, Changes, by)`, which validates (never the routes
 - every change is in the history with who, old and new; saving the same value adds nothing;
 - `manage_settings` is never grantable and in no Role's bundle; a grant naming it is refused;
 - Admin, Inviter and Coordinator get the fixed `403` on every settings route, nothing changes; signed out `401` everywhere; every Role reads the planning rules and the body never mentions a Quota;
-- logs carry ids and setting names only; the Known Seed Staff person never appears.
+- logs carry ids and setting names only; the Known Seed Staff person never appears;
+- bands (#135): defaults on a fresh migrate; every Role reads them; the Age Group answer at each edge (0, 4, 5, 12, 13, 17, 18, 95) and impossible ages refused; a change applies on the next request and is in the history; each band rule refused with its code and nothing changed (not even a Size Cap sent with it); only the Super Admin changes them.
 
-Web: `web/src/Settings.test.tsx` (screen, warning, refusal text, `NoPermission`, Planning rules on My access) and `web/e2e/settings.e2e.ts` (change the Size Cap, history, a Coordinator sees the new number and is refused Settings).
+Web: `web/src/Settings.test.tsx` (screen, warning, refusal text, `NoPermission`, band preview and refusals, Planning rules on My access) and `web/e2e/settings.e2e.ts` (change the Size Cap, history, a Coordinator sees the new number and is refused Settings; move the Teen band, an Inviter sees the new bands).
 
 ## Known issues
 
-- Nothing enforces the Size Cap yet: Households arrive with Spec 2.1.
+- Nothing enforces the Size Cap or uses the bands yet: Households, Guests and their ages arrive with Spec 2.1.
