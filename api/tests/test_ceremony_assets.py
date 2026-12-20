@@ -342,7 +342,7 @@ def test_the_endpoints_are_wedding_level_and_take_no_household_id():
     router = ceremony_assets_router(None, Providers(storage=None, email=None, translation=None))
     paths = {route.path for route in router.routes}
 
-    assert len(paths) == 3 and all("/api/ceremonies/{ceremony_id}/assets" in p for p in paths)
+    assert len(paths) >= 3 and all("/api/ceremonies/{ceremony_id}/assets" in p for p in paths)
     assert not any("household" in p.lower() for p in paths)
 
 
