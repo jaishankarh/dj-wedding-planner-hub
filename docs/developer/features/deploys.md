@@ -27,7 +27,7 @@ The required checks are named in `REQUIRED_CHECKS` in `api/src/wedding_api/deplo
 
 - `api/src/wedding_api/deploy_plan.py`: `plan(request, facts) -> dict`, pure (no database, network or clock; "today" is a fact), plus the CLI `wedding-deploy-plan` (`[project.scripts]` in `api/pyproject.toml`).
 - Steps always come in this order; a stopped plan has none:
-  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` (with `backup` right before it, see the rules) / `skip-migrations-rollback`, then `ensure-super-admin` (not on a rollback), `switch-api`, `publish-web`, `smoke`.
+  `build-image` (left out when the production image is reused), `build-web`, `apply-infra`, one of `reset-and-seed` / `migrate` (with `backup` right before it, see the rules) / `skip-migrations-rollback`, then `ensure-super-admin` and `translate-catalogue` (neither on a rollback), `switch-api`, `publish-web`, `smoke`.
 
 ### CLI
 
@@ -410,14 +410,16 @@ Production plans leave the step out when the production image for the commit exi
 
 `tofu init -input=false -backend-config=bucket=<state bucket>` (once per run), then `tofu apply -input=false -auto-approve -var image_uri=<registry>:<commit> -var backup_image_uri=<backup registry>:<commit>` in `infra/<env>` (the backup variable only when the root declares it: a rollback applies the target commit's `infra/`, and a root from before Spec 0.3 would refuse it). When `TF_VAR_alert_emails` (the `ALERT_EMAILS` repository variable) is empty it first prints `warning: ALERT_EMAILS is empty: the alerts topic emails nobody`. The image only matters when the functions are first created: `image_uri` and `RELEASE` are in `ignore_changes`, so on every later run the steps below set them. A failing apply stops the run before the database is touched.
 
-### reset-and-seed, migrate, ensure-super-admin
+### reset-and-seed, migrate, ensure-super-admin, translate-catalogue
 
 1. Points the ops function (`ops_function`) at `<registry>:<commit>` with `RELEASE=<commit>`, once per run, so the command runs the Release's code and migrations (`set_function_image`: update the image, wait, set `RELEASE` keeping the other variables, wait).
 2. Invokes it with `{"command": "<step>"}` and prints the report.
 
 A failed invocation (`FunctionError`) fails the run with the report: from `{"statusCode":500,"body":"<report>"}` (the ops handler behind the Web Adapter) it shows the body; from Lambda's own `{"errorMessage", "errorType"}` (a timeout) those. So `reset-and-seed` refused by a production Environment Marker reads `FAIL reset-and-seed: the ops function failed (Unhandled): {"command": "reset-and-seed", "result": "refused", ...}`, and nothing after it runs.
 
-`skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin`.
+`skip-migrations-rollback` (a rollback) invokes nothing and prints `no migrations`; the plan also leaves out `ensure-super-admin` and `translate-catalogue`.
+
+`translate-catalogue` (Spec 4.2, #165) runs the catalogue sync after the database step and before `switch-api`, so new and changed Catalogue strings are translated before the new API goes live. It succeeds even when the translator fails (strings are left pending and shown in English; the report counts them), so Google being down never stops a deploy. A rollback skips it: the older Release's keys were kept (retired, never deleted), so it finds its text as it is. See [translations.md](translations.md#the-catalogue-sync).
 
 ### backup
 

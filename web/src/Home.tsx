@@ -132,6 +132,9 @@ export function Home() {
             Enter RSVPs requests
           </a>
         )}
+        <a href="/translations" onClick={(e) => { e.preventDefault(); navigate("/translations"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+          Translations
+        </a>
         <a href="/my-access" onClick={(e) => { e.preventDefault(); navigate("/my-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           My access
         </a>

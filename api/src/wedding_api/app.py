@@ -31,6 +31,7 @@ from .providers.registry import build_providers
 from .route_policy import Forbidden, forbidden_response
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
+from .translations import translations_router
 
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(rsvp_access_router(engine))
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))
+        api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
 

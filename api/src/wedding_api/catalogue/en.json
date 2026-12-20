@@ -1,0 +1,54 @@
+{
+  "guest.language.label": {
+    "en": "Language",
+    "note": "Label above the language picker at the top of every Guest page"
+  },
+  "guest.fallback.loading": {
+    "en": "Loading…",
+    "note": "Shown on a Guest page while its details load"
+  },
+  "guest.fallback.error": {
+    "en": "Something went wrong. Please try again in a minute.",
+    "note": "Shown on a Guest page when the server can't be reached"
+  },
+  "guest.preview.title": {
+    "en": "Guest text preview",
+    "note": "Heading of the dev-only Guest text preview screen (never shown to Guests)"
+  },
+  "guest.preview.not_available": {
+    "en": "This page is not available here.",
+    "note": "Shown instead of the dev-only Guest text preview on staging and production"
+  },
+  "guest.preview.greeting": {
+    "en": "Namaste, {guest_name}!",
+    "note": "Example greeting at the top of a Household Link; {guest_name} is the Guest's name as written"
+  },
+  "guest.preview.invited": {
+    "en": "You are invited to {ceremony} on {date}.",
+    "note": "Example line under the greeting; {ceremony} is the Ceremony name, {date} its date in the page's language"
+  },
+  "guest.preview.guests": {
+    "en": "Guests in your Household: {count}",
+    "note": "Example count line on the Household Link; {count} is a number in the page's language"
+  },
+  "rsvp.attending": {
+    "en": "Attending",
+    "note": "Button under each Ceremony on the Household Link: this Guest will come"
+  },
+  "rsvp.not_attending": {
+    "en": "Not attending",
+    "note": "Button under each Ceremony on the Household Link: this Guest will not come"
+  },
+  "rsvp.save": {
+    "en": "Save answers",
+    "note": "Button at the bottom of the Household Link that saves every answer"
+  },
+  "message.one_time_code.subject": {
+    "en": "Your code for the wedding: {code}",
+    "note": "Subject of the email that sends a Guest a One-Time Code; {code} is the six-digit code"
+  },
+  "message.one_time_code.body": {
+    "en": "Your code is {code}. It works for {minutes} minutes. If you did not ask for it, you can ignore this email.",
+    "note": "Body of the email that sends a Guest a One-Time Code; {code} is the code, {minutes} how long it works"
+  }
+}

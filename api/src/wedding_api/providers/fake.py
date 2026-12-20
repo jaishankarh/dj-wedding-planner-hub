@@ -4,6 +4,7 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
 
     storage/<bucket>/<key>      stored files
     outbox/<seq>-<id>.json      one file per email "sent"
+    translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
     link-secret                 signs time-limited links (made on first use)
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
@@ -35,6 +36,7 @@ from . import (
     check_key,
     check_public_asset,
     check_stream,
+    check_translation,
 )
 
 FILES_ROUTE = "/api/dev/files"
@@ -189,3 +191,31 @@ class FakeEmailSender:
         if not self.outbox.is_dir():
             return []
         return [json.loads(p.read_text()) for p in sorted(self.outbox.glob("*.json"))]
+
+
+# The target script's first letter, so dev screenshots show which strings went through the layer.
+SCRIPT_MARKS = {"kn": "ಕ", "ta": "த", "hi": "ह"}
+
+
+class FakeTranslator:
+    """Deterministic: `[ಕ] Attending`. Placeholders are untouched because nothing else is."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._log = Path(root) / "translator" / "calls.jsonl"
+
+    def translate(self, texts, target_language):
+        check_translation(texts, target_language)
+        if not texts:
+            return []
+        self._log.parent.mkdir(parents=True, exist_ok=True)
+        with self._log.open("a", encoding="utf-8") as log:
+            log.write(json.dumps({"language": target_language, "texts": list(texts)}, ensure_ascii=False) + "\n")
+        return [f"[{SCRIPT_MARKS[target_language]}] {text}" for text in texts]
+
+    def calls(self) -> list[dict]:
+        """Every call made, oldest first: what was sent to the "translator"."""
+        if not self._log.is_file():
+            return []
+        return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines() if line]

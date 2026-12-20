@@ -11,6 +11,7 @@ Spec 0.1 (issue #5), ticket #59. Decisions: [ADR-013](../../adr/013-aws-mumbai-a
 `web/`: Vite + React 19 + TypeScript + Tailwind CSS 4 (`@tailwindcss/vite`).
 
 - `src/EnvBanner.tsx`: the TEST banner (staging) or DEV marker (dev) above every screen, from `/config.json` ([staging-safety.md](staging-safety.md)).
+- `src/guest/`: **Guest pages**, which sit in their own frame (`GuestFrame`: the page's language, `<html lang>`, the Kannada, Tamil and Devanagari fonts) instead of the staff chrome, and take every word from the Catalogue through `useT()`; a lint rule refuses literal text there. Staff screens (everything else in `src/`) are English only and never use the translation layer. See [translations.md](translations.md).
 - `src/Shell.tsx`: the system status page, shown at `/status`. `src/App.tsx` picks the screen from the path (`/` signed-in home, `/sign-in`, `/status`) and `src/main.tsx` mounts it. The sign-in screens are described in [staff-sign-in.md](staff-sign-in.md).
 - `vite.config.ts`: dev server (port `WEB_PORT`, default 5173), the `/api` proxy and the dev `/config.json` (below); Vitest settings.
 - `e2e/`: Playwright tests (`*.e2e.ts`), `routes.ts` (named routes for screenshots) and `screenshots.ts`.
@@ -56,7 +57,7 @@ Never call `fetch` with a method or body anywhere else: a test fails if you do (
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | Writes 390 px screenshots (`<route>.png`, full page, 2× pixel density) of named routes from `web/e2e/routes.ts` into `out-dir` (default `.dev/screenshots`, git-ignored). With no routes, captures all of them. Reuses a running `run.sh` on `WEB_PORT`, or starts one. With `--base-url` (`SCREENSHOT_BASE_URL`) it photographs that deployed stack instead (e.g. staging after Deploy branch to staging), starts nothing, and skips routes that sign in, sign in other devices or fake `config.json`, since a deployed stack has no dev outbox and must be shown as it is. |
 | `npm --prefix web run test:all` | Type-check (`tsc -b`), lint (ESLint), unit tests (Vitest) and the Playwright end-to-end tests. `scripts/dev/test-all.sh` runs it. |
 
-To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`. A route may add `environment: "staging"` to serve that `/config.json` (to show the banner a deploy would). A route written `{ path, signedIn: true }` is captured after signing in through the real flow (the code is read from the dev outbox; there is no test backdoor). The dev stack started by `run.sh` raises the code request limits so repeated sign-ins don't hit them.
+To add a screen to the screenshots, add a name and path to `web/e2e/routes.ts`. A route may add `environment: "staging"` to serve that `/config.json` (to show the banner a deploy would). A route written `{ path, signedIn: true }` is captured after signing in through the real flow (the code is read from the dev outbox; there is no test backdoor). `click` presses buttons (or tabs) whose name contains the given text; then `fill` types `[label, text]` pairs into fields with that exact label and `thenClick` presses buttons by exact name (e.g. `translations-placeholder-error`). The dev stack started by `run.sh` raises the code request limits so repeated sign-ins don't hit them.
 
 ### Chromium
 

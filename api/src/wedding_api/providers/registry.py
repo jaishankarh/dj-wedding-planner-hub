@@ -1,9 +1,10 @@
 """The provider registry: which implementation serves each kind, from settings.
 
 Each kind is set by an environment variable or SSM parameter named
-`<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`). It defaults to `fake`
-in dev and `aws` in staging and production. Startup refuses a fake in staging
-or production, and an AWS provider in dev (sessions hold no AWS credentials).
+`<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `TRANSLATION_PROVIDER`).
+It defaults to `fake` in dev and, in staging and production, to `aws` (storage,
+email) or `google` (translation). Startup refuses a fake in staging or
+production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
 interface in `providers/__init__.py`, a fake in `fake.py`, the real adapter in
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, ObjectStorage
+from . import EmailSender, ObjectStorage, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -60,9 +61,30 @@ def _ses_email(settings):
     return build_ses_sender(settings.email_from_domain)
 
 
+def _fake_translator(settings):
+    from .fake import FakeTranslator
+
+    return FakeTranslator(_fake_dir(settings))
+
+
+def _google_translator(settings):
+    from .google import NOT_SET_UP, NotSetUpTranslator, build_google_translator
+
+    if settings.google_project_id == NOT_SET_UP:  # the stack's placeholder: the human setup isn't done yet
+        return NotSetUpTranslator()
+    if not settings.google_translation_key:
+        raise ProviderConfigError("refusing to start: translation=google needs GOOGLE_TRANSLATION_KEY")
+    return build_google_translator(settings.google_project_id, settings.google_translation_key)
+
+
 KINDS = (
     Kind("storage", {"fake": _fake_storage, "aws": _s3_storage}, {"aws": ("private_bucket", "public_bucket")}),
     Kind("email", {"fake": _fake_email, "aws": _ses_email}, {"aws": ("email_from_domain",)}),
+    Kind(
+        "translation",
+        {"fake": _fake_translator, "google": _google_translator},
+        {"google": ("google_project_id",)},  # and GOOGLE_TRANSLATION_KEY once the project id is set
+    ),
 )
 
 
@@ -79,25 +101,26 @@ def _guarded_email(settings: Settings, email: object) -> object:
 class Providers:
     storage: ObjectStorage
     email: EmailSender
+    translation: Translator
 
 
-def check_choices(settings: Settings) -> dict[str, str]:
+def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:
     """Each kind's choice, or `ProviderConfigError` naming every bad one."""
-    choices = {kind.name: settings.providers.get(kind.name, "") for kind in KINDS}
+    choices = {kind.name: settings.providers.get(kind.name, "") for kind in kinds}
     problems = []
-    for kind in KINDS:
+    for kind in kinds:
         choice = choices[kind.name]
         if choice not in kind.build:
             problems.append(f"{kind.name}={choice!r} is not one of {', '.join(kind.build)}")
         elif choice == "fake" and settings.app_env != "dev":
             problems.append(f"{kind.name}=fake is not allowed in {settings.app_env}")
         elif choice != "fake" and settings.app_env == "dev":
-            problems.append(f"{kind.name}={choice} is not allowed in dev (no AWS credentials in sessions)")
+            problems.append(f"{kind.name}={choice} is not allowed in dev (no cloud credentials in sessions)")
         else:
             for name in kind.needs.get(choice, ()):
                 if not getattr(settings, name):
                     problems.append(f"{kind.name}={choice} needs {name.upper()}")
-    if settings.app_env == "staging" and not settings.email_allow_list:
+    if settings.app_env == "staging" and not settings.email_allow_list and any(k.name == "email" for k in kinds):
         problems.append("staging needs EMAIL_ALLOW_LIST (the mailboxes it may email)")
     if problems:
         raise ProviderConfigError("refusing to start: " + "; ".join(problems))
@@ -109,3 +132,10 @@ def build_providers(settings: Settings) -> Providers:
     built = {kind.name: kind.build[choices[kind.name]](settings) for kind in KINDS}
     built["email"] = _guarded_email(settings, built["email"])
     return Providers(**built)
+
+
+def build_translator(settings: Settings) -> Translator:
+    """Only the translation provider, checked alone: for the ops function's `translate-catalogue`."""
+    (kind,) = [k for k in KINDS if k.name == "translation"]
+    choice = check_choices(settings, (kind,))["translation"]
+    return kind.build[choice](settings)

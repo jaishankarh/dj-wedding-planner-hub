@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Session-start hook (.claude/settings.json → SessionStart). Starts PostgreSQL 16,
-# creates the dev database, migrates (which writes the environment marker `dev`)
-# and seeds. Running it again does nothing extra.
+# creates the dev database, migrates (which writes the environment marker `dev`),
+# seeds and translates the Catalogue with the fake translator. Running it again does
+# nothing extra.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
@@ -19,6 +20,7 @@ fi
 
 "$UV" run --quiet wedding-ops migrate
 "$UV" run --quiet wedding-ops seed
+"$UV" run --quiet wedding-ops translate-catalogue
 
 # Make the dev settings visible to the session's later commands.
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then

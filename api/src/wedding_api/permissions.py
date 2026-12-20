@@ -98,3 +98,15 @@ register("fix_contacts", "Households", "Correct a Household's Contact details.",
 register("view_day", "Operations", "See the day view for your Posts.", default_roles=("coordinator",))
 register("record_ops_events", "Operations", "Record Ops Events.", default_roles=("coordinator",))
 register("view_driver_details", "Operations", "See driver details.", default_roles=("coordinator",))
+
+# Guests' languages (Spec 4.2). Edit Translations: every staff Role by default, but the stored rule
+# decides (role_defaults.py), so the Super Admin can take a Role out. Legal wording needs the second.
+register(
+    "edit_translations", "Guests' languages",
+    "Correct the Kannada, Tamil and Hindi wording of the pages and messages Guests read.",
+    default_roles=("admin", "inviter", "coordinator"),
+)
+register(
+    "edit_legal_translations", "Guests' languages",
+    "Correct the translated wording of the Privacy Notice and consents (a new wording version).",
+)

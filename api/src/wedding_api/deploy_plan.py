@@ -165,9 +165,11 @@ def _steps(kind: str, rollback: bool, reuse_image: bool, backup: bool = False) -
     else:
         database = ["backup", "migrate"] if backup else ["migrate"]
     build = [] if reuse_image else ["build-image"]
-    # The Super Admin comes from configuration after every database step; a rollback leaves the database alone.
-    ensure = [] if rollback and kind == PRODUCTION else ["ensure-super-admin"]
-    return [*build, "build-web", "apply-infra", *database, *ensure, "switch-api", "publish-web", "smoke"]
+    # The Super Admin comes from configuration after every database step, and new or changed
+    # Catalogue strings are translated before the new API goes live (Spec 4.2). A rollback leaves
+    # the database alone: the older Release's keys were kept, so it finds its text as it is.
+    after_database = [] if rollback and kind == PRODUCTION else ["ensure-super-admin", "translate-catalogue"]
+    return [*build, "build-web", "apply-infra", *database, *after_database, "switch-api", "publish-web", "smoke"]
 
 
 def _check_results(reported: dict) -> dict:

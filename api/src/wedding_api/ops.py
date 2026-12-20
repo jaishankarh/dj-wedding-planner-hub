@@ -14,6 +14,10 @@ the API function doesn't).
                                  both say dev or staging (and agree); a brand-new
                                  database (nothing in public, so no marker) is set
                                  up instead, in dev or staging only
+    wedding-ops translate-catalogue
+                                 machine-translate new and changed Catalogue strings into
+                                 kn, ta and hi (Spec 4.2); idempotent; a provider failure
+                                 leaves strings pending and still succeeds; reports counts
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
@@ -161,12 +165,22 @@ def sign_out_person(engine: sa.Engine, app_env: str, settings: Settings | None =
     return {"command": "sign-out-person", "result": "signed-out", "sessions_ended": ended}
 
 
+def translate_catalogue(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    """The catalogue sync, with the configured translator (the fake in dev, Google elsewhere)."""
+    from . import translations
+    from .providers.registry import build_translator
+
+    report = translations.sync_catalogue(engine, build_translator(settings or load_settings()))
+    return {"command": "translate-catalogue", "result": "synced", **report}
+
+
 COMMANDS = {
     "migrate": migrate,
     "seed": seed,
     "reset-and-seed": reset_and_seed,
     "ensure-super-admin": ensure_super_admin,
     "sign-out-person": sign_out_person,
+    "translate-catalogue": translate_catalogue,
 }
 
 

@@ -230,6 +230,17 @@ Do this when the key may have leaked, or on a schedule. Nobody is signed out of 
 2. Redeploy that environment (staging: push to `main`; production: run **Deploy production**; either one also copies both keys into the docs site's key-value store): the API reads the new key and the edge function's key-value store is filled with both.
 3. After 15 minutes (every old pass has expired) delete `docs-pass-previous-key` and redeploy (this removes it from the key-value store too). Details and the reasons for the order: [Docs Pass](developer/features/docs-pass.md#rotating-the-key).
 
+## Guest pages stay in English
+
+Guest pages show English for any string that isn't translated yet; that is safe, never broken. If a whole language stays English after a deploy:
+
+1. **Was the Google Cloud setup done?** In SSM (Mumbai), `/wedding/<env>/google-project-id` must be the real project id, not `unset`, and `/wedding/<env>/google-translation-key` must exist; both again under `/wedding/<env>/ops/` ([getting-started → Google Cloud Translation](developer/getting-started.md#google-cloud-translation)).
+2. **What did the sync say?** Run **Read logs** with preset `errors`, or look at the deploy run's `translate-catalogue` step: its report counts `pending` (Google failed or was unreachable: `translation failed language=… error=ProviderError` in the logs) and `failed` (a translation lost a placeholder).
+3. **Key problems:** `could not get a Google access token` means the key is wrong, deleted in Google Cloud, or its account lacks **Cloud Translation API User**: make a new key and replace both SecureStrings. `HTTP 403`: the Cloud Translation API isn't enabled or billing is off. `rate limit (HTTP 429)`: wait and deploy again.
+4. **Retry:** the next deploy retries every pending string by itself; a staff member with Edit Translations can also retry one string from the translation edit screen.
+
+Never paste the key into chat or an issue.
+
 ## Budget alert email arrived
 
 **AWS → Billing → Cost Explorer**, grouped by service. A cost spike usually means a runaway schedule or a large media file being served repeatedly. Tell the builder before changing anything.
