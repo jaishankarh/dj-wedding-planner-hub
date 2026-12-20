@@ -42,6 +42,10 @@ Which family a Guest belongs to: the Bride's or the Groom's.
 The permanent record of every change to a Household, its Contacts and its Guests: who, how (typed in, by phone, in person, from the family's list), when, and what changed from what to what. Kept in the database, never in logs.
 _Avoid_: Audit log, activity log
 
+**Staff Note**:
+A short (at most 200 characters), staff-only note on a Guest for practical arrangements, e.g. travels with a helper, prefers lower berth. Seen only by holders of Manage Households and never logged or sent to Vendors. Not for diagnoses, which are Health Notes.
+_Avoid_: Comment, remark, medical note
+
 ## Planning & Roles
 
 **Role**:

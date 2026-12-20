@@ -76,7 +76,8 @@ test("an Admin adds Contacts, sees the shared one and the warning clear, finds t
   await form.getByLabel("Kind").selectOption("phone");
   await form.getByLabel("Phone number").fill("90000 00001");
   await form.getByRole("button", { name: "Add Contact" }).click();
-  await expect(page.getByRole("status")).toContainText("Also a Contact of 1 other Household: Testwani family, Bengaluru");
+  // Earlier runs against the same dev database may have linked it too, so check only that it names the Testwanis.
+  await expect(page.getByRole("status")).toContainText(/Also a Contact of \d+ other Households?: .*Testwani family, Bengaluru/);
 
   await page.getByRole("link", { name: "Household history" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("History");
@@ -102,4 +103,37 @@ test("an Admin removes a Household added by mistake", async ({ page }) => {
   await expect(page).toHaveURL("/households");
   await page.getByLabel("Search Households").fill(name);
   await expect(page.getByText("No Households match.")).toBeVisible();
+});
+
+test("an Admin sets a Guest's Diet, needs and Staff Note, sees who entered them, then removes a Guest added by mistake", async ({ page }) => {
+  const name = `Detail family ${Date.now()}`;
+  await signIn(page, "/households");
+  await page.getByRole("button", { name: "Add a Household" }).click();
+  await page.getByLabel("Household name").fill(name);
+  await page.getByLabel("Guests (one name per line)").fill("Lata Detail\nMistaken Detail");
+  await page.getByRole("button", { name: "Save Household" }).click();
+  await expect(page.getByTestId("guest")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Edit Lata Detail" }).click();
+  const form = page.getByRole("form", { name: "Edit Lata Detail" });
+  await expect(form).toContainText("Not for diagnoses");
+  await form.getByLabel("Diet").selectOption("jain");
+  await form.getByLabel("No sugar").check();
+  await form.getByLabel("Wheelchair").check();
+  await form.getByLabel("Staff Note").fill("Travels with a helper");
+  await form.getByLabel("How was this given?").selectOption("phone");
+  await form.getByRole("button", { name: "Save" }).click();
+
+  const lata = page.getByTestId("guest").filter({ hasText: "Lata Detail" });
+  await expect(lata).toContainText("Jain · No sugar · Wheelchair");
+  await expect(lata).toContainText("Staff Note: Travels with a helper");
+  await expect(lata).toContainText("By phone");
+
+  await page.getByRole("button", { name: "Edit Mistaken Detail" }).click();
+  await page.getByRole("button", { name: "Remove Guest" }).click();
+  await page.getByRole("button", { name: "Yes, remove Mistaken Detail" }).click();
+  await expect(page.getByTestId("guest")).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Household history" }).click();
+  await expect(page.getByTestId("history-entry").first()).toContainText("Guest removed");
 });

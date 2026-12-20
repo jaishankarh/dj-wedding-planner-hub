@@ -33,6 +33,8 @@ export const routes: Record<string, Route> = {
   "household-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Household"] },
   "household-contact-correct": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Correct"] },
   "household-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Remove Household"] },
+  "household-guest-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani"] },
+  "household-guest-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani", "Remove Guest"] },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
 };
 

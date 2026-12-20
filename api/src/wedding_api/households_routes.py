@@ -1,4 +1,4 @@
-"""Households endpoints (Spec 2.1, #134, #136). Every route needs `manage_households` and keeps the
+"""Households endpoints (Spec 2.1, #134, #136, #138). Every route needs `manage_households` and keeps the
 Household id in its path, so Spec 2.2's Household reach (#126) is one check on it.
 
     POST  /api/households                                   create (optional Guests)
@@ -10,7 +10,8 @@ Household id in its path, so Spec 2.2's Household reach (#126) is one check on i
     PATCH /api/households/{household_id}/contacts/{contact_id}         correct or change it
     POST  /api/households/{household_id}/contacts/{contact_id}/remove  unlink it here only
     POST  /api/households/{household_id}/guests             pre-list a Guest
-    PATCH /api/households/{household_id}/guests/{guest_id}  edit a Guest
+    PATCH /api/households/{household_id}/guests/{guest_id}  edit a Guest and their details
+    POST  /api/households/{household_id}/guests/{guest_id}/remove  soft removal of a Guest
     GET   /api/households/{household_id}/history            Household history, newest first
 
 The Households module (`households.py`) does all the work. Errors: `404 not_found` for an id
@@ -157,6 +158,16 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         result = run(households.update_guest, actor.id, hid, gid, _body(raw))
         if isinstance(result, dict):
             log.info("guest changed household=%s guest=%s by=%s", hid, gid, actor.id)
+        return result
+
+    @router.post("/api/households/{household_id}/guests/{guest_id}/remove")
+    def remove_guest(household_id: str, guest_id: str, raw=Body(None), actor=require(NEEDS)):
+        hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
+        if hid is None or gid is None:
+            return _not_found()
+        result = run(households.remove_guest, actor.id, hid, gid, _body(raw or {}))
+        if isinstance(result, dict):
+            log.info("guest removed household=%s guest=%s by=%s", hid, gid, actor.id)
         return result
 
     @router.get("/api/households/{household_id}/history")

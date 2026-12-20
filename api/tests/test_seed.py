@@ -327,3 +327,48 @@ def test_seeding_contacts_twice_or_resetting_changes_nothing_and_the_cast_detail
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, CONTACTS_SQL) == first
     assert household_details(build_cast("standard")) == before
+
+
+# --- the cast's Guest details (Spec 2.1, #138) ---------------------------------
+
+GUEST_DETAILS_SQL = (
+    "SELECT id::text, diet, food_needs, access_needs, staff_note, details_entered_how FROM guests ORDER BY id"
+)
+
+
+def test_the_households_and_contacts_drawn_before_guest_details_never_move():
+    import hashlib
+
+    from wedding_api.seed_data import household_contacts, household_details
+
+    def fingerprint(size):
+        cast = build_cast(size)
+        drawn = (sorted(household_details(cast).items()), sorted(household_contacts(cast).items()))
+        return hashlib.sha256(repr(drawn).encode()).hexdigest()
+
+    # Taken before #138 added Guest details to the stream: adding them must not move these.
+    assert fingerprint("standard") == "6c72d012c39aa785cd58b62d4c7833367233028539529d676b591e5ce2adb376"
+    assert fingerprint("large") == "1ac81cc8aebd305097c1ce0c71720a05e87e439ca00f5ca10c4c76b145b54c42"
+
+
+def test_seed_gives_guests_a_diet_mix_and_some_food_and_access_needs(dev_db, capsys):
+    run(capsys, "seed")
+
+    rows = query(dev_db, GUEST_DETAILS_SQL)
+    diets = [r[1] for r in rows]
+    assert set(diets) == {None, "veg", "non_veg", "jain"}  # "not answered" too
+    assert {n for r in rows for n in r[2]} == {"no_sugar", "low_salt", "satvik", "vegan"}
+    assert {n for r in rows for n in r[3]} == {"wheelchair", "no_stairs", "walking_help"}
+    assert 0 < len([r for r in rows if r[2]]) < len(rows) / 2
+    assert 0 < len([r for r in rows if r[3]]) < len(rows) / 4
+    assert 0 < len([r for r in rows if r[4]]) and all(len(r[4]) <= 200 for r in rows if r[4])
+    assert {r[5] for r in rows} == {"family_list"}
+
+
+def test_seeding_guest_details_twice_or_resetting_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, GUEST_DETAILS_SQL)
+    run(capsys, "seed")
+    assert query(dev_db, GUEST_DETAILS_SQL) == first
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, GUEST_DETAILS_SQL) == first

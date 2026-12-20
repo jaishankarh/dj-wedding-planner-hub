@@ -300,7 +300,7 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 ## Households
 
-**What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest's Diet and needs come in the next update.
+**What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.
 
 **Who can do it:** you and every Admin, with **Manage Households**. Inviters and Coordinators don't see these screens.
 
@@ -316,6 +316,42 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Guest details: Diet, Food Needs, Access Needs and Staff Notes
+
+**What it's for:** so that caterers' counts, rooms, cabs and pickups can later plan for each Guest: what they eat, any food needs, any help getting about, and a short practical note for the team.
+
+**Who can do it:** anyone with **Manage Households**. Only people with Manage Households ever see a Staff Note.
+
+**Steps**
+
+1. Open the Household. Under each Guest you see their **Diet** (or **Diet not answered**), any Food and Access Needs, their **Staff Note**, and **Last entered by <name> · <how> · <date>**: who last entered the details, how they were given, and when.
+2. Tap **Edit** under the Guest.
+3. **Diet**: Veg, Non-veg or Jain. Leave it **Not answered** if the family hasn't said: "not answered" is never counted as Veg.
+4. **Food Needs**: tick any of No sugar, Low salt, Satvik, Vegan. **Access Needs**: tick any of Wheelchair, Can't manage stairs, Needs help walking. Untick to clear.
+5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, which comes later with its own consent and tighter access.
+6. Say **How was this given?** (typed in by you, by phone, in person, or from the family's list) and tap **Save**. The Guest's "Last entered by" line and the Household history now show you, how and when.
+7. You can also fill these in when adding a Guest, in **Add a Guest**.
+
+### Removing a Guest
+
+**What it's for:** to take out a Guest added by mistake (a duplicate, a wrong name) so they no longer count towards anything.
+
+**Who can do it:** anyone with **Manage Households**.
+
+**Steps**
+
+1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**.
+2. The Guest disappears from the Household, its Guest count and searches. The Household history keeps the record (**Guest removed**).
+3. A phone or email that was that Guest's own becomes **The Household's**; nothing else changes.
+
+There is no undo in the app. If you removed the wrong Guest, add them again (and tell the Super Admin if it matters).
+
+**If something goes wrong (Guest details)**
+
+- *"Staff Note is too long"*: keep it to 200 characters; nothing was saved.
+- *"That Household isn't there any more"* when saving or removing a Guest: the Guest (or the Household) was already removed by someone else. Reload the Household.
+- *You wrote something medical in a Staff Note by mistake*: edit the Guest, clear the note and **Save**. The old text stays in the Household history, which only people with Manage Households can read; tell the Super Admin.
 
 ### Contacts
 

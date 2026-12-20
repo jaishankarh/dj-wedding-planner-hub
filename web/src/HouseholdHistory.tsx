@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { ACTION_LABELS, APP_LABELS, CHANNEL_LABELS, CONTACT_KIND_LABELS, formatPhone, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
+import { ACCESS_NEED_LABELS, ACTION_LABELS, APP_LABELS, CHANNEL_LABELS, CONTACT_KIND_LABELS, DIET_LABELS, FOOD_NEED_LABELS, formatPhone, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
 import { Link, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 
@@ -24,18 +24,20 @@ const HIDDEN = new Set(["contact_id", "owner_guest_id"]);
 const FIELD_NAMES: Record<string, string> = {
   name: "Name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel",
   home_city: "Home city", side: "Side", kind: "Kind", value: "Value", apps: "Apps", address_lines: "Address", city: "City",
-  pin: "PIN code", removed: "Removed",
+  pin: "PIN code", removed: "Removed", diet: "Diet", food_needs: "Food Needs", access_needs: "Access Needs",
+  staff_note: "Staff Note",
 };
 
 // Codes shown in words, per field; the fields in a fixed reading order.
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   side: SIDE_LABELS, default_side: SIDE_LABELS, preferred_channel: CHANNEL_LABELS, preferred_language: LANGUAGE_LABELS,
-  kind: CONTACT_KIND_LABELS, apps: APP_LABELS,
+  kind: CONTACT_KIND_LABELS, apps: APP_LABELS, diet: DIET_LABELS, food_needs: FOOD_NEED_LABELS, access_needs: ACCESS_NEED_LABELS,
 };
-const ORDER = ["kind", "name", "value", "address_lines", "city", "pin", "apps", "default_side", "side", "preferred_language", "preferred_channel", "home_city", "removed"];
+const ORDER = ["kind", "name", "value", "address_lines", "city", "pin", "apps", "default_side", "side", "preferred_language", "preferred_channel", "home_city", "diet", "food_needs", "access_needs", "staff_note", "removed"];
 const rank = (field: string) => (ORDER.includes(field) ? ORDER.indexOf(field) : ORDER.length);
 
 function shown(value: unknown, field = ""): string {
+  if (field === "diet" && value === null) return "not answered";
   if (value === null || value === undefined || value === "") return "—";
   const words = VALUE_LABELS[field] ?? {};
   if (Array.isArray(value)) return value.length ? value.map((v) => words[v] ?? String(v)).join(", ") : "none";

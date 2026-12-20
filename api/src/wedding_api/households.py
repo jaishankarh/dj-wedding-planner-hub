@@ -9,6 +9,7 @@
     households.update_guest(actor_id, household_id, guest_id, body) -> Household
     households.history(household_id, limit=, offset=)         -> {entries, total}
     households.remove(actor_id, household_id, body)           -> Household (removed)
+    households.remove_guest(actor_id, household_id, guest_id, body) -> Household
     households.add_contact(actor_id, household_id, body)      -> Household + {"contact": Contact}
     households.update_contact(actor_id, household_id, contact_id, body) -> Household
     households.remove_contact(actor_id, household_id, contact_id, body) -> Household
@@ -52,7 +53,11 @@ CITY_MAX = 100
 PAGE_MAX = 200
 
 HOUSEHOLD_FIELDS = ("name", "default_side", "preferred_language", "preferred_channel", "home_city")
-GUEST_FIELDS = ("name", "side")  # #138 adds Diet, Food and Access Needs, Staff Note
+GUEST_FIELDS = ("name", "side", "diet", "food_needs", "access_needs", "staff_note")
+DIETS = ("veg", "non_veg", "jain")  # null = not answered, never Veg
+FOOD_NEEDS = ("no_sugar", "low_salt", "satvik", "vegan")
+ACCESS_NEEDS = ("wheelchair", "no_stairs", "walking_help")
+STAFF_NOTE_MAX = 200
 CONTACT_KINDS = ("phone", "email", "postal")
 APPS = ("whatsapp", "signal", "telegram")
 POSTAL_FIELDS = ("address_lines", "city", "pin")
@@ -153,7 +158,42 @@ def _guest_values(body, errors: dict, prefix: str, default_side: str | None, par
         out["side"] = _choice(body["side"], SIDES, errors, f"{prefix}side", "invalid_side")
     elif not partial:
         out["side"] = default_side
+    readers = {
+        "diet": lambda v: _choice(v, DIETS, errors, f"{prefix}diet", "invalid_diet", optional=True),
+        "food_needs": lambda v: _set(v, FOOD_NEEDS, errors, f"{prefix}food_needs", "invalid_food_needs"),
+        "access_needs": lambda v: _set(v, ACCESS_NEEDS, errors, f"{prefix}access_needs", "invalid_access_needs"),
+        "staff_note": lambda v: _staff_note(v, errors, f"{prefix}staff_note"),
+    }
+    defaults = {"diet": None, "food_needs": [], "access_needs": [], "staff_note": None}
+    for key, read in readers.items():
+        if key in body:
+            out[key] = read(body[key])
+        elif not partial:
+            out[key] = defaults[key]
     return out
+
+
+def _set(value, choices, errors: dict, key: str, code: str) -> list[str]:
+    """A set of choices, returned in the fixed order of `choices`; null or [] is none."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) and v in choices for v in value):
+        errors[key] = code
+        return []
+    return [c for c in choices if c in value]
+
+
+def _staff_note(value, errors: dict, key: str) -> str | None:
+    """At most 200 characters, trimmed; blank is no note. Never logged (ADR-021)."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if not isinstance(value, str):
+        errors[key] = "invalid_staff_note"
+        return None
+    if len(value.strip()) > STAFF_NOTE_MAX:
+        errors[key] = "too_long"
+        return None
+    return value.strip()
 
 
 def _how(body: dict, errors: dict) -> str:
@@ -304,8 +344,11 @@ class Households:
             if changes:
                 sets = ", ".join(f"{k} = :{k}" for k in changes)
                 conn.execute(
-                    sa.text(f"UPDATE guests SET {sets}, updated_at = :now WHERE id = :id"),
-                    {"id": guest_id, "now": now, **{k: v[1] for k, v in changes.items()}},
+                    sa.text(
+                        f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
+                        " details_entered_at = :now, updated_at = :now WHERE id = :id"
+                    ),
+                    {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
                 )
                 self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
         return self.get(household_id)
@@ -330,6 +373,40 @@ class Households:
                 {"id": household_id, "now": now, "actor": actor_id},
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
+        return self.get(household_id)
+
+    def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
+        """Soft removal of a Guest added by mistake: gone from the Household, its counts and searches,
+        then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's."""
+        errors: dict[str, str] = {}
+        how = _how(body, errors)
+        _check(errors)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._lock_household(conn, household_id)
+            found = conn.execute(
+                sa.text("SELECT 1 FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"),
+                {"g": guest_id, "h": household_id},
+            ).first()
+            if found is None:
+                raise NotFound
+            conn.execute(
+                sa.text("UPDATE guests SET removed_at = :now, removed_by = :actor, updated_at = :now WHERE id = :id"),
+                {"id": guest_id, "now": now, "actor": actor_id},
+            )
+            self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
+            owned = conn.execute(
+                sa.text(
+                    "UPDATE household_contacts SET owner_guest_id = NULL, updated_at = :now"
+                    " WHERE owner_guest_id = :g AND removed_at IS NULL RETURNING contact_id, household_id"
+                ),
+                {"g": guest_id, "now": now},
+            ).all()
+            for link in sorted(owned, key=lambda r: str(r.contact_id)):
+                self._record(
+                    conn, link.household_id, actor_id, how, "contact_changed", {"owner_guest_id": [str(guest_id), None]}, now,
+                    contact_id=link.contact_id,
+                )
         return self.get(household_id)
 
     def add_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
@@ -456,8 +533,10 @@ class Households:
                 return None
             guests = conn.execute(
                 sa.text(
-                    "SELECT id, name, side, diet, food_needs, access_needs, staff_note, origin FROM guests"
-                    " WHERE household_id = :id AND removed_at IS NULL ORDER BY lower(name), id"
+                    "SELECT g.id, g.name, g.side, g.diet, g.food_needs, g.access_needs, g.staff_note, g.origin,"
+                    " g.details_entered_by, u.name AS entered_by_name, g.details_entered_how, g.details_entered_at"
+                    " FROM guests g LEFT JOIN users u ON u.id = g.details_entered_by"
+                    " WHERE g.household_id = :id AND g.removed_at IS NULL ORDER BY lower(g.name), g.id"
                 ),
                 {"id": household_id},
             ).all()
@@ -481,6 +560,11 @@ class Households:
                     "access_needs": list(g.access_needs),
                     "staff_note": g.staff_note,
                     "origin": g.origin,
+                    "details_entered": {
+                        "by": {"id": str(g.details_entered_by), "name": g.entered_by_name} if g.details_entered_by else None,
+                        "how": g.details_entered_how,
+                        "at": _iso(g.details_entered_at),
+                    },
                 }
                 for g in guests
             ],
@@ -758,10 +842,12 @@ class Households:
         guest_id = uuid.uuid4()
         conn.execute(
             sa.text(
-                "INSERT INTO guests (id, household_id, name, side, origin, added_by, created_at, updated_at)"
-                " VALUES (:id, :household, :name, :side, 'staff', :actor, :now, :now)"
+                "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, origin,"
+                " added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
+                " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, 'staff',"
+                " :actor, :actor, :how, :now, :now, :now)"
             ),
-            {"id": guest_id, "household": household_id, "actor": actor_id, "now": now, **guest},
+            {"id": guest_id, "household": household_id, "actor": actor_id, "how": how, "now": now, **guest},
         )
         self._record(conn, household_id, actor_id, how, "guest_added", {k: [None, v] for k, v in guest.items()}, now, guest_id=guest_id)
         return guest_id

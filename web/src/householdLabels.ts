@@ -16,6 +16,13 @@ export const HOW_LABELS: Record<string, string> = {
   in_person: "In person",
   family_list: "From the family's list",
 };
+export const DIET_LABELS: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain" };
+export const FOOD_NEED_LABELS: Record<string, string> = { no_sugar: "No sugar", low_salt: "Low salt", satvik: "Satvik", vegan: "Vegan" };
+export const ACCESS_NEED_LABELS: Record<string, string> = {
+  wheelchair: "Wheelchair",
+  no_stairs: "Can't manage stairs",
+  walking_help: "Needs help walking",
+};
 export const APP_LABELS: Record<string, string> = { whatsapp: "WhatsApp", signal: "Signal", telegram: "Telegram" };
 export const CONTACT_KIND_LABELS: Record<string, string> = { phone: "Phone", email: "Email", postal: "Postal address" };
 
@@ -62,6 +69,10 @@ const FIELD_MESSAGES: Record<string, string> = {
   invalid_kind: "must be a phone, an email or a postal address",
   invalid_apps: "can only be WhatsApp, Signal or Telegram",
   invalid_owner: "must be one of this Household's Guests",
+  invalid_diet: "must be Veg, Non-veg, Jain or not answered",
+  invalid_food_needs: "can only be No sugar, Low salt, Satvik or Vegan",
+  invalid_access_needs: "can only be Wheelchair, Can't manage stairs or Needs help walking",
+  invalid_staff_note: "isn't right",
 };
 
 const CONFLICTS: Record<string, string> = {

@@ -244,6 +244,7 @@ def every_endpoint(household_id=KNOWN_HOUSEHOLD.id, guest_id=KNOWN_GUEST_ID, con
         ("POST", f"{base}/contacts", {"kind": "phone", "value": "9845012345"}),
         ("PATCH", f"{base}/contacts/{contact_id}", {"value": "9845012346"}),
         ("POST", f"{base}/contacts/{contact_id}/remove", {}),
+        ("POST", f"{base}/guests/{guest_id}/remove", {}),
         ("POST", f"{base}/remove", {}),  # last: it closes the Household to writes
     ]
 
@@ -321,7 +322,7 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
         if getattr(route, "path", "").startswith("/api/households")
         for method in route.methods
     }
-    assert len(needs) == 11
+    assert len(needs) == 12
     assert all(found == ["manage_households"] for found in needs.values()), needs
 
 

@@ -221,6 +221,27 @@ def household_contacts(cast: Cast) -> dict[str, tuple[SeedContact, ...]]:
     return _details_stream(cast)[1]
 
 
+@dataclass(frozen=True)
+class SeedGuestDetails:
+    diet: str | None  # None: not answered
+    food_needs: tuple[str, ...]
+    access_needs: tuple[str, ...]
+    staff_note: str | None
+
+
+_DIETS = [None] * 3 + ["veg"] * 4 + ["non_veg"] * 3 + ["jain"]
+_FOOD_NEEDS = ("no_sugar", "low_salt", "satvik", "vegan")
+_ACCESS_NEEDS = ("wheelchair", "no_stairs", "walking_help")
+_STAFF_NOTES = ["Travels with a helper", "Prefers lower berth", "Arrives a day early", "Needs a ground-floor room"]
+
+
+def guest_details(cast: Cast) -> dict[uuid.UUID, SeedGuestDetails]:
+    """Spec 2.1 #138's details for each seeded Guest, by Guest id: a Diet mix (some not answered),
+    some Food and Access Needs and a few practical Staff Notes. Drawn from the same stream as the
+    Contacts, after them, so no earlier detail moves."""
+    return _details_stream(cast)[2]
+
+
 def _phone_contact(phone: str, apps, owner) -> SeedContact:
     value = normalise_phone(phone)
     return SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:phone:{value}"), "phone", value, tuple(apps), None, None, None, owner)
@@ -278,4 +299,13 @@ def _details_stream(cast: Cast):
         second, third = cast.households[1].key, cast.households[2].key
         shared = contacts[second][0]
         contacts[third] = (*contacts[third], SeedContact(shared.id, "phone", shared.value, shared.apps, None, None, None, None))
-    return details, contacts
+    # Guest details (#138): drawn after every Contact above. Later details draw after these.
+    guests: dict[uuid.UUID, SeedGuestDetails] = {}
+    for household in cast.households:
+        for g in household.guests:
+            diet = rng.choice(_DIETS)
+            food = tuple(n for n in _FOOD_NEEDS if rng.random() < 0.08)
+            access = tuple(n for n in _ACCESS_NEEDS if rng.random() < 0.05)
+            note = rng.choice(_STAFF_NOTES) if rng.random() < 0.06 else None
+            guests[g.id] = SeedGuestDetails(diet, food, access, note)
+    return details, contacts, guests

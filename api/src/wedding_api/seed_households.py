@@ -9,7 +9,8 @@ in staging before `ensure-super-admin`: left blank). Writes the tables directly,
 step, because it must be idempotent with fixed ids; the app's writes go through `households.py`.
 Never commits. Contacts (#136) come from `seed_data.household_contacts`: one `contacts` row per
 phone or email value (ids from the value, so the shared phone is one row) and one link each,
-with a "contact added" history entry. Guest details (#138) are added by their ticket.
+with a "contact added" history entry. Guest details (#138) come from `seed_data.guest_details`:
+Diet, Food and Access Needs and a few Staff Notes, entered from the family's list.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
-from .seed_data import SEED_NAMESPACE, build_cast, household_contacts, household_details
+from .seed_data import SEED_NAMESPACE, build_cast, guest_details, household_contacts, household_details
 
 SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so real changes sort after it
 
@@ -28,6 +29,7 @@ SEEDED_AT = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)  # fixed and in the past, so 
 def households_step(conn: sa.Connection, ctx) -> None:
     cast = build_cast(ctx.size, ctx.mailbox)
     details = household_details(cast)
+    extras = guest_details(cast)
     boss = conn.execute(sa.text("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1")).scalar()
     households, guests, history = [], [], []
     for household in cast.households:
@@ -50,14 +52,17 @@ def households_step(conn: sa.Connection, ctx) -> None:
             }
         )
         for guest in household.guests:
-            guests.append(
-                {"id": guest.id, "household": household.id, "name": guest.name, "side": guest.side, "by": boss, "at": SEEDED_AT}
-            )
+            x = extras[guest.id]
+            values = {
+                "name": guest.name, "side": guest.side, "diet": x.diet, "food_needs": list(x.food_needs),
+                "access_needs": list(x.access_needs), "staff_note": x.staff_note,
+            }
+            guests.append({"id": guest.id, "household": household.id, **values, "by": boss, "at": SEEDED_AT})
             history.append(
                 {
                     "id": uuid.uuid5(SEED_NAMESPACE, f"history:{guest.key}:added"), "household": household.id,
                     "guest": guest.id, "contact": None, "action": "guest_added", "by": boss, "at": SEEDED_AT,
-                    "changes": json.dumps({"name": {"old": None, "new": guest.name}, "side": {"old": None, "new": guest.side}}),
+                    "changes": json.dumps({k: {"old": None, "new": v} for k, v in values.items()}),
                 }
             )
     contacts, links = {}, []
@@ -94,8 +99,10 @@ def households_step(conn: sa.Connection, ctx) -> None:
     )
     conn.execute(
         sa.text(
-            "INSERT INTO guests (id, household_id, name, side, origin, added_by, created_at, updated_at)"
-            " VALUES (:id, :household, :name, :side, 'staff', :by, :at, :at) ON CONFLICT DO NOTHING"
+            "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, origin, added_by,"
+            " details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
+            " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, 'staff', :by,"
+            " :by, 'family_list', :at, :at, :at) ON CONFLICT DO NOTHING"
         ),
         guests,
     )

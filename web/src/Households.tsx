@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { HouseholdContacts } from "./HouseholdContacts";
-import { CHANNEL_LABELS, CHANNEL_NEEDS, HOW_LABELS, LANGUAGE_LABELS, problemOf, SIDE_LABELS } from "./householdLabels";
+import {
+  ACCESS_NEED_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, HOW_LABELS, LANGUAGE_LABELS, problemOf, SIDE_LABELS,
+} from "./householdLabels";
 import { input, label, Link, primary, secondary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
@@ -11,7 +13,8 @@ import { navigate } from "./router";
 // out for a 390 px phone. Needs Manage Households; the API decides, this screen shows its answers.
 // Contacts, the Preferred Channel warning and Household removal (#136) are on the detail screen
 // (Contacts in HouseholdContacts.tsx); the history screen is HouseholdHistory.tsx. Guest details
-// (#138) are added by its ticket.
+// (#138): Diet, Food and Access Needs, the Staff Note and who last entered them, on each Guest row
+// and in the add and edit forms (GuestDetailFields), and removing a Guest.
 
 export type Guest = {
   id: string;
@@ -22,6 +25,7 @@ export type Guest = {
   access_needs: string[];
   staff_note: string | null;
   origin: "staff" | "household";
+  details_entered?: { by: { id: string; name: string } | null; how: string | null; at: string | null };
 };
 export type Household = {
   id: string;
@@ -246,17 +250,19 @@ function EditHousehold({ household, onSaved, onCancel }: { household: Household;
 function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: Household) => void }) {
   const [name, setName] = useState("");
   const [side, setSide] = useState<string>(household.default_side);
+  const [details, setDetails] = useState<Details>(NO_DETAILS);
   const [how, setHow] = useState("app");
   const [problem, setProblem] = useState("");
 
   async function add(event: React.FormEvent) {
     event.preventDefault();
     setProblem("");
-    const response = await apiFetch(`/households/${household.id}/guests`, { method: "POST", body: JSON.stringify({ name, side, how }) });
+    const response = await apiFetch(`/households/${household.id}/guests`, { method: "POST", body: JSON.stringify({ name, side, ...detailsBody(details), how }) });
     if (response.ok) {
       setName("");
+      setDetails(NO_DETAILS);
       onAdded(await response.json());
-    } else setProblem(await problemOf(response, { name: "Guest name", side: "Guest's Side" }));
+    } else setProblem(await problemOf(response, GUEST_LABELS));
   }
 
   return (
@@ -267,6 +273,7 @@ function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: H
         <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} className={input} />
       </label>
       <Select text="Guest's Side" value={side} onChange={setSide} options={SIDE_LABELS} />
+      <GuestDetailFields details={details} set={setDetails} />
       <Select text="How was this given?" value={how} onChange={setHow} options={HOW_LABELS} />
       <button type="submit" className={primary}>Add Guest</button>
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
@@ -274,28 +281,116 @@ function AddGuest({ household, onAdded }: { household: Household; onAdded: (h: H
   );
 }
 
+type Details = { diet: string; food_needs: string[]; access_needs: string[]; staff_note: string };
+const NO_DETAILS: Details = { diet: "", food_needs: [], access_needs: [], staff_note: "" };
+const GUEST_LABELS = {
+  name: "Guest name", side: "Guest's Side", diet: "Diet", food_needs: "Food Needs", access_needs: "Access Needs",
+  staff_note: "Staff Note", body: "This edit",
+};
+
+/** What the API takes: a blank Diet is "not answered" (null), never Veg. */
+function detailsBody(d: Details) {
+  return { diet: d.diet || null, food_needs: d.food_needs, access_needs: d.access_needs, staff_note: d.staff_note };
+}
+
+function Ticks({ legend, options, value, onChange }: { legend: string; options: Record<string, string>; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="text-sm text-stone-600">{legend}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {Object.entries(options).map(([code, text]) => (
+          <label key={code} className="flex items-center gap-2 text-base text-stone-800">
+            <input
+              type="checkbox"
+              checked={value.includes(code)}
+              onChange={(e) => onChange(e.target.checked ? [...value, code] : value.filter((v) => v !== code))}
+              className="h-5 w-5"
+            />
+            {text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Diet, Food Needs, Access Needs and the Staff Note, shared by the add and edit forms. */
+function GuestDetailFields({ details, set }: { details: Details; set: (d: Details) => void }) {
+  const hint = useId();
+  return (
+    <>
+      <Select text="Diet" value={details.diet} onChange={(diet) => set({ ...details, diet })} options={DIET_LABELS} blank="Not answered" />
+      <Ticks legend="Food Needs" options={FOOD_NEED_LABELS} value={details.food_needs} onChange={(food_needs) => set({ ...details, food_needs })} />
+      <Ticks legend="Access Needs" options={ACCESS_NEED_LABELS} value={details.access_needs} onChange={(access_needs) => set({ ...details, access_needs })} />
+      <div className="flex flex-col gap-1">
+        <label className={label}>
+          Staff Note
+          <textarea value={details.staff_note} onChange={(e) => set({ ...details, staff_note: e.target.value })} maxLength={200} rows={2} aria-describedby={hint} className={input} />
+        </label>
+        <p id={hint} className="text-xs text-stone-500">
+          For practical arrangements, e.g. travels with a helper. Not for diagnoses or medical details: those belong in a Health Note.
+          Only people who manage Households see it. {details.staff_note.length}/200
+        </p>
+      </div>
+    </>
+  );
+}
+
+function summary(guest: Guest): string {
+  return [
+    guest.diet ? DIET_LABELS[guest.diet] : "Diet not answered",
+    ...guest.food_needs.map((n) => FOOD_NEED_LABELS[n] ?? n),
+    ...guest.access_needs.map((n) => ACCESS_NEED_LABELS[n] ?? n),
+  ].join(" · ");
+}
+
+function provenance(guest: Guest): string | null {
+  const e = guest.details_entered;
+  if (!e || !e.at) return null;
+  const when = new Date(e.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return `Last entered by ${e.by?.name ?? "seed data"} · ${e.how ? HOW_LABELS[e.how] : "—"} · ${when}`;
+}
+
 function GuestRow({ household, guest, onChanged }: { household: Household; guest: Guest; onChanged: (h: Household) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(guest.name);
   const [side, setSide] = useState<string>(guest.side);
+  const [details, setDetails] = useState<Details>({
+    diet: guest.diet ?? "", food_needs: guest.food_needs, access_needs: guest.access_needs, staff_note: guest.staff_note ?? "",
+  });
   const [how, setHow] = useState("app");
+  const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    const response = await apiFetch(`/households/${household.id}/guests/${guest.id}`, { method: "PATCH", body: JSON.stringify({ name, side, how }) });
+    const response = await apiFetch(`/households/${household.id}/guests/${guest.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name, side, ...detailsBody(details), how }),
+    });
     if (response.ok) {
       setOpen(false);
       onChanged(await response.json());
-    } else setProblem(await problemOf(response, { name: "Guest name", side: "Guest's Side", body: "This edit" }));
+    } else setProblem(await problemOf(response, GUEST_LABELS));
   }
 
+  async function remove() {
+    setProblem("");
+    const response = await apiFetch(`/households/${household.id}/guests/${guest.id}/remove`, { method: "POST", body: JSON.stringify({ how }) });
+    if (response.ok) onChanged(await response.json());
+    else setProblem(await problemOf(response));
+  }
+
+  const entered = provenance(guest);
   return (
     <li data-testid="guest" className="flex flex-col gap-2 px-4 py-3">
       <p className="flex items-center justify-between gap-3">
         <span className="text-base font-medium text-stone-900">{guest.name}</span>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${guest.side === "bride" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{SIDE_LABELS[guest.side]}</span>
       </p>
+      <p className="text-sm text-stone-700">{summary(guest)}</p>
+      {guest.staff_note && <p className="break-words text-sm text-stone-700">Staff Note: {guest.staff_note}</p>}
+      {entered && <p className="text-xs text-stone-500">{entered}</p>}
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Edit ${guest.name}`} className="self-start text-sm font-medium text-rose-700">
         Edit
       </button>
@@ -306,8 +401,18 @@ function GuestRow({ household, guest, onChanged }: { household: Household; guest
             <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} className={input} />
           </label>
           <Select text="Side" value={side} onChange={setSide} options={SIDE_LABELS} />
+          <GuestDetailFields details={details} set={setDetails} />
           <Select text="How was this given?" value={how} onChange={setHow} options={HOW_LABELS} />
           <button type="submit" className={primary}>Save</button>
+          {removing ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
+              <p className="text-sm text-stone-800">Remove {guest.name}? They disappear from this Household and its counts. The history is kept.</p>
+              <button type="button" onClick={remove} className={primary}>Yes, remove {guest.name}</button>
+              <button type="button" onClick={() => setRemoving(false)} className={secondary}>Keep them</button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setRemoving(true)} className="self-start text-sm font-medium text-rose-700">Remove Guest</button>
+          )}
           {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
         </form>
       )}
@@ -384,7 +489,7 @@ export function HouseholdDetail({ id }: { id: string }) {
             ) : (
               <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
                 {household.guests.map((g) => (
-                  <GuestRow key={`${g.id}-${g.name}-${g.side}`} household={household} guest={g} onChanged={setHousehold} />
+                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} />
                 ))}
               </ul>
             )}
