@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { dayText, TBA_DATE, type Programme } from "./ceremonyText";
+import { firstCeremonyText, type Programme, undatedText } from "./ceremonyText";
 import { NoPermission } from "./NoPermission";
 import "./setupSectionList";
 import { sectionsFor } from "./setupSections";
@@ -26,17 +26,16 @@ export function Setup() {
   if (access && !access.permissions.includes("manage_setup")) {
     return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
   }
-  const undated = programme?.undated_count ?? 0;
   return (
     <Page eyebrow="Setup Panel" title="Setup" back={{ to: "/", label: "Home" }}>
       <section aria-label="The schedule" className={card}>
         <p className="text-sm text-stone-500">C, the first Ceremony</p>
         <p data-testid="setup-c" className="text-xl font-semibold text-stone-900">
-          {programme ? (programme.first_ceremony_date ? dayText(programme.first_ceremony_date) : TBA_DATE) : "…"}
+          {programme ? firstCeremonyText(programme) : "…"}
         </p>
         {programme && (
           <p data-testid="setup-undated" className="text-sm text-stone-600">
-            {undated === 0 ? "Every Ceremony has a date." : undated === 1 ? "1 Ceremony still has no date." : `${undated} Ceremonies still have no date.`}
+            {undatedText(programme.undated_count)}
           </p>
         )}
       </section>
