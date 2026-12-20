@@ -36,7 +36,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import logs
+from . import ceremonies, logs
 from .providers import ProviderError, Scheduler
 from .route_policy import parse_uuid, require
 
@@ -49,7 +49,7 @@ MAX_LENGTH = timedelta(days=14)
 EDITABLE = ("name", "starts_at", "ends_at", "enabled")
 _COLUMNS = (
     "id, name, starts_at, ends_at, enabled, ceremony_id, schedule_name, schedule_state,"
-    " (SELECT c.name FROM ceremonies c WHERE c.id = ceremony_id) AS ceremony_name"
+    f" {ceremonies.name_sql('ceremony_id')} AS ceremony_name"
 )
 
 

@@ -21,6 +21,9 @@ Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a 
 | `ceremony(conn, id)` | one Ceremony, or `None` if unknown or removed. |
 | `first_ceremony_date(conn)` | **C**: the earliest date among live, dated Ceremonies; `None` while none is dated. A Date to be announced Ceremony never holds C back. |
 | `is_dated(conn, id)` | whether it has a date (ADR-019: the Household Link opens travel and stay questions only then; Venue to be announced doesn't hold them back). |
+| `day_of(conn, id, lock=False)` | id, name, date and `removed_at` of one Ceremony, removed or not (Ceremony Hot Periods, #193, follow its day; `lock` holds the row). |
+| `dated_days(conn)` | every dated, not removed Ceremony: id, name, date (seeding Ceremony Hot Periods). |
+| `name_sql(column)` | a SQL expression for the Ceremony name of the id in `column`, so another module's query shows the name without naming a Ceremony table (the Hot Periods list). |
 | `kinds(conn)`, `city_suggestions(conn)` | both Kinds; the Kinds' default cities then every city in use, one spelling per city (case-insensitive). |
 | `set_kind_city(conn, kind, body, by)`, `kind_history(conn)` | change a Kind's default city (trimmed, 1–60; writes one history row when it changes; **no existing Ceremony moves**, only new ones take it); the history newest first. |
 | `apply_schedule(conn, id, schedule)`, `locked_schedule(conn, id)` | internal, for the Schedule Change module only: write a whole schedule; read it with the row locked. No route calls `apply_schedule`. |

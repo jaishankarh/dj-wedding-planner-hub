@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, time
 
 import sqlalchemy as sa
 
-from . import logs
+from . import ceremonies, logs
 from .hot_periods import IST, _reconcile
 from .providers import ProviderError, Scheduler
 
@@ -36,9 +36,7 @@ def _instant(day: date, at: time) -> datetime:
 
 def sync(engine: sa.Engine, scheduler: Scheduler, ceremony_id, by, now: datetime) -> None:
     with engine.begin() as conn:
-        ceremony = conn.execute(
-            sa.text("SELECT id, name, date, removed_at FROM ceremonies WHERE id = :id FOR UPDATE"), {"id": ceremony_id}
-        ).one_or_none()
+        ceremony = ceremonies.day_of(conn, ceremony_id, lock=True)
         if ceremony is None:
             return
         row = conn.execute(
@@ -88,7 +86,7 @@ def sync(engine: sa.Engine, scheduler: Scheduler, ceremony_id, by, now: datetime
 
 def seed_defaults(conn: sa.Connection, namespace: uuid.UUID, by) -> None:
     """A default (on, 06:00 to 23:59, schedule not yet in place) for each dated Ceremony that has none."""
-    for row in conn.execute(sa.text("SELECT id, name, date FROM ceremonies WHERE date IS NOT NULL AND removed_at IS NULL")).all():
+    for row in ceremonies.dated_days(conn):
         hot_period_id = uuid.uuid5(namespace, f"hot-period:{row.id}")
         conn.execute(
             sa.text(
