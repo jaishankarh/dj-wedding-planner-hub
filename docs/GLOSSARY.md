@@ -129,7 +129,7 @@ _Avoid_: Reschedule, date change
 What sort of Ceremony it is, with a default city that only the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
 
 **Ceremony Asset**:
-An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
+An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets. Uploaded by staff holding Manage Invitations (kind Card, Image or Video; PDF, JPEG, PNG or WebP up to 15 MB, MP4 up to 50 MB) straight into the public bucket, and checked before it is *ready*. Its **public address** is permanent and unguessable (`/ceremony-assets/<128-bit id>/<name>` on the wedding domain, never reused, anyone with it can open the file, so it must hold no Guest's personal details; ADR-032). An asset that is still *uploading* or *failed* has no address in use and is listed for staff to remove.
 
 **External Link**:
 An address (absolute `https`, up to 2,000 characters) a Ceremony carries for something hosted elsewhere: at most one **Photo Album** and one **Live Stream** per Ceremony. An Admin sets, changes and clears them; the app stores and shows them but never fetches, previews or checks them. Not a Ceremony Asset.

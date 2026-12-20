@@ -17,10 +17,12 @@ export type Route =
       click?: string[];
       fill?: [string, string][];
       thenClick?: string[];
+      upload?: { name: string; mimeType: string; text: string };
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
+// `upload` picks a file in the screen's file input (before the `click`s), e.g. to show a refused upload.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
 export const routes: Record<string, Route> = {
@@ -57,6 +59,14 @@ export const routes: Record<string, Route> = {
   // External Links on the seed's Muhurtham (#180): the Admin's form and the Inviter's read-only view.
   "external-links-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
   "external-links-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  // Assets & links (Spec 3.2, #178) on the seed's Muhurtham, which has a sample card and clip. The failed one is a web page
+  // renamed .jpg: it uploads, then the API's check of its first bytes refuses it.
+  "assets-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "assets-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  "assets-failed": {
+    path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Upload"],
+    upload: { name: "card.jpg", mimeType: "image/jpeg", text: "<!doctype html><title>not a picture</title>" },
+  },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, mayPropose, timeText, TBA_DATE, TBA_VENUE, whenDone, whenText, whereText } from "./ceremonyText";
+import { CeremonyAssets } from "./CeremonyAssets";
 import { NoPermission } from "./NoPermission";
 import { ExternalLinks, mayReadLinks } from "./ExternalLinks";
 import { ChangeLines, ProposeChange } from "./ScheduleChanges";
@@ -241,8 +242,9 @@ function CeremonyDetail({ id }: { id: string }) {
         </form>
       )}
       {mayReadLinks(access?.permissions) && (
-        <section aria-labelledby="assets-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="assets-heading" data-testid="assets-section" className="flex flex-col gap-3">
           <h2 id="assets-heading" className="text-lg font-semibold text-stone-900">Assets &amp; links</h2>
+          <CeremonyAssets ceremonyId={id} />
           <ExternalLinks ceremonyId={id} permissions={access!.permissions} />
         </section>
       )}

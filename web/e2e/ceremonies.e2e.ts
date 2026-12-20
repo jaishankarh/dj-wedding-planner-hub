@@ -106,3 +106,55 @@ test("an Admin proposes a Schedule Change; the Super Admin checks before, after 
   await page.getByRole("button", { name: "Confirm Schedule Change" }).click();
   await expect(page.getByTestId("schedule")).toContainText("Venue to be announced");
 });
+
+// Spec 3.2 (#178). admin-1 holds Manage Invitations; inviter-1 holds Send to Circle; the seed's Muhurtham has a sample card and clip.
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("an Admin uploads an image to a Ceremony, sees it listed with a preview and copies its address; an Inviter sees it read-only", async ({ page, browser }) => {
+  await signInAsSeed(page, "admin-1", "/ceremonies");
+  await page.getByTestId("ceremony").filter({ hasText: "Mehendi" }).click();
+  const section = page.getByTestId("assets-section");
+  await expect(section.getByRole("note")).toContainText("Assets are public");
+
+  const label = `Sample ${Date.now() % 100000}`;
+  await section.getByLabel("File").setInputFiles({ name: "save-the-date.png", mimeType: "image/png", buffer: TINY_PNG });
+  await section.getByLabel("Label").fill(label);
+  await section.getByLabel("Image").check();
+  await section.getByRole("button", { name: "Upload" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Uploaded");
+  const asset = section.getByTestId("asset").filter({ hasText: label });
+  await expect(asset).toContainText("Image · ");
+  await expect(asset.getByRole("img", { name: `Preview of ${label}` })).toBeVisible();
+  const address = await asset.getByRole("img").getAttribute("src");
+  expect((await page.request.get(address!)).status()).toBe(200);
+  await asset.getByRole("button", { name: `Copy address of ${label}` }).click();
+  await expect(page.getByRole("status")).toContainText(label);
+
+  const inviter = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAsSeed(inviter, "inviter-1", new URL(page.url()).pathname);
+  const theirs = inviter.getByTestId("assets-section").getByTestId("asset").filter({ hasText: label });
+  await expect(theirs.getByRole("button", { name: /Copy address/ })).toBeVisible();
+  await expect(inviter.getByLabel("File")).toHaveCount(0);
+
+});
+
+test("a file that is not what it says is refused after uploading, shown as failed, and can be removed", async ({ page }) => {
+  await signInAsSeed(page, "admin-1", "/ceremonies");
+  await page.getByTestId("ceremony").filter({ hasText: "Mehendi" }).click();
+  const section = page.getByTestId("assets-section");
+
+  await section.getByLabel("File").setInputFiles({ name: "card.jpg", mimeType: "image/jpeg", buffer: Buffer.from("<html><body>not a picture</body></html>") });
+  await section.getByLabel("Label").fill("Renamed web page");
+  await section.getByRole("button", { name: "Upload" }).click();
+
+  await expect(page.getByRole("alert").first()).toContainText("contents don't match");
+  const failed = section.getByTestId("asset").filter({ hasText: "Renamed web page" });
+  await expect(failed).toContainText("Failed:");
+  await failed.getByRole("button", { name: "Remove Renamed web page" }).click();
+  await expect(section.getByTestId("asset").filter({ hasText: "Renamed web page" })).toHaveCount(0);
+});

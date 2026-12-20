@@ -17,7 +17,7 @@ for (const name of wanted) {
   test(`screenshot: ${name}`, async ({ page, browser }) => {
     const route = routes[name];
     expect(route, `unknown route name "${name}"; add it to web/e2e/routes.ts`).toBeDefined();
-    const { path, signedIn, as, otherDevices = 0, environment, click = [], fill = [], thenClick = [] } = typeof route === "string" ? { path: route, signedIn: false, as: undefined, otherDevices: 0, environment: undefined, click: [], fill: [], thenClick: [] } : route;
+    const { path, signedIn, as, otherDevices = 0, environment, click = [], fill = [], thenClick = [], upload } = typeof route === "string" ? { path: route, signedIn: false, as: undefined, otherDevices: 0, environment: undefined, click: [], fill: [], thenClick: [], upload: undefined } : route;
     test.skip(remote && (!!signedIn || otherDevices > 0 || !!environment), `"${name}" needs the dev stack (signs in or fakes config.json)`);
     mkdirSync(outDir, { recursive: true });
     for (let n = 0; n < otherDevices; n++) {
@@ -29,6 +29,7 @@ for (const name of wanted) {
     if (environment)
       await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
     await page.goto(path);
+    if (upload) await page.locator('input[type="file"]').setInputFiles({ name: upload.name, mimeType: upload.mimeType, buffer: Buffer.from(upload.text) });
     for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
     for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
     for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();

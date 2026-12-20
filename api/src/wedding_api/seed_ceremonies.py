@@ -81,3 +81,28 @@ def ceremonies_step(conn: sa.Connection, ctx) -> None:
             ),
             {"c": ceremony_id("muhurtham"), "k": kind, "u": address, "by": staff_id("admin-1")},
         )
+
+
+# (key, Ceremony, kind, label, file name, content type): invented sample files, written through the storage provider.
+ASSETS = [
+    ("muhurtham-card", "muhurtham", "card", "Muhurtham card (sample)", "muhurtham-card.png", "image/png"),
+    ("reception-card", "reception", "card", "Reception card (sample)", "reception-card.png", "image/png"),
+    ("muhurtham-clip", "muhurtham", "video", "Muhurtham clip (sample)", "muhurtham-clip.mp4", "video/mp4"),
+]
+
+
+def assets_step(conn: sa.Connection, ctx) -> None:
+    """Sample Ceremony Assets (Spec 3.2): a card or two and a tiny video, uploaded by the seeded Admin. The files go
+    through the storage provider (staging's public bucket gets them on reset-and-seed). Ids and keys are fixed
+    (UUIDv5), so a second run adds nothing, and a missing file is put back. Skipped where no storage is configured."""
+    from . import ceremony_assets
+    from .seed_sample_files import SAMPLE_CARD_PNG, SAMPLE_VIDEO_MP4
+
+    if ctx.storage is None:
+        return
+    for key, ceremony, kind, label, file_name, content_type in ASSETS:
+        ceremony_assets.seed_asset(
+            conn, ctx.storage, asset_id=uuid.uuid5(SEED_NAMESPACE, f"ceremony-asset:{key}"), ceremony_id=ceremony_id(ceremony),
+            kind=kind, label=label, file_name=file_name, content_type=content_type,
+            data=SAMPLE_VIDEO_MP4 if content_type == "video/mp4" else SAMPLE_CARD_PNG, by=staff_id("admin-1"),
+        )
