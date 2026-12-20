@@ -13,6 +13,8 @@
   "/households": "households",
   "/setup": "setup",
   "/places": "places",
+  "/vendors": "vendors",
+  "/vehicle-types": "vehicle-types",
   "/ceremony-kinds": "ceremony-kinds",
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",

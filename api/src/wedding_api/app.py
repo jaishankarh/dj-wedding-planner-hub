@@ -32,6 +32,7 @@ from .rsvp_access import rsvp_access_router
 from .overrides import overrides_router
 from .people import people_router
 from .places_routes import places_router
+from .vendors_routes import vendors_router
 from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
 from .providers.registry import build_providers
@@ -114,6 +115,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
         api.include_router(places_router(engine, clock))
+        api.include_router(vendors_router(engine))
     if api.state.links is not None:
         api.include_router(link_router())
 

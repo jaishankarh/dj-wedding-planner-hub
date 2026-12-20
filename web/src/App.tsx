@@ -16,6 +16,7 @@ import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
 import { Places } from "./Places";
+import { VehicleTypes, Vendors } from "./Vendors";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -39,6 +40,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   overrides: () => <Overrides />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
+  vendors: () => <Vendors />,
+  "vehicle-types": () => <VehicleTypes />,
   translations: () => <Translations />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer

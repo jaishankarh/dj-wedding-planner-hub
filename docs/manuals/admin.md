@@ -361,6 +361,26 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
 
+## Vendors and Vehicle Types
+
+**What it's for:** a list of the businesses the families hire (caterers, event organizers, decorators, hotels, cab agencies) and of the kinds of cab (Sedan, SUV, Tempo Traveller), so bookings and later costs can name them. Nothing is booked from here.
+
+**Who can:** anyone holding **Manage Setup** (the Super Admin grants it). Holders of **Manage Bookings** can read these lists elsewhere in the app but not change them. The usual price per trip is shown and typed only by someone who also holds **View Costs**; without it you never see a price.
+
+**Steps:**
+
+1. On the home screen tap **Setup**, then **Vendors** or **Vehicle Types**.
+2. Tap **Add a vendor** (name, kind, the cities it serves or **All cities**, a business phone and email, a note) or **Add a vehicle type** (name, seats, step-free, wheelchair-ready, cities, and the usual price per trip if you may see costs). Tap the add button at the bottom of the form.
+3. To change one, tap **Edit** on its card, change it and tap **Save**.
+4. To stop using one, tap **Edit**, then **Deactivate**. It stays on record (marked Inactive) and **Reactivate** brings it back. Nothing is ever deleted.
+
+**If it goes wrong:**
+
+- *"A vehicle needs at least 1 seat."* Type a seat count of 1 or more.
+- *"A wheelchair-ready vehicle must also be step-free."* Tick Step-free as well, or untick Wheelchair-ready.
+- *"Only people who can see costs may set a price."* Leave the price empty, or ask the Super Admin for View Costs.
+- *"You don't have permission to do this."* You don't hold Manage Setup. Ask the Super Admin.
+
 ## Correcting a translation
 
 **What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.

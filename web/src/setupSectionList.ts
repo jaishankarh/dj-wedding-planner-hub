@@ -33,3 +33,19 @@ registerSetupSection({
   permission: "manage_bookings",
   path: "/places/unpinned",
 });
+
+registerSetupSection({
+  key: "vendors",
+  title: "Vendors",
+  description: "Caterers, cab agencies, decorators and other businesses the families hire, by city.",
+  permission: "manage_setup",
+  path: "/vendors",
+});
+
+registerSetupSection({
+  key: "vehicle-types",
+  title: "Vehicle Types",
+  description: "Sedan, SUV, Tempo Traveller: seats, step-free and wheelchair-ready, and the usual price per trip.",
+  permission: "manage_setup",
+  path: "/vehicle-types",
+});

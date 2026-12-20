@@ -95,6 +95,12 @@ export const routes: Record<string, Route> = {
   "place-add-search": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place"], fill: [["Search for a place", "Chennai"]] },
   "place-add-typed": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place", "Can't find it"] },
   "places-unpinned": { path: "/places/unpinned", signedIn: true, as: "admin-1" },
+  // Spec 6.1 (#306): Vendors and Vehicle Types (admin-2 holds Manage Setup but not View Costs; the Super Admin sees prices).
+  vendors: { path: "/vendors", signedIn: true, as: "admin-2" },
+  "vendor-add": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Add a vendor"] },
+  "vehicle-types": { path: "/vehicle-types", signedIn: true, as: "admin-2" },
+  "vehicle-types-costs": { path: "/vehicle-types", signedIn: true },
+  "vehicle-type-edit": { path: "/vehicle-types", signedIn: true, click: ["Edit Tempo Traveller"] },
   "setup-bookings": { path: "/setup", signedIn: true, as: "admin-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.

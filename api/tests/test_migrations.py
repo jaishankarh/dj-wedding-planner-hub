@@ -352,3 +352,22 @@ def test_the_places_revision_is_an_expand_that_upgrades_from_the_previous_revisi
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)
     engine.dispose()
+
+
+def test_the_vendors_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0017")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM vendors") == [(0,)]
+    assert query(empty_db, "SELECT count(*) FROM vehicle_types") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0018")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

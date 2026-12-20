@@ -56,6 +56,19 @@ All need `manage_setup` or `manage_bookings` (`require_any`), except merge (`man
 
 Search text, typed addresses and pins are personal data. The access log carries only the route template (`request_ids.py`), so a `GET` with `q` in its query string is safe; the module's own lines carry ids, counts, enums and codes only. `test_places.py` proves a search text, a typed address and the known seed Guest's name never reach a log line.
 
+## Vendors and Vehicle Types (#306)
+
+Self-contained in `vendors.py` (the only writer; reads below), `vendors_routes.py` and migration `0018_vendors.py` (expand; no Guest or Household data, so no eraser for #213).
+
+- **Tables.** `vendors`: name, `kind` (`caterer`, `event_organizer`, `decorator`, `hotel`, `cab_agency`, `other`), `cities text[]` plus `all_cities` (true means `cities` is empty), `contact_phone`, `contact_email` (business data), `note`, `active`. `vehicle_types`: name, `seats` (check ≥ 1), `usual_price_per_trip` (whole INR, optional), `step_free`, `wheelchair_ready` (check: implies `step_free`), cities as above, `active`. Never deleted: deactivate with `active: false`.
+- **Reads for other modules** (Hotels link `vendor_id`; Travel Options link both): `vendor_get(conn, id)`, `vendor_list(conn, active=None, kind=None, city=None)`, `vehicle_type_get(conn, id, costs=False)`, `vehicle_type_list(conn, active=None, city=None, costs=False)`. A `city` filter matches `all_cities` rows too. Vehicle Type reads omit the price unless `costs=True` (the caller holds `view_costs`).
+- **Routes.** `GET/POST /api/vendors`, `GET/PATCH /api/vendors/{id}`, `GET/POST /api/vehicle-types`, `GET/PATCH /api/vehicle-types/{id}`. Writes need `manage_setup`; reads `manage_setup` or `manage_bookings`; Coordinators and Inviters get the fixed 403. List filters: `active`, `kind` (vendors), `city`. Unknown id: `404 not_found`.
+- **Prices.** `usual_price_per_trip` is absent from every read for callers without `view_costs`; any write that mentions it without `view_costs` is `422 price_needs_view_costs`.
+- **Validation.** `422 seats_below_one`, `422 wheelchair_needs_step_free` (checked on the merged result of a PATCH), otherwise `422 invalid_request` with `fields`. No error echoes a value.
+- **Logs.** `vendor added/edited/refused`, `vehicle type added/edited/refused` with ids, a field count, the code and the actor only; never a name, phone, email or price.
+- **Screens.** `/vendors` and `/vehicle-types` (`Vendors.tsx`), sections **Vendors** and **Vehicle Types**, `manage_setup`; the price field and line show only with `view_costs`.
+- **Tests.** `api/tests/test_vendors.py`, `test_migrations.py` (upgrade from `0017`), `web/src/Vendors.test.tsx`, `web/e2e/vendors.e2e.ts`; screenshots `vendors`, `vendor-add`, `vehicle-types`, `vehicle-types-costs`, `vehicle-type-edit`.
+
 ## The place picker (`web/src/PlacePicker.tsx`)
 
 One component for every screen that needs a Place (staff screens now, link pages later). Search as you type (250 ms debounce, a session token per search, stale answers ignored), pick, or **Can't find it** → name, address, city, kind and an optional pasted map link. Props: `mode` (`"create"` default: a pick or typed Place is created and `onPicked(place)` called; `"choose"`: `onChosen({place_ref, session})`, for pinning an existing Place), `apiBase` (default `/places`; link pages pass `/link/places`), `fetcher` (default `apiFetch`; link pages pass one that carries the link), `city` (suggestions there first), `kind`, `label`.
