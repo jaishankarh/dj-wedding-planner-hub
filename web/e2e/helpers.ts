@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import type { Route } from "./routes";
 
@@ -73,8 +75,10 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
   for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
   for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();
   if (upload) {
-    await page.getByLabel(upload.label).setInputFiles({ name: upload.name, mimeType: "text/csv", buffer: Buffer.from(upload.text) });
-    await expect(page.getByTestId("summary")).toBeVisible();
+    const buffer = upload.file ? readFileSync(join(process.cwd(), "e2e", "fixtures", upload.file)) : Buffer.from(upload.text ?? "");
+    await page.getByLabel(upload.label).setInputFiles({ name: upload.name, mimeType: upload.file ? "application/octet-stream" : "text/csv", buffer });
+    await expect(page.getByTestId(upload.expect ?? "summary")).toBeVisible();
+    for (const text of upload.then ?? []) await page.getByRole("button", { name: text }).first().click();
   }
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
   if (fail) {

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { join } from "node:path";
 import { signIn } from "./helpers";
 
 test("an Admin uploads a guest list, reads the preview with the error first, and applies it", async ({ page }) => {
@@ -13,10 +14,10 @@ test("an Admin uploads a guest list, reads the preview with the error first, and
   await page.getByRole("link", { name: "Import a guest list" }).click();
   await expect(page).toHaveURL("/imports");
 
-  await page.getByLabel("Guest list (CSV file)").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(sheet) });
+  await page.getByLabel("Guest list (CSV or Excel file)").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(sheet) });
 
   await expect(page.getByTestId("summary")).toContainText("1 to create (2 Guests)");
-  await expect(page.getByTestId("planned").first()).toContainText("Row 2: Phone isn't a valid phone number");
+  await expect(page.getByTestId("planned").first()).toContainText("Row 4: Phone isn't a valid phone number");
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("status")).toContainText("1 Households and 2 Guests were added.");
 
@@ -34,7 +35,7 @@ test("the preview names every bad value, warns about a shared phone and filters 
   ].join("\n");
   await signIn(page, "/imports");
 
-  await page.getByLabel("Guest list (CSV file)").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(sheet) });
+  await page.getByLabel("Guest list (CSV or Excel file)").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(sheet) });
 
   await expect(page.getByTestId("planned").first()).toContainText("Row 3: Diet isn't one of: veg, non veg, jain");
   await page.getByRole("button", { name: "Create (1)" }).click();
@@ -42,4 +43,23 @@ test("the preview names every bad value, warns about a shared phone and filters 
   await expect(page.getByTestId("planned")).toContainText("Asha Value · veg");
   await page.getByRole("button", { name: "Skip (0)" }).click();
   await expect(page.getByTestId("planned")).toHaveCount(0);
+});
+
+test("an Admin uploads an Excel workbook, chooses a sheet, matches the columns and applies it", async ({ page }) => {
+  await signIn(page, "/imports");
+  await page.getByLabel("Guest list (CSV or Excel file)").setInputFiles(join(process.cwd(), "e2e", "fixtures", "family.xlsx"));
+
+  await expect(page.getByRole("heading", { name: "Which sheet?" })).toBeVisible();
+  await expect(page.getByText("hidden")).toBeVisible();
+  await page.getByRole("button", { name: /Bride's side/ }).click();
+  await expect(page.getByLabel("Meaning of Family")).toHaveValue("household_name");
+  await expect(page.getByLabel("Meaning of Health")).toHaveValue(""); // never suggested
+  await page.getByLabel("Meaning of Name").selectOption("");
+  await expect(page.getByRole("button", { name: "Show the preview" })).toBeDisabled();
+  await page.getByLabel("Meaning of Name").selectOption("guest_name");
+  await page.getByRole("button", { name: "Show the preview" }).click();
+
+  await expect(page.getByTestId("summary")).toContainText("1 to create (1 Guests)");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("status")).toContainText("Nothing was saved");
 });
