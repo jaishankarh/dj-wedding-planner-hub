@@ -150,6 +150,12 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 **If something goes wrong**
 
 - *Stopped because a check failed or the commit isn't on `main`*: nothing was changed. Ask Claude to fix the checks or merge the change, then deploy again. If guests are blocked and the failure has nothing to do with the fix, you can force it (below).
+- *Stopped because a scan failed* (`dependency-scan`, `image-scan` or `secret-scan` in the list): a security scan found a serious problem; nothing was changed. The scan's run summary in GitHub (Actions → the CI or "Scans daily" run → the scan) names it. What to do depends on the scan:
+  - *A vulnerability with a fix* (the summary shows "Fixed in"): ask Claude to upgrade the package or image, then deploy again.
+  - *A vulnerability with no fix yet*: if it can't hurt the site meanwhile, it can be accepted for up to 30 days as an **Accepted Finding**: ask Claude to propose the entry with its reason, and merge it once you agree (Tech Deputies can review). It blocks again when it expires.
+  - *A secret* (`secret-scan`): a password or key was committed. It can never be accepted: follow the RUNBOOK ("A key or password leaked") to change it at once, then remove it from the code.
+  - *Guests are blocked and the fix is urgent*: you can force it (below); the scan stays red and the forced-deploy issue stays open until it is fixed.
+  - A scan can turn red on a commit that passed before: the scans run again every morning on `main` (00:41 UTC, 06:11 in India), so a newly published vulnerability stops the next deploy.
 - *Stopped by the Change Freeze*: the change carries a database change that the previous version can't run with, and the wedding is close. It can't be forced; see the Change Freeze below.
 - *Red with a `FAIL <step>` line*: the site keeps the previous version unless the failure came at the very end (then the Production deploy log comment has a **Roll back?** section); ask Claude to read the run (paste the link). To go back to the previous version, roll back (below).
 - *It waits as "Queued"*: another production deploy is running; yours starts when it ends.

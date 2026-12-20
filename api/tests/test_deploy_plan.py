@@ -477,3 +477,53 @@ def test_the_summary_names_the_waived_checks_and_is_not_forced():
     assert "FORCED" not in text
     assert "Waived" in text and "docs-build, api-image, release-compat" in text
     assert "Goes anyway" not in text
+
+
+# Scans (Spec 0.2, #154): dependency-scan, image-scan and secret-scan are required checks.
+SCANS = ("dependency-scan", "image-scan", "secret-scan")
+
+
+@pytest.mark.parametrize("scan", SCANS)
+@pytest.mark.parametrize("result_of_scan", ["fail", "missing"])
+def test_a_failed_or_missing_scan_stops_production_and_is_named(scan, result_of_scan):
+    result = plan(production(checks={**ALL_PASS, scan: result_of_scan}))
+
+    assert scan in deploy_plan.REQUIRED_CHECKS
+    assert result["decision"] == "stop"
+    assert result["reasons"] == [f"required checks did not pass: {scan}"]
+
+
+def test_a_forced_deploy_goes_past_failed_scans_marked_forced():
+    checks = {**ALL_PASS, "secret-scan": "fail", "image-scan": "missing"}
+    result = plan(production(checks=checks, force=True))
+
+    assert result["decision"] == "go"
+    assert result["forced"] is True
+    assert result["failed_checks"] == ["image-scan", "secret-scan"]
+    assert "open-forced-deploy-issue" in result["notifications"]
+    assert "FORCED" in deploy_plan.summary(result)
+
+
+def test_scans_missing_for_a_release_from_before_them_are_waived_on_rollback():
+    # A Release built before #154 never had scans: rolling back to it needs no force.
+    checks = {**ALL_PASS, **{scan: "missing" for scan in SCANS}}
+    result = plan(production(checks=checks, production_image_exists=True, database_revision_known=False))
+
+    assert result["decision"] == "go"
+    assert result["forced"] is False
+    assert result["waived_checks"] == list(SCANS)
+
+
+def test_a_scan_that_failed_for_an_old_release_still_stops_its_rollback():
+    checks = {**ALL_PASS, "dependency-scan": "fail"}
+    result = plan(production(checks=checks, production_image_exists=True, database_revision_known=False))
+
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["required checks did not pass: dependency-scan"]
+
+
+def test_a_failed_scan_on_main_stops_the_staging_deploy():
+    result = plan(staging("main-to-staging", checks={**ALL_PASS, "image-scan": "fail"}))
+
+    assert result["decision"] == "stop"
+    assert result["reasons"] == ["CI did not pass on main: image-scan"]

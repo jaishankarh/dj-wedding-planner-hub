@@ -406,6 +406,10 @@ _Avoid_: Crash report, bug report, telemetry, Sentry event
 A production deploy that goes ahead even though required checks failed or are missing, because the builder said "force prod" (or "bypass checks") or the builder or a Tech Deputy set **force** themselves. The checks still run; the run is marked FORCED with the failed checks listed, the Tech Deputies are notified and a `forced-deploy` issue stays open until every required check passes on `main` again. It never overrides the Change Freeze or the rule that production deploys only from `main`.
 _Avoid_: Hotfix, override, skip checks, emergency deploy
 
+**Accepted Finding**:
+A high or critical vulnerability that the dependency or image scan reports and that has no fix yet, written into the one reviewed file `security/accepted-findings.yaml` with its id, package, reason, who accepted it and an expiry date at most 30 days ahead, so the scan passes meanwhile. After its expiry day it suppresses nothing and fails the scan until it is fixed, removed or renewed with a new review. A secret is never an Accepted Finding: it is rotated (ADR-020, ADR-024; Spec 0.2).
+_Avoid_: Ignored vulnerability, waiver, exception, suppression
+
 **Change Freeze**:
 From 7 days before the first Ceremony (the date the Super Admin sets in `CHANGE_FREEZE_FROM`), production takes only changes the previous Release's database can run with: any pending contract migration stops the deploy, even a Forced Deploy. Expand migrations and rollbacks still go. Staging is not frozen.
 _Avoid_: Code freeze, lockdown, deploy freeze

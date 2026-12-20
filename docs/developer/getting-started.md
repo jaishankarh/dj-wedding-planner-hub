@@ -28,6 +28,7 @@ From the repo root:
 | `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, the strict docs builds, and the web app's type-check, lint, unit and Playwright tests |
 | `scripts/dev/run.sh` | The API and web app together against the seed data: open `http://127.0.0.1:5173`; the API is under `/api` |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | 390 px phone screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`); `--base-url` photographs a deployed stack (signed-out routes only) |
+| `scripts/dev/scan.sh install\|dependency\|image\|secret` | The `dependency-scan`, `image-scan` and `secret-scan` checks locally: builds the pinned Trivy and gitleaks (`install`, needs Go; minutes the first time), then scans lock files, the API image (needs Docker) or the git history; reports in `.dev/scans` ([security baseline](features/security-baseline.md#scans)) |
 | `scripts/dev/docs.sh preview` | Build the docs site and serve it at `http://127.0.0.1:8002` (manuals at `/manuals/`); `docs.sh build` only builds. See [features/docs-site.md](features/docs-site.md) |
 | `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
