@@ -122,3 +122,21 @@ def test_it_keeps_publishing_the_docs(workflow):
     steps = workflow["jobs"]["docs"]["steps"]
 
     assert any(step.get("uses") == "./.github/actions/publish-docs" and step["with"]["environment"] == "staging" for step in steps)
+
+
+# #108: the first fully green CI run on main closes open forced-deploy issues.
+
+
+def test_a_green_ci_run_on_main_closes_open_forced_deploy_issues(workflow):
+    job = workflow["jobs"]["close-forced-deploy-issues"]
+    script = commands(job)
+
+    assert job["permissions"] == {"contents": "read", "checks": "read", "issues": "write"}
+    assert "github.event.workflow_run.event == 'push'" in job["if"]
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in job["if"]
+    assert "AWS_ROLE" not in job["if"], "closing needs no AWS: it runs before the bootstrap too"
+    assert "check-runs" in script and "wedding-deploy-checks" in script
+    assert "wedding-deploy-forced close --checks" in script
+    assert "github.event.workflow_run.html_url" in str(job), "the comment links the passing run"
+    assert not any("configure-aws-credentials" in s.get("uses", "") for s in job["steps"])
+    assert not re.search(r"\bif\b|\bcase\b|&&|\|\|", script)

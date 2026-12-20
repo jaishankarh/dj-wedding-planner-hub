@@ -1,34 +1,254 @@
-# Deploy production: started by hand (or by the builder's command to an agent), never by a
-# push (ADR-020). The OIDC role trusts this file on main only. Today it only publishes the
-# docs of the commit being deployed (Spec 0.4 #95); the Deploy Plan, the API and web deploy,
-# the forced-deploy rules and the smoke check join it with Spec 0.1's deploy tickets.
+# Deploy production (Spec 0.1, #107; ADR-017, ADR-020): started by hand in GitHub (web or
+# mobile), or by an agent on the builder's own command in chat, never by a push. The
+# production role trusts this file on main only (infra/bootstrap/locals.tf), so the jobs
+# that assume it must live here.
+#
+# Three jobs, so that code not on main never runs where the production role can be had:
+# - facts: no AWS role. Is the commit on main, its check results, the target's migration
+#   chain (its own Python), the run's ref and the Change Freeze date.
+# - deploy: the production role. This checkout's (main's) tooling reads the live stack,
+#   asks for the Deploy Plan (production) and runs it with the deploy runner, which only
+#   then builds the target's own image and web bundle. A stopped plan fails here.
+# - log: every run, go, stop or failed, comments on the Production deploy log
+#   (vars.DEPLOY_LOG_ISSUE) mentioning the Tech Deputies (vars.TECH_DEPUTIES), and a Forced
+#   Deploy opens its forced-deploy issue (#108). Deploy to staging closes it after a
+#   fully green CI run on main.
+# The docs of the deployed commit publish after a deploy that went out.
+#
+# The YAML only gathers facts, asks for the plan, runs it and posts the log: every rule is in
+# api/src/wedding_api/ (docs/developer/features/deploys.md).
+# api/tests/test_deploy_production_workflow.py keeps it that way.
 name: Deploy production
+run-name: Deploy ${{ inputs.commit || 'main' }} to production
 
 on:
   workflow_dispatch:
     inputs:
       commit:
-        description: "Commit to deploy (default: the tip of main). Use an earlier commit to roll back."
+        description: "Full commit SHA on main to deploy (default: the tip of main). Use an earlier commit to roll back."
         required: false
         default: ""
+      requested_by:
+        description: "Who asked (e.g. 'Jaishankar in chat via Claude'); default: whoever starts the run"
+        required: false
+        default: ""
+      reason:
+        description: "Why (for the Production deploy log)"
+        required: false
+        default: ""
+      force:
+        description: "Force: deploy even if required checks failed (only on the builder's 'force prod'; marked FORCED, opens a forced-deploy issue; never overrides the Change Freeze)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
-  id-token: write
 
+# Production runs never overlap and are never cancelled mid-run.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+# An explicit bash runs `bash --noprofile --norc -eo pipefail {0}`: GitHub's default has no
+# pipefail, so `wedding-deploy-run … | tee` would show green after a failed run.
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PROJECT: ${{ github.workspace }}/api
+
 jobs:
-  docs:
-    name: publish-docs-production
+  facts:
+    name: production-facts
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      commit: ${{ steps.facts.outputs.commit }}
+      facts: ${{ steps.facts.outputs.facts }}
+      migrations: ${{ steps.facts.outputs.migrations }}
     steps:
+      # The tooling is this run's own commit (main); the target is checked out beside it.
+      - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit || github.sha }}
+          path: target
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+
+      - name: Gather facts (main, checks, the target's migrations)
+        id: facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGE_FREEZE_FROM: ${{ vars.CHANGE_FREEZE_FROM }}
+        run: |
+          commit="$(git -C target rev-parse HEAD)"
+          gh api "repos/$GITHUB_REPOSITORY/compare/main...$commit" > "$RUNNER_TEMP/compare.json"
+          uv run --frozen wedding-deploy-production-facts on-main "$RUNNER_TEMP/compare.json" > "$RUNNER_TEMP/on-main.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
+          uv run --frozen wedding-deploy-checks "$RUNNER_TEMP/check-runs.json" > "$RUNNER_TEMP/checks.json"
+          uv run --frozen wedding-deploy-facts --chain --script-location target/api/src/wedding_api/migrations > "$RUNNER_TEMP/chain.json"
+          # The Change Freeze date is a date in India.
+          jq -c -n --arg ref "$GITHUB_REF" --arg freeze "$CHANGE_FREEZE_FROM" --arg today "$(TZ=Asia/Kolkata date +%F)" \
+            --slurpfile checks "$RUNNER_TEMP/checks.json" --slurpfile main "$RUNNER_TEMP/on-main.json" \
+            '$checks[0] + $main[0] + {workflow_ref: $ref, change_freeze_from: $freeze, today: $today}' \
+            > "$RUNNER_TEMP/facts.json"
+          cat "$RUNNER_TEMP/facts.json"
+          {
+            echo "commit=$commit"
+            echo "facts=$(cat "$RUNNER_TEMP/facts.json")"
+            echo "migrations=$(jq -c . "$RUNNER_TEMP/chain.json")"
+          } >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: deploy-production
+    needs: facts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      # First, so the summary step below never fails for want of it.
+      - name: Start the runner log
+        run: |
+          : > "$RUNNER_TEMP/run.txt"
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.facts.outputs.commit }}
+          path: target
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No wrapper: the facts and the runner parse `tofu output -json`.
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_wrapper: false
+      - run: uv sync --frozen
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_DEPLOY_PRODUCTION }}
+          aws-region: ap-south-1
+
+      # This checkout's infra/production, never the target's: nothing of the target runs yet.
+      - name: Gather facts (the live production stack)
+        env:
+          TOFU_STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+          COMMIT: ${{ needs.facts.outputs.commit }}
+          FACTS: ${{ needs.facts.outputs.facts }}
+          MIGRATIONS: ${{ needs.facts.outputs.migrations }}
+          REQUESTED_BY: ${{ inputs.requested_by }}
+          REASON: ${{ inputs.reason }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          printf '%s' "$MIGRATIONS" > "$RUNNER_TEMP/chain.json"
+          printf '%s' "$FACTS" > "$RUNNER_TEMP/facts.json"
+          uv run --frozen wedding-deploy-production-facts live --migrations "$RUNNER_TEMP/chain.json" --commit "$COMMIT" > "$RUNNER_TEMP/live.json"
+          jq -n --arg commit "$COMMIT" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg by "$REQUESTED_BY" --arg reason "$REASON" \
+            --argjson force "$FORCE" --slurpfile facts "$RUNNER_TEMP/facts.json" --slurpfile live "$RUNNER_TEMP/live.json" \
+            '{request: {kind: "production", commit: $commit, force: $force, requested_by: $by, reason: $reason, actor: $actor}, facts: ($facts[0] + $live[0])}' \
+            > "$RUNNER_TEMP/plan-input.json"
+
+      - name: Deploy Plan
+        id: plan
+        run: |
+          uv run --frozen wedding-deploy-plan "$RUNNER_TEMP/plan-input.json" > "$RUNNER_TEMP/plan.json"
+          uv run --frozen wedding-deploy-plan --summary "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/plan.json"
+          echo "plan=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+      # A stopped plan fails here: the runner refuses to run it and the summary above says why.
+      - name: Run the plan
+        env:
+          TOFU_STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+        run: |
+          uv run --frozen wedding-deploy-run "$RUNNER_TEMP/plan.json" \
+            --web-dir target/web --api-dir target/api --infra-dir target/infra \
+            | tee "$RUNNER_TEMP/run.txt"
+
+      - name: Add the run to the summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy runner"
+            echo '```'
+            cat "$RUNNER_TEMP/run.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  log:
+    name: production-deploy-log
+    needs: [facts, deploy]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+
+      - name: Comment on the Production deploy log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.deploy.outputs.plan }}
+          COMMIT: ${{ needs.facts.outputs.commit || inputs.commit || github.sha }}
+          REQUESTED_BY: ${{ inputs.requested_by }}
+          REASON: ${{ inputs.reason }}
+          FACTS_RESULT: ${{ needs.facts.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          TECH_DEPUTIES: ${{ vars.TECH_DEPUTIES }}
+          DEPLOY_LOG_ISSUE: ${{ vars.DEPLOY_LOG_ISSUE }}
+        run: |
+          printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
+          uv run --frozen wedding-deploy-log --plan "$RUNNER_TEMP/plan.json" --commit "$COMMIT" \
+            --requested-by "$REQUESTED_BY" --reason "$REASON" --actor "$GITHUB_TRIGGERING_ACTOR" \
+            --facts-result "$FACTS_RESULT" --deploy-result "$DEPLOY_RESULT" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES" \
+            > "$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/issues/${DEPLOY_LOG_ISSUE:?DEPLOY_LOG_ISSUE is not set: see RUNBOOK, Deploy production}/comments" \
+            -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+
+      # Only a Forced Deploy that went opens one (the plan's notifications); anything else prints so.
+      - name: Open the forced-deploy issue
+        # Even when the log comment failed (e.g. DEPLOY_LOG_ISSUE unset): the bypass must be tracked.
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.deploy.outputs.plan }}
+          TECH_DEPUTIES: ${{ vars.TECH_DEPUTIES }}
+        run: |
+          printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
+          uv run --frozen wedding-deploy-forced open --plan "$RUNNER_TEMP/plan.json" --today "$(TZ=Asia/Kolkata date +%F)" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES"
+
+  docs:
+    name: publish-docs-production
+    needs: [facts, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.facts.outputs.commit }}
       - uses: ./.github/actions/publish-docs
         with:
           environment: production

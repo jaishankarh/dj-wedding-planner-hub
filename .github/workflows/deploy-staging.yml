@@ -52,6 +52,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      # First, so "Add the run to the summary" never fails when the runner never ran.
+      - name: Start the runner log
+        run: |
+          : > "$RUNNER_TEMP/run.txt"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -123,3 +127,33 @@ jobs:
         with:
           environment: staging
           role: ${{ vars.AWS_ROLE_DEPLOY_STAGING }}
+
+  # #108: the first CI run on main where every required check passed closes each open
+  # forced-deploy issue, linking that run. No AWS, so it works before the bootstrap too.
+  close-forced-deploy-issues:
+    name: close-forced-deploy-issues
+    if: >-
+      github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Close forced-deploy issues once every required check passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          CI_RUN: ${{ github.event.workflow_run.html_url }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
+          uv run --frozen wedding-deploy-checks "$RUNNER_TEMP/check-runs.json" > "$RUNNER_TEMP/checks.json"
+          uv run --frozen wedding-deploy-forced close --checks "$RUNNER_TEMP/checks.json" --run-url "$CI_RUN"

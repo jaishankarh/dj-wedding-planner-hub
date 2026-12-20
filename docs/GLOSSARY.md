@@ -398,6 +398,10 @@ _Avoid_: Hotfix, override, skip checks, emergency deploy
 From 7 days before the first Ceremony (the date the Super Admin sets in `CHANGE_FREEZE_FROM`), production takes only changes the previous Release's database can run with: any pending contract migration stops the deploy, even a Forced Deploy. Expand migrations and rollbacks still go. Staging is not frozen.
 _Avoid_: Code freeze, lockdown, deploy freeze
 
+**Production deploy log**:
+The one pinned GitHub issue that every Deploy production run comments on, go, stop or failed: who asked, why, the commit, what changed since the previous Release and the result, mentioning the Tech Deputies. Its number is the `DEPLOY_LOG_ISSUE` repository variable (ADR-017, ADR-020).
+_Avoid_: Deploy history, release notes, audit issue
+
 **Tech Deputy**:
 One of at least two trusted people besides the builder, one from each Side, who can run the runbook: deploy or roll back production, restore a backup, fix email sending. Every production deploy mentions them; they hold their own logins and are never named in the repo (their GitHub handles are the `TECH_DEPUTIES` repository variable) (ADR-017).
 _Avoid_: Backup admin, deputy admin, on-call, ops person

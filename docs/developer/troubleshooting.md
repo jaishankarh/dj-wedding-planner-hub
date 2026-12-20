@@ -58,6 +58,14 @@ Re-running the smoke check by hand is always safe: it only reads.
 
 **Fixed:** the workflow sets `defaults.run.shell: bash`, which GitHub runs as `bash --noprofile --norc -eo pipefail {0}`; `api/tests/test_deploy_branch_staging_workflow.py` fails if a step pipes without `pipefail`. In a new workflow, set the same default, or `set -o pipefail` in the step.
 
+## A deploy run also fails at "Add the run to the summary"
+
+**What you see:** a deploy run failed early (for example at "Assume role" or "Gather facts"), and "Add the run to the summary" is red too with `cat: …/run.txt: No such file or directory`.
+
+**Why:** the summary step runs on `always()` and reads the runner's output, which only "Run the plan" wrote; when the runner never ran there was no file.
+
+**Fixed (#107):** every deploy job's first step, "Start the runner log", creates an empty `run.txt`, so the summary step only shows an empty runner section. Read the first failed step instead. `api/tests/test_deploy_production_workflow.py` checks all three deploy workflows. See [deploys](features/deploys.md#known-issues).
+
 ## The API answers 502 through CloudFront
 
 **What you see:** a request that makes the API answer 500 reaches the browser as CloudFront's 502 (an error page, not the API's JSON).
