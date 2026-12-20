@@ -305,6 +305,6 @@ output "url" {
 }
 
 output "docs_origin" {
-  description = "The origin the edge function and the app agree on; empty until the domain exists."
-  value       = local.has_domain ? local.docs_origin : null
+  description = "The origin the edge function and the app agree on; https://docs.invalid until the domain exists."
+  value       = local.docs_origin
 }

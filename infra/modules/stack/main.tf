@@ -63,6 +63,8 @@ locals {
   # Production lives at the domain itself, staging under staging.<domain>.
   site_host = var.domain == null ? null : (var.environment == "production" ? var.domain : "staging.${var.domain}")
   docs_host = local.site_host == null ? null : "docs.${local.site_host}"
+  # Until the domain exists the app answers on its cloudfront.net name.
+  app_origin = local.site_host == null ? "https://${module.cdn.domain_name}" : "https://${local.site_host}"
 }
 
 data "aws_caller_identity" "current" {}
@@ -99,6 +101,7 @@ module "parameters" {
   environment    = var.environment
   private_bucket = module.storage.private_bucket
   public_bucket  = module.storage.public_bucket
+  app_origin     = local.app_origin
   docs_origin    = module.docs.docs_origin
   cookie_domain  = var.domain
 }
@@ -135,7 +138,7 @@ module "docs" {
   prefix           = local.prefix
   environment      = var.environment
   noindex          = var.noindex
-  app_origin       = local.site_host == null ? "https://${module.cdn.domain_name}" : "https://${local.site_host}"
+  app_origin       = local.app_origin
   docs_domain      = local.docs_host
   certificate_arn  = var.docs_certificate_arn
   zone_id          = var.zone_id

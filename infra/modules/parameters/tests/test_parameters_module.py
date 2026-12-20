@@ -1,0 +1,70 @@
+"""Promises of the parameters module and how the stack feeds it, read from the HCL.
+
+No AWS: the code is parsed. Run: python -m unittest discover infra/modules/parameters/tests
+"""
+
+import pathlib
+import unittest
+
+import hcl2
+
+MODULES = pathlib.Path(__file__).resolve().parents[2]
+
+
+def load(path: pathlib.Path) -> dict:
+    with open(path) as handle:
+        return hcl2.load(handle)
+
+
+def unquote(value):
+    return value.strip('"') if isinstance(value, str) else value
+
+
+def ssm_parameters() -> dict:
+    found = {}
+    for block in load(MODULES / "parameters" / "main.tf").get("resource", []):
+        for kind, resources in block.items():
+            if unquote(kind) == "aws_ssm_parameter":
+                found.update({unquote(name): body for name, body in resources.items()})
+    return found
+
+
+def module_call(name: str) -> dict:
+    for block in load(MODULES / "stack" / "main.tf").get("module", []):
+        for key, body in block.items():
+            if unquote(key) == name:
+                return {unquote(k): unquote(v) for k, v in body.items()}
+    raise AssertionError(f"module {name} not called by the stack")
+
+
+class Origins(unittest.TestCase):
+    """The API refuses to start without APP_ORIGIN and DOCS_ORIGIN (settings.py). Both are
+    known only once the stack exists, so the stack writes them: no hand step, no second apply."""
+
+    def setUp(self):
+        self.parameters = ssm_parameters()
+
+    def test_app_origin_is_always_written_as_a_plain_string(self):
+        app_origin = self.parameters["app_origin"]
+        self.assertEqual(unquote(app_origin["name"]), "${local.prefix}/app-origin")
+        self.assertEqual(unquote(app_origin["type"]), "String")
+        self.assertNotIn("count", app_origin)
+
+    def test_docs_origin_is_always_written(self):
+        docs_origin = self.parameters["docs_origin"]
+        self.assertEqual(unquote(docs_origin["name"]), "${local.prefix}/docs-origin")
+        self.assertNotIn("count", docs_origin)
+
+    def test_the_stack_gives_the_api_the_origin_the_docs_edge_function_trusts(self):
+        parameters, docs = module_call("parameters"), module_call("docs")
+        self.assertEqual(parameters["app_origin"], "${local.app_origin}")
+        self.assertEqual(docs["app_origin"], "${local.app_origin}")
+        self.assertEqual(parameters["docs_origin"], "${module.docs.docs_origin}")
+
+    def test_no_secret_is_ever_created(self):
+        for name, body in self.parameters.items():
+            self.assertNotEqual(unquote(body["type"]), "SecureString", name)
+
+
+if __name__ == "__main__":
+    unittest.main()
