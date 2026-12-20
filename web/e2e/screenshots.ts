@@ -27,7 +27,7 @@ for (const name of wanted) {
     }
     if (signedIn) await signIn(page);
     if (environment)
-      await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "screenshot", apiBase: "/api" } }));
+      await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
     await page.goto(path);
     for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open

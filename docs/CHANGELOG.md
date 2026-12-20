@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed: the status page's Release id no longer pushes `/status` wider than a 390 px screen; the full 40-character id wraps (#161), checked by a Playwright test and the new `staging-status` screenshot route. Docs: web shell.
 - Decided: email can go out from a Gmail account as well as the wedding domain on SES, chosen by the Super Admin as the Sending Account (ADR-029, amends ADR-011 and ADR-012; built in Spec 4.5 #26). Docs: glossary (Sending Account, Email Stream, Invitation Dispatch), REQUIREMENTS, BUILD-PLAN, AGENTS.
 - Fixed: the API never started on a stack without a domain (staging's first deploy failed its smoke check with HTTP 502): `EMAIL_PROVIDER=aws` needs `EMAIL_FROM_DOMAIN`, which the stack wrote only once a domain existed. The parameters module now always writes `/wedding/<env>/email-from-domain` (the domain, else `email.invalid`, which SES refuses, so no sign-in codes on staging until #96). Docs: getting-started, troubleshooting, providers.
 - Clearer deploy smoke failure: when `/api/health` isn't JSON the smoke check now says the HTTP status and the start of the body (`HTTP 502, not JSON: Internal Server Error`, a crashed API function) instead of only "not JSON"; the stack output `parameters_entered_by_hand` lists every parameter entered by hand (adds `code-hash-key`, the Super Admin's, staging's mailboxes). Docs: troubleshooting.
