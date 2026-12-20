@@ -20,7 +20,7 @@ from wedding_api.seed_data import (
     staff_roster,
 )
 
-from conftest import query
+from conftest import query, role_url, roles_env
 
 REFUSED = 2
 MAILBOX = "family.wedding@example.org"
@@ -38,7 +38,7 @@ def run(capsys, *argv):
 
 @pytest.fixture
 def dev_db(empty_db, app_env, tmp_path):
-    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
     assert ops.main(["migrate"]) == 0
     return empty_db
 
@@ -162,7 +162,7 @@ def test_staging_emails_are_plus_tags_of_the_family_mailbox_with_unique_tags():
 
 @pytest.fixture
 def staging(empty_db, app_env, ssm, capsys):
-    ssm.put_parameter(Name="/wedding/staging/migrator-database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
     app_env(app_env="staging")
     assert run(capsys, "migrate")[0] == 0
     return empty_db

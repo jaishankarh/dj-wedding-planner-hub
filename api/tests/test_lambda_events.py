@@ -17,6 +17,8 @@ import pytest
 
 from wedding_api import lambda_events
 
+from conftest import roles_env
+
 
 @pytest.fixture
 def serve():
@@ -46,7 +48,7 @@ def post(url: str, event) -> tuple[int, dict]:
 
 @pytest.fixture
 def dev_db(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     return empty_db
 
 

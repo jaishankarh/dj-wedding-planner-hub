@@ -9,7 +9,7 @@ from wedding_api import ops
 from wedding_api.db import MIGRATIONS_DIR, script_directory
 from wedding_api.migration_rules import check_revisions
 
-from conftest import query
+from conftest import query, role_url, roles_env
 
 HEAD = script_directory().get_current_head()
 
@@ -63,7 +63,7 @@ def test_a_revision_without_an_expand_or_contract_phase_is_reported(tmp_path):
 
 
 def test_upgrade_from_empty_reaches_head_and_writes_the_environment_marker(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
 
     assert ops.main(["migrate"]) == 0
 
@@ -76,8 +76,8 @@ def test_the_staff_sign_in_revision_is_an_expand_that_upgrades_from_the_previous
 
     from wedding_api.db import alembic_config, create_engine
 
-    app_env(app_env="dev", database_url=empty_db)
-    engine = create_engine(empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
     command.upgrade(alembic_config(engine, "dev"), "0001")
     assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0001",)]
 
@@ -97,8 +97,8 @@ def test_the_people_and_permissions_revision_is_an_expand_that_upgrades_from_the
 
     from wedding_api.db import alembic_config, create_engine
 
-    app_env(app_env="dev", database_url=empty_db)
-    engine = create_engine(empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
     command.upgrade(alembic_config(engine, "dev"), "0002")
     query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
 
@@ -116,7 +116,7 @@ def test_the_people_and_permissions_revision_is_an_expand_that_upgrades_from_the
 def test_the_database_allows_one_super_admin_and_one_account_per_email_whatever_its_case(empty_db, app_env):
     import sqlalchemy as sa
 
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     def add(name, email, role):
@@ -142,8 +142,8 @@ def test_the_grant_history_revision_is_an_expand_that_keeps_existing_grants_work
 
     from wedding_api.db import alembic_config, create_engine
 
-    app_env(app_env="dev", database_url=empty_db)
-    engine = create_engine(empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
     command.upgrade(alembic_config(engine, "dev"), "0003")
     query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
     query(

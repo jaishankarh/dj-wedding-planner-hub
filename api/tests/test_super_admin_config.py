@@ -11,7 +11,7 @@ from wedding_api.app import create_app
 from wedding_api.seed_data import KNOWN_SEED_STAFF
 from wedding_api.settings import SettingsError, check_sign_in_secrets, load_settings
 
-from conftest import query
+from conftest import query, role_url, roles_env
 from test_provider_startup import AWS_SETTINGS
 
 REFUSED = 2
@@ -25,7 +25,7 @@ def run(capsys, *argv):
 
 @pytest.fixture
 def staging_db(empty_db, app_env, ssm, capsys):
-    ssm.put_parameter(Name="/wedding/staging/migrator-database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
     app_env(app_env="staging", super_admin_email=OWNER, super_admin_name="Asha Owner")
     assert ops.main(["migrate"]) == 0
     capsys.readouterr()
@@ -110,7 +110,7 @@ def test_the_database_rejects_a_second_super_admin(staging_db, capsys):
 
 
 def test_dev_uses_the_fixed_fake_super_admin_and_never_calls_ssm(empty_db, app_env, capsys):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
     capsys.readouterr()
 

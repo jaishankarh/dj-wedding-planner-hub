@@ -5,9 +5,11 @@ from fastapi.testclient import TestClient
 from wedding_api import ops
 from wedding_api.app import create_app
 
+from conftest import roles_env
+
 
 def test_health_reports_environment_release_and_schema_revision(empty_db, app_env):
-    app_env(app_env="dev", release="abc1234", database_url=empty_db)
+    app_env(app_env="dev", release="abc1234", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     with TestClient(create_app()) as client:
@@ -38,7 +40,7 @@ def test_health_reports_unreachable_database_without_failing(app_env):
 
 
 def test_health_needs_no_login_and_returns_only_its_four_fields(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
 
     with TestClient(create_app()) as client:
         response = client.get("/api/health")

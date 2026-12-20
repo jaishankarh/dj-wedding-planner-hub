@@ -14,13 +14,13 @@ import pytest
 from wedding_api import ops_lambda
 from wedding_api.settings import load_settings
 
-from conftest import query
+from conftest import query, role_url
 
 
 @pytest.fixture
 def staging_ops(empty_db, app_env, ssm):
     """Staging as deployed: the migrator URL under the ops path, the function pointed at it."""
-    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
     app_env(app_env="staging", ssm_prefix="/wedding/staging/ops/")
     return empty_db
 
@@ -45,7 +45,7 @@ def test_reset_and_seed_rebuilds_staging(staging_ops, monkeypatch):
 
 
 def test_a_refusal_fails_the_invocation_with_the_reason(empty_db, app_env, ssm):
-    ssm.put_parameter(Name="/wedding/production/ops/migrator-database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/production/ops/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
     app_env(app_env="production", ssm_prefix="/wedding/production/ops/")
     ops_lambda.handler({"command": "migrate"}, None)
     query(empty_db, "CREATE TABLE precious (id int)")
@@ -68,13 +68,13 @@ def test_only_the_three_ops_commands_are_accepted(event, staging_ops):
 
 
 def test_the_api_path_never_returns_the_migrator_credential(empty_db, app_env, ssm):
-    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=empty_db, Type="SecureString")
-    ssm.put_parameter(Name="/wedding/staging/database-url", Value=empty_db, Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/ops/migrator-database-url", Value=role_url(empty_db, "wedding_migrator"), Type="SecureString")
+    ssm.put_parameter(Name="/wedding/staging/database-url", Value=role_url(empty_db, "wedding_app"), Type="SecureString")
     app_env(app_env="staging")  # the API: default prefix /wedding/staging/
 
     settings = load_settings()
 
-    assert settings.database_url == empty_db
+    assert settings.database_url == role_url(empty_db, "wedding_app")
     assert settings.migrator_database_url is None
 
 
