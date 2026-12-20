@@ -115,6 +115,28 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *A deploy stops at "ensure Super Admin" with "a Super Admin with a different email already exists"*: someone changed the configured email. This is deliberate protection, so the wedding can't be handed over by a typo. Put the original email back; moving the Super Admin is a separate, deliberate act the developers do with you.
 - *The app won't start after a deploy*: a sign-in setting is missing or too short; the error names which. Ask a Tech Deputy to fix the parameter and redeploy.
 
+## Backups of the wedding database
+
+**What it's for:** if the database were lost or damaged, the wedding's records (Households, RSVPs, travel, stays) can be brought back from a backup. Every hour the system copies the whole database into a locked store in Mumbai. Each copy is kept 30 days, and nobody (not even a mistaken script or a leaked key) can delete one in its first 7 days. At most about an hour of changes could be lost.
+
+**Who can do it:** nothing to do in the app; backups run by themselves. Restoring one is done by you or a Tech Deputy with your own AWS logins, following the runbook (*Restore the latest backup into a new database*). There is no app screen and no Permission for it.
+
+**If a restore is ever needed:** a Tech Deputy agrees it with you first, then restores the chosen backup into a **new** database (never over the live one) with one command, checks the counts it reports, and points the app at it. Expect the app to be unavailable for that time, about as long as the last **Restore Drill** took (its report says) plus a few minutes, and to lose the changes made since that backup: at most about an hour, less when a deploy had just taken one.
+
+**The Restore Drill (before C − 65):** you and every Tech Deputy each rehearse a restore once, from a phone browser: the runbook's *Rehearse a restore (Restore Drill)*. It restores the latest production backup into a throw-away database inside AWS in Mumbai, prints counts only (no names), and deletes everything afterwards. Post the printed report on the drill ticket (#125), nothing else.
+
+**What you receive:** an email from AWS when a backup fails, or when none has run for 3 hours. You and every Tech Deputy get it, from the addresses in the `ALERT_EMAILS` setting. The email names the environment (`production` or `staging`) and the alarm, and nothing about the data. Each address first gets a "Subscription Confirmation" email from AWS: press its link once, or no alerts arrive.
+
+**Steps when the email comes**
+
+1. If it says `staging`, it can wait: staging holds only invented data.
+2. If it says `production`, forward it to a Tech Deputy, or follow the runbook's *The backup alarm fired*. Nothing is lost yet: the database itself is fine; only the copies have stopped.
+
+**If something goes wrong**
+
+- *No confirmation email arrived*: check spam, then ask a Tech Deputy to check `ALERT_EMAILS` holds your address and redeploy.
+- *Someone new becomes a Tech Deputy*: add their address to `ALERT_EMAILS` (GitHub → Settings → Secrets and variables → Actions → Variables), then deploy; they confirm the email AWS sends them.
+
 ## Trying a branch from your phone
 
 **What it's for:** seeing a change on a real phone before it goes anywhere near the real site. **Deploy branch to staging** puts one branch on staging (`staging.<domain>`), with the invented seed wedding put back fresh. Nothing real is ever on staging.

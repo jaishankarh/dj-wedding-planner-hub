@@ -108,3 +108,10 @@ def test_every_workflow_file_is_valid_yaml():
     # GitHub refuses a workflow it can't parse, e.g. an unquoted `description: a (b: c)`.
     for path in WORKFLOWS.glob("*.yml"):
         assert isinstance(yaml.safe_load(path.read_text()), dict), path.name
+
+
+def test_the_backup_image_is_built_from_the_branch():
+    """Spec 0.3 #122: the runner builds ops/db-backup from the checked-out target, like the API."""
+    workflow = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/deploy-branch-staging.yml").read_text())
+    run = next(s for job in workflow["jobs"].values() for s in job["steps"] if s.get("name") == "Run the plan")
+    assert "--backup-dir target/ops/db-backup" in run["run"]

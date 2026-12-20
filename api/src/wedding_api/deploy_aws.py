@@ -18,8 +18,9 @@ import boto3
 from botocore.config import Config
 
 REGION = "ap-south-1"
-# The ops function may run for up to 300 seconds (infra/modules/app).
-INVOKE_READ_TIMEOUT = 330
+# The ops function may run for up to 300 seconds (infra/modules/app), the backup function
+# for up to 600 (infra/modules/backup).
+INVOKE_READ_TIMEOUT = 630
 WAIT_ATTEMPTS = 120
 
 

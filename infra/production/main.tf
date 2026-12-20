@@ -61,6 +61,12 @@ variable "image_uri" {
   default     = "unset"
 }
 
+variable "backup_image_uri" {
+  description = "Backup image for the backup function's first creation only; deploys set every Release after that."
+  type        = string
+  default     = "unset"
+}
+
 variable "domain" {
   description = "The wedding domain; null until it is registered."
   type        = string
@@ -79,6 +85,12 @@ variable "zone_id" {
   default     = null
 }
 
+variable "alert_emails" {
+  description = "Comma-separated addresses for the alerts topic: the ALERT_EMAILS repository variable, passed by the deploy workflows as TF_VAR_alert_emails. Never written in the repo."
+  type        = string
+  default     = ""
+}
+
 module "stack" {
   source                   = "../modules/stack"
   environment              = "production"
@@ -87,15 +99,24 @@ module "stack" {
   api_reserved_concurrency = 20
   ops_reserved_concurrency = 2
   image_uri                = var.image_uri
+  backup_image_uri         = var.backup_image_uri
   domain                   = var.domain
   docs_certificate_arn     = var.docs_certificate_arn
   zone_id                  = var.zone_id
+  alert_emails             = var.alert_emails
+
+  # Backups (ADR-013): hourly, kept 30 days, locked against deletion for 7.
+  backup_schedule             = "rate(1 hour)"
+  backup_retention_days       = 30
+  backup_lock_days            = 7
+  backup_reserved_concurrency = 1
 }
 
 output "stack" {
   value = {
     url                        = module.stack.url
     ecr_repository             = module.stack.ecr_repository
+    backup_ecr_repository      = module.stack.backup_ecr_repository
     api_function               = module.stack.api_function
     ops_function               = module.stack.ops_function
     public_bucket              = module.stack.public_bucket
@@ -103,6 +124,10 @@ output "stack" {
     docs_url                   = module.stack.docs_url
     docs_bucket                = module.stack.docs_bucket
     docs_distribution_id       = module.stack.docs_distribution_id
+    backup_bucket              = module.stack.backup_bucket
+    backup_function            = module.stack.backup_function
+    alerts_topic               = module.stack.alerts_topic
+    alert_subscribers          = module.stack.alert_subscribers
     parameters_entered_by_hand = module.stack.parameters_entered_by_hand
   }
 }

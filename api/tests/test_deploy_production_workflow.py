@@ -215,3 +215,21 @@ def test_the_runners_failed_step_reaches_the_deploy_log(jobs):
     assert comment["env"]["FAILED_STEP"] == "${{ needs.deploy.outputs.failed_step }}"
     assert '--failed-step "$FAILED_STEP"' in comment["run"]
     assert "smoke" not in commands(log), "which steps get a suggestion is decided in deploy_log.py"
+
+
+def test_the_backup_image_is_built_from_the_target_and_its_key_reaches_the_deploy_log(jobs):
+    """Spec 0.3 #122: the runner builds ops/db-backup of the target commit, and the key of the
+    backup taken before migrating is named in the Production deploy log."""
+    deploy, log = jobs["deploy"], jobs["log"]
+    steps = deploy["steps"]
+    run = next(s for s in steps if s.get("name") == "Run the plan")
+
+    assert "--backup-dir target/ops/db-backup" in run["run"]
+    assert ': > "$RUNNER_TEMP/backup-key.txt"' in steps[0]["run"], "exists even when the runner never ran"
+    assert '--backup-key-file "$RUNNER_TEMP/backup-key.txt"' in run["run"]
+    summary = next(s for s in steps if s.get("name") == "Add the run to the summary")
+    assert "backup_key=" in summary["run"]
+    assert deploy["outputs"]["backup_key"] == f"${{{{ steps.{summary['id']}.outputs.backup_key }}}}"
+    comment = next(s for s in log["steps"] if s.get("name") == "Comment on the Production deploy log")
+    assert comment["env"]["BACKUP_KEY"] == "${{ needs.deploy.outputs.backup_key }}"
+    assert '--backup-key "$BACKUP_KEY"' in comment["run"]

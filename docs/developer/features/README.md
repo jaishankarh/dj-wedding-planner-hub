@@ -13,6 +13,7 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [dev-environment.md](dev-environment.md): cloud dev session, API skeleton and health endpoint, migrations, Environment Marker, ops entrypoint.
 - [providers.md](providers.md): object storage and email interfaces, their fakes and AWS adapters, the provider registry and its startup refusals; how to add a kind.
 - [infrastructure.md](infrastructure.md): the staging and production stacks as OpenTofu modules (registry, storage, functions, CloudFront, email, scheduler, parameters), state and plans on pull requests.
+- [backups.md](backups.md): hourly database backups (the OpenTofu backup module, Object Lock bucket, schedule, alarms), the per-stack alerts topic and `ALERT_EMAILS`.
 - [logs.md](logs.md): Read logs, the workflow and read-only roles that let agents and the builder read one Environment's scrubbed CloudWatch logs without AWS credentials.
 - [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).
 - [docs-site.md](docs-site.md): the two strict MkDocs Material builds (staff manuals, everything else), their search indexes, the preview command and tests.

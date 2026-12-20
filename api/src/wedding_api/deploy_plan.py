@@ -109,7 +109,7 @@ def plan(request: dict, facts: dict) -> dict:
         "environment": PRODUCTION if kind == PRODUCTION else "staging",
         "rollback": rollback,
         "image": "reuse" if reuse_image else "build",
-        "steps": _steps(kind, rollback, reuse_image) if go else [],
+        "steps": _steps(kind, rollback, reuse_image, _backup_first(kind, rollback, facts)) if go else [],
         "notifications": notifications,
         "previous_release": facts.get("previous_release") or None,
         "request": request,
@@ -144,17 +144,30 @@ def summary(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _steps(kind: str, rollback: bool, reuse_image: bool) -> list[str]:
+def _backup_first(kind: str, rollback: bool, facts: dict) -> bool:
+    """Production backs up right before it migrates a database that holds data (Spec 0.3, #122).
+
+    Only when migrations are pending and the live database has a schema revision: an empty
+    or never-migrated database has nothing to lose, a rollback runs no migrations, staging
+    is reset and seeded. Without the `database_revision` fact at all it backs up, to be safe.
+    A Forced Deploy keeps it: force is about checks, not runtime steps.
+    """
+    if kind != PRODUCTION or rollback or not facts.get("pending_migrations"):
+        return False
+    return "database_revision" not in facts or bool(facts["database_revision"])
+
+
+def _steps(kind: str, rollback: bool, reuse_image: bool, backup: bool = False) -> list[str]:
     if kind != PRODUCTION:
-        database = "reset-and-seed"  # the ops function also checks the Environment Marker
+        database = ["reset-and-seed"]  # the ops function also checks the Environment Marker
     elif rollback:
-        database = "skip-migrations-rollback"
+        database = ["skip-migrations-rollback"]
     else:
-        database = "migrate"
+        database = ["backup", "migrate"] if backup else ["migrate"]
     build = [] if reuse_image else ["build-image"]
     # The Super Admin comes from configuration after every database step; a rollback leaves the database alone.
     ensure = [] if rollback and kind == PRODUCTION else ["ensure-super-admin"]
-    return [*build, "build-web", "apply-infra", database, *ensure, "switch-api", "publish-web", "smoke"]
+    return [*build, "build-web", "apply-infra", *database, *ensure, "switch-api", "publish-web", "smoke"]
 
 
 def _check_results(reported: dict) -> dict:
@@ -194,6 +207,9 @@ def _validate(request: dict, facts: dict) -> None:
                 date.fromisoformat(facts.get(key) or "")
             except (TypeError, ValueError):
                 raise PlanInputError(f"facts.{key} must be a date (YYYY-MM-DD)") from None
+    revision = facts.get("database_revision")
+    if revision is not None and not isinstance(revision, str):
+        raise PlanInputError("facts.database_revision (the live schema revision) must be text or null")
     migrations = facts.get("pending_migrations") or []
     if not isinstance(migrations, list):
         raise PlanInputError("facts.pending_migrations must be a list")

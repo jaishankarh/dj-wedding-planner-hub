@@ -34,6 +34,7 @@ From the repo root:
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
 | `IMAGE_CHECK_DATABASE_URL=<throwaway db url> api/image-check.sh` | Build the API container image and check it: the ops command migrates and seeds that database, the default command serves `/api/health` (the `api-image` CI job). In a cloud session, pass local base images (see [deploys](features/deploys.md#the-api-image)) |
+| `python3 ops/db-backup/restore.py list\|needs\|restore\|drill --environment <env>` and `bash ops/db-backup/drill.sh staging\|production` | The restore tool and the Restore Drill, run in AWS CloudShell (Mumbai) with your own login, never in a session (no AWS credentials here); the target comes from `TARGET_DATABASE_URL`. See [backups](features/backups.md#the-restore-tool-opsdb-backuprestorepy-123) and the RUNBOOK |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
@@ -153,16 +154,35 @@ One project per environment, both in **South Asia (Mumbai)**; production in **it
     ```
 
     Why this shape: the migrator owns `public`, so it can migrate and, in staging only, `reset-and-seed` (which drops and recreates the schema, then grants `USAGE` to everyone). The default privileges are not tied to the schema, so they survive that reset: every table the migrator creates is readable and writable by the app, which can't change the schema.
-4. **Connect** → URI: the **transaction pooler** (port 6543) with user `wedding_app.<project-ref>` is the app URL, and the **session pooler** (port 5432) with `wedding_migrator.<project-ref>` is the migrator URL, each with `?sslmode=require`. Enter them as the SecureStrings below.
+4. **The backup role** (Spec 0.3, #124): a read-only login the hourly backup connects as, so a backup can never change or drop data. In the SQL editor, with a third password of letters and digits:
+
+    ```sql
+    CREATE ROLE wedding_backup LOGIN PASSWORD '<backup password>';
+    GRANT pg_read_all_data TO wedding_backup;
+    ```
+
+    If Supabase refuses that grant, use this instead (the default privileges make every table the migrator creates later readable too):
+
+    ```sql
+    GRANT USAGE ON SCHEMA public TO wedding_backup;
+    GRANT SELECT ON ALL TABLES IN SCHEMA public TO wedding_backup;
+    GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO wedding_backup;
+    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT SELECT ON TABLES TO wedding_backup;
+    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT SELECT ON SEQUENCES TO wedding_backup;
+    ```
+
+    Check it can't write (once the first deploy has migrated): `SELECT has_table_privilege('wedding_backup', 'environment_marker', 'UPDATE');` must say `false`, and `... 'SELECT')` `true`. Check the server's major with `SHOW server_version;`: the backup image's PostgreSQL client (`PG_MAJOR` in `ops/db-backup/Dockerfile`) must be at least that.
+5. **Connect** → URI: the **transaction pooler** (port 6543) with user `wedding_app.<project-ref>` is the app URL, the **session pooler** (port 5432) with `wedding_migrator.<project-ref>` is the migrator URL, and the session pooler with `wedding_backup.<project-ref>` is the backup URL, each with `?sslmode=require`. Enter them as the SecureStrings below.
 
 ### Stacks and the SSM parameters you enter by hand
 
-The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/stack`) create the parameters that aren't secret. The two database URLs are secrets, so OpenTofu never creates them: after a stack exists, enter each as a **SecureString** in SSM Parameter Store (Mumbai), with the same names in both environments (`<env>` is `staging` or `production`):
+The stacks (`infra/staging`, `infra/production`, both calling `infra/modules/stack`) create the parameters that aren't secret. The three database URLs are secrets, so OpenTofu never creates them: after a stack exists, enter each as a **SecureString** in SSM Parameter Store (Mumbai), with the same names in both environments (`<env>` is `staging` or `production`):
 
 | Parameter | Who reads it | Value |
 | :-- | :-- | :-- |
 | `/wedding/<env>/database-url` | the API function | Supabase **transaction pooler** URL for the app role |
 | `/wedding/<env>/ops/migrator-database-url` | the ops function only | Supabase **session pooler** URL for the migrator role |
+| `/wedding/<env>/backup/database-url` | the backup function only | Supabase **session pooler** URL (port 5432) for the `wedding_backup` role ([backups](features/backups.md#the-credential)) |
 
 Staff sign-in needs more parameters, and the app **refuses to start** in staging and production without them (the message names the setting and what is wrong, never a value). Under `/wedding/<env>/` (the API reads them):
 
@@ -180,7 +200,7 @@ Enter `super-admin-email` and `super-admin-name` again under `/wedding/<env>/ops
 
 The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at least 32 random characters, different in each environment), `/wedding/<env>/docs-origin` (the docs host's origin, written by the stack, see above) and, so the pass reaches the docs host, `/wedding/<env>/docs-cookie-domain` (the wedding domain, e.g. `<domain>`). In staging and production the API refuses to start without the key and the origin (in dev they have fixed values); `docs-cookie-domain` is not checked, but without it the pass never reaches the docs host. The stack writes `docs-origin` (and, once it has a `domain`, `docs-cookie-domain`) itself; only `docs-pass-key` (and `docs-pass-previous-key` during a rotation) is entered by hand. Pushing to `main` (staging) or running **Deploy production** copies the key into the docs site's key-value store ([hosting](features/docs-site.md#hosting)). See [Docs Pass](features/docs-pass.md), including key rotation.
 
-The migrator URL sits one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` child), and its IAM role is explicitly denied the `ops/` path, so the API can never hold the migrator credential. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
+The migrator and backup URLs sit one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` or `backup/` children), and its IAM role is explicitly denied both paths, so the API can never hold either credential; the ops role is denied `backup/` too. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
 
 ### Repository variables
 
@@ -193,3 +213,4 @@ GitHub → Settings → Secrets and variables → Actions → **Variables** (Git
 | `DEPLOY_LOG_ISSUE` | #71 | the Production deploy log issue's number (`77`) | Deploy production's log comment |
 | `CHANGE_FREEZE_FROM` | #71, once Ceremony dates are known | `YYYY-MM-DD` (C − 7), else empty or unset | Deploy production ([Change freeze](../RUNBOOK.md#change-freeze)) |
 | `PRODUCTION_BASE_URL` | right after the first production deploy (#111) | production's address, e.g. `https://<domain>` | CI's `release-compat` |
+| `ALERT_EMAILS` | #124, before backups matter | the builder's and every Tech Deputy's email addresses, comma-separated (never in the repo) | every deploy's `apply-infra`, as `TF_VAR_alert_emails`: the alerts topic's email subscriptions ([backups](features/backups.md#the-alerts-topic-inframodulesalerts)). Empty: nobody is emailed and the run says so. Each new address must confirm AWS's subscription email |
