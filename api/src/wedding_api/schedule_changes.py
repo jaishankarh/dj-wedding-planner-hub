@@ -38,7 +38,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import ceremonies, logs
+from . import ceremonies, logs, places
 from .ceremonies import CITY_MAX, SCHEDULE_FIELDS, VENUE_MAX, CeremonyError
 from .permissions import SUPER_ADMIN
 from .route_policy import parse_uuid, require, require_any
@@ -47,6 +47,21 @@ logs.register_field("code", "enum")
 logs.register_field("ceremony", "id")
 logs.register_field("change", "id")
 logs.register_field("reach", "count")
+
+
+def _move_venue_place(conn: sa.Connection, from_id, into_id) -> None:
+    """A merged Place's references follow it: Ceremonies, what Schedule Changes were proposed against, and
+    waiting proposals' new venue Place."""
+    ids = {"f": str(from_id), "i": str(into_id)}
+    conn.execute(sa.text("UPDATE ceremonies SET venue_place_id = :i WHERE venue_place_id = :f"), ids)
+    conn.execute(sa.text("UPDATE schedule_changes SET against_venue_place_id = :i WHERE against_venue_place_id = :f"), ids)
+    conn.execute(
+        sa.text("UPDATE schedule_changes SET changes = jsonb_set(changes, '{venue_place_id}', to_jsonb(CAST(:i AS text))) WHERE changes->>'venue_place_id' = :f"),
+        ids,
+    )
+
+
+places.register_reference_mover(_move_venue_place)
 
 IST = timedelta(hours=5, minutes=30)  # dates are local calendar dates in India; no other time zone
 REASON_MAX = 300
@@ -129,6 +144,24 @@ def _city(value) -> str:
     return value.strip()
 
 
+def _venue_place(conn: sa.Connection, value) -> str | None:
+    """A venue Place: null clears it; otherwise a live `shared` Place (never merged, never a Household's)."""
+    if value is None:
+        return None
+    try:
+        place_id = uuid.UUID(value) if isinstance(value, str) else None
+    except ValueError:
+        place_id = None
+    place = places.get(conn, place_id) if place_id is not None else None
+    if place is None:
+        raise CeremonyError("unknown_venue_place", 422)
+    if place["merged_into"] is not None:
+        raise CeremonyError("venue_place_merged", 422)
+    if place["scope"] != "shared":
+        raise CeremonyError("venue_place_not_shared", 422)
+    return str(place_id)
+
+
 def _reason(value, required: bool) -> str | None:
     if value is None or (isinstance(value, str) and not value.strip()):
         if required:
@@ -139,9 +172,12 @@ def _reason(value, required: bool) -> str | None:
     return value.strip()
 
 
-def _proposed_fields(body: dict, today: date) -> dict:
+def _proposed_fields(conn: sa.Connection, body: dict, today: date) -> dict:
     """The named schedule fields, validated: each a new value or None (cleared)."""
-    checks = {"date": lambda v: _date(v, today), "start_time": _start_time, "venue": _venue, "city": _city}
+    checks = {
+        "date": lambda v: _date(v, today), "start_time": _start_time, "venue": _venue, "city": _city,
+        "venue_place_id": lambda v: _venue_place(conn, v),
+    }
     return {field: checks[field](body[field]) for field in SCHEDULE_FIELDS if field in body}
 
 
@@ -167,6 +203,7 @@ def _against(row) -> dict:
         "date": row.against_date.isoformat() if row.against_date is not None else None,
         "start_time": row.against_start_time.strftime("%H:%M") if row.against_start_time is not None else None,
         "venue": row.against_venue,
+        "venue_place_id": str(row.against_venue_place_id) if row.against_venue_place_id is not None else None,
         "city": row.against_city,
     }
 
@@ -176,7 +213,15 @@ def _may_see_words(row, viewer) -> bool:
     return viewer.role == SUPER_ADMIN or row.proposed_by == viewer.id
 
 
-def _shape(row, viewer) -> dict:
+def _place_view(conn: sa.Connection, place_id) -> dict | None:
+    """What the Super Admin sees of a venue Place with a change: name, city and pin (staff only)."""
+    place = places.get(conn, uuid.UUID(place_id)) if place_id else None
+    if place is None:
+        return None
+    return {k: place[k] for k in ("id", "name", "city", "lat", "lng", "pin_source")}
+
+
+def _shape(row, viewer, conn: sa.Connection) -> dict:
     before = _against(row)
     after = applied(before, row.changes)
     words = _may_see_words(row, viewer)
@@ -187,6 +232,8 @@ def _shape(row, viewer) -> dict:
         "before": before,
         "after": after,
         "changed": changed_fields(before, after),
+        "before_venue_place": _place_view(conn, before["venue_place_id"]),
+        "after_venue_place": _place_view(conn, after["venue_place_id"]),
         "proposed_by": {"id": str(row.proposed_by), "name": row.proposer_name},
         "proposed_at": row.proposed_at.isoformat(),
         "reason": row.reason if words else None,
@@ -217,7 +264,7 @@ def changes(conn: sa.Connection, viewer, *, status: str | None = None, ceremony_
         ),
         {"status": status, "ceremony": ceremony_id, "all": viewer.role == SUPER_ADMIN, "viewer": viewer.id},
     ).all()
-    return [_shape(r, viewer) for r in rows]
+    return [_shape(r, viewer, conn) for r in rows]
 
 
 def history(conn: sa.Connection, ceremony_id, viewer) -> list[dict]:
@@ -250,12 +297,13 @@ def preview(conn: sa.Connection, change_id, viewer) -> dict:
     row = _one(conn, change_id)
     if row is None:
         raise CeremonyError("not_found", 404)
-    shaped = _shape(row, viewer)
+    shaped = _shape(row, viewer, conn)
     current = _current(conn, row.ceremony_id)
     seen = reach(conn, row.ceremony_id)
     return {
         **shaped,
         "before": current or shaped["before"],
+        "before_venue_place": _place_view(conn, (current or shaped["before"])["venue_place_id"]),
         "stale": current is not None and current != shaped["before"],
         "reach": seen["households"],
         "no_invitations_sent_yet": seen["no_invitations_sent_yet"],
@@ -277,7 +325,7 @@ def propose(conn: sa.Connection, ceremony_id, body, by, now: datetime) -> dict:
     if current is None:
         raise CeremonyError("not_found", 404)
     boss = by.role == SUPER_ADMIN
-    fields = _proposed_fields(body, india_today(now))
+    fields = _proposed_fields(conn, body, india_today(now))
     reason = _reason(body.get("reason"), required=not boss)
     after = applied(current, fields)
     if after["start_time"] is not None and after["date"] is None:
@@ -300,15 +348,15 @@ def propose(conn: sa.Connection, ceremony_id, body, by, now: datetime) -> dict:
     conn.execute(
         sa.text(
             "INSERT INTO schedule_changes (id, ceremony_id, proposed_by, proposed_at, reason, against_date, against_start_time,"
-            " against_venue, against_city, changes) VALUES (:id, :c, :by, :now, :reason, CAST(:d AS date), CAST(:t AS time),"
-            " :v, :city, CAST(:changes AS jsonb))"
+            " against_venue, against_venue_place_id, against_city, changes) VALUES (:id, :c, :by, :now, :reason, CAST(:d AS date),"
+            " CAST(:t AS time), :v, CAST(:vp AS uuid), :city, CAST(:changes AS jsonb))"
         ),
         {
             "id": new_id, "c": ceremony_id, "by": by.id, "now": now, "reason": reason, "d": current["date"],
-            "t": current["start_time"], "v": current["venue"], "city": current["city"], "changes": json.dumps(only_changed),
+            "t": current["start_time"], "v": current["venue"], "vp": current["venue_place_id"], "city": current["city"], "changes": json.dumps(only_changed),
         },
     )
-    return _shape(_one(conn, new_id), by)
+    return _shape(_one(conn, new_id), by, conn)
 
 
 class ChangeAlreadyProposed(CeremonyError):
@@ -341,6 +389,7 @@ def confirm(conn: sa.Connection, change_id, reach_seen, by, now: datetime) -> di
     if households != reach_seen:
         raise ReachChanged(households)
     after = applied(against, row.changes)
+    _venue_place(conn, after["venue_place_id"]) if "venue_place_id" in row.changes else None  # merged or gone since
     ceremonies.apply_schedule(conn, row.ceremony_id, after)
     conn.execute(
         sa.text("UPDATE schedule_changes SET status = 'confirmed', decided_by = :by, decided_at = :now, reach_seen = :r WHERE id = :id"),
@@ -348,7 +397,7 @@ def confirm(conn: sa.Connection, change_id, reach_seen, by, now: datetime) -> di
     )
     for reaction in list(REACTIONS):
         reaction(conn, row.id, row.ceremony_id, against, after)
-    return _shape(_one(conn, row.id), by)
+    return _shape(_one(conn, row.id), by, conn)
 
 
 # ---- Routes --------------------------------------------------------------------------------------

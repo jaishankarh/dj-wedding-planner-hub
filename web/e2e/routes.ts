@@ -86,6 +86,7 @@ export const routes: Record<string, Route> = {
   "ceremony-kinds-admin": { path: "/ceremony-kinds", signedIn: true, as: "admin-2" },
   // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
+  "schedule-propose-venue": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1", fillFirst: [["Choose the venue on the map", "Seed"]] },
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },

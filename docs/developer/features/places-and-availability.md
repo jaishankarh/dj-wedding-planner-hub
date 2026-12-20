@@ -32,6 +32,8 @@ from wedding_api import places
 places.register_reference_mover(lambda conn, from_id, into_id: conn.execute(...))  # re-point your rows
 ```
 
+Registered so far: `schedule_changes.py` (#308) moves `ceremonies.venue_place_id`, `schedule_changes.against_venue_place_id` and a waiting proposal's `changes.venue_place_id`. A Ceremony's venue Place is set only by a confirmed Schedule Change; the staff Ceremonies read returns it as `venue_place`, never a link response. The Schedule Change form uses `PlacePicker` in create mode with `kind="venue"`.
+
 `merge` runs every mover inside its own transaction, so a failure leaves nothing half moved. A mover must tolerate unique constraints (two Gateways for one city, for instance) by dropping the duplicate row.
 
 ## Data
