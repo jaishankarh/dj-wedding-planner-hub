@@ -23,7 +23,8 @@ export function Setup() {
     };
   }, []);
 
-  if (access && !access.permissions.includes("manage_setup")) {
+  // Anyone holding the Permission of at least one section may come in (Manage Bookings: the Unpinned queue).
+  if (access && sectionsFor(access.permissions).length === 0) {
     return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
   }
   const undated = programme?.undated_count ?? 0;

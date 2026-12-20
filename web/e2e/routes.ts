@@ -89,6 +89,13 @@ export const routes: Record<string, Route> = {
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  // Spec 6.1 (#303): Places by city, an open Place, the add-by-search and typed forms, and the Unpinned queue.
+  places: { path: "/places", signedIn: true, as: "admin-2" },
+  "place-edit": { path: "/places", signedIn: true, as: "admin-2", click: ["Edit Chennai Central"] },
+  "place-add-search": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place"], fill: [["Search for a place", "Chennai"]] },
+  "place-add-typed": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place", "Can't find it"] },
+  "places-unpinned": { path: "/places/unpinned", signedIn: true, as: "admin-1" },
+  "setup-bookings": { path: "/setup", signedIn: true, as: "admin-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",

@@ -15,6 +15,7 @@ import { People } from "./People";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
+import { Places } from "./Places";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -56,6 +57,7 @@ export function App() {
   const name = screenFor(path);
   const screen =
     name === "ceremonies" ? () => <Ceremonies path={path} />
+    : name === "places" ? () => <Places path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
     : SCREENS[name] ?? (() => <Home />);

@@ -12,6 +12,7 @@
   "/g": "link-guest",
   "/households": "households",
   "/setup": "setup",
+  "/places": "places",
   "/ceremony-kinds": "ceremony-kinds",
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",

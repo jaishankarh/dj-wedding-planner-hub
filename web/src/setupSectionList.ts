@@ -17,3 +17,19 @@ registerSetupSection({
   permission: "manage_setup",
   path: "/ceremony-kinds",
 });
+
+registerSetupSection({
+  key: "places",
+  title: "Places",
+  description: "Stations, airports, hotels and venues: search for them, add them, pin them and merge duplicates.",
+  permission: "manage_setup",
+  path: "/places",
+});
+
+registerSetupSection({
+  key: "unpinned-queue",
+  title: "Unpinned queue",
+  description: "Places still waiting for a pin, so Cab Pooling can use them.",
+  permission: "manage_bookings",
+  path: "/places/unpinned",
+});

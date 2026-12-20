@@ -319,3 +319,36 @@ def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_re
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)
     engine.dispose()
+
+
+def test_the_places_revision_is_an_expand_that_upgrades_from_the_previous_revision_and_the_database_keeps_its_rules(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0016")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM places") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0017")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    insert = "INSERT INTO places (id, name, city{cols}) VALUES (gen_random_uuid(), 'P', 'Chennai'{vals})"
+    query(empty_db, insert.format(cols=", unpinned_reason", vals=", 'never_pinned'"))
+    query(empty_db, insert.format(cols=", lat, lng, pin_source, google_place_id", vals=", 12.9, 80.1, 'google', 'g1'"))
+    for bad in (
+        insert.format(cols="", vals=""),  # no pin needs a reason
+        insert.format(cols=", lat, lng, pin_source, google_place_id", vals=", 12.9, 80.1, 'google', 'g1'"),  # one Place per Google place ID
+        insert.format(cols=", lat, lng, unpinned_reason", vals=", 12.9, 80.1, 'never_pinned'"),  # pinned: no reason, and a source
+        insert.format(cols=", lat, pin_source", vals=", 12.9, 'hand'"),  # both or neither
+        insert.format(cols=", kind, unpinned_reason", vals=", 'spaceport', 'never_pinned'"),
+        insert.format(cols=", scope, unpinned_reason", vals=", 'household', 'never_pinned'"),  # a household Place names its Household
+        insert.format(cols=", lat, lng, pin_source", vals=", 91, 80.1, 'hand'"),
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    engine.dispose()

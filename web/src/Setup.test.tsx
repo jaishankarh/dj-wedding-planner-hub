@@ -73,6 +73,21 @@ describe("the Setup Panel", () => {
     expect(screen.queryByTestId("setup-c")).not.toBeInTheDocument();
   });
 
+  it("lets a Manage Bookings holder in, showing only the sections they may use", async () => {
+    serve({ ...config, ...access(["manage_bookings"]), "/api/ceremonies": { body: programme } });
+    render(<App />);
+
+    expect(await screen.findByRole("link", { name: /Unpinned queue/ })).toHaveAttribute("href", "/places/unpinned");
+    expect(screen.queryByRole("link", { name: /Ceremony Kinds/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Places/ })).not.toBeInTheDocument();
+  });
+
+  it("registers Places for Manage Setup", async () => {
+    serve({ ...config, ...access(["manage_setup"]), "/api/ceremonies": { body: programme } });
+    render(<App />);
+    expect(await screen.findByRole("link", { name: /^Places/ })).toHaveAttribute("href", "/places");
+  });
+
   it("is on the home screen only for Manage Setup holders; Ceremonies is there for everyone", async () => {
     window.history.replaceState(null, "", "/");
     serve({ ...config, ...me, ...access(["manage_setup"]) });

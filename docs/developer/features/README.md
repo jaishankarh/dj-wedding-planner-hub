@@ -31,4 +31,5 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [super-admin-override.md](super-admin-override.md): Super Admin Override: the Override registry, the lock check, `SUPER_ADMIN_ONLY` routes, lifting, the marker (Spec 1.2).
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
+- [places-and-availability.md](places-and-availability.md): Places (the only writer, pin source, the Unpinned queue, merge and its reference hook, the place picker, routes) and the Availability sections that follow it (Spec 6.1).
 - [translations.md](translations.md): the Catalogue, the translation store, the public bundle, `useT` and `render`, English fallback, the Guest page frame and its lint rules (Spec 4.2).

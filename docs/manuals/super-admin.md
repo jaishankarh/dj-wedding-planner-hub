@@ -637,6 +637,19 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 
 **If something goes wrong:** *"A city must be 1 to 60 characters."*: type a shorter name. *You meant to move existing Ceremonies*: change each one with a Schedule Change.
 
+### Places, and granting Manage Setup for Availability
+
+**What it's for:** the Setup Panel's Availability sections (Places now; Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types as they arrive) are kept by people holding **Manage Setup**, which no Role has by default. Give it to the one or two Admins who set up each city. Every Admin already holds **Manage Bookings**, which is enough to search, add and pin Places and to work the **Unpinned queue**, so booking is never blocked on setup.
+
+**Who can do it:** you (you hold every Permission). **Merging** two Places needs Manage Setup, so an Admin without it asks you or a setup Admin.
+
+**Steps**
+
+1. **People** → the Admin → **Grant a Permission** → **Manage Setup**. They then see **Setup** → **Places** (the full list, edit, pin, merge).
+2. To use Places yourself: **Setup** → **Places** → **Add a place** (search, or **Can't find it** and type it), **Edit or pin** to pin by pasted link, search, or to merge a duplicate. See the Admin manual's *Places and the Unpinned queue* for each step.
+
+**If something goes wrong:** *search says it isn't available*: the Google Maps key hasn't been entered yet (Getting started → Google Maps Platform); Places can still be typed. *An Admin sees only the Unpinned queue*: they hold Manage Bookings but not Manage Setup.
+
 ## Schedule Changes: confirming dates, times, venues and cities
 
 **What it's for:** a Ceremony's **schedule** (date, start time, venue, city) changes only when you confirm a **Schedule Change**. A wrong date sent to hundreds of families can't be taken back, so you see exactly what will change, and how many Households it reaches, before it does.

@@ -319,6 +319,28 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **Ceremony Kinds:** each Ceremony is a Marriage (default city Bengaluru) or a Reception & Party (default Puducherry); a new Ceremony starts in its Kind's city. If you hold Manage Setup you can see them under **Setup** → **Ceremony Kinds**, but only the Super Admin changes a default city: ask them. Changing it never moves an existing Ceremony.
 
+## Places and the Unpinned queue
+
+**What it's for:** every ride, room and journey starts and ends at a **Place**: a station, airport, hotel, venue or someone's home. A Place has a name, a city and a **pin** on the map, so cabs can be pooled by how close pickups are. You add Places by searching (so a station is one Place however many times it is picked) or, when search can't find it, by typing it. A Place with no pin is **Unpinned** and waits in the **Unpinned queue** until someone pins it; Cab Pooling skips it until then.
+
+**Who can do it:** anyone with **Manage Bookings** (every Admin) can search, add, edit and pin Places, and sees **Setup** → **Unpinned queue**. Seeing the full **Places** list and **merging** a duplicate need **Manage Setup**, which the Super Admin grants to the Admins who do setup. Inviters and Coordinators have neither screen.
+
+**Steps**
+
+1. **Add a Place by search:** **Setup** → **Places** → **Add a place**, type part of its name (for example *Chennai Cen*) and tap the match. Nothing to pin: it comes with Google's pin. Picking the same place again just returns the one you already have.
+2. **Add a Place Google can't find** (a village home, a new venue): **Add a place** → **Can't find it**, type the name, city and optionally the address, choose the kind, and optionally paste a **Google Maps link** or type **latitude, longitude** (for example `12.97, 77.59`). Without a pin it joins the Unpinned queue.
+3. **Pin an Unpinned Place:** **Setup** → **Unpinned queue**, tap **Edit or pin** on the Place, then either paste a Google Maps link (open the place in Google Maps, tap Share → Copy link; the long `google.com/maps` form works, the short `maps.app.goo.gl` form does not) or type latitude, longitude and tap **Pin from link**, or search under **Or pin by searching**.
+4. **See where a pin came from:** each Place shows **Google pin** (refreshed from Google every 25 days) or **Hand pin** (ours: Google never overwrites it). If Google has a pin in the wrong spot, paste the right one; it becomes a hand pin.
+5. **Rename, fix the city or change the kind:** **Edit or pin** → change the fields → **Save**.
+6. **Merge a duplicate** (Manage Setup only): **Edit or pin** on the duplicate → **Merge into** → pick the Place to keep → **Merge** → **Yes, merge**. Everything that used the duplicate uses the kept Place; the duplicate disappears from the lists.
+
+**If something goes wrong**
+
+- *"We couldn't read that pin"*: paste the long Google Maps link, or type two numbers like `12.97, 77.59`. A short `maps.app.goo.gl` link can't be read.
+- *"Place search isn't available right now"*: use **Can't find it** and type the place; ask the Super Admin to check the Google Maps key.
+- *"Another Place already uses that map place"*: you picked a search result that is already a Place. Merge the two instead.
+- *You can't see Places or Merge*: you need Manage Setup; ask the Super Admin. The Unpinned queue needs only Manage Bookings.
+
 ## Proposing a Schedule Change
 
 **What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
