@@ -1,7 +1,7 @@
 """The provider registry: which implementation serves each kind, from settings.
 
 Each kind is set by an environment variable or SSM parameter named
-`<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`). It defaults to `fake`
+`<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`). It defaults to `fake`
 in dev and `aws` in staging and production. Startup refuses a fake in staging
 or production, and an AWS provider in dev (sessions hold no AWS credentials).
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, ObjectStorage
+from . import EmailSender, ObjectStorage, SealedData
 
 
 class ProviderConfigError(RuntimeError):
@@ -51,7 +51,7 @@ def _fake_email(settings):
 def _s3_storage(settings):
     from .aws import build_s3_storage
 
-    return build_s3_storage(settings.private_bucket, settings.public_bucket)
+    return build_s3_storage(settings.private_bucket, settings.public_bucket, settings.id_proofs_key_arn)
 
 
 def _ses_email(settings):
@@ -60,9 +60,28 @@ def _ses_email(settings):
     return build_ses_sender(settings.email_from_domain)
 
 
+def _fake_sealed_data(settings):
+    from .fake import FakeSealedData
+
+    return FakeSealedData(_fake_dir(settings))
+
+
+def _kms_sealed_data(settings):
+    from .aws import build_kms_sealed_data
+
+    return build_kms_sealed_data(settings.id_proofs_key_arn, settings.health_notes_key_arn)
+
+
 KINDS = (
-    Kind("storage", {"fake": _fake_storage, "aws": _s3_storage}, {"aws": ("private_bucket", "public_bucket")}),
+    Kind(
+        "storage", {"fake": _fake_storage, "aws": _s3_storage},
+        {"aws": ("private_bucket", "public_bucket", "id_proofs_key_arn")},
+    ),
     Kind("email", {"fake": _fake_email, "aws": _ses_email}, {"aws": ("email_from_domain",)}),
+    Kind(
+        "sealed_data", {"fake": _fake_sealed_data, "aws": _kms_sealed_data},
+        {"aws": ("id_proofs_key_arn", "health_notes_key_arn")},
+    ),
 )
 
 
@@ -79,6 +98,7 @@ def _guarded_email(settings: Settings, email: object) -> object:
 class Providers:
     storage: ObjectStorage
     email: EmailSender
+    sealed_data: SealedData
 
 
 def check_choices(settings: Settings) -> dict[str, str]:
