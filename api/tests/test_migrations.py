@@ -245,7 +245,6 @@ def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_r
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()
-    engine.dispose()
 
 
 def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
@@ -271,4 +270,52 @@ def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_prev
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0015")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0015")
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM users") == [(1,)]
+    for table in ("households", "contacts", "household_contacts", "guests", "household_history"):
+        assert query(empty_db, f"SELECT count(*) FROM {table}") == [(0,)], table
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0016")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+
+    # The database itself refuses what the rules forbid, whatever writes.
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+    guest = "INSERT INTO guests (id, household_id, name, side{cols}) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', 'G', 'bride'{vals})"
+    query(empty_db, guest.format(cols=", diet, food_needs", vals=", NULL, '{vegan,satvik}'"))
+    phone = "INSERT INTO contacts (id, kind, value) VALUES (gen_random_uuid(), 'phone', '+919000000001')"
+    query(empty_db, phone)
+    query(empty_db, "INSERT INTO contacts (id, kind, address_lines, city, country) VALUES (gen_random_uuid(), 'postal', 'L', 'Dubai', 'AE')")
+    query(empty_db, "INSERT INTO households (id, name, default_side, home_lat, home_lng) VALUES (gen_random_uuid(), 'H', 'bride', -33.856784, 151.213108)")
+    for bad in (
+        guest.format(cols=", birth_date, stated_age", vals=", '2000-01-01', 26"),  # both an age and a birth date
+        guest.format(cols=", staff_note", vals=", '" + "x" * 201 + "'"),
+        guest.format(cols=", diet", vals=", 'vegetarian-ish'"),
+        guest.format(cols=", food_needs", vals=", '{chocolate}'"),
+        "INSERT INTO households (id, name, default_side) VALUES (gen_random_uuid(), 'H', 'aunty')",
+        phone,  # one Contact per phone number
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', '5600', 'IN')",
+        "INSERT INTO contacts (id, kind, address_lines, city, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', 'IN')",  # India needs a PIN
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code) VALUES (gen_random_uuid(), 'postal', 'L', 'C', '560001')",  # no country
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', 'SW1A 1AA', 'GBR')",
+        "INSERT INTO contacts (id, kind, address_lines, city, postal_code, country) VALUES (gen_random_uuid(), 'postal', 'L', 'C', 'ABCDEFGHIJKLM', 'GB')",
+        "INSERT INTO households (id, name, default_side, home_lat) VALUES (gen_random_uuid(), 'H', 'bride', 12.97)",  # a pin needs both
+        "INSERT INTO households (id, name, default_side, home_lat, home_lng) VALUES (gen_random_uuid(), 'H', 'bride', 91, 77.59)",
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
     engine.dispose()

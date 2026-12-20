@@ -4,7 +4,7 @@
 `prepare` (refuses before anything is written) and `run_steps`. Each later spec adds
 its step to `SEED_STEPS` beside its own tables; a step takes the connection and the
 `SeedContext`, never commits, and must be safe to run twice. The cast (Households and
-Guests, `seed_data.build_cast`) has no tables until Epic 2, which adds its step.
+Guests, `seed_data.build_cast`) is written by `seed_households.households_step` (Spec 2.1).
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_id, staff_roster
 from .seed_ceremonies import ceremonies_step
 from .seed_grants import grants_step
+from .seed_households import households_step
 from .seed_quotas import quotas_step
 from .settings import Settings
 
@@ -72,7 +73,14 @@ def reporting_step(conn: sa.Connection, ctx: SeedContext) -> None:
         )
 
 
-SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [staff_step, reporting_step, grants_step, quotas_step, ceremonies_step]
+SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
+    staff_step,
+    reporting_step,
+    grants_step,
+    quotas_step,
+    ceremonies_step,
+    households_step,
+]
 
 
 def run_steps(conn: sa.Connection, ctx: SeedContext) -> None:

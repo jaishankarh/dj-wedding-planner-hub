@@ -114,6 +114,10 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
 - *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
 
+## Households
+
+The Households screens are for Admins and the Super Admin. Proposing Households and seeing the Households in your Circle come in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

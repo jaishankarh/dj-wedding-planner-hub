@@ -15,17 +15,25 @@ export type Route =
       otherDevices?: number;
       environment?: string;
       click?: string[];
+      select?: [string, string][];
+      fillFirst?: [string, string][];
       fill?: [string, string][];
       thenClick?: string[];
       link?: { household: string; guest?: string };
       fail?: boolean;
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
-// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot;
+// `fillFirst` types each [field label, text] into the first matching field, before any `click`.
+// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
+
+export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
+// The seed Household filled to exactly the default Size Cap (#141).
+export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -39,6 +47,24 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  households: { path: "/households", signedIn: true },
+  "household-add": { path: "/households", signedIn: true, click: ["Add a Household"] },
+  // The Known Seed Guest's Household (seed_data: uuid5 of "household:household-001"; ids never change).
+  "household-detail": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true },
+  "household-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Household"] },
+  "household-contact-correct": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Correct"] },
+  "household-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Remove Household"] },
+  "household-guest-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani"] },
+  "household-guest-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani", "Remove Guest"] },
+  // #140: the age fields read-only for an Admin without Enter RSVPs (the Super Admin's `household-guest-edit` shows them open).
+  "household-guest-age-readonly": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Edit Priya Testwani"] },
+  "household-full": {
+    path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
+  },
+  "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
+  "household-contact-add-abroad": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
+  },
   "something-went-wrong": { path: "/status", fail: true },
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h", link: { household: "household-001" } },

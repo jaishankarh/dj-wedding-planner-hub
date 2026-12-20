@@ -56,7 +56,7 @@ const ANDROID_PHONE =
  * error, as the route says.
  */
 export async function openRoute(page: Page, browser: Browser, route: Route) {
-  const { path, signedIn, as, otherDevices = 0, environment, click = [], fill = [], thenClick = [], link, fail = false } =
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false } =
     typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
   for (let n = 0; n < otherDevices; n++) {
     const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
@@ -67,7 +67,9 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
   if (environment)
     await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
   await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
+  for (const [field, text] of fillFirst) await page.getByLabel(field).first().fill(text);
   for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
+  for (const [field, value] of select) await page.getByLabel(field).first().selectOption(value);
   for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
   for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open

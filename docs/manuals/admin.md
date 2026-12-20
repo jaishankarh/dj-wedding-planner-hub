@@ -134,6 +134,133 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
 - *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.
 
+## Households
+
+**What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.
+
+**Who can do it:** you, an Admin, and the Super Admin, with **Manage Households**. Inviters and Coordinators don't see these screens.
+
+**Steps**
+
+1. On the home screen tap **Households**. The list shows each Household with its number of Guests, how many are on each Side, its home city, Preferred Channel and Language.
+2. To find one, type part of the Household's name, any Guest's name, a phone number (typed any way, or just its last few digits, e.g. `4321`) or an email address (any capitals) in **Search Households**. **Side** shows Households with anyone on that Side; **Language** filters by Preferred Language. Tick **Only those that can't be reached** to list the Households marked **Can't be reached** (see the Preferred Channel warning below). **Show more** loads the next 50.
+3. To add one, tap **Add a Household**: give it a name (e.g. "Rao family, Mysuru"), its **Default Side**, **Preferred Language** (English unless they read Kannada, Tamil or Hindi better), **Preferred Channel** if you know it, **Home city**, and, if you have it, the **Home location** (step 8). Type the Guests' names, one per line. Tap **Save Household**; the Household opens.
+4. Every Guest starts on the Household's default Side. To change one (a Bride's Side cousin married into a Groom's Side family), tap **Edit** under the Guest, choose the **Side**, and **Save**.
+5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
+6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
+
+7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
+8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
+
+Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Guest details: Diet, Food Needs, Access Needs and Staff Notes
+
+**What it's for:** so that caterers' counts, rooms, cabs and pickups can later plan for each Guest: what they eat, any food needs, any help getting about, and a short practical note for the team.
+
+**Who can do it:** anyone with **Manage Households**. Only people with Manage Households ever see a Staff Note.
+
+**Steps**
+
+1. Open the Household. Under each Guest you see their **Diet** (or **Diet not answered**), any Food and Access Needs, their **Staff Note**, and **Last entered by <name> · <how> · <date>**: who last entered the details, how they were given, and when.
+2. Tap **Edit** under the Guest.
+3. **Diet**: Veg, Non-veg or Jain. Leave it **Not answered** if the family hasn't said: "not answered" is never counted as Veg.
+4. **Food Needs**: tick any of No sugar, Low salt, Satvik, Vegan. **Access Needs**: tick any of Wheelchair, Can't manage stairs, Needs help walking. Untick to clear.
+5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, which comes later with its own consent and tighter access.
+6. Say **How was this given?** (typed in by you, by phone, in person, or from the family's list) and tap **Save**. The Guest's "Last entered by" line and the Household history now show you, how and when.
+7. You can also fill these in when adding a Guest, in **Add a Guest**.
+
+### Removing a Guest
+
+**What it's for:** to take out a Guest added by mistake (a duplicate, a wrong name) so they no longer count towards anything.
+
+**Who can do it:** anyone with **Manage Households**.
+
+**Steps**
+
+1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**.
+2. The Guest disappears from the Household, its Guest count and searches. The Household history keeps the record (**Guest removed**).
+3. A phone or email that was that Guest's own becomes **The Household's**; nothing else changes.
+
+There is no undo in the app. If you removed the wrong Guest, add them again (and tell the Super Admin if it matters).
+
+**If something goes wrong (Guest details)**
+
+- *"Staff Note is too long"*: keep it to 200 characters; nothing was saved.
+- *"That Household isn't there any more"* when saving or removing a Guest: the Guest (or the Household) was already removed by someone else. Reload the Household.
+- *You wrote something medical in a Staff Note by mistake*: edit the Guest, clear the note and **Save**. The old text stays in the Household history, which only people with Manage Households can read; tell the Super Admin.
+
+### Ages and Age Groups
+
+**What it's for:** so that caterers' plates, rooms and seats later know who is an adult, a teenager, a child or an infant. You never type an Age Group: the app works it out from the Guest's **birth date** or **age in years**, and shows it beside every Guest (**Adult**, **Teen**, **Child** or **Infant**).
+
+**Who can do it:** you can *see* ages and Age Groups with **Manage Households**. *Entering or changing* a birth date or an age needs **Enter RSVPs** as well, because an age is something the family tells us (or someone the family trusts enters for them), and ages of minors are personal. Without Enter RSVPs the **Birth date** and **or Age in years** fields are shown greyed out, and a minor's **Diet**, **Food Needs** and **Access Needs** are greyed out too (a minor's name, Side and Staff Note you can still change). Ask the Super Admin for Enter RSVPs, with a short reason, if you need it.
+
+**Steps**
+
+1. Open the Household and tap **Edit** under the Guest (or fill in **Add a Guest**).
+2. Type the **Birth date**, *or* the **Age in years** (0 to 120), whichever the family gives. Not both: typing one clears the other. Clear both to say "not known".
+3. Say **How was this given?** and **Save**. The Guest's "Last entered by" line and the Household history record who entered it, how and when.
+4. The Age Group appears beside the Guest at once. A Guest with no birth date and no age counts as an **Adult**, so plates and seats err on the safe side.
+
+**How the Age Group is worked out:** as of the first Ceremony's date (today while no Ceremony has a date yet, so it can change when the Super Admin sets the dates in Setup), using the Super Admin's age bands (by default Infant under 5, Child 5–12, Teen 13–17, Adult 18 and over). A stated age is taken to be the Guest's age on that date. If the Super Admin changes the bands, every Age Group changes at once; you re-type nothing.
+
+**A minor can't have their own phone number or email.** If you try to say a Contact is a minor's own ("Whose is it?"), or enter an age that makes a Guest who owns a Contact a minor, the app refuses with "…would make a Guest with their own phone number or email a minor". Open **Correct** on the Contact, set **Whose is it?** to **The Household's**, then enter the age.
+
+**If something goes wrong (ages)**
+
+- *"You need Enter RSVPs to enter ages or change a minor's details"*: you don't hold Enter RSVPs. Ask the Super Admin.
+- *"Birth date can't be in the future"* or *"can't be more than 120 years ago"*, *"Age must be a whole number of years from 0 to 120"*, *"can't be given with a birth date"*: fix the field; nothing was saved.
+- *The Age Group looks wrong*: check the age or birth date, then the bands in Settings (Super Admin). An age is as of the first Ceremony, not as of the day the family told you.
+
+### The Household Size Cap
+
+**What it's for:** one Household can hold only so many Guests (at first 8), so the numbers Households plan with stay true. The cap counts **everyone** in the Household who hasn't been removed, Infants included.
+
+**Who can do it:** it applies to everyone who adds Guests with **Manage Households**, so you are held to it like everyone else. Only the Super Admin changes the cap (Settings).
+
+**What you'll see**
+
+- Adding a Guest (or creating a Household with too many) when the Household is full is refused with *"This Household already has 8 Guests, the most allowed."* (the real numbers are shown). Nothing is saved. Remove a Guest who isn't coming, or ask the Super Admin to raise the cap.
+- When the cap is lowered below a Household's size, nobody is removed. The Household shows an **Over the Size Cap** warning (in the list and at the top of its screen) and can't take more Guests until it is back under. On the Households list, tick **Only those over the Size Cap** to find them all.
+- A removed Guest stops counting at once, so their place can be given to someone else.
+
+**If something goes wrong**
+
+- *"A Household can have at most 8 Guests."* when adding a Household: you listed more names than the cap. Add the first ones, then ask the Super Admin about the rest.
+- *Two of you add the last place at the same moment*: one is saved, the other sees the refusal above. Nothing is lost or doubled.
+
+### Contacts
+
+**What it's for:** the phone numbers (and which messaging apps each uses), email addresses and postal addresses that reach a Household, so that Invitations and messages later go the right way.
+
+**Who can do it:** anyone with **Manage Households**.
+
+**Steps**
+
+1. Open the Household. Its **Contacts** are listed under the Guests.
+2. In **Add a Contact**, choose the **Kind**:
+   - **Phone**: type the number any way (`98450 12345`, `098450-12345`, `+91 98450 12345` are all the same number, stored as `+91 98450 12345`). A number outside India needs its `+` country code (e.g. `+44 20 7946 0958`). Tick the apps it uses: **WhatsApp** is ticked for you; untick it if they don't use WhatsApp on that number.
+   - **Email**: capitals don't matter; it's stored in small letters.
+   - **Postal address**: the address lines, the city and the **Country** (India unless you choose another). In India give the 6-digit **PIN code**; abroad the field becomes **Postal code**: type it as the country writes it (e.g. `SW1A 1AA`, `94105`), or leave it empty where there is none (e.g. Dubai). To move an address to another country, **Correct** it and change the Country and the postal code together.
+3. **Whose is it?** says whether it is one Guest's own (a Guest Link can later go to their own number) or **The Household's**. Then **How was this given?** and **Add Contact**.
+4. If the number or email is already a Contact of another Household, the app says **Also a Contact of 1 other Household: <name>** and uses the same Contact; no second copy is made. That's normal when one person (say, a son) handles his parents' family as well as his own.
+5. To fix a mistyped Contact, tap **Correct**, change it and **Save**. This changes it for **this Household only**: any other Household that had the old value keeps it. Correcting also lets you change the apps and whose it is. A phone's apps belong to the number, so a change of apps shows in every Household that shares it.
+6. To stop using a Contact, tap **Remove**, then **Yes, remove it from this Household**. Other Households that share it keep it.
+
+**The Preferred Channel warning.** When a Household's Preferred Channel has no Contact to go by (WhatsApp, Signal or Telegram chosen but no phone with that app ticked; Email but no email; Post/Courier but no postal address), the Household shows **Can't be reached by …** and is marked **Can't be reached** in the list. Add the Contact, tick the app, or change the Preferred Channel, and the warning clears. Hand Delivery never needs a Contact. The warning never stops you saving anything.
+
+**If something goes wrong**
+
+- *"Household name is needed" (or another field named)*: fill in or correct that field; nothing was saved.
+- *"That Household isn't there any more"*: it was removed, or the link is wrong. Go back to **Households** and search.
+- *"You don't have permission to do this"*: your access changed. Tap **See what you can do**.
+- *A Household appears twice*: move anything only the spare one has (Guests, Contacts) to the other, then remove the spare one (step 7).
+- *"Phone number isn't a phone number we can use"*: check the digits; a number outside India needs its `+` and country code. *"must be a 6-digit PIN code"*: India's PIN codes have 6 digits; if the address is abroad, choose its **Country** first. *"Postal code must be up to 12 letters, digits, spaces or dashes"*: drop other characters (such as `#` or `/`). *"Country must be one of the listed countries"*: pick it from the list. Nothing was saved, and the app never repeats what you typed.
+- *"Home location is a short link we can't read"*: links that start `maps.app.goo.gl` or `goo.gl` (what **Share** in the Maps app gives) hide the place. Open the short link in a browser, then copy the long link from the address bar, or copy the coordinates, and paste that. *"Home location needs a Google Maps link with the pin in it"*: a link to a place name or a search has no coordinates; drop a pin first. *"Home location is off the map"*: the numbers are the wrong way round or mistyped; latitude comes first (India's are between about 6 and 37).
+- *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
+- *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

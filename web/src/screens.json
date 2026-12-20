@@ -10,6 +10,7 @@
   "/overrides": "overrides",
   "/h": "link-household",
   "/g": "link-guest",
+  "/households": "households",
   "/setup": "setup",
   "/ceremony-kinds": "ceremony-kinds",
   "/ceremonies": "ceremonies",
