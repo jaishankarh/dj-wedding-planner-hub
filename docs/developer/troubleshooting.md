@@ -49,7 +49,7 @@ Usual causes:
 | `FAIL api/health: release is 'X', expected 'Y'` | The API still runs the old image: `switch-api` did not point at the new image, or the Lambda alias was not updated. If only this line fails, the web side is fine. |
 | `… environment is 'production', expected 'staging'` | Wrong `--base-url` for the environment, or a stack deployed to the wrong place. Stop and check which workflow ran. |
 | `FAIL api/health: database is unreachable (HTTP 503)` | The API is up but can't reach Supabase: check the database URL parameter in SSM and Supabase's status. Don't re-run the deploy blindly; migrations may already have run. |
-| `FAIL api/health: HTTP 502, not JSON: Internal Server Error` | The API function crashed, usually at start-up because a setting it needs is missing from SSM (it refuses to start without `code-hash-key`, `docs-pass-key`, `super-admin-email`, `super-admin-name` under `/wedding/<env>/`, and in staging `email-allow-list`). The ops steps can pass meanwhile: the ops function reads `/wedding/<env>/ops/`. In CloudShell (Mumbai): `aws logs tail /aws/lambda/wedding-<env>-api --since 1h \| grep -i settings` shows the refusal, naming the setting and never a value; `aws ssm get-parameters-by-path --path /wedding/<env>/ --query 'Parameters[].Name'` lists the names present. Add what's missing ([getting-started](getting-started.md)), then re-run the deploy; the stack output `parameters_entered_by_hand` lists them all. |
+| `FAIL api/health: HTTP 502, not JSON: Internal Server Error` | The API function crashed, usually at start-up because a setting it needs is missing from SSM (it refuses to start without `code-hash-key`, `docs-pass-key`, `super-admin-email`, `super-admin-name` under `/wedding/<env>/`, in staging `email-allow-list`, and the stack-written `app-origin`, `docs-origin` and `email-from-domain`). A traceback through `check_choices` is a provider setting (`EMAIL_FROM_DOMAIN`, the buckets); one through `check_sign_in_secrets` is a sign-in setting. The ops steps can pass meanwhile: the ops function reads `/wedding/<env>/ops/`. In CloudShell (Mumbai): `aws logs tail /aws/lambda/wedding-<env>-api --since 1h \| grep -i settings` shows the refusal, naming the setting and never a value; `aws ssm get-parameters-by-path --path /wedding/<env>/ --query 'Parameters[].Name'` lists the names present. Add what's missing ([getting-started](getting-started.md)), then re-run the deploy; the stack output `parameters_entered_by_hand` lists them all. |
 | `FAIL noindex: …` | Staging only. The CloudFront response-headers policy must add `X-Robots-Tag: noindex`. Staging must never be indexed. |
 | `FAIL page shell: / did not return the app` | The bucket or CloudFront is serving an error page instead of the built `index.html`. |
 | `could not reach …` | DNS, CloudFront or the Lambda URL is not answering yet or at all. Wait a minute and run the smoke check again by hand (`uv run --project api wedding-smoke-check …`). |
@@ -173,6 +173,14 @@ Other failures:
 **Fix:** request a Lambda concurrent-executions quota increase in Service Quotas (Mumbai), or set `api_reserved_concurrency` and `ops_reserved_concurrency` to `null` in that root until it arrives. Put the change in code, not the console ([infrastructure](features/infrastructure.md)).
 
 **Seen (2026-12-20):** the first staging deploy failed here (5 / 1 then). Staging now reserves nothing (`infra/staging/main.tf`; `infra/modules/app/tests/test_roots_concurrency.py` pins both roots). **Before the first production deploy (#111), request the quota increase** (Service Quotas → AWS Lambda → *Concurrent executions*, Mumbai, e.g. 100), or production fails the same way.
+
+## The first staging deploy fails at smoke: the API refused to start without `EMAIL_FROM_DOMAIN`
+
+**What you see:** every step passes up to `smoke`, which fails on `api/health` (HTTP 502); the API's log shows a traceback through `build_providers` → `check_choices`.
+
+**Why:** with `EMAIL_PROVIDER=aws` the API refuses to start without `EMAIL_FROM_DOMAIN`, and the stack wrote `/wedding/<env>/email-from-domain` only once the wedding domain existed (#96). Before that, staging couldn't start.
+
+**Fixed (2026-12-20):** the stack always writes it: the domain, else the placeholder `email.invalid`. Until the domain exists, SES refuses every send, so **staff can't get sign-in codes on staging** yet; health, the seed and the app shell work. Never enter this parameter by hand: the stack owns it and the next apply would fail on a parameter that already exists.
 
 ## A staging deploy fails at `reset-and-seed`: "the environment marker says nothing"
 

@@ -20,9 +20,8 @@ variable "public_bucket" {
 }
 
 variable "email_from_domain" {
-  description = "Domain mail is sent from; null until the wedding domain exists."
+  description = "Domain mail is sent from: the wedding domain, else the placeholder email.invalid (SES then refuses every send)."
   type        = string
-  default     = null
 }
 
 variable "app_origin" {
@@ -57,8 +56,8 @@ resource "aws_ssm_parameter" "public_bucket" {
   value = var.public_bucket
 }
 
+# With EMAIL_PROVIDER=aws the API refuses to start without it, so it is always written.
 resource "aws_ssm_parameter" "email_from_domain" {
-  count = var.email_from_domain == null ? 0 : 1
   name  = "${local.prefix}/email-from-domain"
   type  = "String"
   value = var.email_from_domain
