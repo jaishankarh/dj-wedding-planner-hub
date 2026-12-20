@@ -20,4 +20,5 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [docs-pass.md](docs-pass.md): the Docs Pass (15-minute signed cookie for the docs site), its endpoint, the edge function, contract vectors and key rotation.
 - [staging-safety.md](staging-safety.md): staging can't email a real person: the email allow-list guard, `[TEST]` subjects, the TEST/DEV banner, noindex.
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
+- [security-baseline.md](security-baseline.md): the security baseline (Spec 0.2): least privilege (the `wedding_app` and `wedding_migrator` database roles, the start-up role check, IAM policy tests).
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).

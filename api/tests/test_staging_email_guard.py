@@ -19,6 +19,8 @@ from wedding_api.providers.staging_guard import AllowListEmailSender, RecipientR
 from wedding_api.settings import load_settings
 from wedding_api.staff_sessions import Sessions
 
+from conftest import role_url, roles_env
+
 FAMILY = "family@example.org"
 
 
@@ -148,9 +150,9 @@ def test_a_refused_code_request_answers_exactly_like_an_unknown_address(empty_db
     from wedding_api.db import create_engine
     from wedding_api.seed_data import KNOWN_SEED_STAFF
 
-    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
     assert ops.main(["migrate"]) == 0 and ops.main(["seed"]) == 0
-    engine = create_engine(empty_db)
+    engine = create_engine(role_url(empty_db, "wedding_app"))
     fake = FakeEmailSender(tmp_path / "outbox")
     guard = AllowListEmailSender(fake, [FAMILY])  # the seed Super Admin is not on the list
     api = FastAPI()

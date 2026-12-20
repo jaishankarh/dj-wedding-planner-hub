@@ -16,6 +16,8 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import seed_email
 
+from conftest import roles_env
+
 
 class Clock:
     def __init__(self):
@@ -35,7 +37,7 @@ def clock():
 
 @pytest.fixture
 def dev_db(empty_db, app_env, tmp_path):
-    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
     assert ops.main(["migrate"]) == 0
     assert ops.main(["seed"]) == 0
     return empty_db

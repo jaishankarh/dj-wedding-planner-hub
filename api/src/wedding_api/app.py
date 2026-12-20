@@ -2,7 +2,8 @@
 
 Startup builds the providers through the registry, which refuses fakes outside
 dev and AWS providers in dev (`ProviderConfigError`), so a misconfigured
-deploy fails at cold start. Dev-only routes are mounted only when APP_ENV=dev.
+deploy fails at cold start. Outside dev it also refuses a database role that can change
+the schema (`check_app_role`, #157), so the deploy's smoke check fails. Dev-only routes are mounted only when APP_ENV=dev.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from fastapi.responses import JSONResponse
 
 from .access import Access
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
-from .db import create_engine, current_revision
+from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .one_time_codes import OneTimeCodes
@@ -34,6 +35,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     providers = build_providers(settings)
     check_sign_in_secrets(settings)
     engine = create_engine(settings.database_url) if settings.database_url else None
+    if engine is not None and settings.app_env != "dev":
+        check_app_role(engine)  # a role that can change the schema refuses to start (#157)
     api = FastAPI(title="Wedding planner API", docs_url=None, redoc_url=None, openapi_url=None)
     api.state.settings = settings
     api.state.providers = providers

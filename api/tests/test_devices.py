@@ -12,7 +12,7 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import KNOWN_SEED_STAFF
 
-from conftest import query
+from conftest import query, roles_env
 from test_staff_sign_in import COOKIE, EMAIL, Clock, last_code, request_code
 
 PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -26,7 +26,7 @@ def clock():
 
 @pytest.fixture
 def dev_db(empty_db, app_env, tmp_path):
-    app_env(app_env="dev", database_url=empty_db, fake_provider_dir=str(tmp_path / "fakes"))
+    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
     assert ops.main(["migrate"]) == 0
     assert ops.main(["seed"]) == 0
     return empty_db
