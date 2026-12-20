@@ -9,8 +9,9 @@ A staff route says what it needs with a dependency:
 body that names no data when the person lacks the Permission; each refusal is logged with the User
 id, the Permission and the route template only. A route that deliberately needs no Permission is
 listed below by method and path: `PUBLIC` (no sign-in), `MAGIC_LINK` (a Guest's link, Spec 0.2) or
-`SIGNED_IN_ONLY` (any signed-in person, about themselves only). `undeclared_routes(app)` is what
-the route-inventory test runs: it must return nothing.
+`SIGNED_IN_ONLY` (any signed-in person, about themselves only). A `MAGIC_LINK` route must take
+`magic_links.link_scope`, and a route taking it must be listed there. `undeclared_routes(app)` is
+what the route-inventory test runs: it must return nothing.
 """
 
 from __future__ import annotations
@@ -39,7 +40,13 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/dev/outbox"),
     }
 )
-MAGIC_LINK: frozenset[tuple[str, str]] = frozenset()
+# Routes reached with a Magic Link (Spec 0.2, #155). Each must take `magic_links.link_scope` and
+# have an entry in the cross-Household test catalogue (api/tests/cross_household.py).
+MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", "/api/link"),
+    }
+)
 SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/auth/me"),
@@ -108,6 +115,20 @@ def _declares_permission(dependant) -> bool:
     )
 
 
+def _takes_link_scope(dependant) -> bool:
+    return any(getattr(dep.call, "is_link_scope", False) or _takes_link_scope(dep) for dep in dependant.dependencies)
+
+
+def magic_link_routes(app: FastAPI) -> list[tuple[str, str]]:
+    """(METHOD, path) of every route that takes `magic_links.link_scope`."""
+    found = []
+    for route in _flat_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is not None and _takes_link_scope(dependant):
+            found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
+    return found
+
+
 def _flat_routes(routes):
     """Each route with its `path`, `methods` and `dependant`. FastAPI 0.16x includes routers lazily
     (`_IncludedRouter`); its `effective_route_contexts()` lists what they resolve to."""
@@ -127,9 +148,14 @@ def undeclared_routes(app: FastAPI) -> list[str]:
         if dependant is None:  # a mounted app, a bare Starlette route, a websocket: not covered by the policy
             missing.append(f"{type(route).__name__} {getattr(route, 'path', '?')}")
             continue
-        if _declares_permission(dependant):
-            continue
+        takes_link = _takes_link_scope(dependant)
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
-            if (method, route.path) not in listed:
+            key = (method, route.path)
+            # A Magic Link route is scoped by its link in one place: the dependency (Spec 0.2, #155).
+            if key in MAGIC_LINK and not takes_link:
+                missing.append(f"{method} {route.path}: a Magic Link route must take link_scope")
+            elif takes_link and key not in MAGIC_LINK:
+                missing.append(f"{method} {route.path}: takes link_scope but isn't in MAGIC_LINK")
+            elif not _declares_permission(dependant) and key not in listed:
                 missing.append(f"{method} {route.path}")
     return missing

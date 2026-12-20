@@ -15,6 +15,9 @@ const table = [
   ["/sign-in", SHELL],
   ["/status", SHELL],
   ["/my-access", SHELL],
+  // Magic Links (ADR-030): the token is in the fragment, which never reaches CloudFront.
+  ["/h", SHELL],
+  ["/g", SHELL],
   ["/people/", SHELL],
   ["/people/7a3f/edit", SHELL],
   ["/v1.2/people", SHELL],

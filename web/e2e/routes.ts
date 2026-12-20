@@ -8,9 +8,10 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[] };
+  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[]; link?: { household: string; guest?: string } };
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
+// `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -24,6 +25,10 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
+  "link-household": { path: "/h", link: { household: "household-001" } },
+  "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },
+  "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

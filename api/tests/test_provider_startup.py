@@ -10,7 +10,7 @@ AWS_SETTINGS = dict(
     private_bucket="wedding-private", public_bucket="wedding-public", email_from_domain="wedding.test",
     id_proofs_key_arn="arn:aws:kms:ap-south-1:111122223333:key/id-proofs",
     health_notes_key_arn="arn:aws:kms:ap-south-1:111122223333:key/health-notes",
-    code_hash_key="k" * 32, docs_pass_key="d" * 32, app_origin="https://staging.wedding.test", docs_origin="https://docs.staging.wedding.test",
+    code_hash_key="k" * 32, docs_pass_key="d" * 32, link_hash_key="l" * 32, app_origin="https://staging.wedding.test", docs_origin="https://docs.staging.wedding.test",
     super_admin_email="owner@wedding.test", super_admin_name="Owner", email_allow_list="owner@wedding.test",
 )
 

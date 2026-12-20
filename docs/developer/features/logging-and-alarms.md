@@ -89,6 +89,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `request` | info | `method`, `route`, `status`, `duration_ms` | every API call |
 | `unhandled error` | error | exception | API |
 | `permission refused` | warning | `user`, `permission`, `route` | `route_policy.refuse` |
+| `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |
 | `signed out other devices` | info | `user`, `count` | `auth.py` |
