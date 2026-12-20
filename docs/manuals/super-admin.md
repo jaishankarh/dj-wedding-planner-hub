@@ -149,9 +149,44 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 
 **If something goes wrong**
 
-- *Stopped because a check failed or the commit isn't on `main`*: nothing was changed. Ask Claude to fix the checks or merge the change, then deploy again. Pushing through failed checks ("force prod") arrives later (#108).
+- *Stopped because a check failed or the commit isn't on `main`*: nothing was changed. Ask Claude to fix the checks or merge the change, then deploy again. If guests are blocked and the failure has nothing to do with the fix, you can force it (below).
+- *Stopped by the Change Freeze*: the change carries a database change that the previous version can't run with, and the wedding is close. It can't be forced; see the Change Freeze below.
 - *Red with a `FAIL <step>` line*: the site keeps the previous version unless the failure came at the very end; ask Claude to read the run (paste the link). To go back to the previous version, roll back (RUNBOOK).
 - *It waits as "Queued"*: another production deploy is running; yours starts when it ends.
+
+## Forcing a deploy ("force prod")
+
+**What it's for:** getting an urgent fix to guests when some automatic check is failing for a reason unrelated to the fix. Use it rarely: the checks exist to protect real guests' data.
+
+**Who can do it:** you (tell Claude "force prod" or "bypass checks"; Claude never forces without those words) and the Tech Deputies (by ticking **force** in GitHub).
+
+**Steps**
+
+- Tell Claude "force prod" (with the commit and why), or in GitHub → Actions → **Deploy production** → **Run workflow**, tick **force** and fill in **requested_by** and **reason**.
+- The run deploys even though checks failed. The Production deploy log says **(FORCED)**, who asked and which checks were bypassed, and the Tech Deputies are mentioned.
+- An issue **Fix checks bypassed on `<date>`** opens, assigned to the Tech Deputies. Get the checks fixed the same day; the issue closes by itself, with a link, the first time every check passes on `main`.
+
+**If something goes wrong**
+
+- *Still stopped with force ticked*: forcing never gets past the Change Freeze or a commit that isn't on `main`. The summary says which.
+- *Nothing says FORCED*: every check passed, so nothing was bypassed; it was a normal deploy and no issue opens.
+
+## The Change Freeze
+
+**What it's for:** keeping the last week before the wedding safe. From the date you set, production takes only changes that the previous version can still run with, so any deploy can be undone by redeploying the previous version.
+
+**Who can do it:** you set the date; it applies to every production deploy, forced or not.
+
+**Steps**
+
+1. Once the first Ceremony's date is known, open GitHub → the repository → **Settings** → **Secrets and variables** → **Actions** → **Variables**.
+2. Set `CHANGE_FREEZE_FROM` to 7 days before the first Ceremony, written `YYYY-MM-DD` (for example `2027-01-08`). Leave it empty for no freeze.
+3. From that day, a deploy carrying a database change of the risky kind (a "contract" migration) stops with "Change Freeze since …", even with force. Everything else still deploys.
+
+**If something goes wrong**
+
+- *Every production deploy fails before a plan right after you set it*: the date isn't written `YYYY-MM-DD`. Correct it.
+- *A needed fix is stopped by the freeze*: ask Claude for a version of the fix without the risky database change; clearing the date is your deliberate decision.
 
 ## Trying the app on staging
 

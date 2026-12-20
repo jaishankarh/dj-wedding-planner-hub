@@ -172,7 +172,8 @@ Report back with the run link, the plan's decision and the deploy-log comment.
 **If something goes wrong**
 
 - *Stopped: "production deploys only from a commit on main"*: the commit isn't on `main`. Merge it first, then deploy the commit on `main`.
-- *Stopped: "required checks did not pass: …"*: fix those checks on `main` first (forcing arrives with #108).
+- *Stopped: "required checks did not pass: …"*: fix those checks on `main` first. Only if guests are blocked and the failures are unrelated to the fix: [Forced deploy](#forced-deploy-checks-failing-fix-is-urgent).
+- *Stopped: "Change Freeze since …: contract migration … can't ship"*: see [Change freeze](#change-freeze). Forcing doesn't help.
 - *Fails at "Assume role"*: the run wasn't started from `main`, or `AWS_ROLE_DEPLOY_PRODUCTION` isn't set (getting-started).
 - *Fails at "Gather facts (the live production stack)" saying /api/health gave no schema revision*: production's database is unreachable. Fix that first ([read the logs](#something-is-failing-read-the-logs)); the deploy won't guess which migrations are pending.
 - *A step fails* (`FAIL <step>: <why>`): the old Release keeps running unless the failure came after `switch-api`; fix forward, or roll back (below).
@@ -184,7 +185,18 @@ GitHub (web or the GitHub mobile app) → Actions → **Deploy production** → 
 
 ## Forced deploy (checks failing, fix is urgent)
 
-Not yet built (#108): today Deploy production has no **force** input and a failed check always stops it. Once built: GitHub → Actions → **Deploy production** → **Run workflow** with **force** ticked, or tell Claude "force prod". It deploys even if tests or security scans fail, marks the run FORCED, notifies the Tech Deputies and opens a `forced-deploy` issue. Use it only when guests are blocked and the failure is unrelated to the fix; fix the checks the same day.
+GitHub → Actions → **Deploy production** → **Run workflow** with **force** ticked (and **requested_by**, **reason** filled in), or the builder tells Claude "force prod" (or "bypass checks"): an agent sets `inputs[force]=true` in the [Deploy production](#deploy-production) dispatch only on those words. Use it only when guests are blocked and the failure is unrelated to the fix.
+
+What happens:
+
+1. The checks still run and are all listed in the run summary. Failed or missing required checks don't stop the plan; it goes **FORCED**.
+2. The Production deploy log comment says **Deployed to production (FORCED)**, who asked and which checks were bypassed, mentioning the Tech Deputies.
+3. An issue **Fix checks bypassed on `<date>`** (label `forced-deploy`) is opened, assigned to the Tech Deputies, listing the failed checks and the run link.
+4. Fix the checks on `main` the same day. The first CI run on `main` where every required check passes closes that issue by itself, with a comment linking the run (Deploy to staging's `close-forced-deploy-issues` job).
+
+Forcing never overrides the Change Freeze or the rule that only commits on `main` deploy; such a run stops and is not FORCED. Forcing with every check passing is a normal deploy (not FORCED, no issue).
+
+**If something goes wrong:** *no issue appeared after a FORCED run*: read the run's "Open the forced-deploy issue" step; if GitHub refused the label, create the `forced-deploy` label once by hand (Issues → Labels) and open the issue by hand from the run. *The issue stays open*: some required check is still not green on `main`; it closes after the next fully green run.
 
 ## Infrastructure changes
 
@@ -229,3 +241,9 @@ tofu import aws_iam_policy.production_boundary arn:aws:iam::<id>:policy/wedding-
 ## Change freeze
 
 From 7 days before the first Ceremony, deploy only fixes a Tech Deputy can roll back (redeploy the previous version).
+
+**Setting its date:** GitHub → Settings → Secrets and variables → Actions → Variables → `CHANGE_FREEZE_FROM` = the first day of the freeze, `YYYY-MM-DD` (C − 7, a date in India). Empty or unset means no freeze. Only the builder (Super Admin) sets it, once Ceremony dates are known.
+
+**What it does:** from that day on (inclusive), Deploy production stops with `Change Freeze since <date>: contract migration <revision> can't ship` when the commit brings any pending migration that isn't `phase = "expand"`, **even with force**. Commits with no migrations or only expand migrations, and rollbacks, still go. Staging is never frozen. To ship a contract migration anyway, it must wait until after the wedding, or the builder clears the variable deliberately.
+
+**If something goes wrong:** *the run fails before a plan was made right after the date was set*: the variable isn't a valid date; fix it to `YYYY-MM-DD`.

@@ -158,3 +158,36 @@ def test_the_command_logs_a_run_with_no_plan(tmp_path, capsys, content):
 
     assert code == 0
     assert "Failed before a Deploy Plan was made" in capsys.readouterr().out
+
+
+# #108: a Forced Deploy is marked in the log with the checks it bypassed.
+
+
+def test_a_forced_deploy_is_marked_forced_with_the_checks_it_bypassed():
+    plan = go_plan(forced=True, failed_checks=["api-tests", "e2e-tests"])
+    plan["request"]["force"] = True
+
+    text = render(plan)
+
+    assert "Deploy production: Deployed to production (FORCED)" in text
+    assert "required checks bypassed: api-tests, e2e-tests" in text
+    assert "Jaishankar in chat via Claude" in text
+    assert "@deputy-one" in text
+
+
+def test_force_with_every_check_passing_is_not_marked_forced():
+    plan = go_plan()
+    plan["request"]["force"] = True
+
+    assert "FORCED" not in render(plan)
+
+
+def test_a_forced_request_stopped_by_the_change_freeze_is_not_marked_forced():
+    plan = go_plan(decision="stop", reasons=["Change Freeze since 2027-01-08: contract migration 0004 can't ship"], steps=[])
+    plan["request"]["force"] = True
+
+    text = render(plan, deploy_result="failure")
+
+    assert "FORCED" not in text
+    assert "Change Freeze since 2027-01-08" in text
+    assert "force was asked for" in text

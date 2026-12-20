@@ -21,6 +21,7 @@ wedding-deploy-run = "wedding_api.deploy_runner:main"
 wedding-deploy-checks = "wedding_api.deploy_checks:main"
 wedding-deploy-production-facts = "wedding_api.deploy_production_facts:main"
 wedding-deploy-log = "wedding_api.deploy_log:main"
+wedding-deploy-forced = "wedding_api.deploy_forced:main"
 
 [dependency-groups]
 dev = [

@@ -42,8 +42,9 @@ def test_it_is_started_by_hand_with_commit_requested_by_and_reason(workflow):
 
     assert set(triggers) == {"workflow_dispatch"}
     inputs = triggers["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"commit", "requested_by", "reason"}, "force arrives with #108"
+    assert set(inputs) == {"commit", "requested_by", "reason", "force"}
     assert inputs["commit"].get("default") == ""
+    assert inputs["force"]["type"] == "boolean" and inputs["force"]["default"] is False, "never forced unless asked (#108)"
 
 
 def test_production_runs_never_overlap_and_are_never_cancelled(workflow):
@@ -99,7 +100,8 @@ def test_it_deploys_through_the_plan_and_the_runner_with_no_rules_in_the_yaml(jo
 
     for command in ("wedding-deploy-plan", "wedding-deploy-run", "wedding-deploy-log"):
         assert command in script
-    assert '"production"' in script and "force: false" in script
+    assert '"production"' in script
+    assert "force: $force" in script and "--argjson force" in script, "the input goes to the plan as a boolean"
     for word in ("tofu ", "docker ", "aws ", "npm ", "migrate", "decision", "failed_checks", "refs/heads/main"):
         assert word not in script, f"{word!r} in the workflow: put it in the plan, the facts or the runner"
     assert not re.search(r"\bif\b|\bcase\b|&&|\|\|", script), "no branching in the YAML's scripts"
@@ -165,3 +167,24 @@ def test_the_runner_summary_never_fails_when_the_runner_never_ran(name):
     assert names[0] == "Start the runner log"
     assert ': > "$RUNNER_TEMP/run.txt"' in steps[0]["run"]
     assert names.index("Run the plan") < names.index("Add the run to the summary")
+
+
+def test_the_force_input_reaches_the_plan_and_nothing_else_decides_on_it(jobs):
+    step = next(s for s in jobs["deploy"]["steps"] if s.get("name") == "Gather facts (the live production stack)")
+
+    assert step["env"]["FORCE"] == "${{ inputs.force }}"
+    assert "inputs.force" not in str({k: v for k, v in jobs.items() if k != "deploy"})
+
+
+def test_the_log_job_opens_the_forced_deploy_issue_from_the_plan(jobs):
+    script = commands(jobs["log"])
+
+    assert "wedding-deploy-forced open --plan" in script
+    assert "TZ=Asia/Kolkata" in script, "the issue's date is the date in India"
+    assert "--tech-deputies" in script.split("wedding-deploy-forced open")[1]
+
+
+def test_the_forced_deploy_issue_opens_even_when_the_log_comment_failed(jobs):
+    step = next(s for s in jobs["log"]["steps"] if s.get("name") == "Open the forced-deploy issue")
+
+    assert step["if"] == "${{ !cancelled() }}"

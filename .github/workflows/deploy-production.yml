@@ -10,7 +10,9 @@
 #   asks for the Deploy Plan (production) and runs it with the deploy runner, which only
 #   then builds the target's own image and web bundle. A stopped plan fails here.
 # - log: every run, go, stop or failed, comments on the Production deploy log
-#   (vars.DEPLOY_LOG_ISSUE) mentioning the Tech Deputies (vars.TECH_DEPUTIES).
+#   (vars.DEPLOY_LOG_ISSUE) mentioning the Tech Deputies (vars.TECH_DEPUTIES), and a Forced
+#   Deploy opens its forced-deploy issue (#108). Deploy to staging closes it after a
+#   fully green CI run on main.
 # The docs of the deployed commit publish after a deploy that went out.
 #
 # The YAML only gathers facts, asks for the plan, runs it and posts the log: every rule is in
@@ -34,6 +36,11 @@ on:
         description: "Why (for the Production deploy log)"
         required: false
         default: ""
+      force:
+        description: "Force: deploy even if required checks failed (only on the builder's 'force prod'; marked FORCED, opens a forced-deploy issue; never overrides the Change Freeze)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -142,13 +149,14 @@ jobs:
           MIGRATIONS: ${{ needs.facts.outputs.migrations }}
           REQUESTED_BY: ${{ inputs.requested_by }}
           REASON: ${{ inputs.reason }}
+          FORCE: ${{ inputs.force }}
         run: |
           printf '%s' "$MIGRATIONS" > "$RUNNER_TEMP/chain.json"
           printf '%s' "$FACTS" > "$RUNNER_TEMP/facts.json"
           uv run --frozen wedding-deploy-production-facts live --migrations "$RUNNER_TEMP/chain.json" --commit "$COMMIT" > "$RUNNER_TEMP/live.json"
           jq -n --arg commit "$COMMIT" --arg actor "$GITHUB_TRIGGERING_ACTOR" --arg by "$REQUESTED_BY" --arg reason "$REASON" \
-            --slurpfile facts "$RUNNER_TEMP/facts.json" --slurpfile live "$RUNNER_TEMP/live.json" \
-            '{request: {kind: "production", commit: $commit, force: false, requested_by: $by, reason: $reason, actor: $actor}, facts: ($facts[0] + $live[0])}' \
+            --argjson force "$FORCE" --slurpfile facts "$RUNNER_TEMP/facts.json" --slurpfile live "$RUNNER_TEMP/live.json" \
+            '{request: {kind: "production", commit: $commit, force: $force, requested_by: $by, reason: $reason, actor: $actor}, facts: ($facts[0] + $live[0])}' \
             > "$RUNNER_TEMP/plan-input.json"
 
       - name: Deploy Plan
@@ -214,6 +222,20 @@ jobs:
           cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
           gh api "repos/$GITHUB_REPOSITORY/issues/${DEPLOY_LOG_ISSUE:?DEPLOY_LOG_ISSUE is not set: see RUNBOOK, Deploy production}/comments" \
             -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+
+      # Only a Forced Deploy that went opens one (the plan's notifications); anything else prints so.
+      - name: Open the forced-deploy issue
+        # Even when the log comment failed (e.g. DEPLOY_LOG_ISSUE unset): the bypass must be tracked.
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.deploy.outputs.plan }}
+          TECH_DEPUTIES: ${{ vars.TECH_DEPUTIES }}
+        run: |
+          printf '%s' "$PLAN" > "$RUNNER_TEMP/plan.json"
+          uv run --frozen wedding-deploy-forced open --plan "$RUNNER_TEMP/plan.json" --today "$(TZ=Asia/Kolkata date +%F)" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tech-deputies "$TECH_DEPUTIES"
 
   docs:
     name: publish-docs-production

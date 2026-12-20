@@ -65,12 +65,16 @@ def _result(plan: dict | None, facts_result: str, deploy_result: str) -> tuple[s
         cancelled = "cancelled" in (facts_result, deploy_result)
         return ("Cancelled" if cancelled else "Failed") + " before a Deploy Plan was made", ["see the run"]
     if plan.get("decision") != "go":
-        return "Stopped by the Deploy Plan", list(plan.get("reasons") or [])
+        asked = ["force was asked for; a stopped plan is never forced"] if (plan.get("request") or {}).get("force") else []
+        return "Stopped by the Deploy Plan", list(plan.get("reasons") or []) + asked
+    # A Forced Deploy (#108): the plan went past failed or missing required checks.
+    forced = " (FORCED)" if plan.get("forced") else ""
+    bypassed = [f"required checks bypassed: {', '.join(plan.get('failed_checks') or [])}"] if forced else []
     if deploy_result == "success":
-        return "Deployed to production", [f"steps: {', '.join(plan.get('steps') or [])}"]
+        return f"Deployed to production{forced}", bypassed + [f"steps: {', '.join(plan.get('steps') or [])}"]
     if deploy_result == "cancelled":
-        return "Cancelled while deploying", ["see the run for the steps that ran"]
-    return "Failed while deploying", ["see the run: its summary names the failed step"]
+        return f"Cancelled while deploying{forced}", bypassed + ["see the run for the steps that ran"]
+    return f"Failed while deploying{forced}", bypassed + ["see the run: its summary names the failed step"]
 
 
 def _changes(plan: dict | None, commit: str, repo_url: str) -> str:
@@ -84,8 +88,13 @@ def _changes(plan: dict | None, commit: str, repo_url: str) -> str:
     return f"[`{previous[:7]}...{commit[:7]}`]({repo_url}/compare/{previous}...{commit})"
 
 
+def tech_deputy_handles(tech_deputies: str) -> list[str]:
+    """The TECH_DEPUTIES variable's GitHub handles: comma or space separated, `@` optional, each once."""
+    return list(dict.fromkeys(h.lstrip("@") for h in re.split(r"[\s,]+", tech_deputies or "") if h.strip("@")))
+
+
 def _mentions(tech_deputies: str) -> str:
-    handles = list(dict.fromkeys(h.lstrip("@") for h in re.split(r"[\s,]+", tech_deputies or "") if h.strip("@")))
+    handles = tech_deputy_handles(tech_deputies)
     if not handles:
         return "Tech Deputies: none set (the TECH_DEPUTIES repository variable is empty)"
     return "Tech Deputies: " + " ".join(f"@{h}" for h in handles)
