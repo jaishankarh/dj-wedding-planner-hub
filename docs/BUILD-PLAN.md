@@ -6,7 +6,7 @@ Build in thin vertical slices, each usable end to end, in the order the domain d
 
 ## Do this first (lead time)
 
-- **Register a wedding domain on Route 53** (a `.com` with privacy protection, auto-renew, transfer lock; name chosen by the families) and set up `invites@`, `rsvp@`, `codes@` and `updates@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email cannot go out or lands in spam.
+- **Register a wedding domain on Route 53** (a `.com` with privacy protection, auto-renew, transfer lock; name chosen by the families) and set up `invites@`, `rsvp@`, `codes@` and `updates@` (SPF, DKIM, DMARC) on Amazon SES in Mumbai, and **request SES production access** (new accounts start in a sandbox that only sends to verified addresses). Without these, bulk email from the wedding domain cannot go out or lands in spam. Until they are ready, email can go from a Gmail account instead (ADR-029); the domain is still needed for the app's web addresses.
 - **Set up shared access (ADR-017):** a family mailbox as the account email for AWS, Supabase, Google Maps Platform and the domain; personal admin logins with two-factor for the builder and each Tech Deputy (one from each Side); AWS Budgets alerts at $25 and $50.
 - **Work backwards from the first Ceremony (C).** The Ceremony dates are not fixed yet, so the timeline is kept as offsets from C (see below). Ceremony dates are set only by the Super Admin (Schedule Change); every offset is an Admin setting.
 

@@ -9,7 +9,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 | What | Where |
 | :-- | :-- |
 | Shared language (use these terms, never their _Avoid_ words) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
-| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-027 |
+| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-029 |
 | Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
 | Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
 | Manuals (per Role) and developer manual | [`docs/README.md`](docs/README.md) |
@@ -33,7 +33,7 @@ These come from the ADRs. Breaking one needs an explicit decision recorded first
 
 **Domain behaviour**
 - **Guests are never billed** and never see costs. The Groom's Side bears every cost by default (ADR-004).
-- **WhatsApp, Signal and Telegram are Personal mode only**: the app fills in the message and a person presses Send. Bulk is Email only, from SES. There is no Telegram bot (ADR-011).
+- **WhatsApp, Signal and Telegram are Personal mode only**: the app fills in the message and a person presses Send. Bulk is Email only, through the Sending Account: the wedding domain on SES or a Gmail account, chosen by the Super Admin (ADR-029). There is no Telegram bot (ADR-011).
 - **Nothing books by itself.** Cab Pooling and Room Drafting draft *Planned* items; only an Admin marks them Booked (ADR-014).
 - **Only Approved Assistance Requests create Required Legs, Nights and Transfers**, and only holders of Approve Travel & Stay approve them (ADR-022).
 - **Only the Super Admin confirms a Schedule Change** (a Ceremony's date, venue or city) (ADR-019).

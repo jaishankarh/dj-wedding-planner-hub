@@ -1,6 +1,6 @@
 # ADR-011: Channel-Agnostic Invitation Dispatch, Email First
 
-- **Status:** Decided (supersedes ADR-002; amended 2026-12-16: Telegram added as a Personal-only Channel; amended 2026-12-17: WhatsApp is Personal-only, no WhatsApp Bulk)
+- **Status:** Decided (supersedes ADR-002; amended 2026-12-16: Telegram added as a Personal-only Channel; amended 2026-12-17: WhatsApp is Personal-only, no WhatsApp Bulk; amended 2026-12-20 by ADR-029: Bulk email goes through the Sending Account, the wedding domain on SES or a Gmail account)
 - **Context:** Waiting for Meta WhatsApp Business approval was blocking every outbound message. Families also reach people in different ways: WhatsApp, email, Signal, a card by hand, or post/courier abroad. WhatsApp should be one Channel among several, not the backbone.
 - **Decision:**
   - **Channels:** `Email`, `WhatsApp`, `Signal`, `Telegram`, `Hand Delivery`, `Post/Courier`. Every Invitation Dispatch records its Channel, mode, sender, the Ceremony Assets sent and status. Nothing is sent to a Proposed Household on any Channel.
