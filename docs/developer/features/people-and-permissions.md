@@ -192,3 +192,7 @@ Both are fixed queries that can only name `view_id_proofs`; a test puts notes on
 
 **Super Admin Override (Spec 1.2, #133).** A person's View ID Proofs is the first value in the Override registry. `grants.grant` and `grants.revoke` ask the override lock check (`override_lock.check`, via `grants.OVERRIDABLE`) after their Permission check, so for anyone but the Super Admin a grant or revocation of View ID Proofs for an overridden person is `409 {"error": "overridden", "message": "The Super Admin set this. Only they can change it."}` and nothing changes. Both directory reads add `override: {since} | null` per person (never the reason), and the screen shows the shared marker and hides Give and Revoke for them. Details: [super-admin-override.md](super-admin-override.md).
 
+
+### Setup Permissions (Spec 3.1)
+
+- **`set_ceremony_kind_city`** (group Setup, #182): change a Ceremony Kind's default city. `grantable_by=()` and in no Role's bundle, so only the Super Admin holds it (like `manage_settings`); a grant naming it is `400 not_grantable`. Guards `PATCH /api/ceremony-kinds/{kind}` and `GET /api/ceremony-kinds/history`; a Manage Setup holder is refused with the fixed `403`. See [Ceremonies](ceremonies.md).

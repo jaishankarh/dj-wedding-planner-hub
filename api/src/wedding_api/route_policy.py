@@ -63,6 +63,10 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/planning-rules/age-group/{age}"),
         # The caller's own Invitation Quota only (Admins, Inviters and the Super Admin see theirs on My access).
         ("GET", "/api/my-quota"),
+        # The wedding's programme (Spec 3.1): every staff Role needs it and it holds no personal data.
+        ("GET", "/api/ceremonies"),
+        ("GET", "/api/ceremonies/{ceremony_id}"),
+        ("GET", "/api/ceremony-kinds"),
     }
 )
 # Super Admin Override: decided by identity, never by Permission. Each route here uses `require_super_admin()`.

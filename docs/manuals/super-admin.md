@@ -422,3 +422,33 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *"Coordinators have no Quota."*: Coordinators don't propose Households. Change their Role first if they should.
 - *You lowered a Quota below what someone has already proposed*: allowed. Nothing is removed; they just can't propose more.
 - *Someone changed Role*: their own Quota stays with them between proposing Roles; without one they take the new Role's Default Quota. Moved to Coordinator, they have none (their own Quota is kept, uncounted, in case they move back).
+
+## The Setup Panel and Ceremonies
+
+**What it's for:** one place for the wedding's setup. Its first section is **Ceremonies**: each event (Haldi, Muhurtham, Reception…) with its **Ceremony Kind**, city, date, start time and venue. You can add a Ceremony and start inviting to it before its date is known: it shows as **Date to be announced** and *Venue to be announced* until a Schedule Change sets them. More sections (Places, Hotels, Vendors…) appear here as later parts of the app arrive.
+
+**Who can do it:** you, and anyone you grant **Manage Setup** (on People, Grant a Permission). Every staff person can *see* the Ceremonies, read-only, from **Ceremonies** on their home screen. Nobody can type a date, time, venue or city into a Ceremony: those change only through a Schedule Change, which only you confirm.
+
+**Steps**
+
+1. On the home screen tap **Setup**. The top card shows **C**, the first Ceremony's date (or *Date to be announced* while none has a date), and how many Ceremonies still have no date. Below it are the sections.
+2. Tap **Ceremonies**, then **Add a Ceremony**. Type its name, choose its Kind (**Marriage**, including pre-wedding rituals such as Haldi and Mehendi, or **Reception & Party**) and tap **Add Ceremony**. Its city comes from the Kind (Bengaluru or Puducherry).
+3. To rename it or change its Kind, open it and tap **Edit name and Kind**. Changing the Kind never moves the Ceremony: if the new Kind usually sits in another city, the screen says so; propose a Schedule Change if it should move.
+
+**If something goes wrong**
+
+- *"A name must be 1 to 80 characters."*: type a shorter (or any) name.
+- *"The date, time, venue and city change only through a Schedule Change."*: by design.
+- *A staff person can't see Setup*: they need Manage Setup. Everyone sees the Ceremonies list itself.
+
+### Ceremony Kinds and their default cities
+
+**What it's for:** every Ceremony belongs to a **Kind**: **Marriage** (default city Bengaluru) or **Reception & Party** (default Puducherry). A new Ceremony starts in its Kind's default city. If the families move where receptions usually happen, change the default here.
+
+**Who can do it:** only you (the `set_ceremony_kind_city` Permission, which can't be granted). Manage Setup holders see the Kinds but can't change them.
+
+**Steps:** **Setup** → **Ceremony Kinds** → **Change default city** under the Kind. Pick a suggested city or type a new one, then **Save**. The **History** below lists every change: the old and new city, who and when.
+
+**What it does not do:** it never moves a Ceremony that already exists. Only Ceremonies added afterwards start in the new city. To move an existing Ceremony, make a Schedule Change.
+
+**If something goes wrong:** *"A city must be 1 to 60 characters."*: type a shorter name. *You meant to move existing Ceremonies*: change each one with a Schedule Change.

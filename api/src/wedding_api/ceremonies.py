@@ -1,0 +1,328 @@
+"""Ceremonies and Ceremony Kinds (Spec 3.1): the only writer of Ceremony rows, and the one read
+interface later specs use (the Household Link, Invitations, Bookings never query these tables).
+
+    kinds(conn)                     both Ceremony Kinds with their default cities
+    city_suggestions(conn)          the Kinds' default cities plus every city in use, de-duplicated
+    ceremonies(conn)                every Ceremony not removed, in programme order
+    ceremony(conn, ceremony_id)     one Ceremony (or None if unknown or removed)
+    first_ceremony_date(conn)       C: the earliest date among dated Ceremonies, or None
+    is_dated(conn, ceremony_id)     has it a date? (ADR-019: travel and stay questions open only then)
+    add(conn, body, by)             a new Ceremony: name and Kind; city from the Kind; nothing announced
+    edit(conn, ceremony_id, body, by)   rename it or change its Kind (the city never moves)
+    set_kind_city(conn, kind, body, by) change a Kind's default city (new Ceremonies only; #182)
+    kind_history(conn)              every Kind default-city change, newest first
+
+A Ceremony's **schedule** is its date, start time, venue and city. No route writes it: a create or
+edit naming any of them is `schedule_change_required`. Only a confirmed Schedule Change does (#184),
+through `apply_schedule`. Writes raise `CeremonyError` (a code and an HTTP status) and change nothing.
+
+    GET   /api/ceremonies                   the programme (signed in: every staff Role)
+    GET   /api/ceremonies/{ceremony_id}     one Ceremony with its schedule history (signed in)
+    GET   /api/ceremony-kinds               the Kinds and city suggestions (signed in)
+    POST  /api/ceremonies                   add one (manage_setup)
+    PATCH /api/ceremonies/{ceremony_id}     rename it or change its Kind (manage_setup)
+    PATCH /api/ceremony-kinds/{kind}        a Kind's default city (set_ceremony_kind_city: the Super Admin)
+    GET   /api/ceremony-kinds/history       every such change (set_ceremony_kind_city)
+
+Logs carry ids, field names and outcomes only: never names, venues or cities (ADR-021).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date, time
+
+import sqlalchemy as sa
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from .route_policy import parse_uuid, require, signed_in_user
+
+log = logging.getLogger("wedding_api.ceremonies")
+
+SCHEDULE_FIELDS = ("date", "start_time", "venue", "city")
+EDITABLE_FIELDS = ("name", "kind")
+NAME_MAX = 80
+CITY_MAX = 60
+VENUE_MAX = 120
+
+
+class CeremonyError(Exception):
+    def __init__(self, code: str, status: int = 422):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+# ---- Reads ---------------------------------------------------------------------------------------
+
+_SELECT = (
+    "SELECT c.id, c.name, c.kind, k.label AS kind_label, k.default_city, c.city, c.date, c.start_time, c.venue"
+    " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind WHERE c.removed_at IS NULL"
+)
+PROGRAMME_ORDER = " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
+
+
+def _time(value: time | None) -> str | None:
+    return value.strftime("%H:%M") if value is not None else None
+
+
+def _shape(row) -> dict:
+    return {
+        "id": str(row.id),
+        "name": row.name,
+        "kind": row.kind,
+        "kind_label": row.kind_label,
+        "city": row.city,
+        "date": row.date.isoformat() if row.date is not None else None,
+        "start_time": _time(row.start_time),
+        "venue": row.venue,
+        "dated": row.date is not None,
+    }
+
+
+def kinds(conn: sa.Connection) -> list[dict]:
+    rows = conn.execute(sa.text("SELECT key, label, default_city FROM ceremony_kinds ORDER BY key")).all()
+    return [{"key": r.key, "label": r.label, "default_city": r.default_city} for r in rows]
+
+
+def city_suggestions(conn: sa.Connection) -> list[str]:
+    """The Kinds' default cities first, then every city a Ceremony uses, one spelling per city (case-insensitive)."""
+    rows = conn.execute(
+        sa.text(
+            "SELECT default_city AS city, 0 AS rank FROM ceremony_kinds"
+            " UNION ALL SELECT city, 1 FROM ceremonies WHERE removed_at IS NULL ORDER BY rank, city"
+        )
+    ).all()
+    seen: dict[str, str] = {}
+    for row in rows:
+        seen.setdefault(row.city.casefold(), row.city)
+    return list(seen.values())
+
+
+def ceremonies(conn: sa.Connection) -> list[dict]:
+    return [_shape(r) for r in conn.execute(sa.text(_SELECT + PROGRAMME_ORDER)).all()]
+
+
+def _row(conn: sa.Connection, ceremony_id, lock: bool = False):
+    if ceremony_id is None:
+        return None
+    sql = _SELECT + " AND c.id = :id" + (" FOR UPDATE OF c" if lock else "")
+    return conn.execute(sa.text(sql), {"id": ceremony_id}).one_or_none()
+
+
+def ceremony(conn: sa.Connection, ceremony_id) -> dict | None:
+    row = _row(conn, ceremony_id)
+    return _shape(row) if row is not None else None
+
+
+def first_ceremony_date(conn: sa.Connection) -> date | None:
+    """C: the earliest date among Ceremonies that are dated and not removed. A Date to be announced
+    Ceremony never holds C back; with none dated there is no C."""
+    return conn.execute(sa.text("SELECT min(date) FROM ceremonies WHERE removed_at IS NULL")).scalar()
+
+
+def is_dated(conn: sa.Connection, ceremony_id) -> bool:
+    row = _row(conn, ceremony_id)
+    return row is not None and row.date is not None
+
+
+def programme(conn: sa.Connection) -> dict:
+    listing = ceremonies(conn)
+    first = first_ceremony_date(conn)
+    return {
+        "ceremonies": listing,
+        "first_ceremony_date": first.isoformat() if first else None,
+        "undated_count": sum(1 for c in listing if not c["dated"]),
+    }
+
+
+# ---- Writes --------------------------------------------------------------------------------------
+
+
+def _checked(body, allowed: tuple[str, ...]) -> dict:
+    if not isinstance(body, dict):
+        raise CeremonyError("invalid_request")
+    if any(field in body for field in SCHEDULE_FIELDS):
+        raise CeremonyError("schedule_change_required")
+    if any(field not in allowed for field in body):
+        raise CeremonyError("invalid_request")
+    return body
+
+
+def _name(value) -> str:
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= NAME_MAX:
+        raise CeremonyError("invalid_name")
+    return value.strip()
+
+
+def _kind(conn: sa.Connection, value):
+    row = conn.execute(sa.text("SELECT key, default_city FROM ceremony_kinds WHERE key = :k"), {"k": value}).one_or_none() if isinstance(value, str) else None
+    if row is None:
+        raise CeremonyError("unknown_kind")
+    return row
+
+
+def add(conn: sa.Connection, body, by) -> dict:
+    body = _checked(body, EDITABLE_FIELDS)
+    name = _name(body.get("name"))
+    kind = _kind(conn, body.get("kind"))
+    new_id = uuid.uuid4()
+    conn.execute(
+        sa.text("INSERT INTO ceremonies (id, name, kind, city, created_by) VALUES (:id, :name, :kind, :city, :by)"),
+        {"id": new_id, "name": name, "kind": kind.key, "city": kind.default_city, "by": by.id},
+    )
+    return ceremony(conn, new_id)
+
+
+def edit(conn: sa.Connection, ceremony_id, body, by) -> tuple[dict, list[str]]:
+    """Rename and/or change the Kind. Returns the Ceremony (with `kind_city_differs`) and the fields changed."""
+    body = _checked(body, EDITABLE_FIELDS)
+    current = _row(conn, ceremony_id, lock=True)
+    if current is None:
+        raise CeremonyError("not_found", 404)
+    if not body:
+        raise CeremonyError("nothing_changes")
+    new = {"name": current.name, "kind": current.kind}
+    if "name" in body:
+        new["name"] = _name(body["name"])
+    if "kind" in body:
+        new["kind"] = _kind(conn, body["kind"]).key
+    changed = [f for f in EDITABLE_FIELDS if new[f] != getattr(current, f)]
+    if changed:
+        conn.execute(sa.text("UPDATE ceremonies SET name = :name, kind = :kind WHERE id = :id"), {**new, "id": current.id})
+    result = ceremony(conn, current.id)
+    default_city = conn.execute(sa.text("SELECT default_city FROM ceremony_kinds WHERE key = :k"), {"k": new["kind"]}).scalar_one()
+    result["kind_city_differs"] = default_city.casefold() != result["city"].casefold()
+    return result, sorted(changed)
+
+
+def _city(value) -> str:
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= CITY_MAX:
+        raise CeremonyError("invalid_city")
+    return value.strip()
+
+
+def set_kind_city(conn: sa.Connection, key: str, body, by) -> tuple[dict, bool]:
+    """Change a Kind's default city. It pre-fills new Ceremonies only: no existing Ceremony moves.
+    Returns the Kind and whether anything changed (one history row per change)."""
+    if not isinstance(body, dict) or set(body) != {"default_city"}:
+        raise CeremonyError("invalid_request")
+    current = conn.execute(
+        sa.text("SELECT key, label, default_city FROM ceremony_kinds WHERE key = :k FOR UPDATE"), {"k": key}
+    ).one_or_none()
+    if current is None:
+        raise CeremonyError("not_found", 404)
+    city = _city(body["default_city"])
+    changed = city != current.default_city
+    if changed:
+        conn.execute(
+            sa.text("UPDATE ceremony_kinds SET default_city = :c, updated_at = now(), updated_by = :by WHERE key = :k"),
+            {"c": city, "by": by.id, "k": key},
+        )
+        conn.execute(
+            sa.text("INSERT INTO ceremony_kind_history (kind, old_city, new_city, changed_by) VALUES (:k, :old, :new, :by)"),
+            {"k": key, "old": current.default_city, "new": city, "by": by.id},
+        )
+    return {"key": current.key, "label": current.label, "default_city": city}, changed
+
+
+def kind_history(conn: sa.Connection, limit: int = 200) -> list[dict]:
+    rows = conn.execute(
+        sa.text(
+            "SELECT h.kind, k.label, h.old_city, h.new_city, u.name AS by_name, h.changed_at FROM ceremony_kind_history h"
+            " JOIN ceremony_kinds k ON k.key = h.kind JOIN users u ON u.id = h.changed_by ORDER BY h.changed_at DESC, h.id DESC LIMIT :limit"
+        ),
+        {"limit": limit},
+    ).all()
+    return [
+        {"kind": r.kind, "kind_label": r.label, "old": r.old_city, "new": r.new_city, "by": r.by_name, "at": r.changed_at.isoformat()}
+        for r in rows
+    ]
+
+
+# ---- Routes --------------------------------------------------------------------------------------
+
+
+async def _json(request: Request):
+    try:
+        return await request.json()
+    except ValueError:
+        return None
+
+
+def _refusal(error: CeremonyError) -> JSONResponse:
+    return JSONResponse({"error": error.code}, status_code=error.status)
+
+
+NOT_FOUND = {"error": "not_found"}
+
+
+def ceremonies_router(engine: sa.Engine) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/api/ceremonies")
+    def the_programme(request: Request):
+        signed_in_user(request)
+        with engine.connect() as conn:
+            return programme(conn)
+
+    @router.get("/api/ceremonies/{ceremony_id}")
+    def one(ceremony_id: str, request: Request):
+        signed_in_user(request)
+        with engine.connect() as conn:
+            found = ceremony(conn, parse_uuid(ceremony_id))
+        if found is None:
+            return JSONResponse(NOT_FOUND, status_code=404)
+        return {**found, "history": []}
+
+    @router.get("/api/ceremony-kinds")
+    def the_kinds(request: Request):
+        signed_in_user(request)
+        with engine.connect() as conn:
+            return {"kinds": kinds(conn), "city_suggestions": city_suggestions(conn)}
+
+    @router.get("/api/ceremony-kinds/history")
+    def the_kind_history(actor=require("set_ceremony_kind_city")):
+        with engine.connect() as conn:
+            return {"changes": kind_history(conn)}
+
+    @router.patch("/api/ceremony-kinds/{kind}")
+    async def change_kind_city(kind: str, request: Request, actor=require("set_ceremony_kind_city")):
+        body = await _json(request)
+        try:
+            with engine.begin() as conn:
+                result, changed = set_kind_city(conn, kind, body, actor)
+        except CeremonyError as error:
+            log.info("ceremony kind refused code=%s by=%s", error.code, actor.id)
+            return _refusal(error)
+        if changed:
+            log.info("ceremony kind city changed kind=%s by=%s", result["key"], actor.id)
+        return result
+
+    @router.post("/api/ceremonies", status_code=201)
+    async def create(request: Request, actor=require("manage_setup")):
+        body = await _json(request)
+        try:
+            with engine.begin() as conn:
+                made = add(conn, body, actor)
+        except CeremonyError as error:
+            log.info("ceremony refused code=%s by=%s", error.code, actor.id)
+            return _refusal(error)
+        log.info("ceremony added ceremony=%s by=%s", made["id"], actor.id)
+        return JSONResponse(made, status_code=201)
+
+    @router.patch("/api/ceremonies/{ceremony_id}")
+    async def change(ceremony_id: str, request: Request, actor=require("manage_setup")):
+        body = await _json(request)
+        try:
+            with engine.begin() as conn:
+                result, changed = edit(conn, parse_uuid(ceremony_id), body, actor)
+        except CeremonyError as error:
+            log.info("ceremony refused code=%s by=%s", error.code, actor.id)
+            return _refusal(error)
+        if changed:
+            log.info("ceremony edited ceremony=%s fields=%s by=%s", result["id"], ",".join(changed), actor.id)
+        return result
+
+    return router

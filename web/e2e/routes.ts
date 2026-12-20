@@ -32,6 +32,14 @@ export const routes: Record<string, Route> = {
   "id-proofs-override": { path: "/id-proofs", signedIn: true, click: ["Override Nikhil Fakename"] },
   "id-proofs-admin": { path: "/id-proofs", signedIn: true, as: "admin-1" },
   overrides: { path: "/overrides", signedIn: true },
+  setup: { path: "/setup", signedIn: true },
+  ceremonies: { path: "/ceremonies", signedIn: true },
+  "ceremony-add": { path: "/ceremonies/new", signedIn: true },
+  // The seed's Haldi (seed_ceremonies.ceremony_id("haldi")).
+  "ceremony-edit": { path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f", signedIn: true, click: ["Edit name and Kind"] },
+  "ceremony-kinds": { path: "/ceremony-kinds", signedIn: true, click: ["Change the default city for Reception & Party"] },
+  "ceremony-kinds-admin": { path: "/ceremony-kinds", signedIn: true, as: "admin-2" },
+  "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

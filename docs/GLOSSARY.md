@@ -109,7 +109,7 @@ How many Households (not people) one proposer may put forward, set by the Super 
 ## Ceremonies & Invitations
 
 **Ceremony**:
-One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date.
+One scheduled event with its own date, venue and city. Several may fall on one day, across cities. Its city is pre-filled from its Ceremony Kind. Its date, venue and city are its **schedule**, which only the Super Admin sets or changes, through a Schedule Change. Until a date is set it is **Date to be announced**; it can still be invited to and attended, but its travel and stay questions wait for the date. A Ceremony is **dated** once it has a date (a venue still to be announced doesn't matter). Its schedule may also carry an optional **start time** (Indian Standard Time; no end time).
 _Avoid_: Function, event
 
 **Ceremony Update**:
@@ -188,7 +188,7 @@ The date by which an Admin wants each Ceremony's answers, by default three weeks
 What is on offer in each city: its Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types.
 
 **Setup Panel**:
-Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change.
+Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city, venue), Places, Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types, with the Availability of each city at a glance. Anyone else needs the Manage Setup Permission, and even then can only propose a Schedule Change. Each area of the panel (Ceremonies, Places, Hotels…) is a **Setup section**, shown only to people holding the Permission it needs.
 
 ## Links & RSVP
 

@@ -70,6 +70,9 @@ register("view_settlement", "Costs", "See the Settlement between the Sides.")
 register("bulk_send", "Messages", "Email Households in bulk from the wedding address.")
 register("approve_travel_stay", "Travel & Stay", "Approve or decline Assistance Requests.")
 register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Schedule Changes are only proposed.")
+
+# Setup decisions that stay the Super Admin's (Spec 3.1): never granted
+register("set_ceremony_kind_city", "Setup", "Change a Ceremony Kind's default city (it pre-fills new Ceremonies only).", grantable_by=())
 register("view_developer_docs", "Docs", "Read the developer manual, runbook and decision records on the docs site.")
 register("view_health_notes", "Guests", "See Health Notes (every view is logged).")
 register(

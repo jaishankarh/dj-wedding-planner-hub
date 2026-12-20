@@ -185,3 +185,29 @@ def test_the_spec_1_2_revisions_are_expands_that_keep_existing_data_working(empt
         assert revision.module.phase == "expand"
         assert not hasattr(revision.module, "downgrade")
     engine.dispose()
+
+
+SPEC_3_1_REVISIONS = ("ceremonies", "ceremony_kind_history")
+
+
+def test_the_spec_3_1_revisions_are_expands_that_upgrade_a_database_with_people_on_it(empty_db, app_env):
+    """Ceremonies (Spec 3.1) upgrade from the revision before them with staff already there."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    first = next(s for s in script_directory().walk_revisions() if s.path.endswith(f"_{SPEC_3_1_REVISIONS[0]}.py"))
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), first.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM ceremony_kinds") == [(2,)]
+    assert query(empty_db, "SELECT count(*) FROM users") == [(1,)]
+    for name in SPEC_3_1_REVISIONS:
+        revision = next(s for s in script_directory().walk_revisions() if s.path.endswith(f"_{name}.py"))
+        assert revision.module.phase == "expand"
+        assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

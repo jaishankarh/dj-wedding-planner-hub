@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, SIGN_IN_PATH } from "./api";
 import { ROLE_LABELS } from "./roles";
 import { navigate } from "./router";
+import { useMyAccess } from "./useMyAccess";
 
 // The signed-in home: who you are, sign out, and the system status.
 
@@ -19,6 +20,7 @@ export function Home() {
   const [signingOut, setSigningOut] = useState(false);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [notice, setNotice] = useState("");
+  const access = useMyAccess();
 
   async function loadDevices() {
     const response = await apiFetch("/auth/sessions");
@@ -92,6 +94,14 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
+        {access?.permissions.includes("manage_setup") && (
+          <a href="/setup" onClick={(e) => { e.preventDefault(); navigate("/setup"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Setup
+          </a>
+        )}
+        <a href="/ceremonies" onClick={(e) => { e.preventDefault(); navigate("/ceremonies"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+          Ceremonies
+        </a>
         {me?.role === "super_admin" && (
           <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             People
