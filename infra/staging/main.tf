@@ -55,6 +55,20 @@ provider "aws" {
   }
 }
 
+# CloudFront takes certificates from us-east-1 only: the stack's certificate (#225) is the
+# one thing made there. Same tags, so the deploy roles' tag rules hold for it too.
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+
+  default_tags {
+    tags = {
+      "wedding-env" = "staging"
+      project       = "dj-wedding-planner-hub"
+    }
+  }
+}
+
 variable "image_uri" {
   description = "Image for the functions' first creation only; deploys set every Release after that."
   type        = string
@@ -67,20 +81,17 @@ variable "backup_image_uri" {
   default     = "unset"
 }
 
+# The wedding domain and its zone (#225): the WEDDING_DOMAIN and WEDDING_ZONE_ID repository
+# variables, passed by every deploy workflow and tofu-plan as TF_VAR_domain and
+# TF_VAR_zone_id. Empty (unset) means no domain: the stack answers on cloudfront.net.
 variable "domain" {
-  description = "The wedding domain; null until it is registered."
-  type        = string
-  default     = null
-}
-
-variable "docs_certificate_arn" {
-  description = "ACM certificate (us-east-1) for the docs host; null until the domain exists."
+  description = "The wedding domain (thedjwedding.com); empty or null means none."
   type        = string
   default     = null
 }
 
 variable "zone_id" {
-  description = "Route 53 hosted zone of the wedding domain; null leaves DNS to be added by hand."
+  description = "Route 53 hosted zone of the wedding domain (the bootstrap's wedding_zone_id output); empty or null leaves DNS records to be added by hand."
   type        = string
   default     = null
 }
@@ -94,7 +105,11 @@ variable "alert_emails" {
 }
 
 module "stack" {
-  source                   = "../modules/stack"
+  source = "../modules/stack"
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
   environment              = "staging"
   noindex                  = true
   ecr_keep_images          = 10
@@ -103,7 +118,6 @@ module "stack" {
   image_uri                = var.image_uri
   backup_image_uri         = var.backup_image_uri
   domain                   = var.domain
-  docs_certificate_arn     = var.docs_certificate_arn
   zone_id                  = var.zone_id
   alert_emails             = var.alert_emails
 
@@ -117,6 +131,7 @@ module "stack" {
 output "stack" {
   value = {
     url                        = module.stack.url
+    cloudfront_url             = module.stack.cloudfront_url
     ecr_repository             = module.stack.ecr_repository
     backup_ecr_repository      = module.stack.backup_ecr_repository
     api_function               = module.stack.api_function
@@ -132,4 +147,9 @@ output "stack" {
     alert_subscribers          = module.stack.alert_subscribers
     parameters_entered_by_hand = module.stack.parameters_entered_by_hand
   }
+}
+
+output "certificate_validation_records" {
+  description = "Add these to DNS by hand only when WEDDING_ZONE_ID is unset; otherwise the stack writes them."
+  value       = module.stack.certificate_validation_records
 }

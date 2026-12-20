@@ -3,6 +3,8 @@
 # control, never cached. One address serves both, so there is no cross-origin setup.
 # HSTS everywhere; X-Robots-Tag noindex on staging. The CSP itself is #6.
 # A viewer-request function gives the web app its single-page-app fallback (#101).
+# With a host (the wedding domain, #225) the distribution answers on it with the stack's
+# us-east-1 certificate, and with a zone too its A/AAAA alias records are written.
 
 variable "prefix" {
   type = string
@@ -33,7 +35,29 @@ variable "noindex" {
   type        = bool
 }
 
+variable "host" {
+  description = "The app's host name (<domain>, staging.<domain>); null answers on the cloudfront.net name only."
+  type        = string
+  default     = null
+}
+
+variable "certificate_arn" {
+  description = "Issued ACM certificate (us-east-1) covering host; set whenever host is."
+  type        = string
+  default     = null
+}
+
+variable "zone_id" {
+  description = "Route 53 zone for host's alias records; null leaves them to be added by hand."
+  type        = string
+  default     = null
+}
+
 locals {
+  # The certificate is made in the same apply, so its ARN is unknown at plan: only the
+  # host decides (the stack passes a certificate whenever it passes a host).
+  has_host = var.host != null
+
   api_origin_domain = trimsuffix(trimprefix(var.api_function_url, "https://"), "/")
 
   # AWS managed policies (ids are fixed by AWS).
@@ -108,6 +132,7 @@ resource "aws_cloudfront_distribution" "this" {
   http_version        = "http2and3"
   is_ipv6_enabled     = true
   price_class         = "PriceClass_200"
+  aliases             = local.has_host ? [var.host] : []
 
   origin {
     origin_id                = "public-bucket"
@@ -161,8 +186,35 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  viewer_certificate {
-    cloudfront_default_certificate = true
+  dynamic "viewer_certificate" {
+    for_each = local.has_host ? [1] : []
+    content {
+      acm_certificate_arn      = var.certificate_arn
+      ssl_support_method       = "sni-only"
+      minimum_protocol_version = "TLSv1.2_2021"
+    }
+  }
+
+  dynamic "viewer_certificate" {
+    for_each = local.has_host ? [] : [1]
+    content {
+      cloudfront_default_certificate = true
+    }
+  }
+}
+
+# --- DNS (only when the zone is known) ------------------------------------------------
+
+resource "aws_route53_record" "app" {
+  for_each = local.has_host && var.zone_id != null ? toset(["A", "AAAA"]) : toset([])
+  zone_id  = var.zone_id
+  name     = var.host
+  type     = each.value
+
+  alias {
+    name                   = aws_cloudfront_distribution.this.domain_name
+    zone_id                = aws_cloudfront_distribution.this.hosted_zone_id
+    evaluate_target_health = false
   }
 }
 
@@ -229,4 +281,14 @@ output "distribution_id" {
 
 output "domain_name" {
   value = aws_cloudfront_distribution.this.domain_name
+}
+
+output "aliases" {
+  description = "Host names the distribution answers on besides its cloudfront.net name."
+  value       = aws_cloudfront_distribution.this.aliases == null ? [] : tolist(aws_cloudfront_distribution.this.aliases)
+}
+
+output "dns_record_types" {
+  description = "Alias records written for the host (none without a zone)."
+  value       = sort(keys(aws_route53_record.app))
 }

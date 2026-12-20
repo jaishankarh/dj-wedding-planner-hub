@@ -71,7 +71,7 @@ class Origins(unittest.TestCase):
     def test_the_stack_sends_from_the_domain_else_a_placeholder(self):
         self.assertEqual(module_call("parameters")["email_from_domain"], "${local.email_from_domain}")
         stack = (MODULES / "stack" / "main.tf").read_text()
-        self.assertIn('email_from_domain = var.domain == null ? "email.invalid" : var.domain', stack)
+        self.assertIn('email_from_domain = local.domain == null ? "email.invalid" : local.domain', stack)
 
     def test_no_secret_is_ever_created(self):
         for name, body in self.parameters.items():

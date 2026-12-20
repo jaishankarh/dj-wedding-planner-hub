@@ -94,7 +94,7 @@ None yet: the providers are internal. Endpoints that hand out storage links must
 
 ## Known issues
 
-- `EMAIL_FROM_DOMAIN` is written by the stack (`/wedding/<env>/email-from-domain`): the wedding domain, else `email.invalid` until it exists (#96). With the placeholder the API starts but SES refuses every send, so staging sends no sign-in codes yet. Before 2026-12-20 the stack wrote nothing without a domain and the API refused to start.
+- `EMAIL_FROM_DOMAIN` is written by the stack (`/wedding/<env>/email-from-domain`): the wedding domain, else `email.invalid` while `WEDDING_DOMAIN` is unset. The domain is wired (#225): the bootstrap makes the SES identity, so with it set codes can go out (to verified addresses until SES production access is granted: [troubleshooting](../troubleshooting.md#ses-still-in-the-sandbox)). With the placeholder the API starts but SES refuses every send. Before 2026-12-20 the stack wrote nothing without a domain and the API refused to start.
 - Link expiry is tested only on the fake; moto doesn't enforce presigned URL expiry.
 - The public bucket has no permanent (CloudFront) URL helper yet; files there are reached by `link` like private ones. Add one when Ceremony Assets need it.
 - Inbound email (the receiver half of ADR-012's Email Channel) is not built here.
