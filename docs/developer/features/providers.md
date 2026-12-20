@@ -1,4 +1,4 @@
-# Providers: object storage, email and sealed data
+# Providers: object storage, email, sealed data, translation and place search
 
 **What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177.
 
@@ -8,9 +8,12 @@ Code lives in `api/src/wedding_api/providers/`:
 
 | File | Holds |
 | :-- | :-- |
-| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender` and `SealedData`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
+| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender`, `SealedData`, `Translator` and `PlaceSearch` (with `PlaceSuggestion`, `PlaceDetails`, `PlacePin`), `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused`, `PlaceNotFound`, `PlaceSearchUnavailable` |
 | `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
-| `fake.py` | `FakeStorage`, `FakeEmailSender` and `FakeSealedData`: everything on local disk |
+| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator` and `FakePlaceSearch`: everything on local disk or in memory |
+| `fake_places.py` | The fake place search's fixed list of places (below) |
+| `google_places.py` | `GooglePlaceSearch` (Places API (New)), `NotSetUpPlaceSearch`, `build_google_place_search`: plain HTTPS with an injected client, no SDK |
+| `place_log.py` | `LoggingPlaceSearch`: the one log line per call, wrapped round either implementation by the registry |
 | `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API) and `KmsSealedData`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
 | `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError` |
 
@@ -18,7 +21,7 @@ Code lives in `api/src/wedding_api/providers/`:
 
 ### Interfaces
 
-Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.sealed_data` and `.translation`) and uses only these methods:
+Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.sealed_data`, `.translation` and `.place_search`) and uses only these methods:
 
 - **Object storage** (`ObjectStorage`), for the `private` and the `public` bucket:
   - `put(bucket, key, data, content_type=..., purpose=None)`: with `purpose="id_proofs"` (private bucket only) the file is encrypted with the ID Proofs KMS key (**storage purpose**, below); any other purpose, or `id_proofs` in the public bucket, raises `ProviderError` and stores nothing. Without a purpose the bucket's own encryption applies, also when the same key was stored for a purpose before.
@@ -101,6 +104,38 @@ translator/calls.jsonl      one line per translate() call: the language and the 
 - The HTTP client (`UrllibHttp`, standard library, 20 s timeout) and the token source are injected; `build_google_translator(project_id, key_json)` makes the real ones. The key is the service account's JSON key; its shape (`type: service_account`, `client_email`, `private_key`, `token_uri`) is checked at start-up, the access token (scope `cloud-translation`) made with `google-auth` on first use and refreshed when it expires.
 - While `GOOGLE_PROJECT_ID` is the stack's placeholder `unset`, the registry builds `NotSetUpTranslator`, which fails every call, so the API starts and Guests see English until the Google Cloud setup is done ([getting-started](../getting-started.md#google-cloud-translation)).
 
+### Place search (`place_search`, Spec 6.1, #301)
+
+`PlaceSearch` answers the **place picker** (staff screens and link pages, built on it by Spec 6.1's later tickets). Domain code calls only:
+
+- `suggest(text, session, near_city=None) -> list[PlaceSuggestion(place_ref, name, secondary, city)]`: at most 5 places for what is typed so far, those in `near_city` first; blank text gives `[]`. `city` is filled when the provider knows it before `details` (the fake does, Google doesn't).
+- `details(place_ref, session) -> PlaceDetails(name, address, city, lat, lng, google_place_id)`: the picked suggestion; it ends the session.
+- `refresh(google_place_id) -> PlacePin(lat, lng)`: the pin again, outside a session (the 25-day pin refresh job, #311).
+- `session` is one search's token: 8 to 36 letters, digits, `-` or `_` (anything else is a `ProviderError`). The caller makes it per picker use; it is never a Guest or Household identity.
+- Errors: `PlaceNotFound` (unknown ref; Google no longer has the place) and `PlaceSearchUnavailable`, whose `error` is `place_search_unavailable` and whose `code` is `not_set_up` (the key is still the placeholder), `quota` (HTTP 429 or `RESOURCE_EXHAUSTED`), `unreachable`, `refused` (any other status, in `status`) or `bad_answer`. Neither message holds the search text, a result, an answer's words or the key.
+
+**The fake** answers by the start of **any word** of a place's name, in any case (`maa`, `central`, `Chennai Cen`), from `fake_places.py`: real public stations, airports and bus stands, and invented hotels and venues, of every seed city.
+
+| City | Places |
+| :-- | :-- |
+| Chennai | Chennai International Airport (MAA), Chennai Central, Chennai Egmore, Marina Bay Residency (hotel) |
+| Puducherry | Puducherry Railway Station, Puducherry New Bus Stand, Promenade Heritage Hotel, Ocean Breeze Convention Hall (venue) |
+| Bengaluru | Kempegowda International Airport Bengaluru (BLR), KSR Bengaluru City Junction, Yesvantpur Junction, Bengaluru Cantonment Railway Station, Gulmohar Grand Hotel, Lalbagh View Banquet Hall (venue) |
+| Mysuru, Hyderabad, Mumbai, Delhi, Pune, Kochi, Coimbatore | the airport and main station of each |
+
+A fake place's `place_ref` and `google_place_id` are the same stable id `fake:<slug>` (`fake:maa`, `fake:chennai-central`). Pins are approximate. For tests: `providers.place_search.fail_refresh("fake:maa")` makes `refresh` of that place raise `PlaceNotFound` (also from another fake over the same `FAKE_PROVIDER_DIR`), `restore_refresh("fake:maa")` undoes it (no argument: all of them).
+
+**The Google adapter** (`GooglePlaceSearch(key, http)`, chosen by `PLACE_SEARCH_PROVIDER=google`, the default outside dev) calls Places API (New):
+
+- `suggest`: `POST https://places.googleapis.com/v1/places:autocomplete` with `input`, `sessionToken`, `includedRegionCodes: ["in"]`, `regionCode: "in"`, `languageCode: "en"`, and the field mask `suggestions.placePrediction.placeId,…structuredFormat`. Text is cut to 200 characters. `near_city` only reorders (suggestions whose secondary text names it first); it is not sent.
+- `details`: `GET /v1/places/{id}?sessionToken=…&languageCode=en`, mask `id,displayName,formattedAddress,location,addressComponents`. The city is the `locality` component, else `administrative_area_level_3`, else `_2`. An id that isn't letters, digits, `-` or `_` is `PlaceNotFound` without a call.
+- `refresh`: the same `GET` with mask `id,location` only, and no session.
+- The key goes in the `X-Goog-Api-Key` header, never in a URL. `404` is `PlaceNotFound` (details and refresh); `429` or `RESOURCE_EXHAUSTED` is `quota`; any other status is `refused` with the status; a network failure is `unreachable`.
+- The HTTP client (`Http.request(method, url, headers, body)`; `UrllibHttp`, standard library, 15 s) is injected; tests use `StubPlaces` in `api/tests/place_search_harness.py`.
+- While `GOOGLE_MAPS_KEY` is the stack's placeholder `unset`, the registry builds `NotSetUpPlaceSearch`: the API starts and every call raises `PlaceSearchUnavailable("not_set_up")` ([getting-started](../getting-started.md#google-maps-platform-place-search)).
+
+**Logging.** The registry wraps both implementations in `LoggingPlaceSearch`: one `place search` line per call with `kind` (`suggest`, `details`, `refresh`), `outcome` (`ok`, `not_found`, `unavailable`), `count` (suggestions returned) and, when unavailable, `result` (the code) and `status`. Never the search text, a ref or ID, an address, a pin or the key (ADR-021); tests prove a seed search text and a known seed Guest's name never appear in a line.
+
 ### Registry and settings
 
 Each kind is chosen by a setting (environment variable, or SSM parameter under `/wedding/<APP_ENV>/` in staging and production):
@@ -117,26 +152,28 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `TRANSLATION_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
 | `GOOGLE_TRANSLATION_KEY` | the service account's JSON key (SecureString) | required once `GOOGLE_PROJECT_ID` is a real project |
+| `PLACE_SEARCH_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
+| `GOOGLE_MAPS_KEY` | the Google Maps Platform API key (SecureString), or `unset` | required when `PLACE_SEARCH_PROVIDER=google`; the stack writes `unset` at `/wedding/<env>/google-maps-key` (API path only) |
 | `FAKE_PROVIDER_DIR` | a directory | `/tmp/wedding-fakes` |
 
 `create_app` calls `build_providers(settings)` before anything else, so a bad mix stops the API at cold start with `ProviderConfigError` naming every problem:
 
 - any kind set to `fake` in staging or production;
 - any kind set to anything but `fake` in dev (cloud sessions hold no cloud credentials);
-- an unknown value, or a choice missing its settings (`GOOGLE_PROJECT_ID`; `GOOGLE_TRANSLATION_KEY` once the project id is real; a key that isn't a service account key is refused without echoing it).
+- an unknown value, or a choice missing its settings (`GOOGLE_PROJECT_ID`; `GOOGLE_MAPS_KEY`; `GOOGLE_TRANSLATION_KEY` once the project id is real; a key that isn't a service account key is refused without echoing it).
 
 `build_translator(settings)` builds the translation kind alone, checked the same way: the ops function's `translate-catalogue` uses it.
 
-### Adding a kind (Bedrock, Google place search)
+### Adding a kind (Bedrock)
 
-Those kinds arrive with the slices that need them. For each:
+Kinds arrive with the slices that need them (translation: Spec 4.2; place search: Spec 6.1, which followed these steps; Bedrock is next). For each:
 
 1. Add the interface (a `Protocol`) and any errors to `providers/__init__.py`, in domain terms, never the SDK's.
 2. Write the fake in `fake.py`: deterministic, local, no network. If people need to see what it did, add a dev-only route in `dev_routes.py`.
 3. Write the real adapter in its own module (e.g. `providers/bedrock.py`, `providers/google.py`), taking the SDK client in its constructor plus a `build_...` function that creates the client. Add the module to `ALLOWED` in `api/tests/test_provider_imports.py`. Bedrock must use the India profile with no fallback (ADR-018, 025).
 4. Add a `Kind` to `KINDS` in `registry.py` (with `needs` for required settings), a field to `Providers`, and the kind's name to `PROVIDER_KINDS` in `settings.py`. A choice name other than `fake`/`aws` (e.g. `google`) is fine: dev refuses anything but `fake`, staging and production refuse `fake`.
 5. Write one contract suite (`api/tests/test_<kind>_contract.py`) run against both, through the `provider_harness` fixture; extend `api/tests/providers_harness.py`. Third-party services without a moto equivalent get a stubbed client in the harness (the translator's `translator` fixture and `translator_harness.StubGoogle` are the example).
-7. Outside dev a new kind's settings are needed at start-up: give staging and production a stack-written placeholder (as `GOOGLE_PROJECT_ID=unset`) so a merge doesn't stop the API before the human setup is done.
+7. Outside dev a new kind's settings are needed at start-up: give staging and production a stack-written placeholder (as `GOOGLE_PROJECT_ID=unset` and `GOOGLE_MAPS_KEY=unset`) so a merge doesn't stop the API before the human setup is done.
 6. Update this page, the architecture page if the picture changes, and the CHANGELOG.
 
 ## Permissions and access checks
@@ -155,6 +192,10 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - `api/tests/test_translator_contract.py` (fixture `translator`: the fake through the registry, and the Google adapter against `StubGoogle`): results in order, placeholders kept, a full batch of 128, more refused, unknown target refused, empty input.
 - `api/tests/test_google_translator.py`: request shape (URL, model, mime type, spans, bearer token), only the texts sent, escaping and entity decoding, `429` and other statuses, unexpected answers, token and network failures, nothing logged, the key's shape checked without echoing it.
 - `api/tests/test_provider_startup.py` also: `google` refused in dev, `fake` refused in staging and production, missing project or key refused, `google` by default, settings from SSM, and the `unset` placeholder starting the API with every translation failing.
+- `api/tests/test_place_search_contract.py` (fixture `place_search`: the fake through the registry, and the Google adapter against `StubPlaces`): the seed cities' places found by the start of a word in any case, the Puducherry venue, hotel and bus stand, nothing for unknown or blank text, `near_city` first, details with name, address, city and pin, stable Google place IDs, refresh matching details, unknown places `PlaceNotFound`, bad session tokens refused.
+- `api/tests/test_fake_place_search.py`: stable `fake:` ids, `fail_refresh` and `restore_refresh` (also across instances), every seed city covered, and no search text, result or seed Guest in a log line.
+- `api/tests/test_google_places.py`: request shape (URL, key header, field masks, session token, India bias), the city rule, `404`, quota (`429` and `RESOURCE_EXHAUSTED`), other statuses saying the status only, network failure, unexpected answers, the placeholder key failing every call, and nothing logged.
+- `test_provider_startup.py` also: `place_search=fake` refused in staging and production, `google` refused in dev, the missing key refused, `google` by default, the key from SSM and the `unset` placeholder starting the API with every search `not_set_up`. `infra/modules/parameters/tests/` pins the stack's `google-maps-key` placeholder.
 - `api/tests/providers_harness.py` and the `provider_harness`, `storage`, `email_sender` and `sealed_data` fixtures in `conftest.py` build each implementation for the contract suites.
 
 ## Known issues

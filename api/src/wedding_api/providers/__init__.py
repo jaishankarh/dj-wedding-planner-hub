@@ -7,15 +7,19 @@
   each with its own key, the context bound to the sealed bytes (Spec 0.2, #158).
 - `Translator`: short English texts into Kannada, Tamil or Hindi, placeholders kept (Spec 4.2).
   Only the translation store (`translations.py`) calls it, and only with fixed text, never Guest data.
+- `PlaceSearch`: suggestions as you type, the chosen place's details and pin, and a fresh pin for a
+  Google place ID (Spec 6.1, #301). Search text and results are personal data: never logged.
 
 Implementations: `fake.py` (dev and tests, local disk), `aws.py` (S3, SES, KMS) and `google.py`
-(Google Cloud Translation). The
+(Google Cloud Translation) and
+`google_places.py` (Google Places API (New)). The
 registry (`registry.py`) picks one per kind from settings and is the only place
 that builds them.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -160,6 +164,72 @@ def check_translation(texts: list[str], target_language: str) -> None:
         raise ProviderError(f"unknown target language {target_language!r}; expected one of {', '.join(TRANSLATION_TARGETS)}")
     if len(texts) > MAX_TRANSLATION_BATCH:
         raise ProviderError(f"at most {MAX_TRANSLATION_BATCH} texts per call; got {len(texts)}")
+
+
+PLACE_SESSION = re.compile(r"[A-Za-z0-9_-]{8,36}")  # a search session's token: URL-safe, at most 36 (Google's limit)
+PLACE_SUGGESTIONS = 5  # at most this many suggestions per search
+
+
+class PlaceNotFound(ProviderError):
+    """No such place (any more): an unknown place ref, or a Google place ID Google no longer has."""
+
+
+class PlaceSearchUnavailable(ProviderError):
+    """Place search can't answer now. `code`: `not_set_up` (the key is still the stack's placeholder),
+    `quota`, `unreachable`, `refused` (with the HTTP `status`) or `bad_answer`. The message never holds
+    the search text, a result or the key. Callers show `error` (`place_search_unavailable`) and `code`."""
+
+    error = "place_search_unavailable"
+
+    def __init__(self, code: str, status: int | None = None):
+        self.code, self.status = code, status
+        super().__init__(f"place search unavailable ({code}{f', HTTP {status}' if status else ''})")
+
+
+@dataclass(frozen=True)
+class PlaceSuggestion:
+    place_ref: str  # opaque: give it to `details`
+    name: str
+    secondary: str  # the rest of the address, as search shows it under the name
+    city: str | None = None  # when the provider knows it before `details`
+
+
+@dataclass(frozen=True)
+class PlaceDetails:
+    name: str
+    address: str
+    city: str | None
+    lat: float
+    lng: float
+    google_place_id: str
+
+
+@dataclass(frozen=True)
+class PlacePin:
+    lat: float
+    lng: float
+
+
+class PlaceSearch(Protocol):
+    def suggest(self, text: str, session: str, near_city: str | None = None) -> list[PlaceSuggestion]:
+        """At most `PLACE_SUGGESTIONS` places for what is typed so far; those in `near_city` first.
+
+        `session` is one search session's token (`PLACE_SESSION`), shared by its `suggest` calls and the
+        `details` that ends it. Blank text gives `[]`. Never a Guest or Household identity."""
+        ...
+
+    def details(self, place_ref: str, session: str) -> PlaceDetails:
+        """The chosen suggestion's name, address, city, pin and Google place ID; `PlaceNotFound` if none."""
+        ...
+
+    def refresh(self, google_place_id: str) -> PlacePin:
+        """The place's pin now, outside a session; `PlaceNotFound` if Google no longer has it."""
+        ...
+
+
+def check_place_session(session: str) -> None:
+    if not isinstance(session, str) or not PLACE_SESSION.fullmatch(session):
+        raise ProviderError("a place search session is 8 to 36 letters, digits, '-' or '_'")
 
 
 def check_bucket(bucket: str) -> None:

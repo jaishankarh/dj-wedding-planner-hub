@@ -121,3 +121,22 @@ class GoogleTranslation(unittest.TestCase):
         for name, body in self.parameters.items():
             self.assertNotEqual(unquote(body.get("type")), "SecureString", name)
             self.assertNotIn("translation-key", str(body.get("name")), name)
+
+
+class GoogleMapsKey(unittest.TestCase):
+    """Spec 6.1 (#301): the stack declares the Google Maps key with a placeholder for the API alone, so the
+    API starts before the human setup; the real key is entered by hand and never overwritten."""
+
+    def setUp(self):
+        self.key = ssm_parameters()["google_maps_key"]
+
+    def test_the_key_has_the_placeholder_at_the_api_path_only(self):
+        self.assertEqual(unquote(self.key["name"]), "${local.prefix}/google-maps-key")
+        self.assertEqual(unquote(self.key["value"]), "unset")
+        self.assertNotIn("for_each", self.key)  # not under ops/: the ops function never searches places
+
+    def test_the_value_and_type_set_by_hand_are_never_overwritten(self):
+        lifecycle = self.key["lifecycle"]
+        lifecycle = lifecycle[0] if isinstance(lifecycle, list) else lifecycle
+        self.assertIn("value", str(lifecycle["ignore_changes"]))
+        self.assertIn("type", str(lifecycle["ignore_changes"]))

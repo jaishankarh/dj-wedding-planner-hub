@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data) or `google` (translation). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `PLACE_SEARCH_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`aws` (storage, email, sealed data) or `google` (translation, place search). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, ObjectStorage, SealedData, Translator
+from . import EmailSender, ObjectStorage, PlaceSearch, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -92,6 +92,20 @@ def _google_translator(settings):
     return build_google_translator(settings.google_project_id, settings.google_translation_key)
 
 
+def _fake_place_search(settings):
+    from .fake import FakePlaceSearch
+    from .place_log import LoggingPlaceSearch
+
+    return LoggingPlaceSearch(FakePlaceSearch(_fake_dir(settings)))
+
+
+def _google_place_search(settings):
+    from .google_places import build_google_place_search
+    from .place_log import LoggingPlaceSearch
+
+    return LoggingPlaceSearch(build_google_place_search(settings.google_maps_key))  # the placeholder `unset` starts the API
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -106,6 +120,11 @@ KINDS = (
         "translation",
         {"fake": _fake_translator, "google": _google_translator},
         {"google": ("google_project_id",)},  # and GOOGLE_TRANSLATION_KEY once the project id is set
+    ),
+    Kind(
+        "place_search",
+        {"fake": _fake_place_search, "google": _google_place_search},
+        {"google": ("google_maps_key",)},  # the stack writes the placeholder `unset` until the setup is done
     ),
 )
 
@@ -125,6 +144,7 @@ class Providers:
     email: EmailSender
     sealed_data: SealedData
     translation: Translator
+    place_search: PlaceSearch
 
 
 def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:

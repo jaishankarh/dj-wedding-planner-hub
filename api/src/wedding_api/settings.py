@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "place_search")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
-PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google"}
+PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google", "place_search": "google"}
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
@@ -72,6 +72,9 @@ class Settings:
     # project id and the service account's JSON key (`/wedding/<env>/google-translation-key`).
     google_project_id: str | None = None
     google_translation_key: str | None = None
+    # Google place search (Spec 6.1, #301): the Maps Platform API key (`/wedding/<env>/google-maps-key`,
+    # the stack writes the placeholder `unset` until the setup is done).
+    google_maps_key: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -126,6 +129,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         seed_size=seed_size,
         google_project_id=(env.get("GOOGLE_PROJECT_ID") or "").strip() or None,
         google_translation_key=env.get("GOOGLE_TRANSLATION_KEY") or None,
+        google_maps_key=(env.get("GOOGLE_MAPS_KEY") or "").strip() or None,
     )
 
 

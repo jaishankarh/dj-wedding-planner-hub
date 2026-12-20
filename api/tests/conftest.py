@@ -119,7 +119,7 @@ def app_env(monkeypatch):
         "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
         "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
-        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
+        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY", "PLACE_SEARCH_PROVIDER", "GOOGLE_MAPS_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -200,7 +200,7 @@ FAKE_GOOGLE_KEY = json.dumps(
         "token_uri": "https://oauth2.googleapis.com/token",
     }
 )
-GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY}
+GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY, "google_maps_key": "test-maps-key"}
 
 
 @pytest.fixture(params=["fake", "google"])
@@ -208,5 +208,14 @@ def translator(request, tmp_path, app_env):
     """Each translator implementation in turn, for the translator contract suite (Spec 4.2).
     The fake is reached the way the app reaches it (the registry, inside a dev app)."""
     from translator_harness import build
+
+    return build(request.param, tmp_path)
+
+
+@pytest.fixture(params=["fake", "google"])
+def place_search(request, tmp_path, app_env):
+    """Each place search implementation in turn, for the place search contract suite (Spec 6.1, #301).
+    The fake is reached the way the app reaches it (the registry, inside a dev app)."""
+    from place_search_harness import build
 
     return build(request.param, tmp_path)
