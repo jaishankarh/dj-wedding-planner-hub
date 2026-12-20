@@ -176,3 +176,14 @@ def build_translator(settings: Settings) -> Translator:
     (kind,) = [k for k in KINDS if k.name == "translation"]
     choice = check_choices(settings, (kind,))["translation"]
     return kind.build[choice](settings)
+
+
+def build_email_senders(settings: Settings) -> dict[str, object | None]:
+    """Only the email senders, checked alone: for the ops function's `send-queue` worker.
+
+    Maps each Sending Account to its sender (None where it can't send here), as `SendingAccount` takes them."""
+    (kind,) = [k for k in KINDS if k.name == "email"]
+    choice = check_choices(settings, (kind,))["email"]
+    wedding = _guarded_email(settings, kind.build[choice](settings))
+    gmail = _gmail_sender(settings)
+    return {"wedding_domain": wedding, "gmail": _guarded_email(settings, gmail) if gmail is not None else None}

@@ -65,11 +65,13 @@ resource "aws_ssm_parameter" "public_bucket" {
   value = var.public_bucket
 }
 
-# With EMAIL_PROVIDER=aws the API refuses to start without it, so it is always written.
+# With EMAIL_PROVIDER=aws the API refuses to start without it, so it is always written. The ops
+# function reads its own copy under ops/ for the Email Queue worker (Spec 4.5).
 resource "aws_ssm_parameter" "email_from_domain" {
-  name  = "${local.prefix}/email-from-domain"
-  type  = "String"
-  value = var.email_from_domain
+  for_each = toset([local.prefix, "${local.prefix}/ops"])
+  name     = "${each.value}/email-from-domain"
+  type     = "String"
+  value    = var.email_from_domain
 }
 
 # The ID Proofs and Health Notes keys (#158): with the AWS storage and sealed data providers

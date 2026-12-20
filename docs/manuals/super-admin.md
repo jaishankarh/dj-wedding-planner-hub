@@ -568,6 +568,21 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *A sign-in code doesn't arrive after a switch*: the account you chose may not be set up to send from this stack. Switch back to the other account, then ask the builder or a Tech Deputy to check the logs ([Reading the logs from your phone](#reading-the-logs-from-your-phone)); the lines name the Sending Account and a code such as `account_not_ready`, never an address.
 - *On staging*: only the family mailbox gets email, and the subject starts with **[TEST]**, whichever account is chosen.
 
+### The daily budget and the email queue
+
+**What it's for:** a Gmail account only lets so many people be emailed in a day. The **daily budget** is the most recipients the app will email through the Gmail account in any 24 hours (the default is 400; you can set 1 to 2000). Every email except a sign-in code is put in the **email queue** and handed over oldest first. On the Gmail account, once the budget is used up, the rest wait and go, in order, as the 24 hours roll on. **Sign-in codes always go at once**, even with the budget used up (they still count toward it). The Wedding domain has **no** daily budget: its emails go out as fast as Amazon SES allows. The queue is checked every 5 minutes.
+
+**When to change it:** set it a little under what your Gmail account really allows (a free Gmail account allows about 500 recipients a day; Google Workspace allows more), so sign-in codes always have room. Lower it if Google starts refusing mail; raise it only if your account allows more. A change applies from the next check.
+
+**Steps:** on **Settings → Email**, under **Daily budget**, type a whole number from 1 to 2000 and tap **Save the daily budget**. The change is in the **Settings history** (who, old and new). Under **Email queue** you see how many emails are waiting, since when, how many will go in the next 24 hours, when the queue is expected to be empty, and how much of the budget the last 24 hours used. These are counts only: never names or addresses.
+
+**If something goes wrong**
+
+- *"The daily budget is a whole number from 1 to 2000."*: nothing was changed; type a whole number in that range.
+- *Emails wait and the "Expected empty" time is far away*: the budget is the limit. Raise it if your Gmail account allows, or switch the Sending Account to the Wedding domain: everything waiting goes out from there, with no budget.
+- *"Google refused the grant, so the queue is held"*: Google no longer lets the app send from the Gmail account. Nothing is lost: waiting emails stay in the queue and go once Gmail is connected again (or switch to the Wedding domain).
+- *The queue isn't emptying and none of this explains it*: ask the builder or a Tech Deputy to follow "The email queue isn't emptying" in the Runbook.
+
 ## Overriding a value (Super Admin Override)
 
 **What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).

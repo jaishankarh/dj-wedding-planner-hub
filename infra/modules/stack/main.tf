@@ -209,6 +209,16 @@ module "backup" {
   reserved_concurrency     = var.backup_reserved_concurrency
 }
 
+# The Email Queue worker: the ops function's `send-queue` command every 5 minutes (Spec 4.5, #189).
+module "email_queue" {
+  source              = "../email_queue"
+  prefix              = local.prefix
+  ops_function_arn    = module.app.ops_function_arn
+  schedule_group      = module.scheduler.schedule_group
+  scheduler_role_name = module.scheduler.role_name
+  scheduler_role_arn  = module.scheduler.role_arn
+}
+
 module "parameters" {
   source               = "../parameters"
   environment          = var.environment

@@ -37,6 +37,10 @@ class ProviderError(RuntimeError):
     """A provider call failed or was given something it can't accept."""
 
 
+class GrantRefused(ProviderError):
+    """The Gmail account's grant was refused by Google: nothing can be sent until it is reconnected."""
+
+
 class ObjectNotFound(ProviderError):
     pass
 
