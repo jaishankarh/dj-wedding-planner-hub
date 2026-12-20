@@ -2,6 +2,7 @@
 the schedule-change flag and the read interface, through the HTTP API against a real PostgreSQL with the fake storage.
 admin-1 and the Super Admin hold Manage Invitations; only the Super Admin holds Delete Ceremony Asset Files."""
 
+import dataclasses
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -473,7 +474,7 @@ def test_the_new_endpoints_are_wedding_level_and_take_no_household_id():
     from wedding_api.ceremony_assets import ceremony_assets_router
     from wedding_api.providers.registry import Providers
 
-    router = ceremony_assets_router(None, Providers(storage=None, email=None, translation=None))
+    router = ceremony_assets_router(None, Providers(**{f.name: None for f in dataclasses.fields(Providers)}))
     paths = {route.path for route in router.routes}
 
     assert {p.removeprefix("/api/ceremonies/{ceremony_id}/assets") for p in paths} >= {

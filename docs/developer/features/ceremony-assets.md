@@ -94,6 +94,7 @@ Logger `wedding_api.ceremony_assets` (lines like `ceremony asset retired asset=â
 - An abandoned upload (tab closed mid-way) stays *uploading* until someone removes it; there is no automatic sweep. Its file, if it arrived, is reachable only at its unguessable address; Remove deletes it.
 - Confirm reads only the first bytes: it proves the type's signature and size, not that the whole file is a valid PDF, image or video.
 - The AWS adapter's presigned POST, the CloudFront behaviour and CORS are covered by #177's provider and OpenTofu tests; the whole browser-to-bucket path on AWS is first seen on staging.
+- **Uploads are blocked on staging and production by the Content Security Policy (open, decision on #120).** The app's policy (`security/headers.json`, #152) has `connect-src 'self'`, and the browser POSTs the file to the public bucket's regional endpoint (stack output `upload_endpoint`), another origin. Dev and Playwright don't see it because the fake's upload route is same-origin. The fix needs a policy change: the host differs per environment and a per-screen widening doesn't apply when the app navigates to the Ceremony screen without a full page load. Until it is decided, uploading on a deployed stack fails with *"The upload didn't finish"* and a `csp_violation` report.
 
 ## External Links
 

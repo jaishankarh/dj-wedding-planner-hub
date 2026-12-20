@@ -2,6 +2,7 @@
 list and remove, through the HTTP API against a real PostgreSQL with the seed wedding and the fake storage.
 admin-1 and the Super Admin hold Manage Invitations; inviter-1 holds Send to Circle; coordinator-1 neither."""
 
+import dataclasses
 import logging
 import uuid
 
@@ -339,7 +340,7 @@ def test_the_endpoints_are_wedding_level_and_take_no_household_id():
     from wedding_api.ceremony_assets import ceremony_assets_router
     from wedding_api.providers.registry import Providers
 
-    router = ceremony_assets_router(None, Providers(storage=None, email=None, translation=None))
+    router = ceremony_assets_router(None, Providers(**{f.name: None for f in dataclasses.fields(Providers)}))
     paths = {route.path for route in router.routes}
 
     assert len(paths) >= 3 and all("/api/ceremonies/{ceremony_id}/assets" in p for p in paths)
