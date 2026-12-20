@@ -5,6 +5,7 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     storage/<bucket>/<key>      stored files (each with .~content-type, and .~purpose when put for one)
     sealed-keys/<purpose>       the fake sealed data's local key per purpose (made on first use)
     outbox/<seq>-<id>.json      one file per email "sent"
+    scheduler/schedules.json    the schedules the fake scheduler holds (Hot Periods)
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
     link-secret                 signs time-limited links (made on first use)
 
@@ -31,15 +32,19 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import (
+    SCHEDULE_EXPRESSION,
+    SCHEDULE_TIMEZONE,
     UPLOAD_FORM_SECONDS,
     ObjectInfo,
     ObjectNotFound,
+    ProviderError,
     SealRefused,
     SentEmail,
     UploadForm,
     check_bucket,
     check_key,
     check_public_asset,
+    check_schedule,
     check_storage_purpose,
     check_stream,
     check_translation,
@@ -284,3 +289,48 @@ class FakeTranslator:
         if not self._log.is_file():
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines() if line]
+
+
+class FakeScheduler:
+    """Records the schedules it would create, in one JSON file under the fake directory.
+
+    `failing = True` makes every call raise `ProviderError`, to try the "not in place" paths."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._file = Path(root) / "scheduler" / "schedules.json"
+        self.failing = False
+
+    def put(self, name, starts_at, ends_at, payload):
+        check_schedule(name, starts_at, ends_at)
+        self._check_working()
+        held = self._read()
+        held[name] = {
+            "expression": SCHEDULE_EXPRESSION,
+            "timezone": SCHEDULE_TIMEZONE,
+            "starts_at": starts_at.isoformat(),
+            "ends_at": ends_at.isoformat(),
+            "payload": payload,
+        }
+        self._write(held)
+
+    def delete(self, name):
+        self._check_working()
+        held = self._read()
+        if held.pop(name, None) is not None:
+            self._write(held)
+
+    def schedules(self) -> dict[str, dict]:
+        return self._read()
+
+    def _check_working(self) -> None:
+        if self.failing:
+            raise ProviderError("the fake scheduler is set to fail")
+
+    def _read(self) -> dict:
+        return json.loads(self._file.read_text()) if self._file.exists() else {}
+
+    def _write(self, held: dict) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        self._file.write_text(json.dumps(held, indent=1, sort_keys=True))

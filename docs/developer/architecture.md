@@ -18,7 +18,7 @@ flowchart LR
     DOCS["Docs site<br/>docs.domain: private S3 + CloudFront,<br/>edge function checks the Docs Pass"]
     API["API Lambda<br/>FastAPI container, one access check<br/>staff sign-in: server-side Sessions, issues the Docs Pass<br/>settings from SSM at cold start"]
     OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person<br/>holds the migrator credential"]
-    JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
+    JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh;<br/>one schedule per Hot Period pings the API"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump, its own image per Release;<br/>also before every production migration"]
     ALR["SNS alerts topic, one per stack<br/>emails the builder + every Tech Deputy"]
@@ -55,6 +55,7 @@ flowchart LR
   OPS -->|migrations| DB
   API --> S3X
   JOBS --> DB
+  JOBS -->|"warm ping every 5 min in a Hot Period"| API
   API --> SES
   JOBS --> SES
   SES --> INB --> DB

@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "scheduler")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
-PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google"}
+PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google", "scheduler": "aws"}
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
@@ -72,6 +72,11 @@ class Settings:
     # project id and the service account's JSON key (`/wedding/<env>/google-translation-key`).
     google_project_id: str | None = None
     google_translation_key: str | None = None
+    # The Hot Periods' warm-ping schedules (Spec 4.5, #185), written to SSM by the stack: the
+    # schedule group, the scheduler role (passed to each schedule) and the API function's ARN.
+    schedule_group: str | None = None
+    scheduler_role_arn: str | None = None
+    warm_ping_target_arn: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -126,6 +131,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         seed_size=seed_size,
         google_project_id=(env.get("GOOGLE_PROJECT_ID") or "").strip() or None,
         google_translation_key=env.get("GOOGLE_TRANSLATION_KEY") or None,
+        schedule_group=env.get("SCHEDULE_GROUP") or None,
+        scheduler_role_arn=env.get("SCHEDULER_ROLE_ARN") or None,
+        warm_ping_target_arn=env.get("WARM_PING_TARGET_ARN") or None,
     )
 
 

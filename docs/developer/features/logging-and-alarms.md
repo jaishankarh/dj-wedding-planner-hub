@@ -84,6 +84,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 ### Request IDs
 
 - **Browser:** `web/src/api.ts` sends a fresh `X-Request-ID` (a UUID from `crypto.randomUUID()`) with every call, overriding any the caller passed, and remembers the last one: `lastRequestId()` (for error reports, #149).
+- **Warm pings are the one call without a `request` line** (`request_ids.QUIET_ROUTES`, `POST /events`): the ping writes its own single `warm ping` line (field `result` only), so a Hot Period costs one log line every 5 minutes ([hot-periods.md](hot-periods.md)).
 - **API:** `RequestIdMiddleware` (`api/src/wedding_api/request_ids.py`) is the outermost middleware. It keeps `X-Request-ID` when it is a UUID (lower-cased), otherwise makes one up, sets it for every line of the call and returns it on **every** response, the cross-origin `403`, `404`s and errors included. The same middleware stamps every response with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` ([security-baseline.md](security-baseline.md#api-headers)). CloudFront forwards the header (the `/api/*` origin request policy sends all viewer headers).
 - **Request line:** one `request` event per call: `method`, `route` (the matched route's template, or `unmatched`), `status`, `duration_ms`. Never the raw path or query string.
 - **Unhandled errors:** an exception nothing else handled is logged as `unhandled error` at `error` level (type and frames only), and answered `500 {"error": "internal"}` with the request ID.

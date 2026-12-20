@@ -275,3 +275,11 @@ Other failures:
 **Fixed (2026-12-20):** tests wait for the request (`await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`) and for a changed field to show its new value before saving, and `web/src/test-setup.ts` raises the async wait to 5 s. Write new tests the same way: never read `calls` straight after a click.
 
 **Fixed again (#141):** `Settings.test.tsx`, `IdProofs.test.tsx`, `Overrides.test.tsx`, `RsvpAccess.test.tsx` and `GuestAges.test.tsx` still did `calls.find(…)` straight after a click ("reads the sent request before the handler ran"); each now wraps it in `await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`.
+
+## A Hot Period says "Schedule not in place"
+
+**Symptom:** a Hot Period is saved but shows *Schedule not in place* with **Retry**, and a `hot period schedule failed` warning (`code scheduler_refused`) is in the API's log.
+
+**Cause:** the scheduler call failed after the row was saved. In dev the cause is the fake scheduler set to `failing`. In staging or production it is almost always IAM: the API role lacks `scheduler:CreateSchedule`/`UpdateSchedule`/`DeleteSchedule` on `schedule/<group>/hot-period-*` or `iam:PassRole` for the scheduler role, or the three SSM parameters (`schedule-group`, `scheduler-role-arn`, `warm-ping-target-arn`) hold the wrong values (the API refuses to start without them, so a wrong value shows as this).
+
+**Fix:** correct it in `infra/modules/app` (never in the console), deploy, then press **Retry**. Steps: [RUNBOOK → Check a Hot Period's warm pings](../RUNBOOK.md#check-a-hot-periods-warm-pings). Design: [hot-periods.md](features/hot-periods.md).
