@@ -65,6 +65,10 @@ locals {
   docs_host = local.site_host == null ? null : "docs.${local.site_host}"
   # Until the domain exists the app answers on its cloudfront.net name.
   app_origin = local.site_host == null ? "https://${module.cdn.domain_name}" : "https://${local.site_host}"
+
+  # Mail goes from <stream>@<domain>. Until the domain exists the API still needs a value to
+  # start; email.invalid is no SES identity, so every send is refused (sign-in codes too).
+  email_from_domain = var.domain == null ? "email.invalid" : var.domain
 }
 
 data "aws_caller_identity" "current" {}
@@ -97,13 +101,14 @@ module "scheduler" {
 }
 
 module "parameters" {
-  source         = "../parameters"
-  environment    = var.environment
-  private_bucket = module.storage.private_bucket
-  public_bucket  = module.storage.public_bucket
-  app_origin     = local.app_origin
-  docs_origin    = module.docs.docs_origin
-  cookie_domain  = var.domain
+  source            = "../parameters"
+  environment       = var.environment
+  private_bucket    = module.storage.private_bucket
+  public_bucket     = module.storage.public_bucket
+  app_origin        = local.app_origin
+  docs_origin       = module.docs.docs_origin
+  cookie_domain     = var.domain
+  email_from_domain = local.email_from_domain
 }
 
 module "app" {

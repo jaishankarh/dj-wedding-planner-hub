@@ -61,6 +61,18 @@ class Origins(unittest.TestCase):
         self.assertEqual(docs["app_origin"], "${local.app_origin}")
         self.assertEqual(parameters["docs_origin"], "${module.docs.docs_origin}")
 
+    def test_email_from_domain_is_always_written(self):
+        # EMAIL_PROVIDER=aws refuses to start without EMAIL_FROM_DOMAIN (providers/registry.py).
+        email = self.parameters["email_from_domain"]
+        self.assertEqual(unquote(email["name"]), "${local.prefix}/email-from-domain")
+        self.assertEqual(unquote(email["type"]), "String")
+        self.assertNotIn("count", email)
+
+    def test_the_stack_sends_from_the_domain_else_a_placeholder(self):
+        self.assertEqual(module_call("parameters")["email_from_domain"], "${local.email_from_domain}")
+        stack = (MODULES / "stack" / "main.tf").read_text()
+        self.assertIn('email_from_domain = var.domain == null ? "email.invalid" : var.domain', stack)
+
     def test_no_secret_is_ever_created(self):
         for name, body in self.parameters.items():
             self.assertNotEqual(unquote(body["type"]), "SecureString", name)

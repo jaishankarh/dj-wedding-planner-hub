@@ -70,7 +70,11 @@ def _config(base_url, environment, release, timeout):
 
 def _health(base_url, environment, release, timeout):
     status, _, body = _get(base_url, "/api/health", timeout)
-    data = _json(body)
+    try:
+        data = _json(body)
+    except _Failure as failure:  # e.g. CloudFront's 502 for a crashed function; health holds no personal data
+        start = " ".join(body.split())[:80]
+        raise _Failure(f"HTTP {status}, {failure}: {start}" if start else f"HTTP {status}, {failure}") from None
     problems = []
     if data.get("database") != "ok":
         problems.append(f"database is {data.get('database', 'not reported')} (HTTP {status})")
