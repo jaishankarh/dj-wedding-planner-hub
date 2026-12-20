@@ -21,8 +21,9 @@ PROVIDER_KINDS = ("storage", "email", "sealed_data")  # see providers/registry.p
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"
+DEV_LINK_HASH_KEY = "dev-only-link-hash-key-not-a-secret"
 DEV_DOCS_ORIGIN = "http://127.0.0.1:8002"  # scripts/dev/docs.sh preview
-MIN_KEY_LENGTH = 32  # code hashing key and Docs Pass signing key, in staging and production
+MIN_KEY_LENGTH = 32  # code hashing, link hashing and Docs Pass signing keys, in staging and production
 
 
 class SettingsError(RuntimeError):
@@ -47,6 +48,8 @@ class Settings:
     # `check_sign_in_secrets` refuses to start staging and production without them.
     code_hash_key: str | None = None
     docs_pass_key: str | None = None  # signs Docs Passes; dev gets an obviously fake one
+    # Hashes Magic Link tokens (Spec 0.2, #155); its own key, never the code hash key.
+    link_hash_key: str | None = None
     super_admin_email: str | None = None  # the Super Admin account, created by `wedding-ops ensure-super-admin`
     super_admin_name: str | None = None
     app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
@@ -102,6 +105,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
         code_hash_key=env.get("CODE_HASH_KEY") or (DEV_CODE_HASH_KEY if app_env == "dev" else None),
         docs_pass_key=env.get("DOCS_PASS_KEY") or (DEV_DOCS_PASS_KEY if app_env == "dev" else None),
+        link_hash_key=env.get("LINK_HASH_KEY") or (DEV_LINK_HASH_KEY if app_env == "dev" else None),
         super_admin_email=env.get("SUPER_ADMIN_EMAIL") or (_dev_super_admin("email") if app_env == "dev" else None),
         super_admin_name=env.get("SUPER_ADMIN_NAME") or (_dev_super_admin("name") if app_env == "dev" else None),
         app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
@@ -129,11 +133,18 @@ def check_sign_in_secrets(settings: Settings) -> None:
     if settings.app_env == "dev":
         return
     problems = []
-    for name, value in (("CODE_HASH_KEY", settings.code_hash_key), ("DOCS_PASS_KEY", settings.docs_pass_key)):
+    keys = (
+        ("CODE_HASH_KEY", settings.code_hash_key),
+        ("DOCS_PASS_KEY", settings.docs_pass_key),
+        ("LINK_HASH_KEY", settings.link_hash_key),
+    )
+    for name, value in keys:
         if not value:
             problems.append(f"{name} is missing")
         elif len(value) < MIN_KEY_LENGTH:
             problems.append(f"{name} is too short (needs at least {MIN_KEY_LENGTH} characters)")
+    if settings.link_hash_key and settings.link_hash_key == settings.code_hash_key:
+        problems.append("LINK_HASH_KEY must not be the same as CODE_HASH_KEY")
     if not settings.app_origin:
         problems.append("APP_ORIGIN is missing")
     elif not settings.app_origin.startswith("https://"):

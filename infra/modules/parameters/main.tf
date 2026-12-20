@@ -123,6 +123,7 @@ output "entered_by_hand" {
     migrator_url      = "${local.prefix}/ops/migrator-database-url"
     docs_pass_key     = "${local.prefix}/docs-pass-key (SecureString, 32+ characters, different in each environment)"
     code_hash_key     = "${local.prefix}/code-hash-key (SecureString, 32+ characters, never reused)"
+    link_hash_key     = "${local.prefix}/link-hash-key (SecureString, 32+ characters, not the code hash key, never changed once links are sent)"
     super_admin       = "${local.prefix}/super-admin-email and super-admin-name, and again under ${local.prefix}/ops/"
     staging_mailboxes = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
   }

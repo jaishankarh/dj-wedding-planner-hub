@@ -34,6 +34,7 @@ From the repo root:
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
+| `uv run --project api wedding-ops issue-link --household <seed key> [--guest <seed key>]` | Dev only: prints a working Magic Link for a seed Household or Guest ([magic-links.md](features/magic-links.md)) |
 | `IMAGE_CHECK_DATABASE_URL=<throwaway db url> api/image-check.sh` | Build the API container image and check it: the ops command migrates and seeds that database, the default command serves `/api/health` (the `api-image` CI job). In a cloud session, pass local base images (see [deploys](features/deploys.md#the-api-image)) |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
 
@@ -162,6 +163,7 @@ Staff sign-in needs more parameters, and the app **refuses to start** in staging
 | Parameter | Value |
 | :-- | :-- |
 | `/wedding/<env>/code-hash-key` | SecureString, at least 32 random characters, never reused: hashes One-Time Codes |
+| `/wedding/<env>/link-hash-key` | SecureString, at least 32 random characters, a different value from the code hash key: hashes Magic Link tokens. Set it once and never change it after invitations go out: a new value breaks every link already sent ([Magic Links](features/magic-links.md)) |
 | `/wedding/<env>/docs-pass-key` | SecureString, at least 32 random characters, a different value: signs Docs Passes |
 | `/wedding/<env>/super-admin-email` and `/wedding/<env>/super-admin-name` | the Super Admin's address and name |
 
