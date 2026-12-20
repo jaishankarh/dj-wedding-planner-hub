@@ -58,8 +58,14 @@ def test_staging_and_production_start_with_aws_providers_by_default_and_have_no_
     providers = app.state.providers
     assert (providers.storage.provider, providers.email.provider, providers.sealed_data.provider) == ("s3", "ses", "kms")
     client = TestClient(app)
-    for path in ("/api/dev/outbox", "/api/dev/outbox.json", "/api/dev/files/private/a.txt?expires=1&signature=x"):
+    for path in (
+        "/api/dev/outbox",
+        "/api/dev/outbox.json",
+        "/api/dev/files/private/a.txt?expires=1&signature=x",
+        "/api/dev/public/ceremony-assets/a/card.png",
+    ):
         assert client.get(path).status_code == 404, path
+    assert client.post("/api/dev/uploads/public", data={"key": "ceremony-assets/a/card.png"}).status_code == 404
 
 
 def test_dev_starts_with_fakes_by_default_and_has_the_dev_routes(app_env, tmp_path):

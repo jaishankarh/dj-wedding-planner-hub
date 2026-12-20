@@ -39,7 +39,7 @@ def _fake_dir(settings: Settings) -> Path:
 def _fake_storage(settings):
     from .fake import FakeStorage
 
-    return FakeStorage(_fake_dir(settings))
+    return FakeStorage(_fake_dir(settings), public_origin=settings.app_origin)
 
 
 def _fake_email(settings):
@@ -51,7 +51,9 @@ def _fake_email(settings):
 def _s3_storage(settings):
     from .aws import build_s3_storage
 
-    return build_s3_storage(settings.private_bucket, settings.public_bucket, settings.id_proofs_key_arn)
+    return build_s3_storage(
+        settings.private_bucket, settings.public_bucket, settings.app_origin, settings.id_proofs_key_arn
+    )
 
 
 def _ses_email(settings):

@@ -41,6 +41,8 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/client-errors"),  # browser error reports from any screen; reads nothing back (#149)
         # Dev-only routes for the fake providers (mounted only when APP_ENV=dev):
         ("GET", "/api/dev/files/{bucket}/{key:path}"),
+        ("POST", "/api/dev/uploads/{bucket}"),  # the fake's direct uploads (a signed, expiring form)
+        ("GET", "/api/dev/public/{key:path}"),  # the fake's public asset addresses
         ("GET", "/api/dev/outbox.json"),
         ("GET", "/api/dev/outbox"),
     }

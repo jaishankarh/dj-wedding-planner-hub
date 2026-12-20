@@ -1,6 +1,7 @@
 """Provider-neutral interfaces (ADR-012). Domain code depends on these, never on an SDK.
 
-- `ObjectStorage`: files in the `private` or `public` bucket.
+- `ObjectStorage`: files in the `private` or `public` bucket, direct browser uploads to the
+  public bucket, and permanent public addresses for the public asset paths (Spec 3.2).
 - `EmailSender`: one email from a named stream, sent from `<stream>@<domain>`.
 - `SealedData`: seal and open bytes for a named purpose (`id_proofs`, `health_notes`),
   each with its own key, the context bound to the sealed bytes (Spec 0.2, #158).
@@ -20,6 +21,12 @@ STREAMS = ("invites", "rsvp", "codes", "updates")
 PURPOSES = ("id_proofs", "health_notes")  # each has its own KMS key (ADR-024)
 STORAGE_PURPOSES = {"id_proofs": ("private",)}  # purpose -> buckets a file may be stored in for it
 
+# Paths of the public bucket served at a permanent public address (CloudFront's
+# `/ceremony-assets/*` behaviour, Spec 3.2). The rest of the bucket is the web app itself:
+# nothing may be uploaded into it directly, and no address is handed out for it.
+PUBLIC_ASSET_PREFIXES = ("ceremony-assets/",)
+UPLOAD_FORM_SECONDS = 300  # a direct upload form works for five minutes
+
 
 class ProviderError(RuntimeError):
     """A provider call failed or was given something it can't accept."""
@@ -31,6 +38,21 @@ class ObjectNotFound(ProviderError):
 
 class SealRefused(ProviderError):
     """Sealed bytes didn't open: another purpose or context, tampered, or never sealed here."""
+
+
+@dataclass(frozen=True)
+class UploadForm:
+    """A browser POSTs `fields` (in this order), then the file as the last field, named `file`, to `url`."""
+
+    url: str
+    fields: dict[str, str]
+    expires_at: int  # epoch seconds
+
+
+@dataclass(frozen=True)
+class ObjectInfo:
+    size: int
+    content_type: str
 
 
 class ObjectStorage(Protocol):
@@ -52,6 +74,29 @@ class ObjectStorage(Protocol):
 
     def link(self, bucket: str, key: str, expires_in: int = 900) -> str:
         """A URL that serves the file for `expires_in` seconds, then stops."""
+        ...
+
+    def upload_form(
+        self, bucket: str, key: str, content_type: str, content_disposition: str, max_size: int, min_size: int = 1
+    ) -> UploadForm:
+        """A form for one browser upload straight to the bucket, for `UPLOAD_FORM_SECONDS`.
+
+        Only this key, exactly this content type and disposition, and a file of `min_size` to
+        `max_size` bytes are accepted. Public asset paths only (`PUBLIC_ASSET_PREFIXES`)."""
+        ...
+
+    def stat(self, bucket: str, key: str) -> ObjectInfo:
+        """Size and content type of a stored file; `ObjectNotFound` if there is none."""
+        ...
+
+    def first_bytes(self, bucket: str, key: str, count: int) -> bytes:
+        """At most the first `count` bytes (content checks without downloading a video)."""
+        ...
+
+    def public_address(self, bucket: str, key: str) -> str:
+        """The permanent address that serves a public asset (no expiry, no signature).
+
+        Public asset paths only; refused for the private bucket."""
         ...
 
 
@@ -107,6 +152,13 @@ def check_key(key: str) -> None:
     parts = key.split("/")
     if not key or key.startswith("/") or any(p in ("", ".", "..") for p in parts):
         raise ProviderError("object keys are relative paths without empty, '.' or '..' segments")
+
+
+def check_public_asset(bucket: str, key: str) -> None:
+    check_bucket(bucket)
+    check_key(key)
+    if bucket != "public" or not key.startswith(PUBLIC_ASSET_PREFIXES):
+        raise ProviderError("only public asset paths have uploads and public addresses")
 
 
 def check_stream(stream: str) -> None:

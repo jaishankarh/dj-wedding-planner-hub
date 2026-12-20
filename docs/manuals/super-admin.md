@@ -137,6 +137,10 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *No confirmation email arrived*: check spam, then ask a Tech Deputy to check `ALERT_EMAILS` holds your address and redeploy.
 - *Someone new becomes a Tech Deputy*: add their address to `ALERT_EMAILS` (GitHub → Settings → Secrets and variables → Actions → Variables), then deploy; they confirm the email AWS sends them.
 
+## The app's address
+
+The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding.com. Staging, with test data only, is at https://staging.thedjwedding.com. The domain is renewed at GoDaddy: auto-renew is on, and the family mailbox stays as its contact.
+
 ## Trying a branch from your phone
 
 **What it's for:** seeing a change on a real phone before it goes anywhere near the real site. **Deploy branch to staging** puts one branch on staging (`staging.<domain>`), with the invented seed wedding put back fresh. Nothing real is ever on staging.

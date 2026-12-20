@@ -91,7 +91,7 @@ class ModulesServeThePolicyFile(unittest.TestCase):
             self.assertNotRegex(text, r"default-src|script-src")
 
     def test_every_behaviour_uses_a_response_headers_policy(self):
-        self.assertEqual(len(re.findall(r"response_headers_policy_id", CDN)), 2)  # the app and /api/*
+        self.assertEqual(len(re.findall(r"response_headers_policy_id", CDN)), 3)  # the app, /api/* and the asset behaviour (its own noindex + sandbox policy, #177)
         self.assertEqual(len(re.findall(r"response_headers_policy_id", DOCS)), 1)
 
     def test_the_header_string_the_hcl_builds_matches_the_one_the_web_app_serves(self):

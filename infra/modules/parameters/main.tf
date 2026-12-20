@@ -44,7 +44,7 @@ variable "docs_origin" {
 }
 
 variable "cookie_domain" {
-  description = "The wedding domain, so the Docs Pass cookie reaches the docs host; null until it exists."
+  description = "This environment's site host (<domain>, staging.<domain>), so the Docs Pass cookie reaches its docs host and never the other environment's; null without a domain."
   type        = string
   default     = null
 }
@@ -139,4 +139,12 @@ output "entered_by_hand" {
     backup_url        = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
     staging_mailboxes = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
   }
+}
+
+output "cookie_domain" {
+  value = var.cookie_domain
+}
+
+output "email_from_domain" {
+  value = var.email_from_domain
 }

@@ -9,9 +9,22 @@ from __future__ import annotations
 
 import base64
 import json
+import time
+from urllib.parse import quote
 
+from .. import logs
 from . import (
-    ObjectNotFound, ProviderError, SealRefused, SentEmail, check_bucket, check_key, check_storage_purpose,
+    UPLOAD_FORM_SECONDS,
+    ObjectInfo,
+    ObjectNotFound,
+    ProviderError,
+    SealRefused,
+    SentEmail,
+    UploadForm,
+    check_bucket,
+    check_key,
+    check_public_asset,
+    check_storage_purpose,
     check_stream,
 )
 from . import sealed_format
@@ -22,9 +35,12 @@ REGION = "ap-south-1"
 class S3Storage:
     provider = "s3"
 
-    def __init__(self, client, bucket_names: dict[str, str], id_proofs_key_arn: str | None = None):
+    def __init__(
+        self, client, bucket_names: dict[str, str], public_origin: str | None = None, id_proofs_key_arn: str | None = None
+    ):
         self._s3 = client
         self._names = bucket_names
+        self._public_origin = (public_origin or "").rstrip("/")
         self._purpose_keys = {"id_proofs": id_proofs_key_arn}
 
     def _name(self, bucket, key) -> str:
@@ -67,6 +83,58 @@ class S3Storage:
         return self._s3.generate_presigned_url(
             "get_object", Params={"Bucket": self._name(bucket, key), "Key": key}, ExpiresIn=int(expires_in)
         )
+
+
+    def upload_form(self, bucket, key, content_type, content_disposition, max_size, min_size=1):
+        check_public_asset(bucket, key)
+        name = self._name(bucket, key)
+        fields = {"Content-Type": content_type, "Content-Disposition": content_disposition}
+        post = self._s3.generate_presigned_post(
+            name,
+            key,
+            Fields=fields,
+            Conditions=[
+                {"Content-Type": content_type},
+                {"Content-Disposition": content_disposition},
+                ["content-length-range", int(min_size), int(max_size)],
+            ],
+            ExpiresIn=UPLOAD_FORM_SECONDS,
+        )
+        # The regional endpoint, not the global one: a new bucket's global name can answer
+        # with a redirect, which a browser's cross-origin POST won't follow.
+        region = self._s3.meta.region_name or REGION
+        logs.event("storage upload form", outcome="issued")
+        return UploadForm(
+            url=f"https://{name}.s3.{region}.amazonaws.com/",
+            fields={"key": key, **post["fields"]},
+            expires_at=int(time.time()) + UPLOAD_FORM_SECONDS,
+        )
+
+    def stat(self, bucket, key):
+        try:
+            head = self._s3.head_object(Bucket=self._name(bucket, key), Key=key)
+        except self._s3.exceptions.ClientError as error:
+            if _missing(error):
+                raise ObjectNotFound(f"{bucket} object") from None
+            raise
+        return ObjectInfo(int(head["ContentLength"]), head.get("ContentType") or "application/octet-stream")
+
+    def first_bytes(self, bucket, key, count):
+        name = self._name(bucket, key)
+        if self.stat(bucket, key).size == 0:  # a range on an empty object is an error in S3
+            return b""
+        response = self._s3.get_object(Bucket=name, Key=key, Range=f"bytes=0-{int(count) - 1}")
+        return response["Body"].read()
+
+    def public_address(self, bucket, key):
+        check_public_asset(bucket, key)
+        if not self._public_origin:
+            raise ProviderError("no public origin configured (APP_ORIGIN)")
+        return f"{self._public_origin}/{quote(key)}"
+
+
+def _missing(error) -> bool:
+    return error.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound")
 
 
 class SesEmailSender:
@@ -125,11 +193,16 @@ class KmsSealedData:
         return key_arn
 
 
-def build_s3_storage(private_bucket: str, public_bucket: str, id_proofs_key_arn: str | None = None) -> S3Storage:
+def build_s3_storage(
+    private_bucket: str, public_bucket: str, public_origin: str | None = None, id_proofs_key_arn: str | None = None
+) -> S3Storage:
     import boto3
 
     return S3Storage(
-        boto3.client("s3", region_name=REGION), {"private": private_bucket, "public": public_bucket}, id_proofs_key_arn
+        boto3.client("s3", region_name=REGION),
+        {"private": private_bucket, "public": public_bucket},
+        public_origin,
+        id_proofs_key_arn,
     )
 
 

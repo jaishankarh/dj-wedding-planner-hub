@@ -315,6 +315,9 @@ jobs:
           STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
           # The alerts topic's recipients, so the plan doesn't show the subscriptions as removed.
           TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
+          # The same domain the deploys pass (#225), so the plan shows what they would apply.
+          TF_VAR_domain: ${{ vars.WEDDING_DOMAIN }}
+          TF_VAR_zone_id: ${{ vars.WEDDING_ZONE_ID }}
         run: |
           {
             echo "<!-- tofu-plan -->"

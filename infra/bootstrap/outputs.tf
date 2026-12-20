@@ -45,3 +45,21 @@ output "trusted_workflows" {
     logs_production   = [local.sub_read_logs]
   }
 }
+
+output "wedding_zone_id" {
+  description = "Route 53 zone of the wedding domain: the WEDDING_ZONE_ID repository variable."
+  value       = aws_route53_zone.wedding.zone_id
+}
+
+output "nameservers" {
+  description = "The four nameservers to enter at GoDaddy (RUNBOOK, Move the domain's DNS to Route 53)."
+  value       = aws_route53_zone.wedding.name_servers
+}
+
+output "ses_identity" {
+  description = "The SES identity mail is sent from (both stacks), and its MAIL FROM domain."
+  value = {
+    domain    = aws_sesv2_email_identity.wedding.email_identity
+    mail_from = aws_sesv2_email_identity_mail_from_attributes.wedding.mail_from_domain
+  }
+}
