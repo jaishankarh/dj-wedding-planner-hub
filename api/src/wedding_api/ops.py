@@ -11,7 +11,9 @@ the API function doesn't).
                                  Super Admin with another email exists
     wedding-ops reset-and-seed   drop and recreate schema public, migrate, seed;
                                  refuses unless APP_ENV and the environment marker
-                                 both say dev or staging (and agree)
+                                 both say dev or staging (and agree); a brand-new
+                                 database (nothing in public, so no marker) is set
+                                 up instead, in dev or staging only
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
@@ -51,6 +53,18 @@ def migrate(engine: sa.Engine, app_env: str, settings: Settings | None = None) -
         after = current_revision(conn)
     result = "up-to-date" if after == before else "upgraded"
     return {"command": "migrate", "result": result, "from": before, "to": after}
+
+
+def _schema_is_empty(conn: sa.Connection) -> bool:
+    """No table, view, sequence, function or type of its own in `public`."""
+    return not conn.execute(
+        sa.text(
+            "SELECT EXISTS (SELECT 1 FROM pg_class WHERE relnamespace = 'public'::regnamespace)"
+            " OR EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace)"
+            " OR EXISTS (SELECT 1 FROM pg_type t WHERE typnamespace = 'public'::regnamespace"
+            "            AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.reltype = t.oid))"
+        )
+    ).scalar()
 
 
 def _marker(conn: sa.Connection, lock: bool = False) -> str | None:
@@ -115,11 +129,16 @@ def reset_and_seed(engine: sa.Engine, app_env: str, settings: Settings | None = 
     ctx = prepare(settings or load_settings(), app_env)  # before the drop: a bad config wipes nothing
     with engine.begin() as conn:
         marker = _marker(conn, lock=True)
-        if marker not in RESETTABLE or marker != app_env:
+        # A brand-new database (the first staging deploy) has nothing in `public` and so no
+        # marker yet: nothing can be lost, so it is set up instead of dropped. Anything else
+        # without the marker is refused.
+        brand_new = marker is None and _schema_is_empty(conn)
+        if not brand_new and (marker not in RESETTABLE or marker != app_env):
             raise Refused(f"the environment marker says {marker or 'nothing'}; APP_ENV is {app_env}")
-        conn.execute(sa.text("DROP SCHEMA public CASCADE"))
-        conn.execute(sa.text("CREATE SCHEMA public"))
-        conn.execute(sa.text("GRANT USAGE ON SCHEMA public TO PUBLIC"))
+        if not brand_new:
+            conn.execute(sa.text("DROP SCHEMA public CASCADE"))
+            conn.execute(sa.text("CREATE SCHEMA public"))
+            conn.execute(sa.text("GRANT USAGE ON SCHEMA public TO PUBLIC"))
     migrated = migrate(engine, app_env)
     with engine.begin() as conn:
         _seed(conn, ctx)

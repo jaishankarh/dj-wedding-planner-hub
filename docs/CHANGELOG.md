@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed: the first staging deploy on a new Supabase project failed at `reset-and-seed` ("the environment marker says nothing; APP_ENV is staging"); `reset-and-seed` now sets up a brand-new database (no marker, empty `public`) in dev and staging, still refusing an unmarked database that holds anything and never touching production. Docs: dev environment, troubleshooting.
 - Fixed: the first staging deploy failed at `apply-infra` on `ReservedConcurrentExecutions` (a new account's Lambda quota of 10 allows no reservation); staging now reserves no Lambda concurrency, production keeps 20 / 2 and needs the quota increase first. Docs: infrastructure, troubleshooting.
 - Fixed: the staging docs job ran alongside the first staging deploy and failed with `ParameterNotFound` before the stack existed; Deploy to staging's `publish-docs-staging` now waits for the deploy job (still publishing whatever its result), and `publish.sh` names a parameter it can't read. Docs: troubleshooting, docs-site.
 - Fixed: every AWS sign-in was refused (Spec 0.1, #80). GitHub's OIDC subject names the owner and repository with their ids (`repo:<owner>@<id>/<repo>@<id>:…`), found with the new Show the OIDC subject step; the bootstrap roles now trust that form (`github_owner_id`, `github_repository_id`), the workflows' expected subject matches it, and the step explains the case. Needs the bootstrap re-applied. Docs: troubleshooting, RUNBOOK (Fix the AWS sign-in), getting-started.
