@@ -9,6 +9,8 @@ moto (ECR) and botocore's Stubber (Lambda). No AWS credential anywhere.
 
 import io
 import json
+import re
+import uuid
 from pathlib import Path
 
 import pytest
@@ -146,9 +148,23 @@ def summary(calls, tmp_path):
         elif call[0] == "put":
             if not lines or lines[-1] != "put web files":
                 lines.append("put web files")
+        elif call[0] == "invoke":  # the run's request ID is fresh each run
+            lines.append(f"invoke {call[1]} " + re.sub(r'"request_id": "[0-9a-f-]{36}"', '"request_id": <run>', call[2]))
         else:
             lines.append(" ".join(str(part) for part in call))
     return lines
+
+
+def test_every_ops_invocation_carries_the_runs_request_id_which_the_run_prints(tmp_path):
+    code, out, cloud, _ = run(tmp_path, a_plan("staging"))
+
+    assert code == 0, out
+    payloads = [json.loads(c[2]) for c in cloud.calls if c[0] == "invoke"]
+    ids = {p["request_id"] for p in payloads}
+    assert len(payloads) == 2 and len(ids) == 1
+    [request_id] = ids
+    assert str(uuid.UUID(request_id)) == request_id
+    assert f"request ID {request_id}" in out
 
 
 IMAGE = f"{REGISTRY}/wedding-staging-app:{COMMIT}"
@@ -180,8 +196,8 @@ def test_a_staging_deploy_runs_every_step_in_order_against_the_right_resources(t
         # reset-and-seed: the ops function runs the new code first
         "tofu -chdir=<tmp>/infra/staging output -json",
         f"set_function_image wedding-staging-ops {IMAGE} {COMMIT}",
-        'invoke wedding-staging-ops {"command": "reset-and-seed"}',
-        'invoke wedding-staging-ops {"command": "ensure-super-admin"}',
+        'invoke wedding-staging-ops {"command": "reset-and-seed", "request_id": <run>}',
+        'invoke wedding-staging-ops {"command": "ensure-super-admin", "request_id": <run>}',
         # switch-api, and the backup function with it
         f"set_function_image wedding-staging-api {IMAGE} {COMMIT}",
         f"set_function_image wedding-staging-backup {BACKUP_IMAGE} {COMMIT}",
@@ -215,8 +231,8 @@ def test_a_production_deploy_migrates_and_reuses_an_existing_image_without_build
     ) in lines
     invokes = [line for line in lines if line.startswith("invoke")]
     assert invokes == [
-        'invoke wedding-production-ops {"command": "migrate"}',
-        'invoke wedding-production-ops {"command": "ensure-super-admin"}',
+        'invoke wedding-production-ops {"command": "migrate", "request_id": <run>}',
+        'invoke wedding-production-ops {"command": "ensure-super-admin", "request_id": <run>}',
     ]
     assert cloud.functions["wedding-production-api"] == {"image": image, "release": COMMIT}
 
@@ -585,7 +601,7 @@ def test_production_backs_up_with_the_releases_backup_code_right_before_migratin
     lines = summary(cloud.calls, tmp_path)
     backup_switch = lines.index(f"set_function_image wedding-production-backup {PROD_BACKUP_IMAGE} {COMMIT}")
     backup_invoke = lines.index("invoke wedding-production-backup {}")
-    migrate = lines.index('invoke wedding-production-ops {"command": "migrate"}')
+    migrate = lines.index('invoke wedding-production-ops {"command": "migrate", "request_id": <run>}')
     assert backup_switch < backup_invoke < migrate
     assert f"backup: {BACKUP_KEY}" in out
     assert key_file.read_text() == f"{BACKUP_KEY}\n"

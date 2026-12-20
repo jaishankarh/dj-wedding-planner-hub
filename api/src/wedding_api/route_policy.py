@@ -11,7 +11,8 @@ A staff route says what it needs with a dependency:
 body that names no data when the person lacks the Permission; each refusal is logged with the User
 id, the Permission and the route template only. A route that deliberately needs no Permission is
 listed below by method and path: `PUBLIC` (no sign-in), `MAGIC_LINK` (a Guest's link, Spec 0.2) or
-`SIGNED_IN_ONLY` (any signed-in person, about themselves only). The fourth list, `SUPER_ADMIN_ONLY`,
+`SIGNED_IN_ONLY` (any signed-in person, about themselves only). A `MAGIC_LINK` route must take
+`magic_links.link_scope`, and a route taking it must be listed there. The fourth list, `SUPER_ADMIN_ONLY`,
 is the one place access is decided by who you are rather than a Permission: Super Admin Override
 is not a Permission (ADR-001, ADR-022), so its routes use `require_super_admin()` and must be listed
 there too (ADR-022, 2026-12-20 amendment). `undeclared_routes(app)` is what the route-inventory test
@@ -20,16 +21,15 @@ runs: it must return nothing.
 
 from __future__ import annotations
 
-import logging
 import uuid
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from . import logs
 from .auth import COOKIE, NotSignedIn
 from .permissions import SUPER_ADMIN
 
-log = logging.getLogger("wedding_api.access")
 
 FORBIDDEN_BODY = {"error": "forbidden", "message": "You don't have permission to do this."}
 
@@ -40,6 +40,7 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/code"),
         ("POST", "/api/auth/verify"),
         ("GET", "/api/auth/docs-pass"),  # reads the session itself and redirects to sign-in
+        ("POST", "/api/client-errors"),  # browser error reports from any screen; reads nothing back (#149)
         # The Guest text bundle (Spec 4.2): catalogue text only, which holds no Guest data by construction.
         ("GET", "/api/translations/{language}"),
         # Dev-only routes for the fake providers (mounted only when APP_ENV=dev):
@@ -50,7 +51,13 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/dev/outbox"),
     }
 )
-MAGIC_LINK: frozenset[tuple[str, str]] = frozenset()
+# Routes reached with a Magic Link (Spec 0.2, #155). Each must take `magic_links.link_scope` and
+# have an entry in the cross-Household test catalogue (api/tests/cross_household.py).
+MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", "/api/link"),
+    }
+)
 SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/auth/me"),
@@ -99,7 +106,7 @@ def signed_in_user(request: Request):
 def refuse(request: Request, user, permission: str) -> JSONResponse:
     """The one 403: logs the User id, the Permission and the route template, and answers with the fixed body."""
     route = request.scope.get("route")
-    log.warning("permission refused user=%s permission=%s route=%s", user.id, permission, getattr(route, "path", "unknown"))
+    logs.event("permission refused", level="warning", user=user.id, permission=permission, route=getattr(route, "path", "unmatched"))
     return JSONResponse(FORBIDDEN_BODY, status_code=403)
 
 
@@ -178,6 +185,20 @@ def _declares_permission(dependant) -> bool:
     )
 
 
+def _takes_link_scope(dependant) -> bool:
+    return any(getattr(dep.call, "is_link_scope", False) or _takes_link_scope(dep) for dep in dependant.dependencies)
+
+
+def magic_link_routes(app: FastAPI) -> list[tuple[str, str]]:
+    """(METHOD, path) of every route that takes `magic_links.link_scope`."""
+    found = []
+    for route in _flat_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is not None and _takes_link_scope(dependant):
+            found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
+    return found
+
+
 def _uses_super_admin_check(dependant) -> bool:
     return any(getattr(dep.call, "super_admin_only", False) or _uses_super_admin_check(dep) for dep in dependant.dependencies)
 
@@ -204,13 +225,19 @@ def undeclared_routes(app: FastAPI) -> list[str]:
             missing.append(f"{type(route).__name__} {getattr(route, 'path', '?')}")
             continue
         boss_only = _uses_super_admin_check(dependant)
-        if _declares_permission(dependant) and not boss_only:
+        takes_link = _takes_link_scope(dependant)
+        if _declares_permission(dependant) and not boss_only and not takes_link:
             continue
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
             key = (method, route.path)
-            if boss_only or key in SUPER_ADMIN_ONLY:
+            # A Magic Link route is scoped by its link in one place: the dependency (Spec 0.2, #155).
+            if key in MAGIC_LINK and not takes_link:
+                missing.append(f"{method} {route.path}: a Magic Link route must take link_scope")
+            elif takes_link and key not in MAGIC_LINK:
+                missing.append(f"{method} {route.path}: takes link_scope but isn't in MAGIC_LINK")
+            elif boss_only or key in SUPER_ADMIN_ONLY:
                 if not (boss_only and key in SUPER_ADMIN_ONLY):
                     missing.append(f"{method} {route.path}")
-            elif key not in listed:
+            elif not _declares_permission(dependant) and key not in listed:
                 missing.append(f"{method} {route.path}")
     return missing

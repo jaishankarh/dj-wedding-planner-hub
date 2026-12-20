@@ -13,16 +13,15 @@
 
 from __future__ import annotations
 
-import logging
 from html import escape
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
+from . import logs
 from .providers import ObjectNotFound, ProviderError, check_public_asset
 from .providers.registry import Providers
 
-log = logging.getLogger("wedding_api.storage")
 
 # What CloudFront adds to every asset it serves (infra/modules/cdn, the asset behaviour).
 ASSET_HEADERS = {
@@ -60,10 +59,10 @@ def dev_router(providers: Providers) -> APIRouter:
             fields = {name: value for name, value in form.items() if isinstance(value, str)}
             why = storage.accept_upload(bucket, fields, data)
             if why is None:
-                log.info("storage upload bucket=%s outcome=stored", bucket)
+                logs.event("storage upload", outcome="stored")
                 return Response(status_code=204)
             status = 400 if why == "file size out of range" else 403
-            log.info("storage upload bucket=%s outcome=refused status=%s", bucket, status)
+            logs.event("storage upload", outcome="refused", status=status)
             return Response(why, status_code=status, media_type="text/plain")
 
         @router.get("/public/{key:path}")

@@ -5,7 +5,7 @@ description = "Tooling for the docs site (ADR-026): MkDocs Material builds and t
 requires-python = ">=3.12"
 dependencies = [
   "mkdocs==1.6.1",
-  "mkdocs-material==9.6.14",
+  "mkdocs-material==9.8.2",
 ]
 
 [dependency-groups]

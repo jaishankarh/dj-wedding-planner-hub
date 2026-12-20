@@ -1,7 +1,7 @@
 """Keeping Ceremony Assets right (Spec 3.2, #179).
 
-Revision ID: 0016
-Revises: 0015
+Revision ID: 0018
+Revises: 0017
 
 Additive only (new nullable or defaulted columns and one partial unique index), so the previous API version
 still works: it neither reads nor writes them. `language` is `en`, `kn`, `ta` or `hi`; NULL means any language.
@@ -13,8 +13,8 @@ records that the file was removed for good (a deleted asset is also retired and 
 
 from alembic import op
 
-revision = "0016"
-down_revision = "0015"
+revision = "0018"
+down_revision = "0017"
 branch_labels = None
 depends_on = None
 

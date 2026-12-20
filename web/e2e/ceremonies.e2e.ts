@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn, signInAsSeed } from "./helpers";
 
 // Spec 3.1 (#181). admin-2 holds Manage Setup in the seed; coordinator-1 does not.

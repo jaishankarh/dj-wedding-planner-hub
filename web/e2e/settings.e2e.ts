@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signIn, signInAsSeed } from "./helpers";
 
 test("the Super Admin changes the Household Size Cap, sees it in the history, and staff see the new number", async ({ page, browser }) => {

@@ -17,7 +17,7 @@ scripts/dev/setup.sh
 
 It installs PostgreSQL 16, uv, the API's Python dependencies, the docs site tooling (`docs-site/`, pinned MkDocs Material from PyPI), the web app's Node dependencies (`web/`) and Playwright with Chromium, and is cached between sessions. If Playwright's download host is blocked by the environment's network settings, it warns and carries on; Playwright then uses an installed Chrome or Chromium (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Allow `cdn.playwright.dev` to get Playwright's own Chromium.
 
-Each session then starts itself: the SessionStart hook in `.claude/settings.json` runs `scripts/dev/session-start.sh`, which starts Postgres, creates the `wedding_dev` database, migrates (writing the Environment Marker `dev`) and seeds. Running it again does nothing extra.
+Each session then starts itself: the SessionStart hook in `.claude/settings.json` runs `scripts/dev/session-start.sh`, which starts Postgres, creates the `wedding_dev` database and the two database roles in it (`api/sql/database-roles.sql`), migrates as `wedding_migrator` (writing the Environment Marker `dev`) and seeds. The API and the API tests connect as `wedding_app`, which can read and write rows but never change the schema, as in staging and production ([security baseline](features/security-baseline.md#least-privilege)). Running it again does nothing extra.
 
 ## Commands
 
@@ -28,11 +28,13 @@ From the repo root:
 | `scripts/dev/test-all.sh` | Every test CI runs (starts Postgres if needed): API, backup job, infrastructure checks, the strict docs builds, and the web app's type-check, lint, unit and Playwright tests |
 | `scripts/dev/run.sh` | The API and web app together against the seed data: open `http://127.0.0.1:5173`; the API is under `/api` |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | 390 px phone screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`); `--base-url` photographs a deployed stack (signed-out routes only) |
+| `scripts/dev/scan.sh install\|dependency\|image\|secret` | The `dependency-scan`, `image-scan` and `secret-scan` checks locally: builds the pinned Trivy and gitleaks (`install`, needs Go; minutes the first time), then scans lock files, the API image (needs Docker) or the git history; reports in `.dev/scans` ([security baseline](features/security-baseline.md#scans)) |
 | `scripts/dev/docs.sh preview` | Build the docs site and serve it at `http://127.0.0.1:8002` (manuals at `/manuals/`); `docs.sh build` only builds. See [features/docs-site.md](features/docs-site.md) |
 | `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
+| `uv run --project api wedding-ops issue-link --household <seed key> [--guest <seed key>]` | Dev only: prints a working Magic Link for a seed Household or Guest ([magic-links.md](features/magic-links.md)) |
 | `IMAGE_CHECK_DATABASE_URL=<throwaway db url> api/image-check.sh` | Build the API container image and check it: the ops command migrates and seeds that database, the default command serves `/api/health` (the `api-image` CI job). In a cloud session, pass local base images (see [deploys](features/deploys.md#the-api-image)) |
 | `python3 ops/db-backup/restore.py list\|needs\|restore\|drill --environment <env>` and `bash ops/db-backup/drill.sh staging\|production` | The restore tool and the Restore Drill, run in AWS CloudShell (Mumbai) with your own login, never in a session (no AWS credentials here); the target comes from `TARGET_DATABASE_URL`. See [backups](features/backups.md#the-restore-tool-opsdb-backuprestorepy-123) and the RUNBOOK |
 | `uv run --project api wedding-deploy-plan [facts.json]` | The Deploy Plan: request and facts in as JSON, go or stop with steps out ([deploys](features/deploys.md)) |
@@ -140,20 +142,14 @@ One project per environment, both in **South Asia (Mumbai)**; production in **it
 
 1. **New project** (`wedding-staging` or `wedding-production`), region Mumbai, a generated database password kept in a password manager.
 2. **Turn off the Data API** (Project Settings → Data API). The app talks plain Postgres only; nothing in `public` may be reachable over Supabase's REST API.
-3. In the **SQL editor**, create the two login roles with two new passwords of letters and digits only (symbols break URLs), then clear the editor without saving:
+3. In the **SQL editor**, create the two roles with the repository's roles script, the same one dev and CI run: open [`api/sql/database-roles.sql`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/api/sql/database-roles.sql) on GitHub, copy it whole (the "Copy raw file" button), paste it and **Run**. It is safe to run again. Then give each role a new password of letters and digits only (symbols break URLs), run, and clear the editor without saving:
 
     ```sql
-    CREATE ROLE wedding_migrator LOGIN PASSWORD '<migrator password>';
-    CREATE ROLE wedding_app LOGIN PASSWORD '<app password>';
-    GRANT wedding_migrator TO postgres;
-    GRANT CREATE ON DATABASE postgres TO wedding_migrator;
-    ALTER SCHEMA public OWNER TO wedding_migrator;
-    GRANT USAGE ON SCHEMA public TO wedding_app;
-    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wedding_app;
-    ALTER DEFAULT PRIVILEGES FOR ROLE wedding_migrator GRANT USAGE, SELECT ON SEQUENCES TO wedding_app;
+    ALTER ROLE wedding_migrator PASSWORD '<migrator password>';
+    ALTER ROLE wedding_app PASSWORD '<app password>';
     ```
 
-    Why this shape: the migrator owns `public`, so it can migrate and, in staging only, `reset-and-seed` (which drops and recreates the schema, then grants `USAGE` to everyone). The default privileges are not tied to the schema, so they survive that reset: every table the migrator creates is readable and writable by the app, which can't change the schema.
+    Why this shape: the migrator owns `public`, so it can migrate and, in staging only, `reset-and-seed` (which drops and recreates the schema, then grants `USAGE` to everyone). The app gets rows only through the migrator's default privileges, which are not tied to the schema, so they survive that reset: every table the migrator creates is readable and writable by the app, which can't create, alter, drop or truncate. The API **refuses to start** in staging and production if its URL's role could change the schema ([troubleshooting](troubleshooting.md#api-refuses-to-start-its-database-role-can-change-the-schema)). Details: [security baseline](features/security-baseline.md#least-privilege).
 4. **The backup role** (Spec 0.3, #124): a read-only login the hourly backup connects as, so a backup can never change or drop data. In the SQL editor, with a third password of letters and digits:
 
     ```sql
@@ -189,10 +185,11 @@ Staff sign-in needs more parameters, and the app **refuses to start** in staging
 | Parameter | Value |
 | :-- | :-- |
 | `/wedding/<env>/code-hash-key` | SecureString, at least 32 random characters, never reused: hashes One-Time Codes |
+| `/wedding/<env>/link-hash-key` | SecureString, at least 32 random characters, a different value from the code hash key: hashes Magic Link tokens. Set it once and never change it after invitations go out: a new value breaks every link already sent ([Magic Links](features/magic-links.md)) |
 | `/wedding/<env>/docs-pass-key` | SecureString, at least 32 random characters, a different value: signs Docs Passes |
 | `/wedding/<env>/super-admin-email` and `/wedding/<env>/super-admin-name` | the Super Admin's address and name |
 
-**Written by the stack, never by hand:** `/wedding/<env>/email-from-domain` (the wedding domain; the placeholder `email.invalid` until `WEDDING_DOMAIN` is set, so the API starts but SES refuses every send, sign-in codes included), `/wedding/<env>/app-origin` (the public origin, so the cross-origin check compares against it, not the function's Host: `https://staging.<domain>` or `https://<domain>`, and the `cloudfront.net` address until the domain is set) and `/wedding/<env>/docs-origin` (`https://docs.<site host>`, the placeholder `https://docs.invalid` until the domain is set). If either was created by hand before the stack's first apply, delete it in Parameter Store, or the apply fails with `ParameterAlreadyExists`.
+**Written by the stack, never by hand:** `/wedding/<env>/email-from-domain` (the wedding domain; the placeholder `email.invalid` until `WEDDING_DOMAIN` is set, so the API starts but SES refuses every send, sign-in codes included), `/wedding/<env>/app-origin` (the public origin, so the cross-origin check compares against it, not the function's Host: `https://staging.<domain>` or `https://<domain>`, and the `cloudfront.net` address until the domain is set) and `/wedding/<env>/docs-origin` (`https://docs.<site host>`, the placeholder `https://docs.invalid` until the domain is set), and `/wedding/<env>/id-proofs-key-arn` and `/wedding/<env>/health-notes-key-arn` (the ID Proofs and Health Notes KMS keys, [security baseline](features/security-baseline.md#keys)). If any was created by hand before the stack's first apply, delete it in Parameter Store, or the apply fails with `ParameterAlreadyExists`.
 
 **Staging only:** `/wedding/staging/email-allow-list` (the mailboxes staging may email, comma-separated, e.g. the family mailbox) and `/wedding/staging/family-mailbox` (the one real inbox every staging seed address is a `+tag` of). The API **refuses to start in staging** without `email-allow-list`; staging sends to those mailboxes (any `+tag`) and refuses everyone else, with `[TEST]` on every subject ([staging-safety.md](features/staging-safety.md)). Enter both again under `/wedding/staging/ops/` for the ops function (the seed reads them). Production has no allow-list.
 
@@ -202,6 +199,16 @@ The docs site's Docs Pass needs `/wedding/<env>/docs-pass-key` (SecureString, at
 
 The migrator and backup URLs sit one level down on purpose: the API reads only `/wedding/<env>/` (not its `ops/` or `backup/` children), and its IAM role is explicitly denied both paths, so the API can never hold either credential; the ops role is denied `backup/` too. Never paste either value into chat, an issue or the repo. The production prefix is `production`, not `prod` (the code and the bootstrap guards say `production`; ADR-020's wording is the outlier).
 
+### Alert recipients
+
+The Error Alarms (see [logging and alarms](features/logging-and-alarms.md#error-alarms)) and the backup alarms share one alerts topic per Environment, which emails whoever is in the **`ALERT_EMAILS` repository variable** (GitHub → Settings → Secrets and variables → Actions → **Variables**; it keeps addresses out of the repo's files. It is a variable, not a secret, because the deploy workflows may not use `secrets.`: `test_deploy_*_workflow.py` pins that. Anyone who can read the repository's settings can see it). Do this once, after the stacks exist:
+
+1. Add `ALERT_EMAILS`: your address and each Tech Deputy's, separated by commas (`a@x.org,b@y.org`). It is one variable for both Environments, so staging's alarms reach the same people (staging holds seed data only, so the emails carry nothing private).
+2. Deploy: push to `main` (staging) or run **Deploy production**. The deploy runner's `apply-infra` step creates one SNS email subscription per address and prints a warning when the variable is empty.
+3. Each person opens "AWS Notification - Subscription Confirmation" (from `no-reply@sns.amazonaws.com`, check spam) and taps **Confirm subscription**. Check AWS → SNS → Topics → `wedding-<env>-alerts` → Subscriptions: every address *Confirmed*.
+4. Test staging's alarm with the steps in [RUNBOOK → Error Alarms](../RUNBOOK.md#error-alarms).
+
+To change recipients edit the variable and deploy again. The `tofu-plan` job on pull requests reads the same variable.
 ### Google Cloud Translation
 
 Guest pages and messages are machine-translated into Kannada, Tamil and Hindi by Google Cloud Translation (Spec 4.2, #166). Until this is done the API still starts (the stack writes the placeholder project id `unset`), every catalogue sync leaves strings pending, and Guests see English. Someone with the wedding's Google account, once per wedding (one project serves staging and production, or make one per Environment):
@@ -237,4 +244,4 @@ GitHub → Settings → Secrets and variables → Actions → **Variables** (Git
 | `PRODUCTION_BASE_URL` | right after the first production deploy (#111) | production's address, e.g. `https://<domain>` | CI's `release-compat` |
 | `WEDDING_DOMAIN` | the domain, after the nameservers are delegated ([steps](../RUNBOOK.md#move-the-domains-dns-to-route-53)) | `thedjwedding.com`; empty or unset: no domain | every deploy's `apply-infra` and CI's `tofu-plan`, as `TF_VAR_domain` |
 | `WEDDING_ZONE_ID` | the bootstrap's `wedding_zone_id` output | the hosted zone's id; empty: the stack writes no DNS records and the certificate's validation records are added by hand | the same steps, as `TF_VAR_zone_id` |
-| `ALERT_EMAILS` | #124, before backups matter | the builder's and every Tech Deputy's email addresses, comma-separated (never in the repo) | every deploy's `apply-infra`, as `TF_VAR_alert_emails`: the alerts topic's email subscriptions ([backups](features/backups.md#the-alerts-topic-inframodulesalerts)). Empty: nobody is emailed and the run says so. Each new address must confirm AWS's subscription email |
+| `ALERT_EMAILS` | #124 and #151, before backups or alarms matter | the builder's and every Tech Deputy's email addresses, comma-separated (never in the repo) | every deploy's `apply-infra`, as `TF_VAR_alert_emails`: the alerts topic's email subscriptions, which the Error Alarms and the backup alarms share ([Alert recipients](#alert-recipients), [backups](features/backups.md#the-alerts-topic-inframodulesalerts)). Empty: nobody is emailed and the run says so. Each new address must confirm AWS's subscription email |

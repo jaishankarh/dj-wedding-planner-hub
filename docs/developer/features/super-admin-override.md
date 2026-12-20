@@ -16,8 +16,8 @@ The previous API version ignores both tables; grants it writes simply have no ov
 ### Modules (`api/src/wedding_api/`)
 
 - `overrides.py`: the **Override registry** (`REGISTRY`, `register(Kind(...))`) and override, change and lift. A `Kind` names: `name`, `label`, `target_label`, `describe(conn, target)` (display name, `None` if the target doesn't exist), `read(conn, target)` (the current value, read from the feature), `validate(value)` (normalised value or `OverrideError("invalid_value")`), `apply(conn, target, value, by)` (sets it **through the feature's own service** as the Super Admin, in the same transaction as the override record, so the feature's invariants and its own history still hold), `show(value)` (plain English), and `write_routes` (each `WriteRoute(method, path, when, call)` used by the registry contract test). `register` refuses a kind without write routes.
-- `override_lock.py`: **the lock check**, free of imports so any feature service can call it: `check(conn, kind, target, actor)` raises `Overridden` for anyone but the Super Admin while a live override exists (and logs `override refused kind=… target=… by=…`); `status(conn, kind, targets)` gives `{target: {"since": …}}` for a batch, for embedding the marker in other endpoints' responses (no reason); `OVERRIDDEN_BODY` is the fixed `409` body.
-- `route_policy.py`: the fourth explicit list **`SUPER_ADMIN_ONLY`** and its dependency `require_super_admin()`: signed out `401`; anyone but the Super Admin the fixed `403` with the log line `permission refused user=<id> permission=super_admin_only route=<template>`. The inventory counts such a route only when it is both listed and uses the dependency.
+- `override_lock.py`: **the lock check**, free of imports but the logging module, so any feature service can call it: `check(conn, kind, target, actor)` raises `Overridden` for anyone but the Super Admin while a live override exists (and logs the `override refused` event with `kind`, `target` and `by`); `status(conn, kind, targets)` gives `{target: {"since": …}}` for a batch, for embedding the marker in other endpoints' responses (no reason); `OVERRIDDEN_BODY` is the fixed `409` body.
+- `route_policy.py`: the fourth explicit list **`SUPER_ADMIN_ONLY`** and its dependency `require_super_admin()`: signed out `401`; anyone but the Super Admin the fixed `403` with the `permission refused` log event (`user`, `permission=super_admin_only`, `route`). The inventory counts such a route only when it is both listed and uses the dependency.
 
 **The first kind, `view_id_proofs`.** Target: a person's id. Value: `{"held": false, "scope": null}` or `{"held": true, "scope": "all" | ["hotel-id", ...]}`. `apply` revokes the live grant (if its scope differs or the value is "not held") and grants the new one through `grants.revoke` / `grants.grant` with the note "Super Admin Override" (the reason never goes into the grant, since Admins see grant notes). The Super Admin can't be a target (`422 not_overridable`); a deactivated person can't be given it (`409 person_not_active`). `grants.OVERRIDABLE` maps the Permission to the kind, and `grants.grant` / `grants.revoke` ask the lock check after their Permission check.
 
@@ -44,7 +44,7 @@ Feature responses that show an overridable value carry `override: {"since": …}
 
 ### Logs
 
-`override set|changed|lifted kind=<kind> target=<id> by=<id>`, `override refused kind=<kind> target=<id> by=<id>`. Never reasons, notes, values (hotel identifiers) or names.
+Events `override set`, `override changed`, `override lifted` and `override refused`, each with `kind`, `target` (an id) and `by` (an id), through `logs.event`. Never reasons, notes, values (hotel identifiers) or names.
 
 ## Adding an overridable value (for later slices)
 

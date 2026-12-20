@@ -39,6 +39,8 @@ jobs:
       # The backup tests run pg_dump and psql against the PostgreSQL 16 service: use the version 16 client.
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: uv sync --frozen
+      # Each test database gets the two database roles (api/sql/database-roles.sql, via the
+      # empty_db fixture): migrations run as wedding_migrator, the API as wedding_app (#157).
       - name: API tests
         run: uv run --frozen pytest api/tests
       - name: Backup job tests (ops/db-backup)
@@ -211,6 +213,73 @@ jobs:
           CI: "1"
         run: uv run --no-project --with-requirements infra/bootstrap/tests/requirements.txt bash infra/check.sh
 
+  # Scans (Spec 0.2, #154): required checks, so a high or critical vulnerability or any
+  # secret stops a production deploy unless it is a Forced Deploy. The rules are in
+  # wedding_api.scan_gate; scripts/dev/scan.sh builds the pinned scanners (cached by its
+  # hash) and runs them. scans-daily.yml runs these three jobs, unchanged, daily on main;
+  # api/tests/test_scan_workflows.py keeps them identical.
+  dependency-scan:
+    name: dependency-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scanners/bin
+          key: scanners-${{ runner.os }}-${{ hashFiles('scripts/dev/scan.sh') }}
+      - name: Python and Node dependencies (Trivy)
+        env:
+          SCANNERS_DIR: ${{ runner.temp }}/scanners
+        run: scripts/dev/scan.sh dependency
+
+  image-scan:
+    name: image-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scanners/bin
+          key: scanners-${{ runner.os }}-${{ hashFiles('scripts/dev/scan.sh') }}
+      - name: Every image CI builds (Trivy)
+        env:
+          SCANNERS_DIR: ${{ runner.temp }}/scanners
+        run: scripts/dev/scan.sh image
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scanners/bin
+          key: scanners-${{ runner.os }}-${{ hashFiles('scripts/dev/scan.sh') }}
+      - name: The full git history (gitleaks)
+        env:
+          SCANNERS_DIR: ${{ runner.temp }}/scanners
+        run: scripts/dev/scan.sh secret
+
   # Posts `tofu plan` for both roots as one comment that later pushes update (#66).
   # Lives in this file because the plan role trusts ci.yml on pull requests
   # (infra/bootstrap/locals.tf). Not a required check: the plan needs AWS and the
@@ -244,6 +313,8 @@ jobs:
       - name: "tofu plan, both roots (read-only, no state lock, never apply)"
         env:
           STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+          # The alerts topic's recipients, so the plan doesn't show the subscriptions as removed.
+          TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
           # The same domain the deploys pass (#225), so the plan shows what they would apply.
           TF_VAR_domain: ${{ vars.WEDDING_DOMAIN }}
           TF_VAR_zone_id: ${{ vars.WEDDING_ZONE_ID }}

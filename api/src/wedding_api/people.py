@@ -10,7 +10,6 @@ file's neighbours, not the access check. Emails and names are never logged (ADR-
 
 from __future__ import annotations
 
-import logging
 import uuid
 
 import sqlalchemy as sa
@@ -18,14 +17,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from . import logs
 from .auth import normalise_email
 from .permissions import ASSIGNABLE_ROLES
 from .people_manage import check_reporting_admin, manage_router
 from .providers import EmailSender
 from .route_policy import require
 from .settings import Settings
-
-log = logging.getLogger("wedding_api.people")
 
 
 class NewPerson(BaseModel):
@@ -91,7 +89,7 @@ def people_router(engine: sa.Engine, email: EmailSender, settings: Settings) -> 
             email.send("updates", address, "You've been added to the wedding planner", welcome_text(name, settings.app_origin))
         except Exception:
             welcome_sent = False
-        log.info("person added id=%s role=%s by=%s welcome_sent=%s", person_id, body.role, actor.id, welcome_sent)
+        logs.event("person added", person=person_id, role=body.role, by=actor.id, welcome_sent=welcome_sent)
         return JSONResponse({**person_json(row), "welcome_sent": welcome_sent}, status_code=201)
 
     @router.get("/api/people")

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { signInAsSeed } from "./helpers";
 
 // Spec 4.2 (#167): an Admin corrects a Kannada string on the translation edit screen; Guests get it

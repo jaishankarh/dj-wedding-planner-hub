@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
+import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { Home } from "./Home";
 import { IdProofs } from "./IdProofs";
+import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
 import { People } from "./People";
@@ -13,23 +16,43 @@ import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
+import { ErrorBoundary } from "./SomethingWentWrong";
 import { Translations } from "./Translations";
 import { usePath } from "./router";
 
-/** Screens: `/` signed-in home, `/sign-in`, `/status` (the system status page), `/people`, `/settings`, `/overrides` (Super Admin), `/setup` (the Setup Panel), `/ceremonies[/new|/<id>[/propose]]`, `/ceremony-kinds`, `/schedule-changes[/<id>]`, `/translations` (Edit Translations), `/dev/guest-text` (dev only: Guest text through the translation layer). Every one sits under the environment banner. */
+// Screens by name; the route table (path -> name) is screens.json, which error reports name
+// screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
+// `/ceremonies[/new|/<id>[/propose]]` and `/schedule-changes[/<id>]` name their screen by the first segment.
+const SCREENS: Record<string, () => ReactNode> = {
+  "link-household": () => <LinkLanding />, // the Magic Link landings, `/h#<token>` and `/g#<token>`
+  "link-guest": () => <LinkLanding />,
+  "sign-in": () => <SignIn />,
+  status: () => <Shell />,
+  people: () => <People />,
+  "my-access": () => <MyAccess />,
+  "rsvp-access": () => <RsvpAccessAdmin />,
+  "id-proofs": () => <IdProofs />,
+  settings: () => <Settings />,
+  overrides: () => <Overrides />,
+  setup: () => <Setup />,
+  "ceremony-kinds": () => <CeremonyKinds />,
+  translations: () => <Translations />,
+  // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
+  "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
+};
+
+/** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
-  // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
-  if (path === "/dev/guest-text") return (
-    <>
-      <EnvBanner />
-      <GuestTextPreview />
-    </>
-  );
+  const name = screenFor(path);
+  const screen =
+    name === "ceremonies" ? () => <Ceremonies path={path} />
+    : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
+    : SCREENS[name] ?? (() => <Home />);
   return (
     <>
       <EnvBanner />
-      {path === "/sign-in" ? <SignIn /> : path === "/status" ? <Shell /> : path === "/people" ? <People /> : path === "/my-access" ? <MyAccess /> : path === "/rsvp-access" ? <RsvpAccessAdmin /> : path === "/id-proofs" ? <IdProofs /> : path === "/settings" ? <Settings /> : path === "/overrides" ? <Overrides /> : path === "/setup" ? <Setup /> : path === "/ceremony-kinds" ? <CeremonyKinds /> : path === "/schedule-changes" || path.startsWith("/schedule-changes/") ? <ScheduleChanges path={path} /> : path === "/ceremonies" || path.startsWith("/ceremonies/") ? <Ceremonies path={path} /> : path === "/translations" ? <Translations /> : <Home />}
+      <ErrorBoundary>{screen()}</ErrorBoundary>
     </>
   );
 }

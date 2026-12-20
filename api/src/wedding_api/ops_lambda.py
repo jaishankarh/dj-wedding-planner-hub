@@ -6,6 +6,9 @@ migrator credential and no database owner credential reaches a GitHub runner
 (ADR-020). The function's image is the API's; its image command is
 `wedding_api.ops_lambda.handler` (infra/modules/app, `ops_image_command`).
 
+The payload may carry "request_id" (the deploy runner passes its run's): every log
+line of the invocation carries it, or a fresh one when it is missing or not a UUID.
+
 A successful run returns the same report `wedding-ops` prints. A refusal or an
 unknown command raises `OpsFailed`: Lambda then sets FunctionError, so the workflow
 step fails without parsing the payload. The message is the JSON report (no
@@ -16,7 +19,7 @@ from __future__ import annotations
 
 import json
 
-from . import ops
+from . import logs, ops
 
 
 class OpsFailed(Exception):
@@ -24,9 +27,16 @@ class OpsFailed(Exception):
 
 
 def handler(event, context=None) -> dict:
+    given = event.get("request_id") if isinstance(event, dict) else None
+    with logs.request_context(given):
+        return _handle(event)
+
+
+def _handle(event) -> dict:
     command = event.get("command") if isinstance(event, dict) else None
-    if not isinstance(command, str) or command not in ops.COMMANDS:
-        raise OpsFailed(json.dumps({"command": str(command), "result": "unknown-command", "allowed": sorted(ops.COMMANDS)}))
+    allowed = sorted(set(ops.COMMANDS) - ops.CLI_ONLY)
+    if not isinstance(command, str) or command not in allowed:
+        raise OpsFailed(json.dumps({"command": str(command), "result": "unknown-command", "allowed": allowed}))
     params: dict[str, str] = {}
     if command == "sign-out-person":
         email = event.get("email")

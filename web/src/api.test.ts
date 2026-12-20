@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { apiFetch, postJson } from "./api";
+import { apiFetch, lastRequestId, postJson } from "./api";
 
 // Behind CloudFront, /api/* reaches the Lambda Function URL through origin access control,
 // which signs the request and needs the body's SHA-256 from the viewer on every write (#101).
@@ -62,6 +62,38 @@ describe("the fetch wrapper", () => {
     expect(init.method).toBe("POST");
     expect(init.body).toBe(BODY);
     expect(headers.get("x-amz-content-sha256")).toBe(BODY_HASH);
+  });
+});
+
+// Request IDs (ADR-021, #148): each call carries a fresh one, which the API echoes and logs;
+// the last one is remembered so an error report can name it.
+describe("request IDs", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  function headersOf(fetchMock: ReturnType<typeof vi.fn>, call: number) {
+    return new Headers((fetchMock.mock.calls[call][1] as RequestInit | undefined)?.headers);
+  }
+
+  it("sends a fresh UUID with every call, reads and writes alike, and remembers the last", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiFetch("/people");
+    await postJson("/auth/code", { email: "x" });
+    const first = headersOf(fetchMock, 0).get("x-request-id");
+    const second = headersOf(fetchMock, 1).get("x-request-id");
+    expect(first).toMatch(UUID);
+    expect(second).toMatch(UUID);
+    expect(first).not.toBe(second);
+    expect(lastRequestId()).toBe(second);
+  });
+
+  it("can't be overridden by the caller", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiFetch("/people", { headers: { "X-Request-ID": "chosen" } });
+    const headers = headersOf(fetchMock, 0);
+    expect(headers.get("x-request-id")).toMatch(UUID);
+    expect(lastRequestId()).toBe(headers.get("x-request-id"));
   });
 });
 

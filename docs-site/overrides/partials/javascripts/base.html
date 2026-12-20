@@ -1,0 +1,3 @@
+{#- Replaces the theme's inline script (Spec 0.2, #152): the docs site's Content Security Policy
+    allows no inline script, so the same code is a file, found from the page by its base URL. -#}
+<script src="{{ 'assets/javascripts/md-scope.js' | url }}"></script>

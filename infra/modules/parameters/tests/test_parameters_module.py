@@ -78,6 +78,22 @@ class Origins(unittest.TestCase):
             self.assertNotEqual(unquote(body["type"]), "SecureString", name)
 
 
+class DataKeyArns(unittest.TestCase):
+    """The AWS storage and sealed data providers refuse to start without the two key ARNs (#158)."""
+
+    def test_both_key_arns_are_always_written_as_plain_strings(self):
+        parameters = ssm_parameters()
+        for name, path in (("id_proofs_key_arn", "id-proofs-key-arn"), ("health_notes_key_arn", "health-notes-key-arn")):
+            self.assertEqual(unquote(parameters[name]["name"]), "${local.prefix}/" + path)
+            self.assertEqual(unquote(parameters[name]["type"]), "String")
+            self.assertNotIn("count", parameters[name])
+
+    def test_the_stack_passes_the_keys_module_arns(self):
+        parameters = module_call("parameters")
+        self.assertEqual(parameters["id_proofs_key_arn"], "${module.keys.id_proofs_key_arn}")
+        self.assertEqual(parameters["health_notes_key_arn"], "${module.keys.health_notes_key_arn}")
+
+
 if __name__ == "__main__":
     unittest.main()
 

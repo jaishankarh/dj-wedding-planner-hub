@@ -6,7 +6,7 @@ import pytest
 
 from wedding_api import ops
 
-from conftest import HEAD, query
+from conftest import HEAD, query, role_url, roles_env
 
 REFUSED = 2
 
@@ -18,7 +18,7 @@ def run(capsys, *argv):
 
 @pytest.fixture
 def dev_db(empty_db, app_env):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
     return empty_db
 
@@ -47,7 +47,7 @@ def test_seed_is_idempotent(dev_db, capsys):
 
 
 def _ssm_database(ssm, env, url):
-    ssm.put_parameter(Name=f"/wedding/{env}/migrator-database-url", Value=url, Type="SecureString")
+    ssm.put_parameter(Name=f"/wedding/{env}/migrator-database-url", Value=role_url(url, "wedding_migrator"), Type="SecureString")
 
 
 def test_seed_refuses_in_production(empty_db, app_env, ssm, capsys):
@@ -160,7 +160,7 @@ def test_reset_and_seed_refuses_when_the_marker_says_production(empty_db, app_en
 
 
 def test_reset_and_seed_refuses_when_there_is_no_marker(empty_db, app_env, capsys):
-    app_env(app_env="dev", database_url=empty_db)
+    app_env(app_env="dev", **roles_env(empty_db))
     query(empty_db, "CREATE TABLE precious (id int)")
 
     code, report = run(capsys, "reset-and-seed")
@@ -185,3 +185,91 @@ def test_dev_seed_creates_the_known_super_admin_once(dev_db, capsys):
         dev_db, "SELECT id::text, name, email, role, active FROM users WHERE role = 'super_admin'"
     ) == [(str(staff_id("super-admin")), KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"], "super_admin", True)]
     assert KNOWN_SEED_STAFF["email"].endswith(".invalid")
+
+
+# --- issue-link (Spec 0.2, #155): a working Magic Link for a seed Household, dev only ---------
+
+
+def _get_link(token):
+    from fastapi.testclient import TestClient
+
+    from wedding_api.app import create_app
+
+    with TestClient(create_app(), base_url="https://testserver") as client:
+        return client.get("/api/link", headers={"X-Link-Token": token})
+
+
+def test_issue_link_prints_a_working_household_link_in_dev(dev_db, capsys, tmp_path, monkeypatch):
+    import re
+
+    from wedding_api import logs
+
+    monkeypatch.setenv("FAKE_PROVIDER_DIR", str(tmp_path))
+    with logs.capture() as lines:
+        code, report = run(capsys, "issue-link", "--household", "household-001")
+
+    assert code == 0
+    assert report["command"] == "issue-link" and report["result"] == "issued" and report["kind"] == "household"
+    match = re.fullmatch(r"http://127\.0\.0\.1:5173/h#([A-Za-z0-9_-]{22})", report["link"])
+    assert match, report["link"]
+    token = match.group(1)
+    assert _get_link(token).json() == {"kind": "household"}
+    assert token not in json.dumps(lines)  # only standard output carries it, never a log line
+
+
+def test_issue_link_for_a_guest_gives_a_guest_link_and_running_it_again_replaces_the_link(dev_db, capsys, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_PROVIDER_DIR", str(tmp_path))
+    first = run(capsys, "issue-link", "--household", "household-002", "--guest", "guest-002-1")[1]
+    second = run(capsys, "issue-link", "--household", "household-002", "--guest", "guest-002-1")[1]
+
+    assert second["kind"] == "guest" and "/g#" in second["link"]
+    assert _get_link(second["link"].split("#")[1]).json() == {"kind": "guest"}
+    assert _get_link(first["link"].split("#")[1]).status_code == 404
+
+
+def test_issue_link_uses_the_app_origin_when_set(dev_db, capsys, monkeypatch):
+    monkeypatch.setenv("APP_ORIGIN", "http://127.0.0.1:5179/")
+
+    assert run(capsys, "issue-link", "--household", "household-001")[1]["link"].startswith("http://127.0.0.1:5179/h#")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["--household", "household-999"], ["--household", "household-001", "--guest", "guest-002-1"], ["--household", "no-such"]],
+)
+def test_issue_link_refuses_an_unknown_household_or_a_guest_of_another_household(dev_db, capsys, args):
+    code, report = run(capsys, "issue-link", *args)
+
+    assert code == REFUSED and report["result"] == "refused"
+    assert query(dev_db, "SELECT count(*) FROM magic_links") == [(0,)]
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_issue_link_refuses_outside_dev(empty_db, app_env, ssm, capsys, environment):
+    _ssm_database(ssm, environment, empty_db)
+    app_env(app_env=environment)
+    assert run(capsys, "migrate")[0] == 0
+
+    code, report = run(capsys, "issue-link", "--household", "household-001")
+
+    assert code == REFUSED and report["result"] == "refused" and "link" not in report
+    assert query(empty_db, "SELECT count(*) FROM magic_links") == [(0,)]
+
+
+def test_issue_link_refuses_when_the_marker_is_not_dev(empty_db, app_env, ssm, capsys):
+    _ssm_database(ssm, "staging", empty_db)
+    app_env(app_env="staging")
+    assert run(capsys, "migrate")[0] == 0
+    app_env(app_env="dev", **roles_env(empty_db))
+
+    code, report = run(capsys, "issue-link", "--household", "household-001")
+
+    assert code == REFUSED and "link" not in report
+
+
+def test_the_ops_function_does_not_offer_issue_link(app_env):
+    from wedding_api import ops_lambda
+
+    app_env(app_env="dev", database_url="postgresql://postgres@127.0.0.1:1/x")
+    with pytest.raises(ops_lambda.OpsFailed, match="unknown-command"):
+        ops_lambda.handler({"command": "issue-link", "household": "household-001"})

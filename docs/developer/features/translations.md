@@ -86,7 +86,7 @@ Only this module calls the `Translator` provider ([providers](providers.md#inter
 
 ### The bundle endpoint
 
-`GET /api/translations/{language}` (`en`, `kn`, `ta`, `hi`; anything else `404 {"error": "unknown_language"}`) returns `{key: text}` for every catalogue key that has usable text; missing keys are omitted so the page falls back to English. It is in the route policy's `PUBLIC` list: it serves only catalogue text, which holds no Household, Guest or Ceremony data by construction (a test checks that no seed name appears). It answers with an `ETag` and `Cache-Control: public, max-age=300`, and `304` to a matching `If-None-Match`.
+`GET /api/translations/{language}` (`en`, `kn`, `ta`, `hi`; anything else `404 {"error": "unknown_language"}`) returns `{key: text}` for every catalogue key that has usable text; missing keys are omitted so the page falls back to English. It is in the route policy's `PUBLIC` list: it serves only catalogue text, which holds no Household, Guest or Ceremony data by construction (a test checks that no seed name appears). It answers with an `ETag` and `304` to a matching `If-None-Match`. Like every `/api` response it carries `Cache-Control: no-store` (Spec 0.2, #152; the middleware replaces any other value), so a browser or proxy never keeps it between visits; the earlier five-minute public cache was dropped when that rule landed.
 
 ### Guest pages (web)
 

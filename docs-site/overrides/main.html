@@ -1,3 +1,12 @@
 {% extends "base.html" %}
 {#- The TEST banner of staging's docs (ADR-020): set DOCS_TEST_BANNER=1 for the build. -#}
 {% block announce %}{% if config.extra.test_banner %}<strong>TEST</strong> &middot; staging docs: seed data only, no real data{% endif %}{% endblock %}
+{#- Mermaid is this site's own file, not unpkg's (Spec 0.2, #152: the policy allows no third-party
+    script). The theme loads it from unpkg only when no `mermaid` global exists, so a page with a
+    diagram loads the vendored copy first. To update it: assets/javascripts/vendor/README.md. -#}
+{% block scripts %}
+  {% if page and page.content and 'class="mermaid"' in page.content %}
+    <script src="{{ 'assets/javascripts/vendor/mermaid.min.js' | url }}"></script>
+  {% endif %}
+  {{ super() }}
+{% endblock %}
