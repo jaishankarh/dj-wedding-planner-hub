@@ -112,4 +112,27 @@ def test_every_aws_sign_in_in_a_workflow_is_preceded_by_the_subject_step():
                     before = steps[i - 1]
                     assert before.get("name") == "Show the OIDC subject", f"{path.name}:{name}"
                     assert f".github/workflows/{path.name}@" in before["env"]["TRUSTED_SUBJECT"], f"{path.name}:{name}"
+                    # GitHub's repo claim carries the owner and repository ids (#80).
+                    assert before["env"]["TRUSTED_SUBJECT"].startswith(
+                        "repo:${{ github.repository_owner }}@${{ github.repository_owner_id }}/"
+                        "${{ github.event.repository.name }}@${{ github.repository_id }}:ref:"
+                    ), f"{path.name}:{name}"
     assert signed_in >= 4
+
+
+def test_a_repo_claim_without_the_ids_is_explained():
+    token = jwt({"sub": "repo:o@1/r@2:ref:refs/heads/main:job_workflow_ref:o/r/.github/workflows/x.yml@refs/heads/main"})
+    server, _ = serve(token)
+    try:
+        result = run(
+            {
+                "ACTIONS_ID_TOKEN_REQUEST_URL": f"http://127.0.0.1:{server.server_port}/t?x=1",
+                "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "t",
+            },
+            "--expect",
+            "repo:o/r:ref:refs/heads/main:job_workflow_ref:o/r/.github/workflows/x.yml@refs/heads/main",
+        )
+    finally:
+        server.shutdown()
+    assert "DOES NOT MATCH" in result.stdout
+    assert "ids" in result.stdout and "infra/bootstrap" in result.stdout

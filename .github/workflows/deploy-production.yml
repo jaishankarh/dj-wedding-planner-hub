@@ -141,7 +141,7 @@ jobs:
       # Prints only the subject GitHub sends and whether the role's trust matches it (#80).
       - name: Show the OIDC subject
         env:
-          TRUSTED_SUBJECT: "repo:${{ github.repository }}:ref:refs/heads/main:job_workflow_ref:${{ github.repository }}/.github/workflows/deploy-production.yml@refs/heads/main"
+          TRUSTED_SUBJECT: "repo:${{ github.repository_owner }}@${{ github.repository_owner_id }}/${{ github.event.repository.name }}@${{ github.repository_id }}:ref:refs/heads/main:job_workflow_ref:${{ github.repository }}/.github/workflows/deploy-production.yml@refs/heads/main"
         run: python3 scripts/ci/oidc-subject.py --expect "$TRUSTED_SUBJECT"
       - uses: aws-actions/configure-aws-credentials@v4
         with:

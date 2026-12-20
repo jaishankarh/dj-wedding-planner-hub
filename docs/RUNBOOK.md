@@ -230,7 +230,8 @@ AWS is defined as OpenTofu code in `infra/` (ADR-027). Change it through a pull 
 Every job that signs in to AWS fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity` (`tofu-plan` on pull requests, the staging and production deploys).
 
 1. **See what GitHub sent** (GitHub mobile): open the failed job → step **Show the OIDC subject**. It prints `sub: …` and either *matches* or *DOES NOT MATCH* the role's trust.
-2. **DOES NOT MATCH, "default format"**: the repository's subject claim template isn't set. GitHub has no screen for it, so from AWS CloudShell (Mumbai), with a fine-grained GitHub token for this repository only, **Actions: Read and write**, expiring in 1 day:
+2. **DOES NOT MATCH, "ids in the `repo` claim"**: the bootstrap's `github_owner_id` / `github_repository_id` (in `infra/bootstrap/variables.tf`) don't match what GitHub sends. Correct them in code, merge, then re-run the bootstrap from CloudShell ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)).
+3. **DOES NOT MATCH, "default format"**: the repository's subject claim template isn't set. GitHub has no screen for it, so from AWS CloudShell (Mumbai), with a fine-grained GitHub token for this repository only, **Actions: Read and write**, expiring in 1 day:
 
     ```bash
     read -rs GITHUB_TOKEN; export GITHUB_TOKEN
@@ -242,8 +243,8 @@ Every job that signs in to AWS fails with `Not authorized to perform sts:AssumeR
     ```
 
     The second command must show `"use_default": false` and `["repo", "ref", "job_workflow_ref"]`. Delete the token afterwards. Re-running the bootstrap (`bash cloudshell.sh`) sets the same template.
-3. **Matches, yet refused**: AWS differs from `infra/bootstrap/`. Check IAM → Identity providers (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`) and each role's Trust relationships against `infra/bootstrap/locals.tf`, then re-run the bootstrap. Never widen a trust policy by hand to make a run pass.
-4. **Check:** re-run the failed job (⋯ → Re-run failed jobs). *Show the OIDC subject* says *matches* and the sign-in step is green.
+4. **Matches, yet refused**: AWS differs from `infra/bootstrap/`. Check IAM → Identity providers (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`) and each role's Trust relationships against `infra/bootstrap/locals.tf`, then re-run the bootstrap. Never widen a trust policy by hand to make a run pass.
+5. **Check:** re-run the failed job (⋯ → Re-run failed jobs). *Show the OIDC subject* says *matches* and the sign-in step is green.
 
 Details: [troubleshooting](developer/troubleshooting.md#a-deploy-fails-with-not-authorized-to-perform-stsassumerolewithwebidentity).
 
