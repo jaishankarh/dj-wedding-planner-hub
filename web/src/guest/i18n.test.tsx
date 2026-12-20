@@ -17,7 +17,7 @@ function serveBundles(bundles: Partial<Record<Language, Record<string, string> |
   return fetchMock;
 }
 
-function Probe({ values = { guest_name: "Meera Fakename" } }: { values?: Record<string, string | number> }) {
+function Probe({ values = { guest_name: "Asha Fakename" } }: { values?: Record<string, string | number> }) {
   const t = useT();
   return (
     <>
@@ -40,7 +40,7 @@ describe("useT on a Guest page", () => {
     );
 
     expect(screen.getByTestId("attending")).toHaveTextContent("Attending");
-    expect(screen.getByTestId("greeting")).toHaveTextContent("Namaste, Meera Fakename!");
+    expect(screen.getByTestId("greeting")).toHaveTextContent("Namaste, Asha Fakename!");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -53,7 +53,7 @@ describe("useT on a Guest page", () => {
     );
 
     expect(await screen.findByText("ಬರುತ್ತೇನೆ")).toBeInTheDocument();
-    expect(screen.getByTestId("greeting")).toHaveTextContent("ನಮಸ್ಕಾರ, Meera Fakename!");
+    expect(screen.getByTestId("greeting")).toHaveTextContent("ನಮಸ್ಕಾರ, Asha Fakename!");
     expect(screen.getByTestId("save")).toHaveTextContent("Save answers");
   });
 
@@ -78,7 +78,7 @@ describe("useT on a Guest page", () => {
     );
 
     expect(await screen.findByText("आ रहे हैं")).toBeInTheDocument();
-    expect(screen.getByTestId("greeting")).toHaveTextContent("Namaste, Meera Fakename!");
+    expect(screen.getByTestId("greeting")).toHaveTextContent("Namaste, Asha Fakename!");
   });
 
   it("never throws for a missing value", () => {

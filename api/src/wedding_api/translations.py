@@ -15,7 +15,8 @@ The store's interface (everything else is private to this module):
     render(conn, key, language, values)  text(), then placeholders filled (missing values: empty)
     render_message(conn, name, language, values) -> Message(subject, body)   message.<name>.subject/body
     bundle(conn, language)               {key: text} for the web (catalogue keys only, omitted = English)
-    save_machine(conn, key, language, text)   machine text made from the current English (the sync)
+    save_machine(conn, key, language, text)   machine text made from the current English
+    sync_catalogue(engine, translator)   the catalogue sync (`wedding-ops translate-catalogue`, a deploy step)
 
 Fallback is per string: an unknown language, a missing translation, a machine text made from older
 English, or a translation whose placeholders differ from the English all give the English. Logs
@@ -37,6 +38,8 @@ from pathlib import Path
 import sqlalchemy as sa
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
+
+from .providers import MAX_TRANSLATION_BATCH, ProviderError
 
 log = logging.getLogger("wedding_api.translations")
 
@@ -173,9 +176,11 @@ def _rows(conn: sa.Connection, language: str, keys: list[str] | None = None):
     return conn.execute(sa.text(sql), params).all()
 
 
-def text(conn: sa.Connection, key: str, language: str | None) -> str:
-    """The text Guests see for `key` in `language`: correction, else current machine text, else English."""
-    english = _english(conn, key)
+def text(conn: sa.Connection, key: str, language: str | None, *, english: str | None = None) -> str:
+    """The text Guests see for `key` in `language`: correction, else current machine text, else English.
+
+    `english` overrides where the English comes from (the catalogue, else the registered source)."""
+    english = english if english is not None else _english(conn, key)
     if language not in TRANSLATED:
         return english
     rows = _rows(conn, language, [key])
@@ -233,6 +238,140 @@ def save_machine(conn: sa.Connection, key: str, language: str, machine_text: str
         ),
         {"key": key, "language": language, "text": machine_text, "hash": source_hash(english if english is not None else _english(conn, key))},
     )
+
+
+def usable(translated: object, english: str) -> bool:
+    """A machine result can be served: text, well formed, the same placeholders as its English."""
+    return (
+        isinstance(translated, str)
+        and bool(translated.strip())
+        and well_formed(translated)
+        and placeholders(translated) == placeholders(english)
+    )
+
+
+def _mark(conn: sa.Connection, key: str, language: str, state: str, english: str | None = None) -> None:
+    """Set a row's state (`pending`, `failed`), keeping its machine text and any correction.
+    `failed` records the English it failed on, so the sync doesn't retry the same English."""
+    conn.execute(
+        sa.text(
+            "INSERT INTO translations (key, language, state, source_hash) VALUES (:key, :language, :state, :hash)"
+            " ON CONFLICT (key, language) DO UPDATE SET state = EXCLUDED.state,"
+            " source_hash = COALESCE(EXCLUDED.source_hash, translations.source_hash), updated_at = now()"
+        ),
+        {"key": key, "language": language, "state": state, "hash": source_hash(english) if english else None},
+    )
+
+
+def machine_translate(engine: sa.Engine, translator, work: dict[str, list[tuple[str, str]]]) -> dict[str, int]:
+    """Translate (key, English) pairs per language in batches; save usable results, mark the rest.
+
+    A provider failure (or a result of the wrong length) leaves its batch `pending`; a result
+    that lost a placeholder is `failed` and the string stays English. Never raises for either."""
+    counts = {"translated": 0, "pending": 0, "failed": 0}
+    for language, items in work.items():
+        for start in range(0, len(items), MAX_TRANSLATION_BATCH):
+            batch = items[start : start + MAX_TRANSLATION_BATCH]
+            try:
+                results = translator.translate([english for _, english in batch], language)
+                if not isinstance(results, list) or len(results) != len(batch):
+                    raise ProviderError("the translator returned the wrong number of texts")
+            except Exception as error:  # noqa: BLE001 - any failure leaves the batch pending
+                log.warning("translation failed language=%s texts=%d error=%s", language, len(batch), type(error).__name__)
+                with engine.begin() as conn:
+                    for key, _ in batch:
+                        _mark(conn, key, language, "pending")
+                counts["pending"] += len(batch)
+                continue
+            with engine.begin() as conn:
+                for (key, english), result in zip(batch, results):
+                    if usable(result, english):
+                        save_machine(conn, key, language, result, english)
+                        counts["translated"] += 1
+                    else:
+                        _mark(conn, key, language, "failed", english)
+                        counts["failed"] += 1
+            log.info("translated language=%s texts=%d", language, len(batch))
+    return counts
+
+
+def sync_catalogue(engine: sa.Engine, translator, entries: dict[str, Entry] | None = None) -> dict:
+    """Bring the store in line with the Catalogue and translate what is new or changed. Idempotent.
+
+    New keys and keys whose English changed are translated into kn, ta and hi; unchanged ones are
+    skipped (a second run calls the provider zero times); keys gone from the catalogue are marked
+    retired but kept, so the previous Release still finds its text. A correction is never touched,
+    but one whose English changed is flagged `english_changed`. Pending strings (an earlier
+    provider failure) are retried; failed ones (a lost placeholder) wait for a retry or new English."""
+    entries = catalogue() if entries is None else entries
+    report = {"keys": len(entries), "translated": 0, "unchanged": 0, "pending": 0, "failed": 0,
+              "retired": 0, "unretired": 0, "flagged": 0}
+    work: dict[str, list[tuple[str, str]]] = {language: [] for language in TRANSLATED}
+    with engine.begin() as conn:
+        conn.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext('translate-catalogue'))"))
+        existing = {
+            row.key: row
+            for row in conn.execute(
+                sa.text("SELECT key, english, note, legal, retired_at FROM translation_sources WHERE origin = 'catalogue'")
+            )
+        }
+        for key, entry in entries.items():
+            old = existing.get(key)
+            params = {"key": key, "english": entry.english, "note": entry.note,
+                      "placeholders": list(entry.placeholders), "legal": entry.legal}
+            if old is None:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO translation_sources (key, english, note, placeholders, legal, origin)"
+                        " VALUES (:key, :english, :note, :placeholders, :legal, 'catalogue')"
+                    ),
+                    params,
+                )
+                continue
+            if old.retired_at is not None:
+                report["unretired"] += 1
+            if (old.english, old.note, old.legal, old.retired_at) != (entry.english, entry.note, entry.legal, None):
+                conn.execute(
+                    sa.text(
+                        "UPDATE translation_sources SET english = :english, note = :note, placeholders = :placeholders,"
+                        " legal = :legal, retired_at = NULL, updated_at = now() WHERE key = :key"
+                    ),
+                    params,
+                )
+            if old.english != entry.english:
+                report["flagged"] += conn.execute(
+                    sa.text(
+                        "UPDATE translations SET english_changed = true, updated_at = now()"
+                        " WHERE key = :key AND corrected_text IS NOT NULL"
+                    ),
+                    {"key": key},
+                ).rowcount
+        report["retired"] = conn.execute(
+            sa.text(
+                "UPDATE translation_sources SET retired_at = now(), updated_at = now()"
+                " WHERE origin = 'catalogue' AND retired_at IS NULL AND NOT (key = ANY(:keys))"
+            ),
+            {"keys": list(entries)},
+        ).rowcount
+        rows = {
+            (row.key, row.language): row
+            for row in conn.execute(
+                sa.text("SELECT key, language, source_hash, state FROM translations WHERE key = ANY(:keys)"),
+                {"keys": list(entries)},
+            )
+        }
+    for key, entry in entries.items():
+        current = source_hash(entry.english)
+        for language in TRANSLATED:
+            row = rows.get((key, language))
+            if row is not None and row.source_hash == current and row.state in ("machine", "failed"):
+                report["unchanged"] += 1
+            else:
+                work[language].append((key, entry.english))
+    for name, count in machine_translate(engine, translator, work).items():
+        report[name] += count
+    log.info("catalogue sync %s", " ".join(f"{name}={value}" for name, value in report.items()))
+    return report
 
 
 # ---- Routes -------------------------------------------------------------------------------------

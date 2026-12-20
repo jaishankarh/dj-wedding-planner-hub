@@ -52,6 +52,22 @@ Never write literal English on a Guest page: the lint rule below refuses it.
 - `translations`: per key and language (`kn`, `ta`, `hi`; English is never stored here): `machine_text`, `source_hash`, `state` (`machine`, `pending`, `failed`), the correction (`corrected_text`, `corrected_by`, `corrected_at`), `english_changed`.
 - `translation_history`: every correction and revert (key, language, action, old and new text, who, when).
 
+### The catalogue sync
+
+`wedding-ops translate-catalogue` (`translations.sync_catalogue(engine, translator)`) brings the store in line with the Catalogue, once per string and language, never per Guest:
+
+- **New** keys and keys whose **English changed** are machine-translated into `kn`, `ta` and `hi`, in batches of at most 128 texts per language; **unchanged** ones are skipped, so a second run calls the provider zero times.
+- Keys **gone** from the catalogue are marked `retired_at` but kept, with their translations, so the previous Release (which still has them in its catalogue) finds its text after a deploy or roll back. A key that comes back is un-retired without being translated again.
+- A **Translation Correction** is never touched; if its English changed, it is flagged `english_changed` for a second look, and the machine text underneath it is updated.
+- **States:** `machine` (served while its `source_hash` matches the current English); `pending` (the provider failed, was unreachable, or answered with the wrong number of texts: the next sync retries it, and so can a staff member); `failed` (the result lost or changed a placeholder: rejected, the string stays English until corrected, retried or its English changes). A provider failure never fails the command, so it never stops a deploy.
+- It holds an advisory lock while it compares sources, so two syncs can't race. It reports counts only (`keys`, `translated`, `unchanged`, `pending`, `failed`, `retired`, `unretired`, `flagged`), and logs the same plus languages and the error's type, never text.
+
+It runs: as the Deploy Plan's `translate-catalogue` step after the database step and before `switch-api` (not on a production roll back; [deploys](deploys.md#reset-and-seed-migrate-ensure-super-admin-translate-catalogue)); and in every dev session from `scripts/dev/session-start.sh`, with the fake translator, so the preview and the bundles show `[ಕ] …` text.
+
+### The translator
+
+Only this module calls the `Translator` provider ([providers](providers.md#interfaces)); an import guard test fails the build if any other module calls `.translate(` or imports a translator class. It sends **only fixed text**: catalogue strings and registered staff-written text. Guest names, Contacts, answers, Staff Notes and Health Notes go into placeholders after translation and never reach it. In dev and tests it is `FakeTranslator` (`[ಕ] Attending`); in staging and production Google Cloud Translation v3 ([providers](providers.md#google-cloud-translation-adapter-staging-and-production)), set up by hand once ([getting-started](../getting-started.md#google-cloud-translation)).
+
 ### The bundle endpoint
 
 `GET /api/translations/{language}` (`en`, `kn`, `ta`, `hi`; anything else `404 {"error": "unknown_language"}`) returns `{key: text}` for every catalogue key that has usable text; missing keys are omitted so the page falls back to English. It is in the route policy's `PUBLIC` list: it serves only catalogue text, which holds no Household, Guest or Ceremony data by construction (a test checks that no seed name appears). It answers with an `ETag` and `Cache-Control: public, max-age=300`, and `304` to a matching `If-None-Match`.
@@ -77,6 +93,8 @@ Guest pages live in `web/src/guest/` and sit in `<GuestFrame language>`, never i
 
 ## Tests
 
+- `api/tests/test_translation_sync.py`: the fake's marks and call log; the sync (first run, idempotent second run with zero provider calls, changed English, new and retired keys kept and brought back, batches of 128, a provider failure left pending and retried, a lost placeholder rejected, a short answer, logs without text); `wedding-ops translate-catalogue` and the ops function; the **privacy guard** (after a seed and a sync, the fake's call log holds no seed staff or Guest name, email, phone or address); and the **import guard** (only this module calls the provider).
+- `api/tests/test_translator_contract.py` and `test_google_translator.py`: see [providers](providers.md#tests).
 - `api/tests/test_translations.py`: catalogue lint, the bundle (empty before translation, English, unknown language, machine text, older English, lost placeholders, retired keys, ETag and cache, no seed names, no sign-in needed), `text()`, `render()` and `render_message()` fallback and filling, and that logs carry no text or values.
 - `web/src/guest/i18n.test.tsx`: `useT` in each case (English without a fetch, a bundle, a failed fetch, lost placeholders, missing values, one fetch per page load, `<html lang>`), `fill`, and the date, time and number helpers.
 - `web/src/guest/GuestTextPreview.test.tsx`: the preview in a language, the language links, and not outside dev.
@@ -85,4 +103,4 @@ Guest pages live in `web/src/guest/` and sit in `<GuestFrame language>`, never i
 
 ## Known issues
 
-None yet.
+- Google Cloud Translation has no India location; it runs at `global`. ADR-012 accepts this for fixed text only, which is all this module sends.

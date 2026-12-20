@@ -7,7 +7,7 @@ import { useLanguage, useT } from "./useT";
 // Guest page frame, so the frame, fonts and fallback can be screenshotted before real Guest pages
 // exist. Sample values are invented, like the seed wedding.
 
-const SAMPLE = { guest_name: "Meera Fakename", ceremony_english: "Reception", date: new Date(Date.UTC(2027, 1, 14, 12, 30)), count: 1234 };
+const SAMPLE = { guest_name: "Asha Fakename", ceremony_english: "Reception", date: new Date(Date.UTC(2027, 1, 14, 12, 30)), count: 1234 };
 
 function Sample() {
   const t = useT();

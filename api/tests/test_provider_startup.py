@@ -6,15 +6,18 @@ from fastapi.testclient import TestClient
 from wedding_api.app import create_app
 from wedding_api.providers.registry import ProviderConfigError
 
+from conftest import GOOGLE_SETTINGS
+
 AWS_SETTINGS = dict(
     private_bucket="wedding-private", public_bucket="wedding-public", email_from_domain="wedding.test",
     code_hash_key="k" * 32, docs_pass_key="d" * 32, app_origin="https://staging.wedding.test", docs_origin="https://docs.staging.wedding.test",
     super_admin_email="owner@wedding.test", super_admin_name="Owner", email_allow_list="owner@wedding.test",
+    **GOOGLE_SETTINGS,
 )
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
-@pytest.mark.parametrize("kind", ["storage", "email"])
+@pytest.mark.parametrize("kind", ["storage", "email", "translation"])
 def test_startup_refuses_any_fake_provider_in_staging_or_production(app_env, ssm, environment, kind):
     app_env(app_env=environment, **AWS_SETTINGS, **{f"{kind}_provider": "fake"})
 
@@ -74,3 +77,60 @@ def test_startup_refuses_aws_providers_missing_their_settings(app_env, ssm, miss
 
     with pytest.raises(ProviderConfigError, match=missing.upper()):
         create_app()
+
+
+# ---- The translator (Spec 4.2, #166) -------------------------------------------------------------
+
+
+def test_startup_refuses_google_translation_in_dev(app_env, tmp_path):
+    app_env(app_env="dev", fake_provider_dir=str(tmp_path), translation_provider="google", **GOOGLE_SETTINGS)
+
+    with pytest.raises(ProviderConfigError, match="translation=google is not allowed in dev"):
+        create_app()
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+@pytest.mark.parametrize("missing", ["google_project_id", "google_translation_key"])
+def test_startup_refuses_google_translation_without_its_project_or_key(app_env, ssm, environment, missing):
+    # GOOGLE_PROJECT_ID is always written by the stack (its placeholder until the setup is done),
+    # so a missing one is a broken stack; a real project id without its key is a half-done setup.
+    app_env(app_env=environment, **{k: v for k, v in AWS_SETTINGS.items() if k != missing})
+
+    with pytest.raises(ProviderConfigError, match=f"translation=google needs {missing.upper()}") as failure:
+        create_app()
+
+    assert "not-a-key" not in str(failure.value)
+
+
+def test_startup_refuses_a_key_that_is_not_a_service_account_key_without_echoing_it(app_env, ssm):
+    app_env(app_env="staging", **{**AWS_SETTINGS, "google_translation_key": '{"type": "user", "secret": "hunter2-xyz"}'})
+
+    with pytest.raises(ProviderConfigError, match="GOOGLE_TRANSLATION_KEY") as failure:
+        create_app()
+
+    assert "hunter2-xyz" not in str(failure.value)
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_staging_and_production_translate_with_google_by_default(app_env, ssm, environment):
+    app_env(app_env=environment, **AWS_SETTINGS)
+
+    assert create_app().state.providers.translation.provider == "google"
+
+
+def test_the_google_settings_come_from_ssm(app_env, ssm):
+    ssm.put_parameter(Name="/wedding/staging/google-project-id", Value="wedding-test", Type="String")
+    ssm.put_parameter(Name="/wedding/staging/google-translation-key", Value=GOOGLE_SETTINGS["google_translation_key"], Type="SecureString")
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if not k.startswith("google_")})
+
+    assert create_app().state.providers.translation.provider == "google"
+
+
+def test_before_the_google_setup_the_api_starts_and_every_translation_waits(app_env, ssm):
+    from wedding_api.providers import ProviderError
+
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if not k.startswith("google_")}, google_project_id="unset")
+    translator = create_app().state.providers.translation
+
+    with pytest.raises(ProviderError, match="not set up yet"):
+        translator.translate(["Attending"], "kn")
