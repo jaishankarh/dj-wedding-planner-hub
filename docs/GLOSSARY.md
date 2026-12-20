@@ -139,7 +139,7 @@ The language a Household reads best: English, Kannada, Tamil or Hindi. Its House
 The Channel a Household is best reached on; the default suggestion when sending.
 
 **Invitation Dispatch**:
-One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable). **Bulk** mode sends from the shared wedding email address (Email only; Bulk Send Permission only).
+One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable). **Bulk** mode sends from the Sending Account (Email only; Bulk Send Permission only).
 
 **Hand Delivery**:
 A printed card carried to one Household: who is delivering it (by default its Proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
@@ -379,8 +379,12 @@ An external service behind a small provider-neutral interface (object storage, e
 _Avoid_: Vendor (that's a hotel, driver or caterer), integration, plugin
 
 **Email Stream**:
-One of the four named purposes an email is sent for: `invites`, `rsvp`, `codes`, `updates`. Each sends from its own address (`invites@…`), so replies and reputation stay apart.
+One of the four named purposes an email is sent for: `invites`, `rsvp`, `codes`, `updates`. Each sends from its own address (`invites@…`) when the Sending Account is the wedding domain, so replies and reputation stay apart; a Gmail account sends all four from its one address.
 _Avoid_: Mailing list, channel (Email itself is the Channel)
+
+**Sending Account**:
+Where the app's email goes out from, chosen by the Super Admin and switchable at any time: the **Wedding domain** (Amazon SES Mumbai, one address per Email Stream, delivery and bounce status, replies into the Triage Inbox) or a **Gmail account** (the Gmail API with a send-only grant, all Streams from one address, a daily budget with the rest queued for the next day, no delivery status, replies read in Gmail). ADR-029.
+_Avoid_: Mail server, from-address, mailbox
 
 **Dev Outbox**:
 Where the fake email sender keeps every message it would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. Exists only in dev.
