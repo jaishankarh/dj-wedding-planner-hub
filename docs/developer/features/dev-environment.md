@@ -16,6 +16,7 @@ All from the repo root. Each is safe to run again.
 | `scripts/dev/api.sh` | Runs the API on `http://127.0.0.1:8000` (`API_PORT` to change); health at `/api/health`. |
 | `scripts/dev/run.sh` | Runs the API and the web app together against the seed data: web app on `http://127.0.0.1:5173` (`WEB_PORT`), API under `/api` on the same origin. See [web-shell.md](web-shell.md). |
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | Writes 390 px Playwright screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`). `--base-url` photographs a deployed stack such as staging instead: it starts nothing and skips routes that sign in or fake `config.json` (a deployed stack has no dev outbox). See [web-shell.md](web-shell.md). |
+| `scripts/dev/scan.sh install\|dependency\|image\|secret` | The scan checks locally (not part of `test-all.sh`: they need Go, Docker and a vulnerability database download). See [security-baseline.md](security-baseline.md#scans). |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
 | `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
 
