@@ -205,11 +205,15 @@ def test_the_ops_lambda_handler_refuses_sign_out_without_an_email_and_never_echo
     assert "missing-email" in str(failed.value)
 
 
-def test_the_ops_report_and_logs_carry_no_address(device, capsys, caplog):
+def test_the_ops_report_and_logs_carry_no_address(device, capsys):
+    from wedding_api import logs
+
     device(PHONE)
-    caplog.set_level("DEBUG")
+    with logs.capture() as lines:
+        run_ops(capsys, "sign-out-person", "--email", EMAIL)
 
-    run_ops(capsys, "sign-out-person", "--email", EMAIL)
-
-    assert EMAIL not in caplog.text
-    assert KNOWN_SEED_STAFF["name"] not in caplog.text
+    assert [(line["component"], line["command"], line["result"]) for line in lines if line["event"] == "ops command"] == [
+        ("ops", "sign-out-person", "signed-out")
+    ]
+    assert EMAIL not in json.dumps(lines)
+    assert KNOWN_SEED_STAFF["name"] not in json.dumps(lines)

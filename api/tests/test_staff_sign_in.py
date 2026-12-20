@@ -341,24 +341,26 @@ def test_no_code_or_token_is_stored_in_clear_in_any_table(client, dev_db):
         assert code not in values, table
 
 
-def test_logs_and_error_bodies_never_carry_the_email_a_code_or_a_token(client, caplog):
-    import logging
+def test_logs_and_error_bodies_never_carry_the_email_a_code_or_a_token(client):
+    import json
 
-    caplog.set_level(logging.DEBUG)
+    from wedding_api import logs
+
     bodies = []
-    r = request_code(client)
-    bodies.append(r.text)
-    code = last_code(client)
-    bodies.append(verify(client, wrong_code(code)).text)
-    ok = verify(client, code)
-    bodies.append(client.post("/api/auth/code", json={"email": 5}).text)  # invalid body
-    bodies.append(client.post("/api/auth/code", content=f'{{"email": "{EMAIL}"', headers={"content-type": "application/json"}).text)
-    token = client.cookies.get(COOKIE)
-    client.post("/api/auth/sign-out")
-    bodies.append(client.get("/api/auth/me").text)
+    with logs.capture() as lines:
+        r = request_code(client)
+        bodies.append(r.text)
+        code = last_code(client)
+        bodies.append(verify(client, wrong_code(code)).text)
+        ok = verify(client, code)
+        bodies.append(client.post("/api/auth/code", json={"email": 5}).text)  # invalid body
+        bodies.append(client.post("/api/auth/code", content=f'{{"email": "{EMAIL}"', headers={"content-type": "application/json"}).text)
+        token = client.cookies.get(COOKIE)
+        client.post("/api/auth/sign-out")
+        bodies.append(client.get("/api/auth/me").text)
 
     watched = [EMAIL, EMAIL.split("@")[0], token]
-    log_text = caplog.text
+    log_text = json.dumps(lines)
     for secret in watched:
         assert secret not in log_text
         assert all(secret not in body for body in bodies), secret
@@ -366,4 +368,6 @@ def test_logs_and_error_bodies_never_carry_the_email_a_code_or_a_token(client, c
     assert all(code not in body for body in bodies)
     # the success body is the only place the person's own details appear
     assert EMAIL in ok.text
-    assert "user=" in log_text  # ids and event names are logged
+    events = {line["event"] for line in lines}
+    assert {"sign-in code sent", "signed in", "signed out"} <= events  # ids and event names are logged
+    assert all(line.get("user") for line in lines if line["event"] == "signed in")

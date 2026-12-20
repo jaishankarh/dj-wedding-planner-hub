@@ -6,13 +6,18 @@
 that asks for `empty_db` gets its own freshly created database, dropped after.
 """
 
+import json
 import os
+import re
 import uuid
 
 import boto3
 import pytest
 import sqlalchemy as sa
 from moto import mock_aws
+
+from wedding_api import logs
+from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, staff_roster
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:54316/postgres")
 
@@ -26,6 +31,47 @@ def _admin(sql: str) -> None:
     with engine.connect() as conn:
         conn.execute(sa.text(sql))
     engine.dispose()
+
+
+# --- No seed person in any log line (ADR-021, ticket #148) -------------------------------
+
+
+def _seed_details() -> list[str]:
+    """The Known Seed Guest's and every seed staff person's name, email, phone and address."""
+    guest = KNOWN_SEED_GUEST
+    digits = re.sub(r"\D", "", guest["phone"])
+    details = [guest["name"], guest["email"], guest["phone"], "+" + digits, digits[-10:], guest["address"], guest["address"].split(",")[0]]
+    details += [KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"]]
+    for person in staff_roster():
+        details += [person["name"], person["email"]]
+    return sorted({d.lower() for d in details})
+
+
+SEED_DETAILS = _seed_details()
+SUITE_LOG = {"lines": 0, "leaks": []}
+
+
+def seed_details_in(text: str) -> list[str]:
+    """Which seed person's details appear in this written line (case-insensitive)."""
+    lowered = text.lower()
+    return [detail for detail in SEED_DETAILS if detail in lowered]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_seed_person_in_any_log_line():
+    """Watches every line the logging module writes during the whole test run; at the end,
+    fails the run if any held a seed person's name, email, phone or address."""
+    logs.configure(component="api", environment="dev", release="test")
+
+    def check(line: dict) -> None:
+        SUITE_LOG["lines"] += 1
+        found = seed_details_in(json.dumps(line))
+        if found:
+            SUITE_LOG["leaks"].append((line.get("event"), line.get("logger"), found))
+
+    with logs.watch(check):
+        yield
+    assert not SUITE_LOG["leaks"], f"seed person details in log lines (event, logger, details): {SUITE_LOG['leaks'][:20]}"
 
 
 @pytest.fixture
