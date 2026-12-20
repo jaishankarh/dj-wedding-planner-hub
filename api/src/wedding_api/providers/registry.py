@@ -110,6 +110,17 @@ KINDS = (
 )
 
 
+def _gmail_sender(settings: Settings) -> object | None:
+    """The Gmail account's sender: the fake in dev (`fake-gmail`); None elsewhere until the Gmail adapter exists.
+
+    A None sender makes `SendingAccount` record the send as failed (`account_not_ready`) instead of sending."""
+    if settings.app_env != "dev":
+        return None
+    from .fake import GMAIL_FAKE_ADDRESS, FakeEmailSender
+
+    return FakeEmailSender(_fake_dir(settings), provider="fake-gmail", from_address=GMAIL_FAKE_ADDRESS)
+
+
 def _guarded_email(settings: Settings, email: object) -> object:
     """Staging only: refuse recipients off the allow-list and mark subjects [TEST] (ADR-020)."""
     if settings.app_env != "staging":
@@ -122,9 +133,10 @@ def _guarded_email(settings: Settings, email: object) -> object:
 @dataclass(frozen=True)
 class Providers:
     storage: ObjectStorage
-    email: EmailSender
+    email: EmailSender  # the Wedding domain's sender (SES; the fake in dev)
     sealed_data: SealedData
     translation: Translator
+    gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
 
 
 def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:
@@ -154,6 +166,8 @@ def build_providers(settings: Settings) -> Providers:
     choices = check_choices(settings)
     built = {kind.name: kind.build[choices[kind.name]](settings) for kind in KINDS}
     built["email"] = _guarded_email(settings, built["email"])
+    gmail = _gmail_sender(settings)
+    built["gmail_email"] = _guarded_email(settings, gmail) if gmail is not None else None
     return Providers(**built)
 
 

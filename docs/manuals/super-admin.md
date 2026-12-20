@@ -547,6 +547,27 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
 
+## Settings: Email (the Sending Account)
+
+**What it's for:** the **Sending Account** is where every email the app sends goes out from: sign-in codes, welcome emails and, as later specs arrive, invitations and RSVP emails. There are two: the **Wedding domain** (the wedding's own address through Amazon SES in Mumbai: one address for each kind of email, and later delivery and bounce status) and a **Gmail account** (one Gmail address for every kind of email; no delivery or bounce status, and replies land in that Gmail inbox). A new wedding starts on the Wedding domain.
+
+**Who can do it:** only you (the `manage_settings` Permission, which can't be granted). Everyone else is told they don't have permission.
+
+**Steps**
+
+1. On the home screen tap **Settings**, then **Email: the Sending Account**.
+2. Each account shows whether it is **ready**. The Wedding domain is ready once the wedding's domain is set up. The Gmail account is **Not connected** until it is connected (connecting Gmail arrives in a later update), and until then its button stays greyed out.
+3. Tap **Use the …** on the account you want. It says **In use** from then on.
+4. A change applies only to emails sent after it. Emails already sent are not touched, and each email is kept on record with the Sending Account that sent it.
+5. Every change is in the **Settings history** at the bottom of Settings: who, from which account to which, and when.
+
+**If something goes wrong**
+
+- *The Gmail button is greyed out*: the Gmail account isn't connected, so it can't be chosen. That is on purpose: choosing it would stop email silently.
+- *"The Gmail account isn't connected, so it can't be chosen yet."*: nothing was changed. Connect it first.
+- *A sign-in code doesn't arrive after a switch*: the account you chose may not be set up to send from this stack. Switch back to the other account, then ask the builder or a Tech Deputy to check the logs ([Reading the logs from your phone](#reading-the-logs-from-your-phone)); the lines name the Sending Account and a code such as `account_not_ready`, never an address.
+- *On staging*: only the family mailbox gets email, and the subject starts with **[TEST]**, whichever account is chosen.
+
 ## Overriding a value (Super Admin Override)
 
 **What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).

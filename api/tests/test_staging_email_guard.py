@@ -17,6 +17,7 @@ from wedding_api.providers import ProviderError
 from wedding_api.providers.fake import FakeEmailSender
 from wedding_api.providers.registry import ProviderConfigError, build_providers
 from wedding_api.providers.staging_guard import AllowListEmailSender, RecipientRefused, mailbox_of
+from wedding_api.sending_account import SendingAccount
 
 from wedding_api.settings import load_settings
 from wedding_api.staff_sessions import Sessions
@@ -26,8 +27,11 @@ from conftest import GOOGLE_SETTINGS, role_url, roles_env
 FAMILY = "family@example.org"
 
 
-@pytest.fixture
-def inner(tmp_path):
+@pytest.fixture(params=["wedding_domain", "gmail"])
+def inner(request, tmp_path):
+    """Both Sending Accounts' senders: the guard wraps whichever is chosen (Spec 4.5, #183)."""
+    if request.param == "gmail":
+        return FakeEmailSender(tmp_path, provider="fake-gmail", from_address="wedding@gmail.test")
     return FakeEmailSender(tmp_path, from_domain="wedding.test")
 
 
@@ -90,7 +94,7 @@ def test_the_refusal_is_logged_without_the_address(inner):
 
 
 def test_the_wrapper_reports_the_inner_provider(inner):
-    assert AllowListEmailSender(inner, [FAMILY]).provider == "fake"
+    assert AllowListEmailSender(inner, [FAMILY]).provider == inner.provider
 
 
 # --- The registry decides who is wrapped ---------------------------------------------
@@ -158,7 +162,8 @@ def test_a_refused_code_request_answers_exactly_like_an_unknown_address(empty_db
     fake = FakeEmailSender(tmp_path / "outbox")
     guard = AllowListEmailSender(fake, [FAMILY])  # the seed Super Admin is not on the list
     api = FastAPI()
-    api.include_router(auth_router(engine, OneTimeCodes(engine, "k" * 32, utcnow), Sessions(engine, utcnow), guard))
+    sending = SendingAccount(engine, {"wedding_domain": guard, "gmail": None})
+    api.include_router(auth_router(engine, OneTimeCodes(engine, "k" * 32, utcnow), Sessions(engine, utcnow), sending))
     client = TestClient(api, base_url="https://testserver")
     with logs.capture() as lines:
         refused = client.post("/api/auth/code", json={"email": KNOWN_SEED_STAFF["email"]})
@@ -169,3 +174,17 @@ def test_a_refused_code_request_answers_exactly_like_an_unknown_address(empty_db
     assert {"staging email refused", "sign-in code not sent"} <= {line["event"] for line in lines}
     assert KNOWN_SEED_STAFF["email"] not in json.dumps(lines)
     assert "seed.invalid" not in json.dumps(lines)
+
+
+def test_staging_wraps_the_gmail_sender_too_when_there_is_one(tmp_path):
+    from wedding_api.providers.registry import _guarded_email
+
+    settings = settings_for("staging", tmp_path, EMAIL_ALLOW_LIST=FAMILY)
+    gmail = FakeEmailSender(tmp_path, provider="fake-gmail", from_address="wedding@gmail.test")
+
+    guarded = _guarded_email(settings, gmail)
+
+    assert isinstance(guarded, AllowListEmailSender) and guarded.provider == "fake-gmail"
+    with pytest.raises(RecipientRefused):
+        guarded.send("invites", "stranger@realdomain.com", "Hi", "x")
+    assert gmail.messages() == []

@@ -12,13 +12,13 @@ Code lives in `api/src/wedding_api/providers/`:
 | `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
 | `fake.py` | `FakeStorage`, `FakeEmailSender` and `FakeSealedData`: everything on local disk |
 | `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API) and `KmsSealedData`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
-| `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError` |
+| `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError`. `Providers.email` is the Wedding domain's sender; `Providers.gmail_email` is the Gmail account's sender (the `fake-gmail` fake in dev, `None` elsewhere until the Gmail adapter lands) |
 
 `api/src/wedding_api/dev_routes.py` holds the dev-only routes for the fakes.
 
 ### Interfaces
 
-Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.sealed_data` and `.translation`) and uses only these methods:
+Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.gmail_email`, `.sealed_data` and `.translation`) and uses only these methods. **Email is the exception: no domain code touches `.email` or `.gmail_email`.** Everything the app emails goes through the Sending Account module's `submit` ([sending-account.md](sending-account.md)), which picks the sender for the chosen account; a test fails if any module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender` or calls one.
 
 - **Object storage** (`ObjectStorage`), for the `private` and the `public` bucket:
   - `put(bucket, key, data, content_type=..., purpose=None)`: with `purpose="id_proofs"` (private bucket only) the file is encrypted with the ID Proofs KMS key (**storage purpose**, below); any other purpose, or `id_proofs` in the public bucket, raises `ProviderError` and stores nothing. Without a purpose the bucket's own encryption applies, also when the same key was stored for a purpose before.
@@ -35,7 +35,8 @@ Domain code receives the providers from `app.state.providers` (a `Providers` wit
   - `send(stream, to, subject, text, html=None) -> SentEmail(provider, provider_message_id)`
   - `stream` is one of the four Email Streams; the message goes from `<stream>@<EMAIL_FROM_DOMAIN>`, matching the SES addresses in the architecture diagram. Any other stream raises `ProviderError` and sends nothing.
   - A failed send on a real sender (SES, later Gmail) is logged as `email send failed` (Email Stream and error type only) by `FailureLoggingEmailSender`, which the registry wraps around it, and raised again; this line feeds the failed-email Error Alarm ([logging and alarms](logging-and-alarms.md#error-alarms)).
-  - Store `provider` (`fake` or `ses`) and `provider_message_id` with whatever records the send, so history survives a provider change.
+  - Store `provider` (`fake`, `fake-gmail` or `ses`) and `provider_message_id` with whatever records the send, so history survives a provider change (the Sending Account's Email record does).
+  - **Two senders, one interface.** The Wedding domain's sender is SES (staging, production) or `FakeEmailSender` (`provider = "fake"`, `<stream>@<domain>`). The Gmail account's sender is the same fake built as `provider = "fake-gmail"` with one `From` address for every Stream (`wedding.dev@gmail.invalid`), writing into the same outbox so the Dev Outbox shows which account sent each message. Outside dev there is no Gmail sender yet (`Providers.gmail_email` is `None`); the Gmail API adapter is a later ticket of Spec 4.5. Staging's allow-list guard wraps whichever senders exist ([staging-safety.md](staging-safety.md)).
 - **Sealed data** (`SealedData`), see below:
   - `seal(purpose, context, plaintext) -> bytes`
   - `open(purpose, context, sealed) -> bytes`; raises `SealRefused` (a `ProviderError`) for another purpose or context, tampered bytes or bytes never sealed.
@@ -149,6 +150,7 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - `api/tests/test_sealed_data_contract.py`: round-trip for both purposes, sealed bytes never contain the plaintext and differ each time, wrong purpose or context refused, tampered and foreign bytes refused, unknown purpose and bad context names refused; against the fake and KMS under moto (`sealed_data` fixture).
 - `api/tests/s3_post_policy.py`: moto stores any POST without checking its policy, so the moto harness checks each upload the way S3 does first (SigV4 signature over the policy, expiration, every condition, no field outside the policy).
 - `api/tests/test_email_contract.py`: each stream delivers with the right sender, `provider` and distinct `provider_message_id`, unknown stream refused and nothing sent; against the fake and SES under moto.
+- `api/tests/test_sending_account.py` and `api/tests/test_staging_email_guard.py`: the Sending Account through the HTTP API with both fake senders, and the guard against both ([sending-account.md](sending-account.md)).
 - `api/tests/test_fake_providers.py`: fake files on disk, expired and tampered links refused, deleted file `404`, outbox readable in tests and on the dev page; the upload route storing a matching upload and refusing a tampered signature; public files served with CloudFront's asset headers and only on asset paths; `APP_ORIGIN` in the fake's public addresses.
 - `api/tests/test_provider_startup.py`: through `create_app`: fakes refused in staging and production (also when set in SSM), AWS refused in dev, unknown choice and missing AWS settings refused, defaults per environment, dev routes absent outside dev.
 - `api/tests/test_provider_imports.py`: no module outside `providers/aws.py`, `providers/google.py` and `settings.py` imports `boto3`, `google` or another provider SDK.
@@ -164,5 +166,6 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - moto's KMS doesn't enforce key policies, so the contract tests prove the format and refusals but not who may use a key; the key policy tests in `infra/modules/keys/tests` do that ([security baseline](security-baseline.md#keys)).
 - moto doesn't enforce presigned POST policies either; the S3 upload contract tests rely on `api/tests/s3_post_policy.py`, our model of S3's check. A real S3 refusal that model misses would only show on staging.
 - Fixed in #177: the public bucket had no permanent (CloudFront) URL helper; `public_address` is it, for public asset paths only.
+- No code outside `sending_account.py` may send email: sign-in codes and welcome emails used to call `providers.email.send` directly (moved in #183).
 - Inbound email (the receiver half of ADR-012's Email Channel) is not built here.
 - The Google adapter is tested only against `StubGoogle`; the first real call happens on staging once the Google Cloud setup is done ([RUNBOOK](../../RUNBOOK.md#guest-pages-stay-in-english)).

@@ -214,12 +214,22 @@ class FakeSealedData:
         return path.read_bytes()
 
 
-class FakeEmailSender:
-    provider = "fake"
+GMAIL_FAKE_ADDRESS = "wedding.dev@gmail.invalid"
 
-    def __init__(self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time):
+
+class FakeEmailSender:
+    """Stands in for the Wedding domain (`provider="fake"`, one address per Stream) and, built with
+    `from_address` and `provider="fake-gmail"`, for a Gmail account (all Streams from its one address).
+    Both write to the same outbox, so the Dev Outbox shows which account sent each message."""
+
+    def __init__(
+        self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time,
+        provider: str = "fake", from_address: str | None = None,
+    ):
+        self.provider = provider
         self.outbox = Path(root) / "outbox"
         self._domain = from_domain
+        self._from_address = from_address
         self._now = now
 
     def send(self, stream, to, subject, text, html=None):
@@ -232,7 +242,7 @@ class FakeEmailSender:
             "provider_message_id": message_id,
             "sent_at": self._now(),
             "stream": stream,
-            "from": f"{stream}@{self._domain}",
+            "from": self._from_address or f"{stream}@{self._domain}",
             "to": [to],
             "subject": subject,
             "text": text,

@@ -14,7 +14,7 @@ export type AllSettings = {
   default_quotas?: Record<string, number>;
   worst_case?: { quotas: number; size_cap: number; guests: number };
 };
-type Change = { setting: string; setting_label: string; person: { id: string; name: string } | null; old: number | null; new: number | null; by: string; at: string };
+type Change = { setting: string; setting_label: string; person: { id: string; name: string } | null; old: number | string | null; new: number | string | null; by: string; at: string };
 
 const PROBLEMS: Record<string, string> = {
   size_cap_out_of_range: "The Size Cap must be between 1 and 50.",
@@ -43,7 +43,8 @@ const primary = "rounded-xl bg-rose-700 px-4 py-3 text-base font-medium text-whi
 function when(iso: string): string {
   return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
-const shown = (v: number | null) => (v === null ? "none" : String(v));
+const ACCOUNT_NAMES: Record<string, string> = { wedding_domain: "Wedding domain", gmail: "Gmail account" };
+const shown = (v: number | string | null) => (v === null ? "none" : typeof v === "string" ? (ACCOUNT_NAMES[v] ?? v) : String(v));
 
 export function Settings() {
   const [settings, setSettings] = useState<AllSettings | null>(null);
@@ -101,6 +102,10 @@ export function Settings() {
       </header>
 
       {message && <p role={message.kind} className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-800">{message.text}</p>}
+
+      <a href="/settings/email" onClick={(e) => { e.preventDefault(); navigate("/settings/email"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+        Email: the Sending Account
+      </a>
 
       <section aria-labelledby="cap-heading" className="flex flex-col gap-3">
         <h2 id="cap-heading" className="text-lg font-semibold text-stone-900">Household Size</h2>

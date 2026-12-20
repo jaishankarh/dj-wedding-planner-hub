@@ -49,6 +49,7 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/dev/public/{key:path}"),  # the fake's public asset addresses
         ("GET", "/api/dev/outbox.json"),
         ("GET", "/api/dev/outbox"),
+        ("POST", "/api/dev/gmail-connection"),  # dev stand-in for Connect Gmail (Spec 4.5); only mounted in dev
     }
 )
 # Routes reached with a Magic Link (Spec 0.2, #155). Each must take `magic_links.link_scope` and

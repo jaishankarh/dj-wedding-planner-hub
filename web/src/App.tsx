@@ -14,6 +14,7 @@ import { Overrides } from "./Overrides";
 import { People } from "./People";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
+import { SendingAccountSettings } from "./SendingAccount";
 import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
@@ -35,6 +36,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "rsvp-access": () => <RsvpAccessAdmin />,
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
+  "settings-email": () => <SendingAccountSettings />,
   overrides: () => <Overrides />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,

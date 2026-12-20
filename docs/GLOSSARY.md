@@ -422,8 +422,12 @@ _Avoid_: Mailing list, channel (Email itself is the Channel)
 Where the app's email goes out from, chosen by the Super Admin and switchable at any time: the **Wedding domain** (Amazon SES Mumbai, one address per Email Stream, delivery and bounce status, replies into the Triage Inbox) or a **Gmail account** (the Gmail API with a send-only grant, all Streams from one address, a daily budget with the rest queued for the next day, no delivery status, replies read in Gmail). ADR-029.
 _Avoid_: Mail server, from-address, mailbox
 
+**Email record**:
+The row kept for every email the app sends, whatever its Email Stream: stream, priority (`code` or `normal`), recipient, the Sending Account that sent it, provider and provider message id, status (**Handed over** or **Failed** for now), error code and times. It never holds the body or a Magic Link token. Written by the Sending Account's `submit`, the only way the app sends email.
+_Avoid_: Mail log, sent folder
+
 **Dev Outbox**:
-Where the fake email sender keeps every message it would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. Exists only in dev.
+Where the fake email senders keep every message they would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. It shows which Sending Account sent each one: `fake` stands in for the Wedding domain and `fake-gmail` for a Gmail account. Exists only in dev.
 _Avoid_: Mail log, sent folder
 
 **Release**:
