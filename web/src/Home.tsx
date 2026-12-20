@@ -143,6 +143,9 @@ export function Home() {
         <a href="/my-access" onClick={(e) => { e.preventDefault(); navigate("/my-access"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           My access
         </a>
+        <a href="/this-phone" onClick={(e) => { e.preventDefault(); navigate("/this-phone"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+          This phone
+        </a>
         <a href="/status" onClick={(e) => { e.preventDefault(); navigate("/status"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           System status
         </a>

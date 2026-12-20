@@ -461,12 +461,16 @@ Uploads to the environment's public bucket (the one the CloudFront default behav
 | What | Cache-Control | Order |
 | :-- | :-- | :-- |
 | Hashed assets: `assets/<name>-<8-character hash>.<ext>`, as Vite writes them | `public, max-age=31536000, immutable` | first |
-| `config.json` | `no-cache` | after every asset |
-| `index.html` | `no-cache` | last |
+| `manifest.webmanifest` (Installable Web App, #259) | `public, max-age=300` | after the assets |
+| `icons/<name>.png` | `public, max-age=86400` | after the assets |
+| `config.json` | `no-cache` | after the manifest and icons |
+| `index.html` | `no-cache` | after `config.json` |
+| `sw.js`, the service worker | `no-cache` | last |
 | Anything else in `dist/` | not uploaded; printed as `skipped <file>` | |
 
 - **Nothing is deleted.** The previous Release's hashed assets stay in the bucket, so a visitor still on the old `index.html` keeps loading a working page, and the new `index.html` only goes up once everything it loads is there. If an upload fails the step stops before `index.html`, so the old page keeps being served.
-- CloudFront is invalidated for `/index.html` and `/config.json` only (caller reference `publish-web-<release>`); hashed assets never need it.
+- **The service worker goes last**, after `index.html`: it precaches `index.html` under the new build's revision, so a service worker published first could store the previous page under the new revision on a phone until the next deploy. CloudFront never caches `/sw.js` (its own cache behaviour with `CachingDisabled`, `infra/modules/cdn`), and the browser checks it past its own HTTP cache, so every phone sees a new version on its next check and shows the Update banner ([web-shell.md](web-shell.md#installable-web-app-manifest-service-worker-update-banner-this-phone)).
+- CloudFront is invalidated for `/index.html`, `/config.json`, `/sw.js`, `/manifest.webmanifest` and `/icons/*` (caller reference `publish-web-<release>`); hashed assets never need it.
 - The AWS seam is the `Cloud` protocol (`put_object` with content type and cache header, `invalidate`, and for the API half `registry_uri`, `image_exists`, `registry_credentials`, `set_function_image`, `invoke`): `deploy_aws.Boto3Cloud` uses the runner's OIDC credentials in `ap-south-1`; `FakeCloud` records calls for tests.
 
 ### smoke

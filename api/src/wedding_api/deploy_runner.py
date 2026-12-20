@@ -51,7 +51,14 @@ API_BASE = "/api"
 HASHED = re.compile(r"^assets/[^/]+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$")
 IMMUTABLE = "public, max-age=31536000, immutable"
 NO_CACHE = "no-cache"
-INVALIDATE = ["/index.html", "/config.json"]
+# The Installable Web App's files (Spec 8.2, #259): the manifest may be a few minutes old,
+# the icons a day; the service worker is never cached (CloudFront also never caches it).
+SHORT_CACHE = "public, max-age=300"
+DAY_CACHE = "public, max-age=86400"
+SHELL_FILES = {"manifest.webmanifest": SHORT_CACHE}
+ICON = re.compile(r"^icons/[a-z0-9-]+\.png$")
+SERVICE_WORKER = "sw.js"
+INVALIDATE = ["/index.html", "/config.json", "/sw.js", "/manifest.webmanifest", "/icons/*"]
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".json": "application/json",
@@ -60,6 +67,8 @@ CONTENT_TYPES = {
     ".svg": "image/svg+xml",
     ".woff2": "font/woff2",
     ".map": "application/json",
+    ".webmanifest": "application/manifest+json",
+    ".png": "image/png",
 }
 
 
@@ -363,18 +372,28 @@ def build_web(ctx: Context) -> None:
 def _uploads(dist: Path) -> tuple[list[tuple[str, str]], list[str]]:
     """(key, cache header) in upload order, and the files left out.
 
-    Hashed assets first, then config.json, then index.html last, so the new page is
-    only served once everything it loads is in place. Nothing is deleted: a visitor
-    still on the previous index.html keeps loading the previous hashed assets.
+    Hashed assets first, then the manifest and icons, then config.json, then index.html,
+    so the new page is only served once everything it loads is in place; the service
+    worker goes last, so it never precaches the previous index.html under the new
+    revision. Nothing is deleted: a visitor still on the previous index.html keeps
+    loading the previous hashed assets.
     """
-    assets, skipped = [], []
+    assets, shell, skipped = [], [], []
+    has_worker = False
     for path in sorted(p for p in dist.rglob("*") if p.is_file()):
         key = path.relative_to(dist).as_posix()
         if HASHED.match(key):
             assets.append((key, IMMUTABLE))
+        elif key in SHELL_FILES:
+            shell.append((key, SHELL_FILES[key]))
+        elif ICON.match(key):
+            shell.append((key, DAY_CACHE))
+        elif key == SERVICE_WORKER:
+            has_worker = True
         elif key not in ("index.html", "config.json"):
             skipped.append(key)
-    return assets + [("config.json", NO_CACHE), ("index.html", NO_CACHE)], skipped
+    worker = [(SERVICE_WORKER, NO_CACHE)] if has_worker else []
+    return assets + shell + [("config.json", NO_CACHE), ("index.html", NO_CACHE)] + worker, skipped
 
 
 def _content_type(key: str) -> str:
@@ -391,7 +410,8 @@ def describe_publish_web(ctx: Context) -> list[str]:
     else:
         lines = [
             f"upload the hashed assets of {ctx.dist} to s3://{bucket} ({IMMUTABLE})",
-            f"upload config.json, then index.html ({NO_CACHE})",
+            f"upload manifest.webmanifest ({SHORT_CACHE}) and icons/*.png ({DAY_CACHE})",
+            f"upload config.json, then index.html, then sw.js ({NO_CACHE})",
         ]
     return lines + [f"invalidate {' '.join(INVALIDATE)} on CloudFront {ctx.settings.distribution_id or '<stack output distribution_id>'}"]
 
@@ -401,7 +421,7 @@ def publish_web(ctx: Context) -> None:
         raise StepFailed(f"no built web app in {ctx.dist} (build-web must run first)")
     uploads, skipped = _uploads(ctx.dist)
     for key in skipped:
-        ctx.say(f"skipped {key}: not a hashed asset, index.html or config.json")
+        ctx.say(f"skipped {key}: not a hashed asset, app shell file, index.html or config.json")
     bucket = ctx.setting("web_bucket")
     distribution = ctx.setting("distribution_id")
     for key, cache in uploads:

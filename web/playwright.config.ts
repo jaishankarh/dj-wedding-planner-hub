@@ -34,6 +34,9 @@ export default defineConfig({
     ...phone,
     baseURL: remoteBaseURL ?? `http://127.0.0.1:${webPort}`,
     launchOptions: { executablePath: chromiumPath() },
+    // Service workers only in install.e2e.ts (#259): elsewhere they would answer navigations and
+    // hide requests from page.route. Screenshots of the Update banner allow them too.
+    serviceWorkers: "block",
   },
   projects: [
     { name: "e2e", testMatch: /.*\.e2e\.ts/ },

@@ -267,6 +267,19 @@ resource "aws_cloudfront_distribution" "this" {
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
   }
 
+  # The service worker (Spec 8.2, #259): never cached here, so every phone's update check
+  # sees the latest deploy; publish-web also stores it with Cache-Control: no-cache.
+  ordered_cache_behavior {
+    path_pattern               = "/sw.js"
+    target_origin_id           = "public-bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = local.caching_disabled
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+  }
+
   # Ceremony Assets: no single-page-app fallback (a deleted asset answers 403, never a screen).
   ordered_cache_behavior {
     path_pattern               = "/ceremony-assets/*"
