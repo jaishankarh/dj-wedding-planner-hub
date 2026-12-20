@@ -52,6 +52,30 @@ Never write literal English on a Guest page: the lint rule below refuses it.
 - `translations`: per key and language (`kn`, `ta`, `hi`; English is never stored here): `machine_text`, `source_hash`, `state` (`machine`, `pending`, `failed`), the correction (`corrected_text`, `corrected_by`, `corrected_at`), `english_changed`.
 - `translation_history`: every correction and revert (key, language, action, old and new text, who, when).
 
+### Translatable text: fixed text staff write (#170)
+
+Fixed text that staff write (Ceremony names now; the Privacy Notice's families' names, message templates and Ceremony Update text in Specs 4.1, 4.4, 4.5 and 5.4) is translated **once, when it is saved**, through the same store. Its owner module calls this interface and never the provider:
+
+| Function | What it does |
+| :-- | :-- |
+| `register(conn, owner_kind, owner_id, field, english, note=None)` | In the owner's own transaction: stores (or updates) the English in `translation_sources` with `origin = owner_kind` and `owner_id`, under the generated key `<owner_kind>.<owner_id>.<field>` (e.g. `ceremony.<id>.name`), and returns the key. The same English again changes nothing. New English flags any correction `english_changed` (the correction keeps being served). A retired one comes back. `owner_kind` and `field` are lowercase words (`catalogue` is refused), `owner_id` a UUID; the note defaults to `OWNER_NOTES[(owner_kind, field)]`. |
+| `translate_owner_text(engine, translator, key)` | Right **after** the owner's transaction commits: machine-translates the key into each language whose text is missing, made from older English, or pending (a `failed` one waits for new English or a retry). Never raises for a provider failure: the text stays `pending` and Guests see English. |
+| `remove(conn, owner_kind, owner_id)` | Retires every piece of that owner's text: off the edit screen, but `text()` still finds it, so the previous Release keeps working. |
+| `translate_owner_texts(engine, translator)` | Every pending piece of owner text; `wedding-ops translate-catalogue` runs it after the catalogue sync, so a save made while Google was down is filled by the next deploy (or by **Translate again** on the edit screen). |
+
+Owner text is read **only** through `text(conn, key, language)` / `render()`, from link-scoped responses in the Household's Preferred Language. It is never in the public bundle (which serves catalogue keys only). Logs carry `owner_kind`, `owner_id`, `language` and `outcome` (`translated`, `pending`, `failed`) only (event `owner text translated`).
+
+**Adding your own staff-written text (a later spec):**
+
+1. Add a note for it to `OWNER_NOTES` (`(owner_kind, field)`: where Guests see it) and the owner kind to `ORIGINS` (so the edit screen's **Show** filter accepts it; add a label in `web/src/Translations.tsx`).
+2. In the write that saves the text, call `register(...)` in the same transaction.
+3. After the transaction commits, call `translate_owner_text(engine, request.app.state.providers.translation, key)` inside a `try` so nothing can fail the save (see `ceremonies_router`).
+4. When the owner is removed, call `remove(...)`.
+5. Guest-facing reads use `text(conn, key, language_for_household(...))`.
+6. If rows of that owner may already exist, add an expand migration that inserts their `translation_sources` rows (as `0017_ceremony_name_sources` does), so the next sync translates them.
+
+**Ceremony names** are wired this way: `ceremonies.add` and a rename in `ceremonies.edit` call `register_name`; the routes translate after the commit; `ceremonies.name_in(conn, id, language)` reads one; the seed registers the seed Ceremonies (and `session-start.sh`'s sync translates them); migration `0017` registered Ceremonies made before this. Venues and cities are names of places and never translated.
+
 ### The catalogue sync
 
 `wedding-ops translate-catalogue` (`translations.sync_catalogue(engine, translator)`) brings the store in line with the Catalogue, once per string and language, never per Guest:
@@ -60,7 +84,7 @@ Never write literal English on a Guest page: the lint rule below refuses it.
 - Keys **gone** from the catalogue are marked `retired_at` but kept, with their translations, so the previous Release (which still has them in its catalogue) finds its text after a deploy or roll back. A key that comes back is un-retired without being translated again.
 - A **Translation Correction** is never touched; if its English changed, it is flagged `english_changed` for a second look, and the machine text underneath it is updated.
 - **States:** `machine` (served while its `source_hash` matches the current English); `pending` (the provider failed, was unreachable, or answered with the wrong number of texts: the next sync retries it, and so can a staff member); `failed` (the result lost or changed a placeholder: rejected, the string stays English until corrected, retried or its English changes). A provider failure never fails the command, so it never stops a deploy.
-- It holds an advisory lock while it compares sources, so two syncs can't race. It reports counts only (`keys`, `translated`, `unchanged`, `pending`, `failed`, `retired`, `unretired`, `flagged`), and logs the same plus languages and the error's type, never text.
+- It holds an advisory lock while it compares sources, so two syncs can't race. It reports counts only (`keys`, `translated`, `unchanged`, `pending`, `failed`, `retired`, `unretired`, `flagged`, then for staff-written text `owner_texts`, `owner_translated`, `owner_pending`, `owner_failed`), and logs the same plus languages and the error's type, never text.
 
 It runs: as the Deploy Plan's `translate-catalogue` step after the database step and before `switch-api` (not on a production roll back; [deploys](deploys.md#reset-and-seed-migrate-ensure-super-admin-translate-catalogue)); and in every dev session from `scripts/dev/session-start.sh`, with the fake translator, so the preview and the bundles show `[ಕ] …` text.
 
@@ -70,13 +94,13 @@ Only this module calls the `Translator` provider ([providers](providers.md#inter
 
 ### The translation edit screen
 
-`/translations` (`web/src/Translations.tsx`), a staff screen in English at 390 px, linked from the home screen. Anyone with **Edit Translations** sees every string (this Release's catalogue plus registered staff-written text that isn't retired) with its context note, placeholders, English and its Kannada, Tamil and Hindi text, filters by language and state, and searches the English, the key and the translations. Opening a string shows all four languages; the person corrects one and saves, puts a correction back to the machine text, retries a pending or failed one, and sees **Earlier wordings**. Legal strings are read-only without Edit Legal Translations. The Super Admin also sees **Who holds Edit Translations by default** ([people-and-permissions](people-and-permissions.md#edit-translations-and-edit-legal-translations-spec-42-167)). The screen shows the Indian-script text in the same self-hosted Noto faces as Guest pages (`web/src/guest/fonts.ts`).
+`/translations` (`web/src/Translations.tsx`), a staff screen in English at 390 px, linked from the home screen. Anyone with **Edit Translations** sees every string (this Release's catalogue plus registered staff-written text that isn't retired) with its context note, placeholders, English and its Kannada, Tamil and Hindi text, filters by language, state and **Show** (all text, Guest page text, Ceremony names: the `origin` filter; `/translations?origin=ceremony` opens on it), Ceremony names tagged **Ceremony name**, and searches the English, the key and the translations. Opening a string shows all four languages; the person corrects one and saves, puts a correction back to the machine text, retries a pending or failed one, and sees **Earlier wordings**. Legal strings are read-only without Edit Legal Translations. The Super Admin also sees **Who holds Edit Translations by default** ([people-and-permissions](people-and-permissions.md#edit-translations-and-edit-legal-translations-spec-42-167)). The screen shows the Indian-script text in the same self-hosted Noto faces as Guest pages (`web/src/guest/fonts.ts`).
 
 **Per-language states** (computed, not stored): `corrected` (a Translation Correction), `english_changed` (a correction whose English changed since), `pending`, `failed`, `machine` (current machine text), `missing` (nothing usable: Guests see English).
 
 | Method and path | Access | Notes |
 | :-- | :-- | :-- |
-| `GET /api/staff/translations?language=&state=&q=&origin=&page=&per_page=` | `edit_translations` | `{strings, total, page, per_page, can_edit_legal}`. Each string: `key`, `english`, `note`, `legal`, `origin`, `placeholders`, `languages.{kn,ta,hi}` = `text` (served, or null), `state`, `machine_text`, `corrected_by` (name), `corrected_at`, `hash`. `language` limits the state filter and search to it. `422` for an unknown language, state or origin, `page < 1` or `per_page` outside 1–200. |
+| `GET /api/staff/translations?language=&state=&q=&origin=&page=&per_page=` | `edit_translations` | `{strings, total, page, per_page, can_edit_legal}`. Each string: `key`, `english`, `note`, `legal`, `origin` (`catalogue` or `ceremony`), `owner_id` (the Ceremony's id; null for catalogue text), `placeholders`, `languages.{kn,ta,hi}` = `text` (served, or null), `state`, `machine_text`, `corrected_by` (name), `corrected_at`, `hash`. `language` limits the state filter and search to it. `422` for an unknown language, state or origin, `page < 1` or `per_page` outside 1–200. |
 | `PUT /api/staff/translations/{key}/{language}` | `edit_translations` (+ `edit_legal_translations` for a legal key) | `{"text": ...}`: the correction, trimmed, written with its history row in one transaction; clears `english_changed`. `422 {"error": "placeholders_mismatch", "expected": [...]}` (a placeholder dropped, added, misspelt or a stray brace), `422 empty`, `404` unknown key or language (`en` included). Returns the string. |
 | `POST …/{key}/{language}/revert` | as above | Back to the machine text; history `reverted`. `409 not_corrected` without a correction. |
 | `POST …/{key}/{language}/retry` | as above | Machine-translates now with the configured translator (pending or failed only, else `409 not_pending`). |
@@ -113,7 +137,8 @@ Guest pages live in `web/src/guest/` and sit in `<GuestFrame language>`, never i
 - `api/tests/test_translator_contract.py` and `test_google_translator.py`: see [providers](providers.md#tests).
 - `api/tests/test_translations.py`: catalogue lint, the bundle (empty before translation, English, unknown language, machine text, older English, lost placeholders, retired keys, ETag and cache, no seed names, no sign-in needed), `text()`, `render()` and `render_message()` fallback and filling, and that logs carry no text or values.
 - `api/tests/test_translation_edit.py`: the Permissions and their rule, access refusals, the list and its filters and paging, corrections (served at once in the bundle and `render()`, placeholder and empty refusals, survives a sync, flagged when the English changes, flag cleared on saving again), revert and history, retry, legal strings and the content hash, and logs without text.
-- `web/src/Translations.test.tsx` and `web/e2e/translations.e2e.ts`: the screen (list, filters, a correction, the placeholder error, revert, retry, history, legal read-only, the Super Admin's default Roles, no permission). Screenshot routes `translations`, `translations-string`, `translations-placeholder-error`, `translations-super-admin`.
+- `api/tests/test_translatable_text.py` (#170): a Ceremony added or renamed is translated once (same name or a Kind change: zero provider calls), a correction survives a rename flagged `english_changed`, a provider failure never fails the save and leaves the name pending in English, retry and the next sync fill it, the seed Ceremonies are translated, owner text never in the bundle, the edit screen's origin filter and `owner_id`, `remove()`, `register()` refusals, the privacy guard after seeding and renaming, and logs without the name. `test_migrations.py` covers migration `0017`.
+- `web/src/Translations.test.tsx` and `web/e2e/translations.e2e.ts`: the screen (list, filters including **Show**, the Ceremony name tag, a correction, the placeholder error, revert, retry, history, legal read-only, the Super Admin's default Roles, no permission). Screenshot routes `translations`, `translations-string`, `translations-placeholder-error`, `translations-super-admin`, `translations-ceremony-names`.
 - `web/src/guest/i18n.test.tsx`: `useT` in each case (English without a fetch, a bundle, a failed fetch, lost placeholders, missing values, one fetch per page load, `<html lang>`), `fill`, and the date, time and number helpers.
 - `web/src/guest/GuestTextPreview.test.tsx`: the preview in a language, the language links, and not outside dev.
 - `web/eslint-rules/no-literal-guest-text.test.js`: the lint rule and the catalogue-key check.

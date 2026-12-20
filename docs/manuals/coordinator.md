@@ -145,7 +145,7 @@ The Households screens are for Admins and the Super Admin. You'll see the Guests
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.

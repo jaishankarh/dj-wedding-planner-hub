@@ -170,7 +170,7 @@ def test_the_list_pages(admin):
     first = admin.get("/api/staff/translations?per_page=5&page=1").json()
     second = admin.get("/api/staff/translations?per_page=5&page=2").json()
 
-    assert len(first["strings"]) == 5 and first["total"] == len(translations.catalogue())
+    assert len(first["strings"]) == 5 and first["total"] == len(translations.catalogue()) + 5  # and the seed Ceremony names
     assert {r["key"] for r in first["strings"]}.isdisjoint({r["key"] for r in second["strings"]})
 
 
