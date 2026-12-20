@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sent } from "./test-calls";
 import { registerSetupSection } from "./setupSections";
 
 type Route = { status?: number; body?: unknown };
@@ -120,7 +121,7 @@ describe("the Ceremonies screens", () => {
     expect(screen.getByTestId("new-city")).toHaveTextContent("Puducherry");
     await userEvent.click(screen.getByRole("button", { name: "Add Ceremony" }));
 
-    const post = calls.find((c) => c.init?.method === "POST");
+    const post = await sent(calls, (c) => c.init?.method === "POST");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ name: "Sangeet", kind: "reception_party" });
     expect(await screen.findByRole("heading", { name: "Sangeet" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/ceremonies/c9");
@@ -196,7 +197,7 @@ describe("the Ceremony Kinds screen", () => {
     await userEvent.type(city, "Chennai");
     await userEvent.click(within(reception).getByRole("button", { name: "Save" }));
 
-    const patch = calls.find((c) => c.init?.method === "PATCH");
+    const patch = await sent(calls, (c) => c.init?.method === "PATCH");
     expect(JSON.parse(String(patch?.init?.body))).toEqual({ default_city: "Chennai" });
     expect(await screen.findByRole("status")).toHaveTextContent("New Reception & Party Ceremonies will start in Chennai. Existing Ceremonies have not moved.");
     expect(screen.getAllByTestId("kind-change")[0]).toHaveTextContent("Reception & Party: Puducherry → Chennai");

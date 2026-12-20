@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sent } from "./test-calls";
 
 type Route = { status?: number; body?: unknown };
 
@@ -55,7 +56,7 @@ describe("proposing a Schedule Change", () => {
     await userEvent.type(screen.getByLabelText("Reason"), "The priest moved it");
     await userEvent.click(screen.getByRole("button", { name: "Propose" }));
 
-    const post = calls.find((c) => c.init?.method === "POST");
+    const post = await sent(calls, (c) => c.init?.method === "POST");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ venue: "Seed Lakeside Mandapa", reason: "The priest moved it" });
     expect(await screen.findByRole("status")).toHaveTextContent("Proposed. The Super Admin will confirm it");
   });
@@ -74,7 +75,7 @@ describe("proposing a Schedule Change", () => {
     await userEvent.type(screen.getByLabelText("Reason"), "Postponed");
     await userEvent.click(screen.getByRole("button", { name: "Propose" }));
 
-    const post = calls.find((c) => c.init?.method === "POST");
+    const post = await sent(calls, (c) => c.init?.method === "POST");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ date: null, start_time: null, reason: "Postponed" });
   });
 
@@ -110,7 +111,7 @@ describe("proposing a Schedule Change", () => {
     await userEvent.type(screen.getByLabelText("Venue"), "Seed Lakeside Mandapa");
     await userEvent.click(screen.getByRole("button", { name: "Check and confirm" }));
 
-    expect(JSON.parse(String(calls.find((c) => c.init?.method === "POST")?.init?.body))).toEqual({ venue: "Seed Lakeside Mandapa" });
+    expect(JSON.parse(String((await sent(calls, (c) => c.init?.method === "POST")).init?.body))).toEqual({ venue: "Seed Lakeside Mandapa" });
     expect(await screen.findByRole("heading", { name: "Confirm a Schedule Change" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/schedule-changes/s1");
   });
@@ -139,7 +140,7 @@ describe("the confirm screen", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Confirm Schedule Change" }));
 
-    const post = calls.find((c) => c.init?.method === "POST");
+    const post = await sent(calls, (c) => c.init?.method === "POST");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ reach_seen: 0 });
     expect(window.location.pathname).toBe("/ceremonies/c2");
   });
