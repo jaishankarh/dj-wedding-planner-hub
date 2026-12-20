@@ -141,7 +141,7 @@ def test_the_ops_function_handler_fails_the_invocation_on_a_refusal(staging_db, 
 KEY_ARNS = {"id_proofs_key_arn": "arn:aws:kms:ap-south-1:111122223333:key/a", "health_notes_key_arn": "arn:aws:kms:ap-south-1:111122223333:key/b"}
 
 SECRET_VALUES = {
-    "code_hash_key": "c" * 40, "docs_pass_key": "d" * 40,
+    "code_hash_key": "c" * 40, "docs_pass_key": "d" * 40, "link_hash_key": "l" * 40,
     "app_origin": "https://staging.wedding.test", "docs_origin": "https://docs.staging.wedding.test",
     "super_admin_email": OWNER, "super_admin_name": "Asha Owner",
 }
@@ -160,7 +160,7 @@ def test_startup_fails_when_a_sign_in_setting_is_missing(app_env, ssm, environme
     assert not any(v in str(failure.value) for v in SECRET_VALUES.values())
 
 
-@pytest.mark.parametrize("name", ["code_hash_key", "docs_pass_key"])
+@pytest.mark.parametrize("name", ["code_hash_key", "docs_pass_key", "link_hash_key"])
 def test_startup_fails_when_a_key_is_too_short_without_echoing_it(app_env, ssm, name):
     app_env(app_env="production", **{**SECRET_VALUES, name: "short-secret-xyz"},
             private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS)
@@ -170,6 +170,17 @@ def test_startup_fails_when_a_key_is_too_short_without_echoing_it(app_env, ssm, 
 
     assert name.upper() in str(failure.value) and "32" in str(failure.value)
     assert "short-secret-xyz" not in str(failure.value)
+
+
+def test_startup_fails_when_the_link_hash_key_is_the_code_hash_key(app_env, ssm):
+    app_env(app_env="production", **{**SECRET_VALUES, "link_hash_key": SECRET_VALUES["code_hash_key"]},
+            private_bucket="b", public_bucket="p", email_from_domain="wedding.test", email_allow_list="owner@wedding.test", **KEY_ARNS)
+
+    with pytest.raises(SettingsError) as failure:
+        create_app()
+
+    assert "LINK_HASH_KEY must not be the same as CODE_HASH_KEY" in str(failure.value)
+    assert SECRET_VALUES["code_hash_key"] not in str(failure.value)
 
 
 def test_startup_names_every_problem_at_once(app_env, ssm):
@@ -203,7 +214,7 @@ def test_dev_passes_with_nothing_configured_and_the_values_are_obviously_fake():
 
     check_sign_in_secrets(settings)
     assert settings.super_admin_email == KNOWN_SEED_STAFF["email"]
-    assert "dev" in settings.code_hash_key and "dev" in settings.docs_pass_key
+    assert "dev" in settings.code_hash_key and "dev" in settings.docs_pass_key and "dev" in settings.link_hash_key
 
 
 def test_dev_app_starts_without_configuration(app_env, tmp_path):

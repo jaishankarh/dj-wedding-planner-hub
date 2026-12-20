@@ -34,8 +34,9 @@ def handler(event, context=None) -> dict:
 
 def _handle(event) -> dict:
     command = event.get("command") if isinstance(event, dict) else None
-    if not isinstance(command, str) or command not in ops.COMMANDS:
-        raise OpsFailed(json.dumps({"command": str(command), "result": "unknown-command", "allowed": sorted(ops.COMMANDS)}))
+    allowed = sorted(set(ops.COMMANDS) - ops.CLI_ONLY)
+    if not isinstance(command, str) or command not in allowed:
+        raise OpsFailed(json.dumps({"command": str(command), "result": "unknown-command", "allowed": allowed}))
     params: dict[str, str] = {}
     if command == "sign-out-person":
         email = event.get("email")

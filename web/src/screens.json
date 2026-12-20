@@ -5,5 +5,7 @@
   "/people": "people",
   "/my-access": "my-access",
   "/rsvp-access": "rsvp-access",
-  "/id-proofs": "id-proofs"
+  "/id-proofs": "id-proofs",
+  "/h": "link-household",
+  "/g": "link-guest"
 }

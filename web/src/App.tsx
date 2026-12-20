@@ -3,6 +3,7 @@ import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { Home } from "./Home";
 import { IdProofs } from "./IdProofs";
+import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { People } from "./People";
 import { RsvpAccessAdmin } from "./RsvpAccess";
@@ -14,6 +15,8 @@ import { usePath } from "./router";
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
 // screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
 const SCREENS: Record<string, () => ReactNode> = {
+  "link-household": () => <LinkLanding />, // the Magic Link landings, `/h#<token>` and `/g#<token>`
+  "link-guest": () => <LinkLanding />,
   "sign-in": () => <SignIn />,
   status: () => <Shell />,
   people: () => <People />,

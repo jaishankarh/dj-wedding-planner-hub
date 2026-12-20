@@ -95,3 +95,20 @@ export async function postReport(path: string, body: unknown, requestId: string)
 export function postJson(path: string, body: unknown): Promise<Response> {
   return send(path, { method: "POST", body: JSON.stringify(body) });
 }
+
+/**
+ * A call made with a Magic Link (Spec 0.2, #155; ADR-030). The token travels only in the
+ * `X-Link-Token` header: never in the API address, a query string or a cookie, so it can't
+ * reach a log, a CloudFront log or a Referer. No sign-in redirect: link pages have no staff session.
+ */
+export function linkFetch(path: string, token: string, init: ApiInit = {}): Promise<Response> {
+  return send(path, { ...init, headers: { ...init.headers, "X-Link-Token": token } });
+}
+
+const LINK_TOKEN = /^[A-Za-z0-9_-]{22}$/; // 128 random bits, base64url
+
+/** The Magic Link token in a `#<token>` fragment, or null when there is none or it isn't token-shaped. */
+export function linkToken(hash: string): string | null {
+  const value = hash.startsWith("#") ? hash.slice(1) : hash;
+  return LINK_TOKEN.test(value) ? value : null;
+}

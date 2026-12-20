@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
 
 /** The fixed, invented dev Super Admin from the seed (api/src/wedding_api/seed_data.py). */
@@ -28,4 +29,19 @@ export async function signIn(page: Page, next?: string) {
   await page.getByLabel("6-digit code").fill(code);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).not.toHaveURL(/\/sign-in/);
+}
+
+/**
+ * A fresh Magic Link token for a seed Household (or one of its Guests), from
+ * `wedding-ops issue-link` against the dev database (dev only; it reissues, so the
+ * previous link of that Household or Guest stops working). Returns the token only.
+ */
+export function issueLink(household: string, guest?: string): string {
+  const args = ["--household", household, ...(guest ? ["--guest", guest] : [])].map((a) => `'${a}'`).join(" ");
+  const out = execFileSync("bash", ["-c", `source ../scripts/dev/common.sh && "$UV" run --frozen --project "$REPO/api" wedding-ops issue-link ${args}`], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const report = JSON.parse(out.trim().split("\n").pop()!) as { link: string };
+  return report.link.split("#")[1];
 }

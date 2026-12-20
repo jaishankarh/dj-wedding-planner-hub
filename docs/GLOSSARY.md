@@ -190,7 +190,10 @@ Where the Super Admin manages the wedding's setup: Ceremonies (Kind, date, city,
 ## Links & RSVP
 
 **Magic Link**:
-A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household.
+A secret, no-login link: a Household Link or a Guest Link. It belongs to exactly one Household (or one Guest in it) and never reveals anything about another Household. Its secret part comes after a `#` in the address, so it never reaches a server's logs; a revoked or replaced link simply stops working (ADR-024, ADR-030).
+
+**Link Scope**:
+What a Magic Link lets a request reach: one Household (a Household Link), or one Guest in it (a Guest Link). Every Guest-facing request is limited to its Link Scope, checked in one place.
 
 **Household Link**:
 The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone and adds people.

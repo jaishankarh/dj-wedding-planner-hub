@@ -111,6 +111,8 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 ## Suspected data breach
 
 1. **Contain:** turn off the affected path (e.g. revoke Magic Links for affected Households, disable the leaked staff login, or take the API down by setting its reserved concurrency to 0).
+   - **Magic Links:** a revoked link stops working on the next request, and a reissued one works at once ([Magic Links](developer/features/magic-links.md)). Until Spec 4.3 adds the Admin screens, revoke a Household's links in the Supabase SQL editor (production project): `UPDATE magic_links SET revoked_at = now() WHERE household_id = '<household id>' AND revoked_at IS NULL;`. New links are then issued and sent from the app (Spec 4.3).
+   - **If the link hash key (`/wedding/<env>/link-hash-key`) or the database with it may have leaked:** set a new random key of 32+ characters in SSM and redeploy. Every link already sent stops working at once (the stored hashes no longer match), so every Household needs a new link: only do this when the key itself is at risk.
 2. **Rotate** any key involved (below) and **tell the builder** at once, even on a Ceremony day.
 3. Use the access logs (ID Proof and Health Note views, exports) and CloudWatch to find what was reached and whose.
 4. The Super Admin notifies the affected Households and, as the law requires, the Data Protection Board (ADR-024). Do not post about it anywhere else.

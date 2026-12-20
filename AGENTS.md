@@ -9,7 +9,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 | What | Where |
 | :-- | :-- |
 | Shared language (use these terms, never their _Avoid_ words) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
-| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-029 |
+| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-030 |
 | Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
 | Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
 | Manuals (per Role) and developer manual | [`docs/README.md`](docs/README.md) |
@@ -77,6 +77,7 @@ The builder works from a phone; everything runs in the cloud (ADR-020).
   - `scripts/dev/api.sh`: run the API alone on port 8000 (`/api/health`).
   - `scripts/dev/pg.sh start|stop|status|url`: the session's Postgres (port 54316, data in `/tmp`).
   - `uv run --project api wedding-ops migrate|seed|reset-and-seed|ensure-super-admin|sign-out-person --email <address>`: the ops entrypoint. New migrations go in `api/src/wedding_api/migrations/versions/`, set `phase = "expand"` or `"contract"` and never define `downgrade()`.
+  - `uv run --project api wedding-ops issue-link --household <seed key> [--guest <seed key>]`: dev only; prints a working Magic Link (`/h#<token>` or `/g#<token>`, ADR-030) for a seed Household or Guest, to try link pages; refuses in staging and production.
   - `uv run --project api wedding-deploy-facts [--current-revision <rev>]`: the Deploy Plan's migration facts (pending migrations, revision known) from the live stack's schema revision.
   - `uv run --project api wedding-deploy-plan [facts.json]`: the Deploy Plan every deploy workflow calls; the deploy rules live there, not in workflow YAML (details in [`docs/developer/features/deploys.md`](docs/developer/features/deploys.md)).
   - `uv run --project api wedding-deploy-checks [check-runs.json]`: a commit's required-check results (pass, fail, missing) from the GitHub check-runs API, for the Deploy Plan's facts.

@@ -147,5 +147,5 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 **If something goes wrong**
 
-- *Reload shows the same message every time*: carry on from another screen or another device if you can, and send the reference as above. The builder or a Tech Deputy follows it in the logs ([RUNBOOK → Find a "Something went wrong" reference](../RUNBOOK.md#find-a-something-went-wrong-reference)).
+- *Reload shows the same message every time*: carry on from another screen or another device if you can, and send the reference as above. The builder or a Tech Deputy follows it in the logs (RUNBOOK, "Find a Something went wrong reference").
 - *There is no reference on the screen*: update the app or browser and try again; send the time it happened instead.

@@ -17,6 +17,12 @@ the API function doesn't).
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
+    wedding-ops issue-link --household <seed key> [--guest <seed key>]
+                                 dev only: (re)issue a Magic Link for a seed Household
+                                 (or one of its Guests) and print it; refuses unless
+                                 APP_ENV and the environment marker both say dev, so
+                                 no token is ever printed in staging or production;
+                                 not offered by the ops function
 
 Each command prints one JSON line (no connection URLs, no personal data) and
 exits 0 on success, 2 on a refusal. Log lines (the logging module, component `ops`) go
@@ -164,13 +170,47 @@ def sign_out_person(engine: sa.Engine, app_env: str, settings: Settings | None =
     return {"command": "sign-out-person", "result": "signed-out", "sessions_ended": ended}
 
 
+DEV_APP_ORIGIN = "http://127.0.0.1:5173"  # scripts/dev/run.sh
+
+
+def issue_link(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, household: str, guest: str | None = None) -> dict:
+    """A working Magic Link for a seed Household (or one of its Guests), printed for trying link
+    pages locally. Reissues, so it is safe to run again (the previous link stops working). The
+    report is the only place the token goes: the log line carries the command and result only."""
+    from .magic_links import MagicLinks
+    from .seed_data import build_cast
+
+    settings = settings or load_settings()
+    if app_env != "dev":
+        raise Refused(f"issue-link runs only in dev, not {app_env}: a printed token would land in a log")
+    with engine.connect() as conn:
+        marker = _marker(conn)
+    if marker != "dev":
+        raise Refused(f"issue-link runs only on a dev database; the environment marker says {marker or 'nothing'}")
+    found = next((h for h in build_cast(settings.seed_size).households if h.key == household), None)
+    if found is None:
+        raise Refused("no seed Household has that key (household-001, household-002, ...)")
+    guest_id = None
+    if guest is not None:
+        member = next((g for g in found.guests if g.key == guest), None)
+        if member is None:
+            raise Refused("that Household has no seed Guest with that key")
+        guest_id = member.id
+    token = MagicLinks(engine, settings.link_hash_key, lambda: datetime.now(UTC)).reissue(household=found.id, guest=guest_id)
+    origin = (settings.app_origin or DEV_APP_ORIGIN).rstrip("/")
+    kind = "guest" if guest_id else "household"
+    return {"command": "issue-link", "result": "issued", "kind": kind, "link": f"{origin}/{kind[0]}#{token}"}
+
+
 COMMANDS = {
     "migrate": migrate,
     "seed": seed,
     "reset-and-seed": reset_and_seed,
     "ensure-super-admin": ensure_super_admin,
     "sign-out-person": sign_out_person,
+    "issue-link": issue_link,
 }
+CLI_ONLY = frozenset({"issue-link"})  # never through the ops function (it runs only in staging and production)
 
 
 def run(command_name: str, **params: str) -> tuple[int, dict]:
@@ -199,12 +239,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wedding-ops", description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=sorted(COMMANDS))
     parser.add_argument("--email", help="sign-out-person: the person's address")
+    parser.add_argument("--household", help="issue-link: the seed Household's key (household-001, ...)")
+    parser.add_argument("--guest", help="issue-link: a seed Guest's key in that Household, for a Guest Link")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     params = {}
     if args.command == "sign-out-person":
         if not args.email:
             parser.error("sign-out-person needs --email")
         params["email"] = args.email
+    if args.command == "issue-link":
+        if not args.household:
+            parser.error("issue-link needs --household")
+        params["household"] = args.household
+        if args.guest:
+            params["guest"] = args.guest
 
     with logs.request_context(None):  # a fresh request ID for this run's lines
         code, report = run(args.command, **params)

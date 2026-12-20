@@ -11,7 +11,7 @@ from wedding_api.migration_rules import check_revisions
 
 from conftest import query, role_url, roles_env
 
-HEAD = script_directory().get_current_head()
+HEAD = script_directory().get_current_head()  # so a new revision doesn't edit every test
 
 
 def test_every_revision_in_the_repo_follows_the_rules():
@@ -161,14 +161,50 @@ def test_the_grant_history_revision_is_an_expand_that_keeps_existing_grants_work
     engine.dispose()
 
 
+def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0005")
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM users") == [(1,)]  # existing rows keep working
+    assert query(empty_db, "SELECT count(*) FROM magic_links") == [(0,)]
+    household = "00000000-0000-0000-0000-0000000000aa"
+    insert = (
+        "INSERT INTO magic_links (id, kind, household_id, guest_id, token_hash) VALUES"
+        " (gen_random_uuid(), '{kind}', '" + household + "', {guest}, '{hash}')"
+    )
+    query(empty_db, insert.format(kind="household", guest="NULL", hash="h1"))
+    for kind, guest, digest in (
+        ("household", "NULL", "h2"),  # a second live Household Link
+        ("household", "gen_random_uuid()", "h3"),  # a Household Link naming a Guest
+        ("guest", "NULL", "h4"),  # a Guest Link without its Guest
+        ("household", "NULL", "h1"),  # a hash already used
+        ("staff", "NULL", "h5"),  # not a link kind
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, insert.format(kind=kind, guest=guest, hash=digest))
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0006")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
 def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
     from alembic import command
 
     from wedding_api.db import alembic_config, create_engine
 
-    app_env(app_env="dev", database_url=empty_db)
-    engine = create_engine(empty_db)
-    command.upgrade(alembic_config(engine, "dev"), "0005")
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0006")
     query(empty_db, "INSERT INTO code_request_hits (scope, key_hash, hit_at) VALUES ('client', 'h', now())")
 
     assert ops.main(["migrate"]) == 0
@@ -176,7 +212,12 @@ def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_prev
     assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM code_request_hits") == [(1,)]  # existing rows keep working
     assert query(empty_db, "SELECT count(*) FROM client_error_hits") == [(0,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0006")
+    # The API's role can count hits: insert, read and delete rows.
+    app = role_url(empty_db, "wedding_app")
+    query(app, "INSERT INTO client_error_hits (key_hash, hit_at) VALUES ('h', now())")
+    query(app, "DELETE FROM client_error_hits WHERE hit_at < now() - interval '1 minute'")
+    assert query(app, "SELECT count(*) FROM client_error_hits") == [(1,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0007")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()
