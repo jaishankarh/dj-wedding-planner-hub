@@ -95,6 +95,12 @@ export const routes: Record<string, Route> = {
   "place-add-search": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place"], fill: [["Search for a place", "Chennai"]] },
   "place-add-typed": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place", "Can't find it"] },
   "places-unpinned": { path: "/places/unpinned", signedIn: true, as: "admin-1" },
+  // Spec 6.1 (#305): Hotels by city, an open Hotel with its Room Types (prices for the Super Admin), the block entry and the add form.
+  hotels: { path: "/hotels", signedIn: true, as: "admin-2" },
+  "hotel-open": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel"] },
+  "hotel-room-block": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel", "Room Block for Deluxe Double"] },
+  "hotel-room-type-costs": { path: "/hotels", signedIn: true, click: ["Open Promenade Heritage Hotel", "Edit Garden Suite"] },
+  "hotel-add": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Add a Hotel"] },
   "setup-bookings": { path: "/setup", signedIn: true, as: "admin-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.

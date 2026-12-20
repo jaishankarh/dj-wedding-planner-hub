@@ -33,3 +33,11 @@ registerSetupSection({
   permission: "manage_bookings",
   path: "/places/unpinned",
 });
+
+registerSetupSection({
+  key: "hotels",
+  title: "Hotels",
+  description: "Hotels from a Place, their Room Types and the Room Blocks held for the wedding nights.",
+  permission: "manage_setup",
+  path: "/hotels",
+});

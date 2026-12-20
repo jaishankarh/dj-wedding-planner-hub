@@ -352,3 +352,43 @@ def test_the_places_revision_is_an_expand_that_upgrades_from_the_previous_revisi
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)
     engine.dispose()
+
+
+def test_the_hotels_revision_is_an_expand_that_upgrades_from_the_places_revision_and_the_database_keeps_its_rules(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0017")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM hotels, room_types, room_block_nights") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0019")
+    assert revision.module.phase == "expand"
+    assert revision.module.down_revision == "0017"
+    assert not hasattr(revision.module, "downgrade")
+    query(empty_db, "INSERT INTO places (id, name, city, unpinned_reason) VALUES ('00000000-0000-0000-0000-0000000000a1', 'P', 'Puducherry', 'never_pinned')")
+    query(empty_db, "INSERT INTO hotels (id, place_id) VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1')")
+    room = "INSERT INTO room_types (id, hotel_id, name, sleeps, max_occupancy{cols}) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000b1', 'R{n}', {sleeps}, {max}{vals})"
+    query(empty_db, room.format(n=1, sleeps=2, max=3, cols=", features", vals=", '{ac,western_toilet}'"))
+    for bad in (
+        "INSERT INTO hotels (id, place_id) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1')",  # one Hotel per Place
+        room.format(n=2, sleeps=3, max=2, cols="", vals=""),  # Max Occupancy below sleeps
+        room.format(n=3, sleeps=0, max=1, cols="", vals=""),
+        room.format(n=4, sleeps=2, max=2, cols=", features", vals=", '{jacuzzi}'"),
+        room.format(n=5, sleeps=2, max=2, cols=", usual_price_per_night", vals=", -5"),
+        room.format(n=1, sleeps=2, max=2, cols="", vals="").replace("'R1'", "'r1'"),  # a name once per Hotel, whatever its case
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    room_id = query(empty_db, "SELECT id FROM room_types LIMIT 1")[0][0]
+    block = f"INSERT INTO room_block_nights (room_type_id, night, rooms_held, release_date) VALUES ('{room_id}', '2027-02-12', {{held}}, '{{release}}')"
+    query(empty_db, block.format(held=5, release="2027-01-20"))
+    for bad in (block.format(held=5, release="2027-01-20"), block.format(held=-1, release="2027-01-20"), block.format(held=5, release="2027-02-13")):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    engine.dispose()

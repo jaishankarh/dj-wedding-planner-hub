@@ -1,6 +1,6 @@
 # Places and Availability
 
-**What it does:** the wedding's real places (stations, airports, hotels, venues, homes) and, as Spec 6.1's later tickets land, what is on offer in each city (Gateways, Hotels, Room Types, Travel Options, Vendors, Vehicle Types). This page covers **Places** (Spec 6.1, ticket #303); each later ticket adds its section here.
+**What it does:** the wedding's real places (stations, airports, hotels, venues, homes) and, as Spec 6.1's later tickets land, what is on offer in each city (Gateways, Hotels, Room Types, Travel Options, Vendors, Vehicle Types). This page covers **Places** (Spec 6.1, ticket #303) and **Hotels, Room Types and Room Blocks** (#305); each later ticket adds its section here.
 
 Decisions: [ADR-015](../../adr/) (pins, 25-day Google refresh, straight-line distances), [ADR-012](../../adr/), [ADR-021](../../adr/) (logs). Glossary: **Place**, **Pin source**, **Unpinned queue**.
 
@@ -25,7 +25,7 @@ Writes raise `PlaceError(code, status, fields)`; nothing changes. Codes: `invali
 
 ### The merge hook
 
-`merge` sets `merged_into` on the duplicate and keeps the row; lists hide it, `GET /api/places/{id}` still shows it with `merged_into`, and picking its Google place ID again returns the surviving Place. Nothing references Places yet. A ticket that adds rows pointing at `places.id` (Gateways #307, Hotels #305, Transfer Needs #309, venues #308, Travel Options #313) calls once at import:
+`merge` sets `merged_into` on the duplicate and keeps the row; lists hide it, `GET /api/places/{id}` still shows it with `merged_into`, and picking its Google place ID again returns the surviving Place. Hotels (#305) already register one; a ticket that adds rows pointing at `places.id` (Gateways #307, Hotels #305, Transfer Needs #309, venues #308, Travel Options #313) calls once at import:
 
 ```python
 from wedding_api import places
@@ -67,6 +67,38 @@ One component for every screen that needs a Place (staff screens now, link pages
 ## Tests
 
 `api/tests/test_places.py` (HTTP API, real PostgreSQL, seed wedding, the fake search), `test_migrations.py` (upgrade from `0016` and the table's constraints), `web/src/Places.test.tsx`, `Setup.test.tsx`, `web/e2e/places.e2e.ts`; screenshots `places`, `place-edit`, `place-add-search`, `place-add-typed`, `places-unpinned`, `setup-bookings`. The route inventory test covers every new route's declaration.
+
+## Hotels, Room Types and Room Blocks (#305)
+
+Module `api/src/wedding_api/hotels.py` (the only writer; routes in `hotels_routes.py`; migration `0019`, phase `expand`, `down_revision` `0017`, re-chained by the merge with the parallel tickets' migrations).
+
+**Data:** `hotels` (`place_id` unique: one Hotel per Place, `id_required_at_check_in`, `check_in_time`, `check_out_time`, `note`; the optional Vendor link arrives with #306), `room_types` (`hotel_id`, `name` unique per Hotel ignoring case, `sleeps` >= 1, `max_occupancy` >= sleeps, `usual_price_per_night` and `extra_bed_price` as whole-rupee integers or null, `features text[]`, `active`; never deleted), `room_block_nights` (primary key `room_type_id, night`; `rooms_held` >= 0; `release_date` <= `night`). The checks live in the database too. No Guest or Household data, so no eraser (#213).
+
+**Feature codes** (Spec 6a.2 maps Access Needs onto these; the web labels are in `hotelTypes.ts`): `ground_floor_or_lift`, `accessible_bathroom`, `western_toilet`, `ac`, `extra_bed_allowed`. Wheelchair maps to `accessible_bathroom` and `ground_floor_or_lift`; "Can't manage stairs" and "Needs help walking" to `ground_floor_or_lift`.
+
+**Reads for other specs:** `hotels.id_required_at_check_in(conn, hotel_id)` (True/False, None if unknown; Spec 9.1) and the `id_required_at_check_in` field of every Hotel read; `list_hotels`, `get_hotel`, `list_room_types`, `list_blocks`. Callers pass `costs=True` only for a `view_costs` holder to see prices.
+
+| Route | Who | Notes |
+| :-- | :-- | :-- |
+| `GET /api/hotels?city=` | `manage_setup` or `manage_bookings` | Hotel with Place name and city; no Room Types. |
+| `POST /api/hotels` | `manage_setup` | `{place_id, id_required_at_check_in?, check_in_time?, check_out_time?, note?}`; `409 hotel_exists` (with `hotel_id`); a merged or unknown Place is `422`. |
+| `GET`, `PATCH /api/hotels/{id}` | read: either; write: `manage_setup` | Detail includes `room_types`. The Place is fixed. |
+| `GET`, `POST /api/hotels/{id}/room-types` | as above | `{name, sleeps, max_occupancy?, features?, usual_price_per_night?, extra_bed_price?, active?}`; `max_occupancy` defaults to sleeps; `409 room_type_name_taken`. |
+| `PATCH /api/room-types/{id}` | `manage_setup` | Any of those; `active: false` deactivates. There is no DELETE. |
+| `GET`, `POST /api/room-types/{id}/blocks` | as above | POST is a run: `{first_night, last_night, rooms_held, release_date}` (at most 60 nights), one row per night, upsert, answers `201 {blocks}` for the run. |
+| `PATCH /api/room-types/{id}/blocks/{night}` | `manage_setup` | `{rooms_held?, release_date?}` for one night; unknown night `404`. |
+
+Errors: `422 max_below_sleeps`, `422 block_release_after_night` (a run's release date must be on or before its first night), `422 price_needs_view_costs` (any price key in the body without `view_costs`, even `null`), `422 invalid_request` with `fields`, `404 not_found`. Prices are absent from every read without `view_costs`. Coordinators and Inviters get the fixed 403 before the id is looked at; Manage Bookings holders can only read.
+
+**Merging Places:** `hotels.py` registers a reference mover, so a merge moves the duplicate's Hotel to the survivor; if both Places have a Hotel the merge is `409 hotel_on_both_places` and nothing moves.
+
+**Logging:** events `hotel added/edited/refused`, `room type added/edited`, `room block set`, `room block night edited` carry ids, counts and codes only; names, notes and prices never appear (`test_hotels.py` checks, with the known seed Guest's name in a note).
+
+**Screen:** `/hotels` (`Hotels.tsx`, section **Hotels**, `manage_setup`; Manage Bookings holders can open the URL and read). Add a Hotel with the `PlacePicker` (kind `hotel`), open a Hotel to edit its details, Room Types (prices only for `view_costs` holders) and a **Room Block** panel: the nights list with per-night **Edit**, and **Hold rooms for a run of nights**.
+
+**Tests:** `api/tests/test_hotels.py`, `test_migrations.py` (upgrade from `0017`, constraints), `web/src/Hotels.test.tsx`, `web/e2e/hotels.e2e.ts`; screenshots `hotels`, `hotel-open`, `hotel-room-block`, `hotel-room-type-costs`, `hotel-add`.
+
+**Known issues:** a Room Type deactivated while it has block nights keeps them (nothing reads them as available yet; Room Drafting, #40, must skip inactive Room Types). Run entry overwrites overlapping nights without asking.
 
 ## Known issues
 

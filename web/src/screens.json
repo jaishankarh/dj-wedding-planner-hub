@@ -13,6 +13,7 @@
   "/households": "households",
   "/setup": "setup",
   "/places": "places",
+  "/hotels": "hotels",
   "/ceremony-kinds": "ceremony-kinds",
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",

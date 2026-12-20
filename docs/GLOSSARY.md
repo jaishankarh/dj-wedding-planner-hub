@@ -294,7 +294,7 @@ A kind of cab the families hire, with its seats, usual price and whether it is s
 _Avoid_: Trip, ride
 
 **Room Block**:
-Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** after which unconfirmed ones go back to the Hotel. A room booked beyond the block is **outside the block**.
+Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** (never after the night) after which unconfirmed ones go back to the Hotel. It is entered for a **run of nights** in one step (one rooms-held figure and one release date) but stored **per night**, one row per Room Type and night, and each night can then be edited alone. A room booked beyond the block is **outside the block**.
 _Avoid_: Allotment, hold, inventory
 
 **Lodging Allocation**:

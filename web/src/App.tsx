@@ -15,6 +15,7 @@ import { People } from "./People";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
+import { Hotels } from "./Hotels";
 import { Places } from "./Places";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
@@ -40,6 +41,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   translations: () => <Translations />,
+  hotels: () => <Hotels />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };

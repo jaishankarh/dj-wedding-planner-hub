@@ -341,6 +341,30 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"Another Place already uses that map place"*: you picked a search result that is already a Place. Merge the two instead.
 - *You can't see Places or Merge*: you need Manage Setup; ask the Super Admin. The Unpinned queue needs only Manage Bookings.
 
+## Hotels, Room Types and Room Blocks
+
+**What it's for:** a **Hotel** is a Place the families hold rooms at. Each Hotel has **Room Types** (for example *Deluxe Double*) saying how many each sleeps and what it offers, and **Room Blocks**: how many rooms of a Room Type the Hotel holds on each night, and the **release date** after which it takes back rooms nobody confirmed. Nothing here books a room; it is what booking and room drafting later work from.
+
+**Who can do it:** **Manage Setup** (which the Super Admin grants) adds and changes Hotels, Room Types and Room Blocks, from **Setup** → **Hotels**. **Manage Bookings** holders (every Admin) can read the same screen but not change it. **Usual prices** are shown and set only with **View Costs**; without it you never see them and the app refuses to save one. Inviters and Coordinators have no Hotels screen.
+
+**Steps**
+
+1. **Add a Hotel:** **Hotels** → **Add a Hotel**, search for the Place (or **Can't find it** and type it), tap it. A Place can have only one Hotel.
+2. **Set the Hotel's details:** tap **Open** on the Hotel, tick **ID required at check-in** if the Hotel asks every Guest for ID (ID Proofs are collected only for Hotels that need them), set the check-in and check-out times and a note, then **Save Hotel**.
+3. **Add a Room Type:** **Add a Room Type**, give it a name, how many it **sleeps** and its **Max occupancy** with extra beds (never lower than sleeps), tick its **features** (ground floor or lift access, accessible bathroom, western toilet, AC, extra bed allowed) and, with View Costs, the usual price per night and the extra-bed price in rupees, then **Add Room Type**. The features are what room drafting matches Guests' Access Needs against, so tick what the Hotel really offers.
+4. **Change or retire a Room Type:** **Edit** → change the fields → **Save Room Type**. To stop using one, untick **Active**; Room Types are never deleted, so old bookings keep pointing at them.
+5. **Hold rooms for a run of nights:** **Room Block** on the Room Type, then under *Hold rooms for a run of nights* enter the **first night** and **last night** (the night you sleep, so 11 to 13 Feb is three nights), **rooms held each night** and the **release date**, then **Hold these nights**. Each night is saved on its own. Entering a run that overlaps nights already held overwrites those nights.
+6. **Change one night:** in the same list tap **Edit** on the night, change rooms held or its release date, **Save this night**. The other nights don't change.
+
+**If something goes wrong**
+
+- *"Max occupancy can't be lower than how many it sleeps"*: raise Max occupancy or lower sleeps.
+- *"The release date can't be after the night"*: the Hotel's release date is on or before the first night of the run; set an earlier date.
+- *"You need the View Costs permission to set prices"*: leave the price fields alone, or ask the Super Admin for View Costs.
+- *"That Place already has a Hotel"*: open the existing Hotel instead.
+- *"Both Places have a Hotel"* when merging Places: only one Hotel can stay on a Place; resolve the Hotels first.
+- *You can't see Hotels or Add a Hotel*: Hotels need Manage Setup to change (Manage Bookings only to read); ask the Super Admin.
+
 ## Proposing a Schedule Change
 
 **What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
