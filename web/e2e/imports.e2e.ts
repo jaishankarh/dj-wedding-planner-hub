@@ -24,3 +24,22 @@ test("an Admin uploads a guest list, reads the preview with the error first, and
   await page.getByLabel("Search Households").fill(name);
   await expect(page.getByTestId("household")).toHaveCount(1);
 });
+
+test("the preview names every bad value, warns about a shared phone and filters by action", async ({ page }) => {
+  const stamp = Date.now();
+  const sheet = [
+    "Household name,Guest name,Side,phone,email,diet",
+    `Valuefam ${stamp},Asha Value,bride,98450 12345,,veg`,
+    `Otherfam ${stamp},Bina Value,bride,+91 98450 12345,,carnivore`,
+  ].join("\n");
+  await signIn(page, "/imports");
+
+  await page.getByLabel("Guest list (CSV file)").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(sheet) });
+
+  await expect(page.getByTestId("planned").first()).toContainText("Row 3: Diet isn't one of: veg, non veg, jain");
+  await page.getByRole("button", { name: "Create (1)" }).click();
+  await expect(page.getByTestId("planned")).toHaveCount(1);
+  await expect(page.getByTestId("planned")).toContainText("Asha Value · veg");
+  await page.getByRole("button", { name: "Skip (0)" }).click();
+  await expect(page.getByTestId("planned")).toHaveCount(0);
+});

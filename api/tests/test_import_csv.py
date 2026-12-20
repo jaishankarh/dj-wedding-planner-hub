@@ -251,12 +251,13 @@ def test_the_template_is_the_headings_and_nothing_else(admin):
 
     assert template.status_code == 200
     assert template.headers["content-type"].startswith("text/csv")
-    assert template.text.strip("\r\n") == HEADINGS
+    assert template.text.strip("\r\n").startswith(HEADINGS + ",")
+    assert "Household name" in template.text and "\n" not in template.text.strip("\r\n")
 
 
 def test_no_import_field_is_about_health():
     names = " ".join(f.value for f in ImportField).lower()
-    assert not any(word in names for word in ("health", "medical", "condition", "allerg", "note", "diet"))
+    assert not any(word in names for word in ("health", "medical", "condition", "allerg", "note"))
 
 
 # --- who may import ----------------------------------------------------------------------------

@@ -29,7 +29,8 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from . import planning_settings
-from .households import Conflict, Households, Invalid
+from .age_groups import first_ceremony_date
+from .households import WEDDING_TZ, Conflict, Households, Invalid
 from .import_mapper import MappingRefused, apply_mapping, map_headings
 from .import_match import match_existing
 from .import_normalise import normalise_row
@@ -85,7 +86,7 @@ class Imports:
 
     # --- writes ---------------------------------------------------------------------------------
 
-    def upload(self, actor, data: bytes, kind: str) -> dict:
+    def upload(self, actor, data: bytes, kind: str, may_enter_ages: bool = True) -> dict:
         try:
             sheet = read_sheet(data, kind)
             mapping = map_headings(sheet.headings)
@@ -93,12 +94,16 @@ class Imports:
             raise InvalidFile(exc.reason) from None
         if not sheet.rows:
             raise InvalidFile("no_rows")
-        rows = [(number, normalise_row(apply_mapping(cells, mapping))) for number, cells in zip(sheet.row_numbers, sheet.rows, strict=True)]
         now = self._clock()
+        today = now.astimezone(WEDDING_TZ).date()
+        rows = [
+            (number, normalise_row(apply_mapping(cells, mapping), today, may_enter_ages))
+            for number, cells in zip(sheet.row_numbers, sheet.rows, strict=True)
+        ]
         batch_id = uuid.uuid4()
         self._sweep()
         with self._engine.begin() as conn:
-            planned = plan(rows, planning_settings.size_cap(conn))
+            planned = plan(rows, planning_settings.size_cap(conn), planning_settings.bands(conn), first_ceremony_date(conn, today))
             match_existing(conn, [h["key"] for h in planned])  # the thin slice has none: every Household is a Create
             summary = summarise(planned)
             conn.execute(
@@ -127,7 +132,7 @@ class Imports:
             conn.execute(sa.text("UPDATE import_batches SET status = 'cancelled' WHERE id = :id"), {"id": batch_id})
         return {"id": str(batch_id), "status": "cancelled"}
 
-    def apply(self, actor, batch_id: uuid.UUID) -> dict:
+    def apply(self, actor, batch_id: uuid.UUID, may_enter_ages: bool = True) -> dict:
         now = self._clock()
         self._sweep()
         with self._engine.begin() as conn:
@@ -140,7 +145,7 @@ class Imports:
             guests = 0
             try:
                 for household in planned:
-                    self._households.create_on(conn, actor.id, self._body(household))
+                    self._households.create_on(conn, actor.id, self._body(household), enter_rsvps=may_enter_ages)
                     guests += len(household["guests"])
             except (Invalid, Conflict):
                 raise ApplyFailed from None  # leaving the block rolls everything back
@@ -156,9 +161,17 @@ class Imports:
         return {
             "name": household["name"],
             "default_side": household["default_side"],
+            "preferred_channel": household["preferred_channel"],
+            "preferred_language": household["preferred_language"],
             "how": HOW,
-            "guests": [{"name": g["name"], "side": g["side"]} for g in household["guests"]],
-            "contacts": [{"kind": c["kind"], "value": c["value"]} for c in household["contacts"]],
+            "guests": [
+                {k: g[k] for k in ("name", "side", "diet", "food_needs", "access_needs", "birth_date", "stated_age")}
+                for g in household["guests"]
+            ],
+            "contacts": [
+                {k: v for k, v in c.items() if k in ("kind", "value", "address_lines", "city", "postal_code", "country")}
+                for c in household["contacts"]
+            ],
         }
 
     # --- reads ----------------------------------------------------------------------------------

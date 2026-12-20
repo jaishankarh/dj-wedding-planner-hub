@@ -10,18 +10,26 @@ import { NoPermission } from "./NoPermission";
 
 type Counts = { create: number; update: number; skip: number; error: number };
 type Summary = { households: Counts; guests: number };
+type Problem = { row: number; field: string; code: string; allowed?: string[] };
+type PlannedGuest = {
+  name: string; side: string; row: number; diet?: string | null; food_needs?: string[]; access_needs?: string[];
+  birth_date?: string | null; stated_age?: number | null; age_group?: string | null;
+};
 type PlannedHousehold = {
   name: string;
   action: "create" | "update" | "skip" | "error";
   default_side: string | null;
-  guests: { name: string; side: string; row: number }[];
-  contacts: { kind: string; value: string; row: number }[];
-  errors: { row: number; field: string; code: string }[];
+  preferred_channel?: string | null;
+  preferred_language?: string | null;
+  guests: PlannedGuest[];
+  contacts: { kind: string; value: string; row: number; field?: string }[];
+  errors: Problem[];
+  warnings?: Problem[];
 };
 type Preview = { id: string; summary: Summary; page: number; page_size: number; total: number; households: PlannedHousehold[] };
 
 const FILE_PROBLEMS: Record<string, string> = {
-  wrong_headings: "The first row must be exactly: Household name, Guest name, Side, phone, email. Download the template and fill that in.",
+  wrong_headings: "The first row must have these headings: Household name, Guest name, Side, phone, email (the template has more columns you can add). Download the template and fill that in.",
   not_utf8: "That file isn't a UTF-8 CSV. In your spreadsheet, save it as CSV (UTF-8).",
   empty_file: "That file is empty.",
   no_rows: "That file has headings but no Guests.",
@@ -32,20 +40,47 @@ const FILE_PROBLEMS: Record<string, string> = {
   not_a_sheet: "That file couldn't be read as a CSV.",
 };
 const FIELD_LABELS: Record<string, string> = {
-  household_name: "Household name", guest_name: "Guest name", side: "Side", phone: "Phone", email: "Email", guests: "Guests",
+  household_name: "Household name", guest_name: "Guest name", side: "Side", phone: "Phone", phone_2: "Phone 2", phone_3: "Phone 3",
+  email: "Email", email_2: "Email 2", address: "Address", city: "City", postal_code: "Postal code", country: "Country",
+  preferred_channel: "Preferred channel", preferred_language: "Preferred language", diet: "Diet", food_needs: "Food needs",
+  access_needs: "Access needs", birth_date: "Birth date", age: "Age", guests: "Guests",
 };
 const CODE_LABELS: Record<string, string> = {
   required: "is missing", too_long: "is too long", invalid_side: "isn't bride or groom", invalid_phone: "isn't a valid phone number",
   invalid_email: "isn't a valid email address", duplicate_guest: "repeats a Guest already in this Household",
   household_full: "has more Guests than the Household Size Cap allows",
+  conflicting_value: "differs from an earlier row of this Household",
+  invalid_birth_date: "isn't a date (write 15/03/2010 or 2010-03-15)", birth_date_in_future: "is in the future",
+  birth_date_too_old: "is more than 120 years ago", invalid_age: "isn't an age in whole years (0 to 120)",
+  age_and_birth_date: "is given together with a birth date: give one or the other",
+  needs_enter_rsvps: "can only be imported by someone with the Enter RSVPs Permission",
+  invalid_pin: "isn't a 6-digit PIN code", invalid_postal_code: "isn't a postal code", invalid_country: "isn't a country code like IN",
+  shared_contact: "is also used by another Household in this file",
 };
+const CHOICE_CODES = new Set(["invalid_channel", "invalid_language", "invalid_diet", "invalid_food_needs", "invalid_access_needs"]);
+const CHANNEL_LABELS: Record<string, string> = {
+  email: "Email", whatsapp: "WhatsApp", signal: "Signal", telegram: "Telegram", hand_delivery: "Hand delivery", post: "Post",
+};
+const LANGUAGE_LABELS: Record<string, string> = { en: "English", kn: "Kannada", ta: "Tamil", hi: "Hindi" };
 const ACTION_LABELS: Record<string, string> = { create: "Create", update: "Update", skip: "Skip", error: "Error" };
-const FILTERS = ["", "error", "create"] as const;
+const FILTERS = ["", "error", "create", "update", "skip"] as const;
 const BOUNDARY = "----guestlist7e1c0b";
 
 /** The multipart body as text (the file is text), so the API wrapper can hash it as it does every write. */
 function multipart(text: string): string {
   return `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="guest-list.csv"\r\nContent-Type: text/csv\r\n\r\n${text}\r\n--${BOUNDARY}--\r\n`;
+}
+
+const words = (value: string) => value.replace(/_/g, " ");
+
+function describe(e: Problem): string {
+  const field = FIELD_LABELS[e.field] ?? e.field;
+  const what = CHOICE_CODES.has(e.code) && e.allowed?.length ? `isn't one of: ${e.allowed.map(words).join(", ")}` : (CODE_LABELS[e.code] ?? "is not valid");
+  return `Row ${e.row}: ${field} ${what}`;
+}
+
+function guestLine(g: PlannedGuest): string {
+  return [g.name, g.age_group, g.diet ? words(g.diet) : null, ...(g.food_needs ?? []).map(words), ...(g.access_needs ?? []).map(words)].filter(Boolean).join(" · ");
 }
 
 export function Imports() {
@@ -154,7 +189,7 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
         <div role="group" aria-label="Show" className="flex gap-2">
           {FILTERS.map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setPage(1); }} className={`${secondary} flex-1 !px-2 !py-2 text-sm ${filter === f ? "!border-rose-700 !text-rose-700" : ""}`}>
-              {f ? ACTION_LABELS[f] : "All"}
+              {f ? `${ACTION_LABELS[f]} (${counts[f]})` : "All"}
             </button>
           ))}
         </div>
@@ -169,14 +204,25 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
             </div>
             {h.errors.length > 0 && (
               <ul className="flex flex-col gap-1 text-sm text-red-800">
-                {h.errors.map((e, n) => <li key={n}>Row {e.row}: {FIELD_LABELS[e.field] ?? e.field} {CODE_LABELS[e.code] ?? "is not valid"}</li>)}
+                {h.errors.map((e, n) => <li key={n}>{describe(e)}</li>)}
               </ul>
             )}
             {h.action !== "error" && (
               <>
-                <p className="text-sm text-stone-600">{h.guests.length === 1 ? "1 Guest" : `${h.guests.length} Guests`}: {h.guests.map((g) => g.name).join(", ")}</p>
+                <p className="text-sm text-stone-600">{h.guests.length === 1 ? "1 Guest" : `${h.guests.length} Guests`}</p>
+                <ul className="flex flex-col gap-0.5 text-sm text-stone-600">
+                  {h.guests.map((g, n) => <li key={n}>{guestLine(g)}</li>)}
+                </ul>
                 {h.contacts.length > 0 && <p className="text-sm text-stone-500">{h.contacts.map((c) => c.value).join(" · ")}</p>}
+                {(h.preferred_channel || h.preferred_language) && (
+                  <p className="text-sm text-stone-500">{[h.preferred_channel && CHANNEL_LABELS[h.preferred_channel], h.preferred_language && LANGUAGE_LABELS[h.preferred_language]].filter(Boolean).join(" · ")}</p>
+                )}
               </>
+            )}
+            {(h.warnings ?? []).length > 0 && (
+              <ul className="flex flex-col gap-1 text-sm text-amber-800">
+                {(h.warnings ?? []).map((w, n) => <li key={n}>{describe(w)}</li>)}
+              </ul>
             )}
           </li>
         ))}

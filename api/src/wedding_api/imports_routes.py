@@ -67,7 +67,8 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
     def upload(request: Request, file: UploadFile = File(...), kind: str | None = Form(None), actor=require(NEEDS)):
         data = file.file.read(MAX_BYTES + 1)  # the bytes stay in memory; the name is only read for the kind
         declared = kind or ("xlsx" if (file.filename or "").lower().endswith((".xlsx", ".xlsm", ".xls")) else "csv")
-        result = run(lambda: imports.upload(actor, data, declared), request, actor)
+        may_enter = request.app.state.access.may(actor, "enter_rsvps")  # ages need Enter RSVPs (Spec 2.1)
+        result = run(lambda: imports.upload(actor, data, declared, may_enter), request, actor)
         if isinstance(result, dict):
             summary = result["summary"]
             logs.event(
@@ -93,7 +94,8 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
         bid = parse_uuid(batch_id)
         if bid is None:
             return JSONResponse({"error": "not_found"}, status_code=404)
-        result = run(lambda: imports.apply(actor, bid), request, actor)
+        may_enter = request.app.state.access.may(actor, "enter_rsvps")
+        result = run(lambda: imports.apply(actor, bid, may_enter), request, actor)
         if isinstance(result, dict):
             logs.event("import applied", batch=bid, by=actor.id, households=result["households_created"], guests=result["guests_created"])
         return result

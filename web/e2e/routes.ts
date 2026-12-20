@@ -38,11 +38,11 @@ export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
 export const IMPORT_SHEET = [
-  "Household name,Guest name,Side,phone,email",
-  "Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test",
-  "Rao family Mysuru,Padma Rao,bride,,",
-  "Iyer household,Gopal Iyer,groom,12345,",
-  "Menon family,Latha Menon,groom,09845099999,",
+  "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age",
+  'Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,12 Temple Rd,Mysuru,570002,WhatsApp,Kannada,veg,"no sugar, low salt",,,',
+  "Rao family Mysuru,Padma Rao,bride,,,09845012345,,,,,,vegetarian,,wheelchair,,",
+  "Iyer household,Gopal Iyer,groom,12345,,,,,,pigeon,,carnivore,,,31/02/2010,",
+  "Menon family,Latha Menon,groom,+91 98450 12345,,,,,,,,,,,,",
 ].join("\n");
 
 export const routes: Record<string, Route> = {

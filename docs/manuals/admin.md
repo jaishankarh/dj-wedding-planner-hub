@@ -269,23 +269,44 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **Steps**
 
-1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The first row must stay exactly: `Household name`, `Guest name`, `Side`, `phone`, `email`.
-2. Fill it in with **one row per Guest**. Rows with the same Household name become one Household (capitals and extra spaces don't matter). **Side** is `bride` or `groom` (also "Bride's side" and the like); the Household's default Side is the first Side given in its rows. Put a phone number or email on any row of the Household: the same number typed twice is one Contact. Phones can be typed any way (`98450 12345`, `+91-9845012345`, `09845012345`); a number abroad needs its `+` country code.
+1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The first row holds the headings; keep the first five (`Household name`, `Guest name`, `Side`, `phone`, `email`) and use or delete the others (`phone 2`, `phone 3`, `email 2`, `address`, `city`, `postal code`, `country`, `preferred channel`, `preferred language`, `diet`, `food needs`, `access needs`, `birth date`, `age`).
+2. Fill it in with **one row per Guest**. Rows with the same Household name become one Household (capitals and extra spaces don't matter). **Side** is `bride` or `groom` (also "Bride's side" and the like); the Household's default Side is the first Side given in its rows. Put a phone number or email on any row of the Household: the same number typed twice is one Contact. Phones can be typed any way (`98450 12345`, `+91-9845012345`, `09845012345`); a number abroad needs its `+` country code. Up to three phones and two emails a row. Household-level columns (`preferred channel`, `preferred language`, the address) can be filled on any one row of the Household; if two rows of one Household disagree it is an error. Per-Guest columns: `diet` (veg, non veg, jain), `food needs` (no sugar, low salt, satvik, vegan), `access needs` (wheelchair, no stairs, walking help), several in one cell separated by commas, usual spellings accepted ("vegetarian", "sugar free", "ground floor"…). Give a `birth date` (`15/03/2010` or `2010-03-15`) or an `age` in whole years, not both: the preview shows the Age Group (Infant, Child, Teen, Adult) that follows. Only someone holding **Enter RSVPs** can import birth dates or ages. Blank cells take the usual defaults (no Diet, English, no Preferred Channel).
 3. Save as **CSV (UTF-8)**, back on **Import a guest list** choose the file. The file may use commas or semicolons. Up to 5,000 rows and 5 MB; only `.csv` for now.
-4. Read the preview. The summary says how many Households will be created and how many Guests are in them. **Households with errors come first**, each saying the sheet row and what is wrong ("Row 14: Phone isn't a valid phone number"). Use **Error** or **Create** to filter. A Household with any error is left out as a whole; the others are still applied.
+4. Read the preview. The summary says how many Households will be created and how many Guests are in them. **Households with errors come first**, each saying the sheet row and what is wrong ("Row 14: Phone isn't a valid phone number"). Use **All**, **Error**, **Create**, **Update** or **Skip** (each with its count) to filter. A phone or email two Households in the file share is shown as an amber warning, not an error: check it is meant (one family's number on two Households, say), then Apply as usual. A Household with any error is left out as a whole; the others are still applied.
 5. Tap **Apply** to create the Households (all or none: if anything fails nothing is saved), or **Cancel** to throw the preview away. A preview you leave alone is deleted after 24 hours.
 
 **If it goes wrong**
 
-- "The first row must be exactly…": the headings differ from the template; download it again and paste your rows under its headings.
+- "The first row must have these headings…": the headings differ from the template; download it again and paste your rows under its headings.
 - A Household in error: fix the row in your sheet and upload it again. An error never half-creates a Household.
 - A Household over the **Household Size Cap** is an error too ("has more Guests than the Household Size Cap allows").
 - "Nothing was saved because a Household couldn't be added": something changed since the preview (for example the Size Cap was lowered). Upload the file again.
 - "This preview has expired or was already used": upload the file again.
 - Uploading the same sheet twice creates the Households twice for now: re-uploads that update instead come later. Check **Households** before importing a list you may have loaded already.
-- Health notes in a family sheet are never read: columns that aren't the five above are ignored and never stored. The file itself is never kept, and the preview holds only what is shown on screen.
+- Health notes in a family sheet are never read: there is no column for them; any column that isn't in the template is ignored and never stored. The file itself is never kept, and the preview holds only what is shown on screen.
 
 Imported Households show in each one's **Household history** as "From the family's list".
+
+### What the preview's errors mean
+
+Each error names the **row** in your sheet and the **column**. Fix that cell and upload again; the Household stays out until every error in it is fixed.
+
+| The preview says | What it means and what to do |
+| :-- | :-- |
+| *Phone isn't a valid phone number* (also Phone 2, Phone 3) | Not 10 digits (after `0`, `91` or `+91`) for India, or a number abroad without its `+` country code and 8 to 15 digits. The value isn't repeated here: look at the cell. |
+| *Email isn't a valid email address* | Needs something@something.tld; capitals and spaces around it are fine. |
+| *Diet / Food needs / Access needs / Preferred channel / Preferred language isn't one of: …* | A word the app doesn't know. The message lists the allowed ones; use one of them or a usual synonym. |
+| *Preferred channel / Preferred language differs from an earlier row of this Household* | Two rows of one Household give different answers. Keep one, or blank the other. |
+| *Birth date isn't a date* / *is in the future* / *is more than 120 years ago* | Write day/month/year with a four-digit year, or 2010-03-15. |
+| *Age isn't an age in whole years* | A number from 0 to 120. |
+| *Age is given together with a birth date* | One or the other, on the same row. |
+| *can only be imported by someone with the Enter RSVPs Permission* | Birth dates and ages need Enter RSVPs. Remove those cells, or ask the Super Admin. |
+| *Postal code isn't a 6-digit PIN code* / *Address, City is missing* / *Country isn't a country code like IN* | A postal address needs an address, a city and a PIN (India, the default) or a country code (`IN`, `GB`, `US`). All blank means no address. |
+| *Side isn't bride or groom* / *Side is missing* | Every Household needs a Side on at least one row. |
+| *Guest name repeats a Guest already in this Household* | The same Guest twice in one Household. Delete one row. |
+| *has more Guests than the Household Size Cap allows* | Split the Household or ask the Super Admin about the cap. |
+
+The amber **warning** *Phone/Email is also used by another Household in this file* never stops an import.
 
 ## "Something went wrong"
 

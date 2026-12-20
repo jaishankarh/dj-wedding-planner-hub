@@ -2,7 +2,7 @@
 
 **What it does:** an Admin (or the Super Admin) uploads a CSV of Households and Guests, reads a dry-run **preview** (every Household as Create, or Error with row numbers, and a summary), then presses **Apply**, which creates them through the Households service in one transaction, or **Cancel**. The uploaded file is never stored; the parsed preview lives only until it is applied, cancelled or 24 hours old.
 
-Spec 2.3 (issue #15). This page describes ticket #142, the thin slice. Later tickets add Excel files, column mapping, Update and Skip (re-uploads), Contact merging, proposers and status, and the remaining fields; each adds a section below. Decisions: [ADR-006](../../adr/006-guest-list-bulk-import.md), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md), [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md). Users' view: Admin manual, "Importing a guest list".
+Spec 2.3 (issue #15). This page describes tickets #142 (the thin slice) and #143 (every value checked in the preview). Later tickets add Excel files, column mapping, Update and Skip (re-uploads), Contact merging and proposers and status; each adds a section below. Decisions: [ADR-006](../../adr/006-guest-list-bulk-import.md), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md), [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md). Users' view: Admin manual, "Importing a guest list".
 
 ## How it works
 
@@ -13,13 +13,32 @@ Each stage is its own small module so later tickets slot in without touching the
 | Stage | Module | Today |
 | :-- | :-- | :-- |
 | Sheet reader | `import_sheet.py`: `read_sheet(bytes, kind) -> Sheet(names, headings, rows, row_numbers)`; `SheetRefused(reason)` | CSV only: UTF-8 with or without a BOM, comma or semicolon (the first line decides). Limits 5 MB, 5,000 data rows, 60 columns. Blank rows dropped; `row_numbers` keep the sheet's numbering (headings are row 1). `xlsx` is refused (`unsupported_kind`): the one place Excel slots in. |
-| Column mapper | `import_mapper.py`: `ImportField` (closed enumeration), `map_headings`, `apply_mapping`, `template_csv` | The headings must be the template's (`wrong_headings` otherwise); the mapping is the identity. A test asserts the field list holds nothing health-related; unmapped columns are dropped and never stored. Synonyms, suggestions and a corrected mapping go here later. |
-| Normalizer (pure) | `import_normalise.py`: `normalise_row(raw) -> NormalRow` | Names whitespace-collapsed (≤ 200), Side (`bride`/`groom` and "Bride's side" spellings), phone and email through `contact_normalise` (the one shared normaliser). Field errors `(field, code)` never carry the value. |
+| Column mapper | `import_mapper.py`: `ImportField` (closed enumeration), `map_headings`, `apply_mapping`, `template_csv` | The headings must be the template's: the first five (`Household name`, `Guest name`, `Side`, `phone`, `email`) required, the rest optional, none repeated or unknown (`wrong_headings` otherwise); the mapping is the identity, and a field not in the sheet reads as blank. A test asserts the field list holds nothing health-related; unmapped columns are dropped and never stored. Synonyms, suggestions and a corrected mapping go here later. |
+| Normalizer (pure) | `import_normalise.py`: `normalise_row(raw, today, may_enter_ages) -> NormalRow` | See *Normalizer rules* below. Field errors `(field, code)` never carry the value. |
 | Matcher | `import_match.py`: `match_existing(conn, name_keys)` | Returns nothing: every Household is a Create. The re-upload ticket fills it in (same normalized name plus a shared Contact). |
-| Planner (pure) | `import_plan.py`: `plan(rows, size_cap)`, `summarise` | Groups rows by normalized Household name in sheet order; default Side = the first Side given; duplicate Guest names, repeated phones/emails collapse or error; over the Size Cap is an error (`household_full`). A Household with any error is `error` as a whole. |
+| Planner (pure) | `import_plan.py`: `plan(rows, size_cap, edges, reference)`, `summarise` | Groups rows by normalized Household name in sheet order; default Side = the first Side given; Household-level Preferred Channel and Preferred Language take the first value given and a different later one is `conflicting_value`; duplicate Guest names are an error and repeated phones, emails and addresses collapse into one Contact; over the Size Cap is an error (`household_full`); a phone or email two Households carry is a `shared_contact` warning on each (`warnings`, never an error); each Guest with a birth date or age gets `age_group` from Spec 2.1's bands and reference date. A Household with any error is `error` as a whole. |
 | Applier | `imports.py`: `Imports.apply` | `Households.create_on(conn, …)` for each Create Household, all on one connection (`engine.begin()`), `how = "family_list"`. Any refusal rolls everything back: `409 apply_failed`, the batch stays `previewed`. |
 
 `Imports` (`imports.py`) stores and serves batches; `imports_routes.py` is the HTTP layer. `Households.create_on(conn, actor_id, body)` is `create` on the caller's connection (the new public seam for batches).
+
+### Normalizer rules (`import_normalise.py`)
+
+Pure and total: never raises, no value in any error. Blank means "not given" and takes Spec 2.1's default.
+
+| Field (column) | Rule | Error codes |
+| :-- | :-- | :-- |
+| Names | whitespace-collapsed, 1 to 200 characters | `required`, `too_long` |
+| `side` | `bride` / `groom` and "Bride's side" spellings | `invalid_side` |
+| `phone`, `phone 2`, `phone 3` | `contact_normalise.normalise_phone`: separators ignored; 10 digits, `0` + 10, `91` + 10, `+91`, `0091` are all `+91…`; another country needs `+` and 8 to 15 digits | `invalid_phone` (field names the column) |
+| `email`, `email 2` | `normalise_email`: trimmed, lower-cased, validated | `invalid_email` |
+| `address`, `city`, `postal code`, `country` | all blank = none; else `normalise_postal` (country `IN` by default or "India"; India needs a 6-digit PIN) | `required`, `too_long`, `invalid_pin`, `invalid_postal_code`, `invalid_country` on the column |
+| `preferred channel`, `preferred language`, `diet` | one value through a synonym table (`email`, `whatsapp`, `signal`, `telegram`, `hand_delivery`, `post`; `en kn ta hi` and their names; `veg`, `non_veg`, `jain` with "vegetarian", "non-veg"…) | `invalid_channel`, `invalid_language`, `invalid_diet`; the error carries `allowed` |
+| `food needs`, `access needs` | a list split on `,` `;` `/`, each through a synonym table, stored in the fixed order of Spec 2.1 | `invalid_food_needs`, `invalid_access_needs` (whole cell), with `allowed` |
+| `birth date` | ISO `2010-03-15` or day/month/year with a four-digit year (`/`, `-`, `.`); not in the future (wedding time zone), not over 120 years back | `invalid_birth_date`, `birth_date_in_future`, `birth_date_too_old` |
+| `age` | whole years 0 to 120 | `invalid_age`; with a birth date too, `age_and_birth_date` |
+| ages without Enter RSVPs | upload and apply take the caller's `enter_rsvps` check; without it a given birth date or age is `needs_enter_rsvps` (nobody holds Enter RSVPs by default) | `needs_enter_rsvps` |
+
+The tables hold nothing health-related: Diet, Food Needs and Access Needs are Spec 2.1's Guest fields, not Health Notes (ADR-023); there is no Health Note field and unmapped columns are never stored. The preview payload now also carries each Household's `preferred_channel`, `preferred_language`, `warnings`, each Guest's details and each Contact's `field` (the column it came from); `allowed` is added to a choice error only.
 
 ### Data (migration `0017`, phase `expand`, no downgrade)
 
@@ -55,7 +74,7 @@ The multipart body is read with `python-multipart` (a runtime dependency since #
 
 ## Tests
 
-`api/tests/test_import_csv.py` through the HTTP API against the seed wedding: upload → preview → apply read back through `/api/households`; cancel; apply once; expiry and row deletion; the file not in storage and the record holding no names; a seed Household not in the sheet unchanged (record and history); error rows (row numbers, filters, never applied); the Size Cap; all-or-nothing apply; refused files (table); BOM and semicolons; the template; no health-related field; every route for Inviter and Coordinator (`403`), signed out (`401`), another Admin (`404`) and the Super Admin (read yes, apply no); the known seed Guest never in a log line. Web: `web/src/Imports.test.tsx`, `web/e2e/imports.e2e.ts`, screenshot routes `import`, `import-preview`, `import-admin`.
+`api/tests/test_import_values.py` (#143): every Indian phone format to one E.164 number, foreign numbers, invalid phone/email naming row and field, collapse within a Household, `shared_contact` warnings, postal addresses, the choice synonyms and unknown values with `allowed`, Household-level conflicts, birth dates and ages and the Age Group read back through `/api/households`, `needs_enter_rsvps`, error rows left out while the rest apply, the Size Cap, the wider template, another Admin's `404` and no cell value in any log line. `api/tests/test_import_csv.py` through the HTTP API against the seed wedding: upload → preview → apply read back through `/api/households`; cancel; apply once; expiry and row deletion; the file not in storage and the record holding no names; a seed Household not in the sheet unchanged (record and history); error rows (row numbers, filters, never applied); the Size Cap; all-or-nothing apply; refused files (table); BOM and semicolons; the template; no health-related field; every route for Inviter and Coordinator (`403`), signed out (`401`), another Admin (`404`) and the Super Admin (read yes, apply no); the known seed Guest never in a log line. Web: `web/src/Imports.test.tsx`, `web/e2e/imports.e2e.ts`, screenshot routes `import`, `import-preview`, `import-admin`.
 
 ## Known issues
 
