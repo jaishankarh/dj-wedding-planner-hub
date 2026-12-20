@@ -9,6 +9,7 @@ import json
 
 import pytest
 
+from wedding_api.db import script_directory
 from wedding_api import release_compat
 from wedding_api.release_compat import CompatError, find_release
 from wedding_api.db import script_directory  # noqa: E402
@@ -104,6 +105,7 @@ def test_the_smoke_fails_when_a_contract_migration_dropped_a_column_the_release_
 def test_migrate_brings_the_releases_database_up_to_the_candidate_schema(dev_db, capsys):
     query(dev_db, "UPDATE alembic_version SET version_num = '0005'")  # as if the Release were one migration behind
     query(dev_db, "DROP TABLE magic_links")
+    query(dev_db, "DROP TABLE client_error_hits")
 
     code = release_compat.main(["migrate"])
 

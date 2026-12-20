@@ -8,8 +8,9 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[]; link?: { household: string; guest?: string } };
+  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[]; link?: { household: string; guest?: string }; fail?: boolean };
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
 
@@ -25,6 +26,7 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  "something-went-wrong": { path: "/status", fail: true },
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h", link: { household: "household-001" } },
   "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },

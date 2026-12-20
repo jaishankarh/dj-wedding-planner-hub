@@ -55,6 +55,7 @@ class Settings:
     app_origin: str | None = None  # the app's own origin, e.g. https://staging.example.org; default: the Host header
     code_requests_per_address: int = 5
     code_requests_per_client: int = 30
+    client_errors_per_minute: int = 30  # reports to /api/client-errors per client address (#149)
     # The Docs Pass (ADR-028). Key: signs the pass; the edge also holds the previous key during
     # rotation. Origin: the docs host, the only place a pass may send a reader.
     docs_origin: str | None = None
@@ -111,6 +112,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         app_origin=(env.get("APP_ORIGIN") or "").rstrip("/") or None,
         code_requests_per_address=int(env.get("CODE_REQUESTS_PER_ADDRESS") or 5),
         code_requests_per_client=int(env.get("CODE_REQUESTS_PER_CLIENT") or 30),
+        client_errors_per_minute=int(env.get("CLIENT_ERRORS_PER_MINUTE") or 30),
         docs_origin=(env.get("DOCS_ORIGIN") or (DEV_DOCS_ORIGIN if app_env == "dev" else "")).rstrip("/") or None,
         docs_cookie_domain=env.get("DOCS_COOKIE_DOMAIN") or None,
         family_mailbox=(env.get("FAMILY_MAILBOX") or "").strip() or None,

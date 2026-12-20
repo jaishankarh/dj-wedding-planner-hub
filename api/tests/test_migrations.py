@@ -195,3 +195,29 @@ def test_the_magic_links_revision_is_an_expand_that_upgrades_from_the_previous_r
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()
+
+
+def test_the_client_error_hits_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0006")
+    query(empty_db, "INSERT INTO code_request_hits (scope, key_hash, hit_at) VALUES ('client', 'h', now())")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
+    assert query(empty_db, "SELECT count(*) FROM code_request_hits") == [(1,)]  # existing rows keep working
+    assert query(empty_db, "SELECT count(*) FROM client_error_hits") == [(0,)]
+    # The API's role can count hits: insert, read and delete rows.
+    app = role_url(empty_db, "wedding_app")
+    query(app, "INSERT INTO client_error_hits (key_hash, hit_at) VALUES ('h', now())")
+    query(app, "DELETE FROM client_error_hits WHERE hit_at < now() - interval '1 minute'")
+    assert query(app, "SELECT count(*) FROM client_error_hits") == [(1,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0007")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

@@ -46,6 +46,7 @@ import sys
 import traceback
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 MASK = "[masked]"
@@ -61,6 +62,7 @@ _TOKEN = re.compile(r"[A-Za-z0-9_-]{20,}")
 _MIN_DIGITS = 8
 
 _request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
+_reported: contextvars.ContextVar[dict] = contextvars.ContextVar("reported", default={})
 _context = {"environment": "dev", "component": "api", "release": "local"}
 _sinks: list[Callable[[dict], None]] = []
 
@@ -72,6 +74,14 @@ _ENUM = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,63}$")
 _ROUTE = re.compile(r"^/[A-Za-z0-9_.{}/-]{0,199}$")
 _RELEASE = re.compile(r"^([0-9a-f]{7,40}|[a-z][a-z0-9._-]{0,39})$")
 _LOGGER = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,99}$")
+# A reported error's type (a JavaScript constructor name, a CSP directive).
+_ERROR_TYPE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$")
+# Reported text (client error reports only, ADR-021 amendment 2026-12-20): free text another
+# component sent, after the pattern net, then cut to these lengths.
+REPORTED_MESSAGE_CHARS = 1000
+REPORTED_PATH_CHARS = 300
+REPORTED_LABEL_CHARS = 100
+REPORTED_MAX_FRAMES = 50
 
 
 def _id(value):
@@ -134,6 +144,24 @@ def _logger(value):
     return value if isinstance(value, str) and _LOGGER.fullmatch(value) else MASK
 
 
+def _reported_message(value):
+    """An error message a browser reported: the pattern net first (emails, phones, digit runs,
+    tokens), then at most 1,000 characters. Names can't be recognised, so they stay: the one
+    kind that may hold free text, used only for client error reports (ADR-021, 2026-12-20)."""
+    return net(value)[:REPORTED_MESSAGE_CHARS] if isinstance(value, str) else MASK
+
+
+def _reported_path(value):
+    """A path or address a browser reported: everything from the first `?` or `#` cut (queries
+    and fragments hold Magic Link tokens and search text), then the net, then 300 characters."""
+    return net(re.split(r"[?#]", value, maxsplit=1)[0])[:REPORTED_PATH_CHARS] if isinstance(value, str) else MASK
+
+
+def _reported_label(value):
+    """A short label a browser reported (browser, operating system, a stack frame's function)."""
+    return net(value)[:REPORTED_LABEL_CHARS] if isinstance(value, str) else MASK
+
+
 KINDS: dict[str, Callable] = {
     "id": _id,
     "enum": _enum,
@@ -147,7 +175,11 @@ KINDS: dict[str, Callable] = {
     "release": _release,
     "email_stream": _email_stream,
     "logger": _logger,
+    "reported_message": _reported_message,
+    "reported_path": _reported_path,
+    "reported_label": _reported_label,
 }
+_ALREADY_NETTED = frozenset({"release", "reported_message", "reported_path", "reported_label"})
 
 # Field name -> kind. A field not listed here is always masked. Add a field here (and to
 # docs/developer/features/logging-and-alarms.md) before logging it; never add a free-text one.
@@ -209,7 +241,7 @@ def scrub_fields(fields: dict) -> dict:
             raise ValueError(f"{name!r} is a reserved log key")
         kind = FIELDS.get(name)
         value = KINDS[kind](value) if kind else MASK
-        if isinstance(value, str) and kind != "release":
+        if isinstance(value, str) and kind not in _ALREADY_NETTED:
             value = net(value)
         clean[name] = value
     return clean
@@ -230,6 +262,19 @@ def current_request_id() -> str | None:
 
 
 @contextlib.contextmanager
+def reported_context(*, component: str, release: str) -> Iterator[None]:
+    """Lines written inside the block are another component's, reported to the API (a browser's
+    client error): they carry that component and its Release, both checked by shape."""
+    token = _reported.set(
+        {"component": component if isinstance(component, str) and _ENUM.fullmatch(component) else MASK, "release": _release(release)}
+    )
+    try:
+        yield
+    finally:
+        _reported.reset(token)
+
+
+@contextlib.contextmanager
 def request_context(request_id: str) -> Iterator[str]:
     """Every line written inside the block carries this request ID (made safe first)."""
     rid = request_id_from(request_id)
@@ -242,21 +287,45 @@ def request_context(request_id: str) -> Iterator[str]:
 
 # --- Writing ----------------------------------------------------------------------------
 
+
+@dataclass(frozen=True)
+class ReportedError:
+    """An error another component reported (the web app): a type and stack frames of file,
+    line, column and function. Pass it as `exc=`; it is scrubbed like everything else: the
+    type by shape, each frame's file as a reported path (query and fragment cut, the net),
+    its function as a reported label, at most 50 frames. Its message is a separate field."""
+
+    type: object
+    frames: list = field(default_factory=list)
+
+
+def _reported_exception(error: ReportedError) -> dict:
+    kind = error.type if isinstance(error.type, str) and _ERROR_TYPE.fullmatch(error.type) else MASK
+    frames = []
+    for frame in list(error.frames or [])[:REPORTED_MAX_FRAMES]:
+        frame = frame if isinstance(frame, dict) else {}
+        written = {"file": _reported_path(frame.get("file")), "line": _count(frame.get("line")), "column": _count(frame.get("column"))}
+        if frame.get("function") is not None:
+            written["function"] = _reported_label(frame.get("function"))
+        frames.append(written)
+    return {"type": net(kind), "frames": frames}
+
+
 _logger_for_events = logging.getLogger("wedding")
 
 
-def event(name: str, /, *, level: str = "info", exc: BaseException | None = None, **fields) -> None:
+def event(name: str, /, *, level: str = "info", exc: BaseException | ReportedError | None = None, **fields) -> None:
     """Write one event line. `name` is a fixed string; fields are checked by kind."""
     if not isinstance(name, str) or not _EVENT_NAME.fullmatch(name):
         raise ValueError("an event name is a fixed lowercase phrase, with nothing interpolated into it")
     clean = scrub_fields(fields)
-    exc_info = (type(exc), exc, exc.__traceback__) if exc is not None else None
-    _logger_for_events.log(
-        logging.getLevelNamesMapping()[level.upper()],
-        name,
-        exc_info=exc_info,
-        extra={"wedding_event": name, "wedding_fields": clean},
-    )
+    extra = {"wedding_event": name, "wedding_fields": clean}
+    exc_info = None
+    if isinstance(exc, ReportedError):
+        extra["wedding_exception"] = _reported_exception(exc)
+    elif exc is not None:
+        exc_info = (type(exc), exc, exc.__traceback__)
+    _logger_for_events.log(logging.getLevelNamesMapping()[level.upper()], name, exc_info=exc_info, extra=extra)
 
 
 def _frame_file(path: str) -> str:
@@ -281,6 +350,7 @@ def format_line(record: logging.LogRecord) -> dict:
         "time": datetime.fromtimestamp(record.created, UTC).strftime("%Y-%m-%dT%H:%M:%S.") + f"{int(record.msecs):03d}Z",
         "level": record.levelname.lower(),
         **_context,
+        **_reported.get(),
         "request_id": _request_id.get(),
     }
     name = getattr(record, "wedding_event", None)
@@ -292,6 +362,8 @@ def format_line(record: logging.LogRecord) -> dict:
         line.update(scrub_fields({"logger": record.name}))
     if record.exc_info and record.exc_info[0] is not None:
         line["exception"] = _exception(record.exc_info)
+    elif getattr(record, "wedding_exception", None) is not None:
+        line["exception"] = record.wedding_exception
     return line
 
 

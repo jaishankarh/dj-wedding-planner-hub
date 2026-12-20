@@ -398,8 +398,12 @@ The commit SHA a running API, ops function and web bundle were built from; repor
 _Avoid_: Version, build number, rollback deploy
 
 **Request ID**:
-The id (a UUID) one request carries from the browser through the API into any job it starts, written in every log line so one failure can be followed across components; returned on every API response as `X-Request-ID`. Later shown to people as the reference on a "Something went wrong" screen.
+The id (a UUID) one request carries from the browser through the API into any job it starts, written in every log line so one failure can be followed across components; returned on every API response as `X-Request-ID`. Its first 8 characters are the reference shown on the "Something went wrong" screen.
 _Avoid_: Trace id, correlation id, error code
+
+**Client Error Report**:
+What the web app sends to `POST /api/client-errors` when a screen breaks (an uncaught error, an unhandled rejection) or the browser blocks something under the Content Security Policy: the kind, the screen's name and path, the Release, the last Request ID, the error's type and message, browser and OS, and its stack; never form values, page text, the query string or the `#` fragment. The API scrubs the message with the logging module's pattern net (ADR-021, amended 2026-12-20). Logged as one `client error` line with component `web`; a breaking error also shows "Something went wrong" with the reference.
+_Avoid_: Crash report, bug report, telemetry, Sentry event
 
 **Forced Deploy**:
 A production deploy that goes ahead even though required checks failed or are missing, because the builder said "force prod" (or "bypass checks") or the builder or a Tech Deputy set **force** themselves. The checks still run; the run is marked FORCED with the failed checks listed, the Tech Deputies are notified and a `forced-deploy` issue stays open until every required check passes on `main` again. It never overrides the Change Freeze or the rule that production deploys only from `main`.

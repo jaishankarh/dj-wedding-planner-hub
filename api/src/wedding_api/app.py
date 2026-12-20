@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 
 from . import logs
 from .access import Access
+from .client_errors import ReportLimiter, client_errors_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
@@ -88,6 +89,10 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
                 clock,
             )
         )
+
+    if engine is not None and settings.code_hash_key:
+        limiter = ReportLimiter(engine, settings.code_hash_key, clock, settings.client_errors_per_minute)
+        api.include_router(client_errors_router(limiter))
 
     if engine is not None:
         api.include_router(people_router(engine, providers.email, settings))
