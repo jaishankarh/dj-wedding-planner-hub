@@ -140,3 +140,12 @@ def test_a_green_ci_run_on_main_closes_open_forced_deploy_issues(workflow):
     assert "github.event.workflow_run.html_url" in str(job), "the comment links the passing run"
     assert not any("configure-aws-credentials" in s.get("uses", "") for s in job["steps"])
     assert not re.search(r"\bif\b|\bcase\b|&&|\|\|", script)
+
+
+def test_the_docs_publish_after_the_deploy_has_created_the_stack(workflow):
+    """publish.sh reads /wedding/staging/docs/* that the stack writes: on the first deploy
+    a docs job running alongside the deploy found no stack (ParameterNotFound)."""
+    docs = workflow["jobs"]["docs"]
+    assert docs.get("needs") == "deploy"
+    # Still published whatever the deploy's result, as before, unless the run was cancelled.
+    assert docs["if"].lstrip().startswith("${{ !cancelled()") or "!cancelled()" in docs["if"]

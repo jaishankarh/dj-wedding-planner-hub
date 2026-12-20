@@ -64,6 +64,7 @@ Hosts: production `docs.<domain>`, staging `docs.staging.<domain>` (inside the s
 
 ## Known issues
 
+- **Fixed: the first staging deploy's docs job failed with `ParameterNotFound`.** It ran alongside the deploy, before the stack had written `/wedding/staging/docs/*`. Deploy to staging's docs job now `needs: deploy` (and `!cancelled()`, so it still publishes whatever the deploy's result); `api/tests/test_deploy_staging_workflow.py` pins it. See [troubleshooting](../troubleshooting.md#publish-docs-staging-fails-with-parameternotfound).
 - Nothing here has been applied: the module is validated offline only. First apply and first publish need the human steps in [getting-started](../getting-started.md) (re-apply the bootstrap for the new edge-function permissions, enter `docs-pass-key`).
 - `aws cloudfront-keyvaluestore` needs the AWS CLI's CRT signing support (SigV4A). If the first publish fails on signing, install `awscrt` on the runner.
 - The staging deploy role can edit any key-value store (they have no names or tags IAM can match; same gap as CloudFront policies).

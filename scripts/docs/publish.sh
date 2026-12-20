@@ -20,7 +20,12 @@ fi
 
 region="${AWS_REGION:-ap-south-1}"
 base="/wedding/${environment}"
-param() { aws ssm get-parameter --region "$region" --name "$1" --query Parameter.Value --output text "${@:2}"; }
+# A missing parameter is named (the AWS error doesn't say which): /docs/* come from the stack,
+# docs-pass-key is entered by hand (getting-started).
+param() {
+  aws ssm get-parameter --region "$region" --name "$1" --query Parameter.Value --output text "${@:2}" \
+    || { echo "publish.sh: can't read SSM parameter $1 (not created yet? see troubleshooting)" >&2; return 1; }
+}
 
 bucket="$(param "$base/docs/bucket")"
 distribution="$(param "$base/docs/distribution-id")"
