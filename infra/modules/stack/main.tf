@@ -96,6 +96,7 @@ module "storage" {
 module "keys" {
   source          = "../keys"
   prefix          = local.prefix
+  account_id      = data.aws_caller_identity.current.account_id
   api_role_arn    = module.app.api_role_arn
   deploy_role_arn = local.deploy_role_arn
   plan_role_arn   = local.plan_role_arn

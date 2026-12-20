@@ -1,6 +1,7 @@
 # Own KMS keys for ID Proofs and Health Notes (Spec 0.2, #158; ADR-005, ADR-023, ADR-024).
-# One key per purpose, per Environment, rotated yearly. The key policies are the only grant:
-# they don't name the account root, so no IAM policy can widen who uses a key.
+# One key per purpose, per Environment, rotated yearly. Use of a key is granted only here:
+#   - the account root may administer (never use), so IAM policies can manage the keys even
+#     if the deploy role is lost, but no IAM policy can ever grant use of one;
 #   - the API role encrypts, decrypts and generates data keys, only with its key's purpose in
 #     the encryption context (the sealed data provider and S3 SSE-KMS both send it);
 #   - the deploy role administers the key (it creates and updates it) but can't use it;
@@ -10,6 +11,11 @@
 
 variable "prefix" {
   description = "Name prefix, e.g. wedding-staging-."
+  type        = string
+}
+
+variable "account_id" {
+  description = "This account: its root administers the keys through IAM (never uses them)."
   type        = string
 }
 
@@ -45,6 +51,16 @@ locals {
 }
 
 data "aws_iam_policy_document" "id_proofs" {
+  statement {
+    sid       = "AccountAdministersOnly"
+    actions   = local.administer_actions
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${var.account_id}:root"]
+    }
+  }
+
   statement {
     sid       = "DeployRoleAdministers"
     actions   = local.administer_actions
@@ -82,6 +98,16 @@ data "aws_iam_policy_document" "id_proofs" {
 }
 
 data "aws_iam_policy_document" "health_notes" {
+  statement {
+    sid       = "AccountAdministersOnly"
+    actions   = local.administer_actions
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${var.account_id}:root"]
+    }
+  }
+
   statement {
     sid       = "DeployRoleAdministers"
     actions   = local.administer_actions

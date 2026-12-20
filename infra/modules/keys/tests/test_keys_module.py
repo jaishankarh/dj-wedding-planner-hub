@@ -20,7 +20,7 @@ DEPLOY = "<var.deploy_role_arn>"
 PLAN = "<var.plan_role_arn>"
 OPS = "arn:aws:iam::111122223333:role/wedding-staging-ops"
 BACKUP = "arn:aws:iam::111122223333:role/wedding-production-db-backup"
-ROOT = "arn:aws:iam::111122223333:root"
+ROOT = "arn:aws:iam::<var.account_id>:root"
 
 KEYS = {"id_proofs": "id_proofs", "health_notes": "health_notes"}
 USE = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:ReEncryptFrom", "kms:ReEncryptTo",
@@ -94,10 +94,19 @@ class KeyPolicies(unittest.TestCase):
             for action in USE + ["kms:PutKeyPolicy", "kms:ScheduleKeyDeletion"]:
                 self.assertFalse(plan.can(action, "*", purpose(own)), (key, action))
 
-    def test_nobody_else_is_named_not_the_ops_or_backup_roles_nor_the_account(self):
-        # Without the account root, IAM policies grant nothing on these keys: only the key policy counts.
+    def test_the_account_administers_through_iam_but_never_uses_the_keys(self):
+        # The root statement delegates to IAM, so a lost deploy role can't leave a key unmanageable.
+        # It holds administration only: no IAM policy can ever grant use of a key.
         for key, own in KEYS.items():
-            for principal in (OPS, BACKUP, ROOT, "*"):
+            root = as_principal(key_policy(key), ROOT)
+            for action in ADMINISTER:
+                self.assertTrue(root.can(action), (key, action))
+            for action in USE + ["kms:ReEncrypt*", "kms:GenerateDataKeyPair", "kms:GenerateDataKeyPairWithoutPlaintext"]:
+                self.assertFalse(root.can(action, "*", purpose(own)), (key, action))
+
+    def test_nobody_else_is_named_not_the_ops_or_backup_roles(self):
+        for key, own in KEYS.items():
+            for principal in (OPS, BACKUP, "*"):
                 policy = as_principal(key_policy(key), principal)
                 for action in USE + ADMINISTER:
                     self.assertFalse(policy.can(action, "*", purpose(own)), (key, principal, action))
