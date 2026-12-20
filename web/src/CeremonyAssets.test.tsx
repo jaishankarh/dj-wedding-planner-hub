@@ -68,7 +68,7 @@ describe("Assets & links on the Ceremony screen", () => {
 
     const section = await screen.findByTestId("assets-section");
     expect(within(section).getByRole("heading", { name: "Assets & links" })).toBeInTheDocument();
-    expect(within(section).getByRole("note")).toHaveTextContent("Assets are public");
+    expect(await within(section).findByRole("note")).toHaveTextContent("Assets are public");
     expect(await within(section).findByAltText("Preview of Wedding card")).toHaveAttribute("src", "/api/dev/public/ceremony-assets/x/card.png");
     expect(within(section).getByLabelText("Video: Clip")).toBeInTheDocument();
     expect(within(section).getAllByTestId("asset")[0]).toHaveTextContent("Card · 2 KB · Lakshmi Testrao");
