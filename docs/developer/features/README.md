@@ -21,3 +21,4 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [staging-safety.md](staging-safety.md): staging can't email a real person: the email allow-list guard, `[TEST]` subjects, the TEST/DEV banner, noindex.
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
+- [super-admin-settings.md](super-admin-settings.md): the planning rules (Household Size Cap, Age Group bands, Invitation Quotas), the settings service later specs call, its history (Spec 1.2).

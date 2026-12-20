@@ -113,3 +113,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *"You can already enter RSVPs"*: you hold it already, from your Role or an earlier approval.
 - *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
 - *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
+
+## Planning rules
+
+**What it's for:** the rules the Super Admin set that you plan within. The **Household Size Cap** is the most Guests one Household may hold (including people the Household adds itself), so you can tell a relative how many people their family may bring.
+
+**Who can see it:** every staff person, read-only. Only the Super Admin changes the rules.
+
+**Steps:** tap **My access** on the home screen and scroll to **Planning rules**. It shows the current number every time you open it.
+
+**If something goes wrong:** *the number changed*: the Super Admin changed it, and lowering it never removes anyone already in a Household; it only stops a Household above it adding more. Ask the Super Admin if you think it's wrong.

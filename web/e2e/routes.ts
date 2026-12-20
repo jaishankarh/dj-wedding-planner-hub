@@ -8,7 +8,8 @@
  */
 export type Route =
   | string
-  | { path: string; signedIn?: boolean; otherDevices?: number; environment?: string; click?: string[] };
+  | { path: string; signedIn?: boolean; as?: string; otherDevices?: number; environment?: string; click?: string[] };
+// `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 
@@ -24,6 +25,8 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  settings: { path: "/settings", signedIn: true },
+  "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

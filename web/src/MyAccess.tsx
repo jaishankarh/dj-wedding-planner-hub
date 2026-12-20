@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { RsvpRequestCard } from "./RsvpAccess";
 import { navigate } from "./router";
+import { PlanningRules } from "./Settings";
 
 // My access: my Role and every Permission I hold, with where each came from. The Super Admin also
 // sees each Role's default bundle. Descriptions come from the API's Permission registry.
@@ -66,6 +67,8 @@ export function MyAccess() {
       </section>
 
       <RsvpRequestCard />
+
+      <PlanningRules />
 
       {bundles && (
         <section aria-labelledby="bundles-heading" className="flex flex-col gap-3">

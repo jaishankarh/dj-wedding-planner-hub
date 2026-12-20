@@ -11,6 +11,8 @@ from wedding_api.migration_rules import check_revisions
 
 from conftest import query
 
+HEAD = script_directory().get_current_head()
+
 
 def test_every_revision_in_the_repo_follows_the_rules():
     assert check_revisions(MIGRATIONS_DIR) == []
@@ -65,7 +67,7 @@ def test_upgrade_from_empty_reaches_head_and_writes_the_environment_marker(empty
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
 
 
@@ -81,7 +83,7 @@ def test_the_staff_sign_in_revision_is_an_expand_that_upgrades_from_the_previous
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM users") == [(0,)]
     assert query(empty_db, "SELECT environment FROM environment_marker") == [("dev",)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0002")
@@ -102,7 +104,7 @@ def test_the_people_and_permissions_revision_is_an_expand_that_upgrades_from_the
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT version_num FROM alembic_version") == [("0005",)]
+    assert query(empty_db, "SELECT version_num FROM alembic_version") == [(HEAD,)]
     assert query(empty_db, "SELECT count(*) FROM users WHERE reports_to IS NULL") == [(1,)]  # existing rows keep working
     assert query(empty_db, "SELECT count(*) FROM grants") == [(0,)]
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0003")

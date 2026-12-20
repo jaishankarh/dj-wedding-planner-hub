@@ -93,3 +93,13 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 - *A screen says "You don't have permission to do this"*: you opened a link (a bookmark, an old message) to something your access doesn't include. Tap **See what you can do**, and ask the Super Admin if you think you should have it.
 - *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
+
+## Planning rules
+
+**What it's for:** the rules the Super Admin set that you plan within. The **Household Size Cap** is the most Guests one Household may hold (including people the Household adds itself), so you can tell a relative how many people their family may bring.
+
+**Who can see it:** every staff person, read-only. Only the Super Admin changes the rules.
+
+**Steps:** tap **My access** on the home screen and scroll to **Planning rules**. It shows the current number every time you open it.
+
+**If something goes wrong:** *the number changed*: the Super Admin changed it, and lowering it never removes anyone already in a Household; it only stops a Household above it adding more. Ask the Super Admin if you think it's wrong.

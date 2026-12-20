@@ -297,3 +297,21 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *Approve says "Their Role already has it"*: you made their Role a default holder after they asked. Nothing was granted and the request is still waiting; decline it with a note, or ignore it.
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
+
+## Settings: the planning rules
+
+**What it's for:** the rules everyone plans within. The **Household Size Cap** is the most Guests one Household may hold, including people the Household adds itself. It starts at 8 on a new wedding, so the rule holds from day one even if you never open Settings. (Households arrive with Spec 2.1, which enforces it.)
+
+**Who can do it:** only you. This is the `manage_settings` Permission, which can't be granted to anyone. Every other staff person sees the current rules, read-only, under **Planning rules** on their My access screen.
+
+**Steps**
+
+1. On the home screen tap **Settings**.
+2. Under **Household Size**, type the new **Household Size Cap** (1 to 50) and tap **Save Size Cap**. It applies on everyone's next tap.
+3. **Settings history** at the bottom lists every change, newest first: which setting, the old and new value, who and when.
+
+**If something goes wrong**
+
+- *"The Size Cap must be between 1 and 50."*: nothing was saved. Type a number in that range.
+- *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
+- *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.

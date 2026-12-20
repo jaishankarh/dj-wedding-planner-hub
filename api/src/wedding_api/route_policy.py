@@ -54,6 +54,8 @@ SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
         # Asking for Enter RSVPs: eligibility is the Super Admin's rule, and they only touch the caller's own request.
         ("GET", "/api/rsvp-access/mine"),
         ("POST", "/api/rsvp-access/requests"),
+        # The planning rules every staff person works within (Size Cap, Age Group bands): no Quotas, no personal data.
+        ("GET", "/api/planning-rules"),
     }
 )
 
