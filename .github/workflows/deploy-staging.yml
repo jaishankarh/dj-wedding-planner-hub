@@ -116,9 +116,13 @@ jobs:
 
   docs:
     name: publish-docs-staging
-    # The same trigger filters as the deploy; the docs publish whatever CI's result, as before.
+    # After the deploy: publish.sh reads /wedding/staging/docs/*, which the stack writes, so on
+    # the first deploy a docs job running alongside found no stack (ParameterNotFound). The
+    # same trigger filters as the deploy; the docs publish whatever its result, as before.
+    needs: deploy
     if: >-
-      github.event.workflow_run.event == 'push'
+      !cancelled()
+      && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.conclusion != 'cancelled'
       && vars.AWS_ROLE_DEPLOY_STAGING != ''

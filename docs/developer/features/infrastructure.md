@@ -27,7 +27,7 @@ infra/
 | :-- | :-- | :-- |
 | Name prefix | `wedding-staging-` | `wedding-production-` |
 | Releases kept in ECR | 10 | 50 |
-| Reserved concurrency (API / ops) | 5 / 1 | 20 / 2 |
+| Reserved concurrency (API / ops) | none (`null`) | 20 / 2 |
 | `X-Robots-Tag: noindex, nofollow` | yes | no |
 
 Every resource carries the tag `wedding-env = <environment>` (provider `default_tags`), and every role it creates carries the environment's permissions boundary from the bootstrap. Both are what the deploy roles' IAM policies match on.

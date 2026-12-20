@@ -24,6 +24,13 @@ Usual causes:
 
 **If GitHub changes subject-claim customisation** (a changelog notice, or the format above changes), **re-check the production role's trust before the next production run.** Go to AWS console → IAM → Roles → `wedding-github-deploy-production` → Trust relationships. The `sub` condition must still name `deploy-production.yml` and `refs/heads/main` exactly, with `StringEquals` and no wildcards. Fix it in `infra/bootstrap/locals.tf` (and the tests) and re-apply the bootstrap. Never widen it to a wildcard to make a deploy pass.
 
+## `publish-docs-staging` fails with `ParameterNotFound`
+
+`scripts/docs/publish.sh` reads `/wedding/<env>/docs/bucket`, `docs/distribution-id` and `docs/key-value-store-arn` (written by the stack) and `/wedding/<env>/docs-pass-key` (entered by hand). The step names the parameter it couldn't read.
+
+- **A `docs/…` parameter:** the stack doesn't exist yet, or its apply failed. **Fixed (2026-12-20):** on the first staging deploy the docs job ran *alongside* the deploy and looked before the stack was created; it now waits for the deploy job (`needs: deploy`, still publishing whatever the deploy's result). If it still fails, read the deploy job's `apply-infra` line.
+- **`docs-pass-key`:** enter it as a SecureString ([getting-started](getting-started.md#stacks-and-the-ssm-parameters-you-enter-by-hand)).
+
 ## Refreshing a screen shows a blank page or an XML error
 
 **Symptom:** on staging or production, opening a link such as `/people` or refreshing `/sign-in` shows a blank page, or an XML `AccessDenied` error from S3, instead of the app.
@@ -160,9 +167,11 @@ Other failures:
 
 **What you see:** `tofu apply` for a stack fails creating a Lambda function with an error that reserved concurrency would leave too little unreserved.
 
-**Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. The stacks reserve 5 / 1 (staging) and 20 / 2 (production) for the API and ops functions.
+**Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. Production reserves 20 / 2 for the API and ops functions; staging reserves nothing.
 
 **Fix:** request a Lambda concurrent-executions quota increase in Service Quotas (Mumbai), or set `api_reserved_concurrency` and `ops_reserved_concurrency` to `null` in that root until it arrives. Put the change in code, not the console ([infrastructure](features/infrastructure.md)).
+
+**Seen (2026-12-20):** the first staging deploy failed here (5 / 1 then). Staging now reserves nothing (`infra/staging/main.tf`; `infra/modules/app/tests/test_roots_concurrency.py` pins both roots). **Before the first production deploy (#111), request the quota increase** (Service Quotas → AWS Lambda → *Concurrent executions*, Mumbai, e.g. 100), or production fails the same way.
 
 ## `scripts/dev/setup.sh` exits 141 right after "OpenTofu v…"
 

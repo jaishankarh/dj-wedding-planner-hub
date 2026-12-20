@@ -79,13 +79,15 @@ variable "zone_id" {
   default     = null
 }
 
+# Staging reserves no Lambda concurrency: a new account's quota (10) refuses any
+# reservation, and staging holds seed data only (troubleshooting, ReservedConcurrentExecutions).
 module "stack" {
   source                   = "../modules/stack"
   environment              = "staging"
   noindex                  = true
   ecr_keep_images          = 10
-  api_reserved_concurrency = 5
-  ops_reserved_concurrency = 1
+  api_reserved_concurrency = null
+  ops_reserved_concurrency = null
   image_uri                = var.image_uri
   domain                   = var.domain
   docs_certificate_arn     = var.docs_certificate_arn
