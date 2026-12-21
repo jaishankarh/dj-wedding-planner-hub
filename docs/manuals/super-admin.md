@@ -698,6 +698,16 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *A staff person can't see Setup*: they need Manage Setup. Everyone sees the Ceremonies list itself.
 - *C or an Age Group didn't change after a Schedule Change*: the change is only applied once you confirm it; check **Schedule Changes** for one still waiting. C is the *earliest* dated Ceremony, so moving a later Ceremony doesn't move C.
 
+### How Guests see a Ceremony
+
+**What it's for:** Guests read each Ceremony in their own language (English, Kannada, Tamil or Hindi): its name, its date and start time written the way that language writes dates (in Hindi, for example, *रविवार, 14 फ़रवरी 2027*), the venue and the city, or **Date to be announced** and **Venue to be announced** while those aren't fixed. The Guest pages that show it arrive with Spec 4.3; this part makes sure they all show a Ceremony the same way.
+
+**What happens by itself:** when you or a Manage Setup holder add or rename a Ceremony, its name is translated into Kannada, Tamil and Hindi once, from the name alone (never with any Guest's details). Venues and cities are place names and are never translated. Your screens stay in English.
+
+**Correcting a translation:** if a Ceremony's name reads wrongly in a language, anyone with **Edit Translations** opens **Translations**, picks **Show: Ceremony names**, opens the name and types the right wording (see *Correcting a translation* below). A correction always wins: it stays even if the Ceremony is renamed (it is then marked *English changed since correction* so someone checks it still fits) and even if the name is later machine-translated again. The two *to be announced* labels are corrected the same way under **Show: Guest page text**.
+
+**If something goes wrong:** *Guests see the English name*: the translation was waiting when the name was saved; open it on **Translations** and tap **Translate again**, or leave it for the next update of the app.
+
 ### Ceremony Kinds and their default cities
 
 **What it's for:** every Ceremony belongs to a **Kind**: **Marriage** (default city Bengaluru) or **Reception & Party** (default Puducherry). A new Ceremony starts in its Kind's default city. If the families move where receptions usually happen, change the default here.
