@@ -32,8 +32,10 @@ import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { ErrorBoundary } from "./SomethingWentWrong";
+import { ThisPhone } from "./ThisPhone";
 import { Translations } from "./Translations";
 import { TriageInbox, TriageReply } from "./Triage";
+import { UpdateBanner } from "./UpdateBanner";
 import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
@@ -64,6 +66,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   vendors: () => <Vendors />,
   "vehicle-types": () => <VehicleTypes />,
   hotels: () => <Hotels />,
+  "this-phone": () => <ThisPhone />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };
@@ -100,6 +103,9 @@ function TriageScreen({ path }: { path: string }) {
   return <TriageReply key={path} id={path.slice("/triage/".length)} />;
 }
 
+// Guest pages never show the Update banner (#259): installing is never something a Guest thinks about.
+const GUEST_SCREENS = new Set(["link-household", "link-guest", "guest-text"]);
+
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
@@ -117,6 +123,7 @@ export function App() {
   return (
     <>
       <EnvBanner />
+      {!GUEST_SCREENS.has(name) && <UpdateBanner />}
       <ErrorBoundary>{screen()}</ErrorBoundary>
     </>
   );

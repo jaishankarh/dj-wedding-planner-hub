@@ -32,5 +32,6 @@
   "/circle": "circle",
   "/health-notes": "health-notes",
   "/health-notes/views": "health-note-views",
-  "/triage": "triage"
+  "/triage": "triage",
+  "/this-phone": "this-phone"
 }

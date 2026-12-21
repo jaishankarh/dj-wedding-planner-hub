@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
 import { appHeaders } from "./headers";
 
 // The deploy writes /config.json next to the built bundle, so one build serves
@@ -32,8 +33,57 @@ function devConfigJson(): Plugin {
 // Origin check sees the app's own host, as it does behind CloudFront.
 const api = { target: `http://127.0.0.1:${process.env.API_PORT ?? "8000"}`, changeOrigin: false };
 
+// The Installable Web App (Spec 8.2, #259; ADR-003). The service worker precaches the built
+// shell only (HTML, scripts, styles, fonts, icons) and answers navigations with the cached
+// index.html. It never caches /api or /docs: Coordinator screens keep their own data in IndexedDB.
+// /config.json (environment and Release, no Guest data) is kept so the shell knows its environment
+// offline. A new version waits for the Update banner (registerType "prompt").
+// The name and icon are a family choice (#120); scripts/make-icons.mjs draws the icons.
+const APP_NAME = "DJ Wedding";
+const installable = VitePWA({
+  registerType: "prompt",
+  injectRegister: false, // src/registerServiceWorker.ts registers it (no inline script under the CSP)
+  filename: "sw.js",
+  manifestFilename: "manifest.webmanifest",
+  includeManifestIcons: false, // the icons are precached by the glob below, once each
+  manifest: {
+    id: "/",
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: "Planning and running the wedding, for the families and their helpers.",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#fafaf9",
+    theme_color: "#be123c",
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  },
+  workbox: {
+    globPatterns: ["**/*.{html,js,css,woff2,png}"],
+    // Fonts for Kannada, Tamil and Devanagari are large; every one is part of the shell.
+    maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+    navigateFallback: "/index.html",
+    navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/docs(\/|$)/, /^\/ceremony-assets\//],
+    inlineWorkboxRuntime: true, // one file, sw.js, for publish-web to upload last
+    cleanupOutdatedCaches: true,
+    sourcemap: false,
+    runtimeCaching: [
+      {
+        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === "/config.json",
+        handler: "NetworkFirst",
+        options: { cacheName: "app-config", networkTimeoutSeconds: 3, expiration: { maxEntries: 1 } },
+      },
+    ],
+  },
+});
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), devConfigJson()],
+  plugins: [react(), tailwindcss(), devConfigJson(), installable],
   server: {
     host: "127.0.0.1",
     port: Number(process.env.WEB_PORT ?? 5173),

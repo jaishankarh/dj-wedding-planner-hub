@@ -54,6 +54,18 @@ Usual causes:
 4. A docs page that broke after a `mkdocs-material` upgrade: the theme added an inline script or style; `docs-site/tests` and `web/e2e/docs-csp.e2e.ts` say which page.
 5. `vite` dev allows more than production, so a screen can work in dev and break on the build: run `WEB_MODE=preview scripts/dev/run.sh`.
 
+## The app doesn't open offline
+
+**Symptom:** the app installed on a phone shows the browser's "no internet" page with no signal, or This phone says **Opens without signal: Not yet**.
+
+**Cause:** the service worker isn't active yet on that phone (it installs on the first visit with signal and controls the app from the next load), the browser has no service worker for the site (a private tab, or storage cleared), or `/sw.js` wasn't published or is served stale.
+
+**Fix:**
+1. On the phone: open the app with signal, keep it open a minute, close and reopen it, then check This phone again.
+2. Check the deployed stack: `curl -sI https://<host>/sw.js` answers 200, `content-type: text/javascript`, `cache-control: no-cache`; `curl -s https://<host>/sw.js | grep -o 'index.html",revision:"[0-9a-f]*'` names a revision. If 403 or missing, the `publish-web` step didn't upload it (see the step's lines in the deploy log) or the build had no `sw.js` (check `vite-plugin-pwa` in `web/vite.config.ts`).
+3. Locally: `npm --prefix web run e2e -- e2e/install.e2e.ts` proves the build opens offline under the CSP.
+4. A phone stuck on an old version: it shows the Update banner once it checks (hourly, or when the app comes back to the screen); tapping **Update** reloads it. Removing and re-adding the home-screen icon clears everything, including anything waiting to send, so don't suggest it to a Coordinator with waiting actions.
+
 ## Refreshing a screen shows a blank page or an XML error
 
 **Symptom:** on staging or production, opening a link such as `/people` or refreshing `/sign-in` shows a blank page, or an XML `AccessDenied` error from S3, instead of the app.

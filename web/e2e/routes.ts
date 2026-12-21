@@ -276,6 +276,9 @@ export const routes: Record<string, Route> = {
   "health-note-views": { path: "/health-notes/views", signedIn: true },
   // #170: Ceremony names, translated when an Admin saves them.
   "translations-ceremony-names": { path: "/translations?origin=ceremony", signedIn: true, as: "admin-1" },
+  // Spec 8.2 (#259): the Installable Web App's readiness screen. The Update banner and an offline
+  // reload are photographed by e2e/install.e2e.ts (they need a live service worker), into test-results/.
+  "this-phone": { path: "/this-phone", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

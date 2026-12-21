@@ -125,10 +125,50 @@ def test_index_html_goes_last_and_nothing_is_deleted(tmp_path):
     assert cloud.calls[-1][0] == "invalidate"
 
 
-def test_cloudfront_is_invalidated_for_the_page_and_config_only(tmp_path):
+class InstallableBuild(FakeCommands):
+    """The Installable Web App's build (Spec 8.2, #259): vite-plugin-pwa adds the service
+    worker, the manifest and the icons next to the hashed assets."""
+
+    def __call__(self, argv, cwd):
+        super().__call__(argv, cwd)
+        if argv[:3] == ["npm", "run", "build"]:
+            dist = cwd / "dist"
+            (dist / "sw.js").write_text("self.__WB_MANIFEST")
+            (dist / "manifest.webmanifest").write_text('{"name": "DJ Wedding"}')
+            (dist / "icons").mkdir(exist_ok=True)
+            for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
+                (dist / "icons" / name).write_bytes(b"\x89PNG")
+
+
+def test_the_service_worker_is_never_cached_and_goes_up_after_the_page(tmp_path):
+    # A service worker published before its index.html would precache the old page
+    # under the new revision; a cached one would hold every phone on the old shell.
+    _, _, cloud, _ = run(tmp_path, a_plan(), commands=InstallableBuild())
+
+    sw = cloud.objects[("wedding-staging-public-1", "sw.js")]
+    assert sw["cache_control"] == "no-cache"
+    assert sw["content_type"].startswith("text/javascript")
+    puts = [key for kind, key in cloud.calls if kind == "put"]
+    assert puts[-2:] == ["index.html", "sw.js"]
+
+
+def test_the_manifest_has_a_short_cache_and_the_icons_a_day(tmp_path):
+    _, out, cloud, _ = run(tmp_path, a_plan(), commands=InstallableBuild())
+
+    manifest = cloud.objects[("wedding-staging-public-1", "manifest.webmanifest")]
+    assert manifest["cache_control"] == "public, max-age=300"
+    assert manifest["content_type"] == "application/manifest+json"
+    for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
+        icon = cloud.objects[("wedding-staging-public-1", f"icons/{name}")]
+        assert icon["cache_control"] == "public, max-age=86400"
+        assert icon["content_type"] == "image/png"
+    assert "skipped" not in out
+
+
+def test_cloudfront_is_invalidated_for_the_unhashed_files_only(tmp_path):
     _, _, cloud, _ = run(tmp_path, a_plan())
 
-    assert cloud.invalidations == [{"distribution_id": "E123", "paths": ["/index.html", "/config.json"]}]
+    assert cloud.invalidations == [{"distribution_id": "E123", "paths": ["/index.html", "/config.json", "/sw.js", "/manifest.webmanifest", "/icons/*"]}]
 
 
 def test_dry_run_prints_the_steps_and_touches_nothing(tmp_path):

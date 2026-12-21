@@ -101,6 +101,26 @@ class CeremonyAssetPath(unittest.TestCase):
         self.assertIn(items["X-Robots-Tag"]["override"], (True, "${true}"))
 
 
+class ServiceWorker(unittest.TestCase):
+    """Spec 8.2 (#259): CloudFront never caches the service worker, so a deploy reaches every
+    phone's next update check; it carries the app's own security headers, untouched by the
+    single-page-app fallback."""
+
+    def setUp(self):
+        dist = list(resources(DOC, "aws_cloudfront_distribution").values())[0]
+        self.behaviour = {unquote(b["path_pattern"]): b for b in dist["ordered_cache_behavior"]}["/sw.js"]
+
+    def test_never_cached_by_cloudfront(self):
+        self.assertEqual(unquote(self.behaviour["cache_policy_id"]), "${local.caching_disabled}")
+
+    def test_from_the_public_bucket_with_the_app_headers(self):
+        self.assertEqual(unquote(self.behaviour["target_origin_id"]), "public-bucket")
+        self.assertEqual([unquote(m) for m in self.behaviour["allowed_methods"]], ["GET", "HEAD"])
+        self.assertEqual(unquote(self.behaviour["response_headers_policy_id"]),
+                         "${aws_cloudfront_response_headers_policy.this.id}")
+        self.assertNotIn("function_association", self.behaviour)
+
+
 class PublicBucketUploads(unittest.TestCase):
     """Spec 3.2 (#177): browsers upload straight to the public bucket, from the app only."""
 
