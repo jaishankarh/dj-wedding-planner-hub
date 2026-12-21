@@ -63,4 +63,17 @@ describe("A Ceremony's Invited screen", () => {
   it("words a preview for uninviting", () => {
     expect(previewText({ ...preview, action: "end", households: 1, guests: 1, skipped: [] } as never)).toBe("1 Household, 1 Guest");
   });
+
+  it("turns on the Default Invitation and previews inviting the Households already accepted", async () => {
+    const calls = serve({ "/invited?": [{ body: invited }], "/default-invitation": [{ body: { default_invitation: { on: true, since: "2027-01-04T09:00:00Z" }, preview } }] });
+    render(<CeremonyInvited ceremonyId="c1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on Default Invitation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on and preview the others" }));
+
+    expect(await screen.findByTestId("bulk-preview")).toHaveTextContent("42 Households, 156 Guests");
+    const put = calls.find((c) => c.url.includes("/default-invitation"));
+    expect(put?.init?.method).toBe("PUT");
+    expect(JSON.parse(String(put?.init?.body))).toEqual({ on: true, invite_existing: true });
+  });
 });

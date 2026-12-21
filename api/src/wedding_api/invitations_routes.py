@@ -18,6 +18,7 @@ goes through `Invitations.within(reach)`.
     GET   /api/ceremonies/{ceremony_id}/invited?limit=&offset=     counts and the invited Households in reach (#173)
     POST  /api/ceremonies/{ceremony_id}/invited/preview            {"action", filters | household_ids}: what would change
     POST  /api/ceremonies/{ceremony_id}/invited/apply              {"preview_token"}: all or nothing (409 preview_stale)
+    PUT   /api/ceremonies/{ceremony_id}/default-invitation         {"on", "invite_existing"?}: Default Invitation (#174)
 
 The Ceremony routes have no Household in the path: they use `require` and pass the caller's Reach
 into the module, which joins it into every count, list and bulk set.
@@ -190,6 +191,16 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
             logs.event("bulk invitations applied", ceremony=cid, outcome=result["action"], count=result["applied"], by=actor.id)
         else:
             logs.event("bulk invitations refused", ceremony=cid, outcome="refused", by=actor.id)
+        return result
+
+    @router.put("/api/ceremonies/{ceremony_id}/default-invitation")
+    def default_invitation(request: Request, ceremony_id: str, raw=Body(None), actor=require(NEEDS)):
+        cid = parse_uuid(ceremony_id)
+        if cid is None:
+            return _not_found()
+        result = run(scoped(request, actor).set_default, actor, cid, _body(raw))
+        if isinstance(result, dict):
+            logs.event("default invitation set", ceremony=cid, outcome="on" if result["default_invitation"]["on"] else "off", by=actor.id)
         return result
 
     return router

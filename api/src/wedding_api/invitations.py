@@ -135,6 +135,19 @@ def not_invited_anywhere_sql(alias: str = "h") -> str:
     return f"NOT EXISTS (SELECT 1 FROM ({ANY_INVITED_SQL}) ai WHERE ai.household_id = {alias}.id)"
 
 
+def apply_default_invitations(conn: sa.Connection, household_id: uuid.UUID, actor_id, now: datetime, made: str = "default_invitation") -> int:
+    """Invite a Household just accepted to every Default Invitation Ceremony (#174), in the caller's
+    transaction: Spec 2.2's one Acceptance operation and Spec 2.1's direct create call it, so a failure
+    fails the Acceptance. `made` is `default_invitation` (or `bulk_import` for Spec 2.3). Returns how many."""
+    rows = conn.execute(
+        sa.text(
+            f"SELECT c.id, c.name FROM default_invitations d JOIN ({LISTED_SQL}) c ON c.id = d.ceremony_id"
+            f" WHERE d.cleared_at IS NULL{PROGRAMME_ORDER}"
+        )
+    ).all()
+    return sum(Invitations._invite_in(conn, actor_id, household_id, r.id, r.name, "app", made, now) for r in rows)
+
+
 def invited_guests(ceremony_id: uuid.UUID) -> tuple[str, dict]:
     """The Guests invited to this Ceremony, as a query to join: columns guest_id, household_id, source."""
     return (
@@ -539,8 +552,10 @@ class Invitations:
                 ),
                 params,
             ).all()
+            default = self._default(conn, ceremony_id)
         return {
             "ceremony": {"id": found["id"], "name": found["name"], "date": found["date"]},
+            "default_invitation": default,
             "counts": {
                 "households": counts.households, "guests": counts.guests, "by_side": {"bride": counts.bride, "groom": counts.groom},
                 "excluded": counts.excluded, "individual": counts.individual,
@@ -702,6 +717,51 @@ class Invitations:
                     self._end_in(conn, actor_id, r.id, ceremony_id, name, "app", now)
             conn.execute(sa.text("UPDATE invitation_previews SET applied_at = :now WHERE id = :id"), {"id": token_id, "now": now})
         return {"action": stored.action, "applied": len(change)}
+
+    # --- Default Invitations (#174) ---------------------------------------------------------------
+
+    @staticmethod
+    def _default(conn: sa.Connection, ceremony_id: uuid.UUID) -> dict:
+        row = conn.execute(
+            sa.text(
+                "SELECT d.set_at, d.set_by, u.name FROM default_invitations d LEFT JOIN users u ON u.id = d.set_by"
+                " WHERE d.ceremony_id = :c AND d.cleared_at IS NULL"
+            ),
+            {"c": ceremony_id},
+        ).one_or_none()
+        if row is None:
+            return {"on": False, "since": None, "by": None}
+        return {"on": True, "since": row.set_at.isoformat(), "by": {"id": str(row.set_by), "name": row.name} if row.set_by else None}
+
+    def set_default(self, actor, ceremony_id: uuid.UUID, body: dict) -> dict:
+        """Turn a Ceremony's Default Invitation on or off. Off ends nothing. On with `invite_existing`
+        also answers a bulk invite preview of the accepted Households in reach (apply it like any other)."""
+        errors: dict[str, str] = {}
+        on, existing = body.get("on"), body.get("invite_existing", False)
+        if not isinstance(on, bool):
+            errors["on"] = "invalid_on"
+        if not isinstance(existing, bool):
+            errors["invite_existing"] = "invalid_invite_existing"
+        if errors:
+            raise Invalid(errors)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            if listed_ceremony(conn, ceremony_id) is None:
+                raise NotFound
+            live = self._default(conn, ceremony_id)["on"]
+            if on and not live:
+                conn.execute(
+                    sa.text("INSERT INTO default_invitations (id, ceremony_id, set_by, set_at) VALUES (:id, :c, :by, :now)"),
+                    {"id": uuid.uuid4(), "c": ceremony_id, "by": actor.id, "now": now},
+                )
+            if not on and live:
+                conn.execute(
+                    sa.text("UPDATE default_invitations SET cleared_at = :now, cleared_by = :by WHERE ceremony_id = :c AND cleared_at IS NULL"),
+                    {"c": ceremony_id, "by": actor.id, "now": now},
+                )
+            state = self._default(conn, ceremony_id)
+        preview = self.preview(actor, ceremony_id, {"action": "invite"}) if on and existing else None
+        return {"default_invitation": state, "preview": preview}
 
     # --- internals -------------------------------------------------------------------------------
 

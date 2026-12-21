@@ -108,6 +108,9 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `exclusion ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#171) | `invitations_routes.py` |
 | `individual invitation added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_individually_invited`), `by` (Spec 3.3 #172) | `invitations_routes.py` |
 | `individual invitation ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#172) | `invitations_routes.py` |
+| `bulk invitations previewed` / `bulk invitations applied` | info | `ceremony`, `outcome` (`invite`, `end`), `count` (Households), `by` (Spec 3.3 #173) | `invitations_routes.py` |
+| `bulk invitations refused` | info | `ceremony`, `outcome` (`refused`), `by` (#173) | `invitations_routes.py` |
+| `default invitation set` | info | `ceremony`, `outcome` (`on`, `off`), `by` (#174) | `invitations_routes.py` |
 | `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |

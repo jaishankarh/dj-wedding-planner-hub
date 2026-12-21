@@ -368,6 +368,17 @@ If that Ceremony has Exclusions, the new Guest is marked **Added after the Invit
 
 **If it goes wrong:** *"Something changed since the preview, so nothing was done"*: someone changed one of those Households in between; tap **Preview** again. To find accepted Households nobody has invited anywhere, tick **Only those not invited to any Ceremony** on the Households list.
 
+### Default Invitations
+
+**What it's for:** a Ceremony everyone gets (most often the Reception), so nobody has to remember to invite each newly accepted family.
+
+1. Open the Ceremony's **Who is invited** screen. Under **Default Invitation**, tap **Turn on Default Invitation**.
+2. Choose **Turn on and preview the others** to also invite the Households already accepted: you see the usual preview ("42 Households, 156 Guests; 3 already invited") and tap **Invite** to apply it all at once. Or choose **Turn on for new ones only**.
+3. From now on every Household accepted (from the Acceptance Queue, or one you add directly) is invited to this Ceremony at once. Its history says "Invited to a Ceremony" by Default Invitation.
+4. **Turn off** stops that for families accepted later. Nobody already invited is uninvited.
+
+It is off for every Ceremony until someone turns it on.
+
 ### "Set by the Super Admin"
 
 An Invitation, an Exclusion or someone invited alone can show **Set by the Super Admin** with a date. The Super Admin decided it: the control is read-only for you ("Only the Super Admin can change this"), ending the Household's Invitation is refused while one of its Exclusions is set by them, and a bulk change skips that Household and lists it as overridden. Ask the Super Admin if it should change.

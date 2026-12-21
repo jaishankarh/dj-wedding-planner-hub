@@ -178,6 +178,11 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             "POST", "/api/ceremonies/{ceremony_id}/invited/apply",
             lambda t: Probe({"ceremony_id": str(ceremony_id("haldi"))}, {"preview_token": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404,
         ),
+        # Default Invitation (#174): "invite existing" answers a preview of reachable Households only.
+        Entry(
+            "PUT", "/api/ceremonies/{ceremony_id}/default-invitation",
+            lambda t: Probe({"ceremony_id": str(ceremony_id("beach-party"))}, {"on": True, "invite_existing": True}),
+        ),
     ]
 }
 

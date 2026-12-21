@@ -8,11 +8,13 @@ import { card, Go, input, primary, secondary } from "./ui";
 // A Ceremony's Invited screen at /ceremonies/<id>/invited (Spec 3.3, #173): invited counts (a
 // ceiling, not a Headcount), the invited Households within the Admin's reach, and bulk invite or
 // uninvite by filters with a preview, applied all or nothing. Every number comes from the API's
-// Invitation resolver. Staff screen, English only.
+// Invitation resolver. The Default Invitation switch (#174) invites every Household accepted from
+// then on, and can catch up the ones already accepted through the same preview. Staff screen, English only.
 
 type Row = { id: string; name: string; default_side: string; guests_invited: number; guests_total: number; excluded: number; individual: number };
 type Invited = {
   ceremony: { id: string; name: string; date: string | null };
+  default_invitation?: { on: boolean; since: string | null };
   counts: { households: number; guests: number; by_side: { bride: number; groom: number }; excluded: number; individual: number };
   total: number;
   households: Row[];
@@ -37,6 +39,7 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [turningOn, setTurningOn] = useState(false);
 
   const load = useCallback(async (offset = 0) => {
     const response = await apiFetch(`/ceremonies/${ceremonyId}/invited?limit=${PAGE}&offset=${offset}`);
@@ -62,6 +65,22 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
     setBusy(false);
     if (response.ok) setPreview(await response.json());
     else setMessage({ kind: "alert", text: await problemOf(response, { home_city: "Home city" }) });
+  }
+
+  async function setDefault(on: boolean, inviteExisting = false) {
+    setBusy(true);
+    setMessage(null);
+    const response = await apiFetch(`/ceremonies/${ceremonyId}/default-invitation`, { method: "PUT", body: JSON.stringify({ on, invite_existing: inviteExisting }) });
+    setBusy(false);
+    setTurningOn(false);
+    if (!response.ok) return setMessage({ kind: "alert", text: await problemOf(response) });
+    const body = await response.json();
+    if (body.preview) {
+      setAction("invite");
+      setPreview(body.preview);
+    }
+    setMessage({ kind: "status", text: on ? "Default Invitation is on: every Household accepted from now on is invited." : "Default Invitation is off. Nobody was uninvited." });
+    await load();
   }
 
   async function go() {
@@ -96,6 +115,27 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
             <p className="text-sm text-stone-700">{SIDE_LABELS.bride}: {data.counts.by_side.bride} · {SIDE_LABELS.groom}: {data.counts.by_side.groom}</p>
             <p className="text-sm text-stone-700">{data.counts.excluded} left out · {data.counts.individual} invited alone</p>
             <p className="text-xs text-stone-500">A ceiling for the venue, not a Headcount: RSVPs aren't counted here. Only Households you can reach are counted.</p>
+          </section>
+
+          <section aria-labelledby="default-heading" className={card}>
+            <h2 id="default-heading" className="text-lg font-semibold text-stone-900">Default Invitation</h2>
+            <p data-testid="default-state" className="text-sm text-stone-700">
+              {data.default_invitation?.on
+                ? "On: every Household accepted from now on is invited automatically."
+                : "Off: Households accepted from now on are not invited automatically."}
+            </p>
+            {data.default_invitation?.on ? (
+              <button type="button" disabled={busy} onClick={() => setDefault(false)} className={secondary}>Turn off (nobody is uninvited)</button>
+            ) : turningOn ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-stone-800">Also invite the Households already accepted? You'll see a preview first.</p>
+                <button type="button" disabled={busy} onClick={() => setDefault(true, true)} className={primary}>Turn on and preview the others</button>
+                <button type="button" disabled={busy} onClick={() => setDefault(true)} className={secondary}>Turn on for new ones only</button>
+                <button type="button" onClick={() => setTurningOn(false)} className="text-sm font-medium text-stone-600">Cancel</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setTurningOn(true)} className={secondary}>Turn on Default Invitation</button>
+            )}
           </section>
 
           <section aria-labelledby="bulk-heading" className={card}>

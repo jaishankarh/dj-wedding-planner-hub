@@ -361,6 +361,8 @@ A proposal, an Acceptance, or a Household an Admin adds directly that would go p
 
 Your own proposals follow the same path (**My proposals**); you may accept them yourself. When you change who an Inviter reports to (**Managing people**), their waiting proposals move to the new Admin's queue on the next screen load. A deactivated Inviter's waiting proposals stay in their Admin's queue.
 
+Accepting a Household (yours, an Admin's or through the queue) also invites it straight away to every Ceremony marked **Default Invitation** (see the Admin manual, "Default Invitations"). If that can't be done, the Acceptance doesn't happen either; try again.
+
 **If it goes wrong:** the same messages as for Admins: "already decided or withdrawn" means someone got there first.
 
 ## Households

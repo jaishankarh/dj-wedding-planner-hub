@@ -462,6 +462,9 @@ class Households:
             for kind, value, apps in contacts:
                 contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
                 self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, None, now, contact_id)
+            from . import invitations  # Spec 3.3 builds on this module; imported here, not at the top
+
+            invitations.apply_default_invitations(conn, household_id, actor_id, now)  # accepted in one step: its Default Invitations (#174)
         return self.get(household_id)
 
     @staticmethod
