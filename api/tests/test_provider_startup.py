@@ -20,7 +20,7 @@ AWS_SETTINGS = dict(
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
-@pytest.mark.parametrize("kind", ["storage", "email", "sealed_data", "translation", "scheduler"])
+@pytest.mark.parametrize("kind", ["storage", "email", "sealed_data", "translation", "scheduler", "place_search"])
 def test_startup_refuses_any_fake_provider_in_staging_or_production(app_env, ssm, environment, kind):
     app_env(app_env=environment, **AWS_SETTINGS, **{f"{kind}_provider": "fake"})
 
@@ -148,7 +148,7 @@ def test_staging_and_production_translate_with_google_by_default(app_env, ssm, e
 def test_the_google_settings_come_from_ssm(app_env, ssm):
     ssm.put_parameter(Name="/wedding/staging/google-project-id", Value="wedding-test", Type="String")
     ssm.put_parameter(Name="/wedding/staging/google-translation-key", Value=GOOGLE_SETTINGS["google_translation_key"], Type="SecureString")
-    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if not k.startswith("google_")})
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if not k.startswith("google_") or k == "google_maps_key"})
 
     assert create_app().state.providers.translation.provider == "google"
 
@@ -156,7 +156,7 @@ def test_the_google_settings_come_from_ssm(app_env, ssm):
 def test_before_the_google_setup_the_api_starts_and_every_translation_waits(app_env, ssm):
     from wedding_api.providers import ProviderError
 
-    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if not k.startswith("google_")}, google_project_id="unset")
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if not k.startswith("google_") or k == "google_maps_key"}, google_project_id="unset")
     translator = create_app().state.providers.translation
 
     with pytest.raises(ProviderError, match="not set up yet"):
@@ -205,3 +205,53 @@ def test_a_fully_configured_gmail_builds_the_adapter_behind_the_staging_guard(ap
 
     assert isinstance(providers.gmail_email, AllowListEmailSender)
     assert providers.gmail_oauth is not None and providers.gmail_tokens is not None
+
+
+# ---- Place search (Spec 6.1, #301) ----------------------------------------------------------------
+
+
+def test_startup_refuses_google_place_search_in_dev(app_env, tmp_path):
+    app_env(app_env="dev", fake_provider_dir=str(tmp_path), place_search_provider="google", **GOOGLE_SETTINGS)
+
+    with pytest.raises(ProviderConfigError, match="place_search=google is not allowed in dev"):
+        create_app()
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_startup_refuses_google_place_search_without_its_key(app_env, ssm, environment):
+    # The stack always writes google-maps-key (a placeholder until the setup is done): a missing one is a broken stack.
+    app_env(app_env=environment, **{k: v for k, v in AWS_SETTINGS.items() if k != "google_maps_key"})
+
+    with pytest.raises(ProviderConfigError, match="place_search=google needs GOOGLE_MAPS_KEY"):
+        create_app()
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_staging_and_production_search_places_with_google_by_default(app_env, ssm, environment):
+    app_env(app_env=environment, **AWS_SETTINGS)
+
+    assert create_app().state.providers.place_search.provider == "google"
+
+
+def test_dev_searches_places_with_the_fake(app_env, tmp_path):
+    app_env(app_env="dev", fake_provider_dir=str(tmp_path))
+
+    assert create_app().state.providers.place_search.provider == "fake"
+
+
+def test_the_maps_key_comes_from_ssm(app_env, ssm):
+    ssm.put_parameter(Name="/wedding/staging/google-maps-key", Value="from-ssm", Type="SecureString")
+    app_env(app_env="staging", **{k: v for k, v in AWS_SETTINGS.items() if k != "google_maps_key"})
+
+    assert create_app().state.providers.place_search.provider == "google"
+
+
+def test_before_the_maps_key_is_set_the_api_starts_and_every_search_says_it_is_unavailable(app_env, ssm):
+    from wedding_api.providers import PlaceSearchUnavailable
+
+    app_env(app_env="staging", **{**AWS_SETTINGS, "google_maps_key": "unset"})
+    search = create_app().state.providers.place_search
+
+    with pytest.raises(PlaceSearchUnavailable) as failure:
+        search.suggest("chennai", "session-token-0001")
+    assert failure.value.code == "not_set_up" and failure.value.error == "place_search_unavailable"

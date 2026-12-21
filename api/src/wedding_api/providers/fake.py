@@ -8,6 +8,7 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     scheduler/schedules.json    the schedules the fake scheduler holds (Hot Periods)
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
     inbound/<id>.eml            one raw email "received" (with <id>.json: its verdicts), Spec 5.3
+    place-search/refresh-fails  one place ref per line: refresh() raises PlaceNotFound for these (tests)
     link-secret                 signs time-limited links (made on first use)
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
@@ -448,3 +449,71 @@ class FakeScheduler:
     def _write(self, held: dict) -> None:
         self._file.parent.mkdir(parents=True, exist_ok=True)
         self._file.write_text(json.dumps(held, indent=1, sort_keys=True))
+
+
+class FakePlaceSearch:
+    """Answers from the fixed list in `fake_places.py`, by the start of any word of a place's name, in any
+    case. Nothing leaves the process and nothing is remembered but the places tests made `refresh` fail."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._failing = Path(root) / "place-search" / "refresh-fails"
+
+    def suggest(self, text, session, near_city=None):
+        from . import PLACE_SUGGESTIONS, PlaceSuggestion, check_place_session
+        from .fake_places import PLACES
+
+        check_place_session(session)
+        wanted = " ".join(text.lower().split())
+        if not wanted:
+            return []
+        found = [place for place in PLACES if _word_starts(place.name.lower(), wanted)]
+        if near_city:
+            found.sort(key=lambda place: place.city.casefold() != near_city.strip().casefold())
+        return [PlaceSuggestion(f"fake:{p.slug}", p.name, p.secondary, p.city) for p in found[:PLACE_SUGGESTIONS]]
+
+    def details(self, place_ref, session):
+        from . import PlaceDetails, check_place_session
+
+        check_place_session(session)
+        place = self._place(place_ref)
+        return PlaceDetails(place.name, place.address, place.city, place.lat, place.lng, place_ref)
+
+    def refresh(self, google_place_id):
+        from . import PlaceNotFound, PlacePin
+
+        place = self._place(google_place_id)
+        if google_place_id in self._failing_refs():
+            raise PlaceNotFound("the fake place was made to fail its refresh")
+        return PlacePin(place.lat, place.lng)
+
+    # --- for tests (#311's refresh job): make `refresh` of one place fail, and work again ---
+
+    def fail_refresh(self, google_place_id: str) -> None:
+        self._failing.parent.mkdir(parents=True, exist_ok=True)
+        self._failing.write_text("\n".join(sorted(self._failing_refs() | {google_place_id})) + "\n", encoding="utf-8")
+
+    def restore_refresh(self, google_place_id: str | None = None) -> None:
+        """Make this place's refresh work again, or every place's when none is named."""
+        remaining = set() if google_place_id is None else self._failing_refs() - {google_place_id}
+        if self._failing.is_file():
+            self._failing.write_text("".join(f"{ref}\n" for ref in sorted(remaining)), encoding="utf-8")
+
+    def _failing_refs(self) -> set[str]:
+        return set(self._failing.read_text(encoding="utf-8").split()) if self._failing.is_file() else set()
+
+    @staticmethod
+    def _place(ref):
+        from . import PlaceNotFound
+        from .fake_places import BY_REF
+
+        place = BY_REF.get(ref)
+        if place is None:
+            raise PlaceNotFound("no such fake place")
+        return place
+
+
+def _word_starts(name: str, wanted: str) -> bool:
+    """Whether `wanted` starts at the beginning of some word of `name` (a word starts after a non-letter or digit)."""
+    return any(name.startswith(wanted, i) for i in range(len(name)) if i == 0 or not name[i - 1].isalnum())

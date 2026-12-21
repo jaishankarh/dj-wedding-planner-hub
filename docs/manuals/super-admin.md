@@ -812,6 +812,19 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 
 **If something goes wrong:** *the proof doesn't scan*: the white border was cropped or the code is too small (keep it at least 2 cm wide); download again. *It opens the test site*: download again from production.
 
+### Places, and granting Manage Setup for Availability
+
+**What it's for:** the Setup Panel's Availability sections (Places now; Gateways, Hotels and Room Types, Travel Options, Vendors and Vehicle Types as they arrive) are kept by people holding **Manage Setup**, which no Role has by default. Give it to the one or two Admins who set up each city. Every Admin already holds **Manage Bookings**, which is enough to search, add and pin Places and to work the **Unpinned queue**, so booking is never blocked on setup.
+
+**Who can do it:** you (you hold every Permission). **Merging** two Places needs Manage Setup, so an Admin without it asks you or a setup Admin.
+
+**Steps**
+
+1. **People** → the Admin → **Grant a Permission** → **Manage Setup**. They then see **Setup** → **Places** (the full list, edit, pin, merge).
+2. To use Places yourself: **Setup** → **Places** → **Add a place** (search, or **Can't find it** and type it), **Edit or pin** to pin by pasted link, search, or to merge a duplicate. See the Admin manual's *Places and the Unpinned queue* for each step.
+
+**If something goes wrong:** *search says it isn't available*: the Google Maps key hasn't been entered yet (Getting started → Google Maps Platform); Places can still be typed. *An Admin sees only the Unpinned queue*: they hold Manage Bookings but not Manage Setup.
+
 ## Schedule Changes: confirming dates, times, venues and cities
 
 **What it's for:** a Ceremony's **schedule** (date, start time, venue, city) changes only when you confirm a **Schedule Change**. A wrong date sent to hundreds of families can't be taken back, so you see exactly what will change, and how many Households it reaches, before it does.
@@ -823,6 +836,8 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 1. On the home screen tap **Schedule Changes**. **Waiting for you** lists proposals oldest first.
 2. Tap **Check and confirm**. The confirm screen shows each field **Now** and **After**, with the changed rows highlighted, who proposed it and why, and its **reach**: how many Households were already sent an Invitation to this Ceremony. Until Invitations go out it says the change reaches no Household.
 3. Tap **Confirm Schedule Change**. The Ceremony changes at once for everyone and the change is kept in its **Schedule history**. (Telling the Households who were already invited is a later part of the app, Spec 5.4.)
+
+**Choosing a venue Place:** a proposal can carry a **venue Place** beside the venue text, so rides to the venue have a pin. On the confirm screen the **Venue place** row shows the Place now and after, with its city and where its pin came from (*Google pin*, *Hand pin* or *Unpinned*). It is applied only when you confirm, like every other field. When you make or propose a change, search under **Choose the venue on the map**, pick the venue (or tap **Can't find it** and type it), and the Place is added to the wedding's shared Places if it is new; **Remove the venue place** clears it. Guests still see the venue name only: the Place and its pin are for staff. Only a Place of kind *venue* or *hotel* can be a venue; any other kind is refused (*"Only a Place of kind venue or hotel can be a venue"*), so change the Place's kind first if it is wrong. If a Place was merged into another after it was proposed, confirming says *"That Place was merged into another"*: ask for a new proposal with the Place it became.
 
 **Making your own change:** open the Ceremony and tap **Change the schedule**. Change what's needed (tick *Date to be announced* to postpone with no new date; tick *Venue to be announced* to clear the venue), add a reason if you like, and tap **Check and confirm**: you get the same confirm screen. If someone's proposal was waiting for that Ceremony, yours replaces it (it shows as **Superseded**).
 

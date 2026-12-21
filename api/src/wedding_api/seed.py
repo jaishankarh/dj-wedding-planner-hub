@@ -19,6 +19,9 @@ from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_id, staff_roster
 from .seed_ceremonies import assets_step, ceremonies_step, hot_periods_step
 from .help_number import help_number_step
+from .seed_hotels import hotels_step
+from .seed_places import places_step
+from .seed_vendors import vendors_step
 from .seed_grants import grants_step
 from .seed_health_notes import health_notes_step
 from .seed_households import households_step
@@ -98,6 +101,9 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     quotas_step,
     ceremonies_step,
     hot_periods_step,
+    places_step,
+    hotels_step,
+    vendors_step,
     households_step,
     proposals_step,
     circles_step,

@@ -295,8 +295,16 @@ A Guest's arrival and departure dates, or "same day".
 ## Travel, Stay & Booking
 
 **Place**:
-A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled. A pin from Google search is refreshed from Google every 25 days; a hand-dropped pin is the families' own.
+A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled. A pin from Google search is refreshed from Google every 25 days; a hand-dropped pin is the families' own. A Place is **shared** (offered for reuse; one per Google place ID, so the same station is one Place) or belongs to one Household (a relative's home typed on a link page: never offered to anyone else and erased with the Household). Duplicates are merged by the Super Admin or a Manage Setup holder; the merged Place is kept as *merged into* the other.
 _Avoid_: Location, address, point
+
+**Pin source**:
+Where a Place's pin came from: **Google** (chosen from place search; refreshed from Google every 25 days and deleted at Archived) or **hand** (pasted from a Google Maps link or typed as latitude and longitude: the families' own, never overwritten). Moving a Google pin by hand makes it hand.
+_Avoid_: geocode, location source
+
+**Unpinned queue**:
+The Admins' list of Places with no pin, each waiting to be pinned by search or a pasted link. An Unpinned Place cannot be pooled.
+_Avoid_: pin backlog
 
 **Required Night**:
 One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend, once their Stay Need's Assistance Request is Approved.
@@ -327,7 +335,7 @@ A kind of cab the families hire, with its seats, usual price and whether it is s
 _Avoid_: Trip, ride
 
 **Room Block**:
-Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** after which unconfirmed ones go back to the Hotel. A room booked beyond the block is **outside the block**.
+Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** (never after the night) after which unconfirmed ones go back to the Hotel. It is entered for a **run of nights** in one step (one rooms-held figure and one release date) but stored **per night**, one row per Room Type and night, and each night can then be edited alone. A room booked beyond the block is **outside the block**.
 _Avoid_: Allotment, hold, inventory
 
 **Lodging Allocation**:

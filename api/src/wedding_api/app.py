@@ -40,6 +40,9 @@ from .my_access import my_access_router
 from .rsvp_access import rsvp_access_router
 from .overrides import overrides_router
 from .people import people_router
+from .hotels_routes import hotels_router
+from .places_routes import places_router
+from .vendors_routes import vendors_router
 from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
 from .proposals_routes import proposals_router
@@ -155,6 +158,9 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(triage_router(engine, clock, providers.storage))
         api.include_router(schedule_changes_router(engine, clock, providers.scheduler))
         api.include_router(hot_periods_router(engine, providers.scheduler, clock))
+        api.include_router(places_router(engine, clock))
+        api.include_router(hotels_router(engine))
+        api.include_router(vendors_router(engine))
     api.include_router(events_router())
     if api.state.links is not None:
         api.include_router(link_router())

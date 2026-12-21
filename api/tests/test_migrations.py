@@ -603,3 +603,121 @@ def test_0029_adds_invitation_previews_as_an_expand_with_no_downgrade(empty_db, 
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0029")
     assert revision.down_revision == "0028" and revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+
+
+def test_the_places_revision_is_an_expand_that_upgrades_from_the_previous_revision_and_the_database_keeps_its_rules(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0034")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM places") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0035")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    insert = "INSERT INTO places (id, name, city{cols}) VALUES (gen_random_uuid(), 'P', 'Chennai'{vals})"
+    query(empty_db, insert.format(cols=", unpinned_reason", vals=", 'never_pinned'"))
+    query(empty_db, insert.format(cols=", lat, lng, pin_source, google_place_id", vals=", 12.9, 80.1, 'google', 'g1'"))
+    for bad in (
+        insert.format(cols="", vals=""),  # no pin needs a reason
+        insert.format(cols=", lat, lng, pin_source, google_place_id", vals=", 12.9, 80.1, 'google', 'g1'"),  # one Place per Google place ID
+        insert.format(cols=", lat, lng, unpinned_reason", vals=", 12.9, 80.1, 'never_pinned'"),  # pinned: no reason, and a source
+        insert.format(cols=", lat, pin_source", vals=", 12.9, 'hand'"),  # both or neither
+        insert.format(cols=", kind, unpinned_reason", vals=", 'spaceport', 'never_pinned'"),
+        insert.format(cols=", scope, unpinned_reason", vals=", 'household', 'never_pinned'"),  # a household Place names its Household
+        insert.format(cols=", lat, lng, pin_source", vals=", 91, 80.1, 'hand'"),
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    engine.dispose()
+
+
+def test_the_ceremony_venue_place_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0035")
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, "INSERT INTO ceremonies (id, name, kind, city, created_by) VALUES ('00000000-0000-0000-0000-0000000000c1', 'C', 'marriage', 'Bengaluru', '00000000-0000-0000-0000-000000000001')")
+
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0036")
+    assert revision.module.phase == "expand" and revision.down_revision == "0035"
+    assert not hasattr(revision.module, "downgrade")
+    assert query(empty_db, "SELECT venue_place_id FROM ceremonies") == [(None,)]  # existing rows keep working
+    place = "INSERT INTO places (id, name, city, unpinned_reason) VALUES ('00000000-0000-0000-0000-0000000000d1', 'P', 'C', 'never_pinned')"
+    query(empty_db, place)
+    query(empty_db, "UPDATE ceremonies SET venue_place_id = '00000000-0000-0000-0000-0000000000d1'")
+    with pytest.raises(sa.exc.IntegrityError):  # a venue Place must exist
+        query(empty_db, "UPDATE ceremonies SET venue_place_id = gen_random_uuid()")
+    engine.dispose()
+
+
+def test_the_vendors_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0036")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM vendors") == [(0,)]
+    assert query(empty_db, "SELECT count(*) FROM vehicle_types") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0037")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_hotels_revision_is_an_expand_that_upgrades_from_the_vendors_revision_and_the_database_keeps_its_rules(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0037")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM hotels, room_types, room_block_nights") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0038")
+    assert revision.module.phase == "expand"
+    assert revision.module.down_revision == "0037"
+    assert not hasattr(revision.module, "downgrade")
+    query(empty_db, "INSERT INTO places (id, name, city, unpinned_reason) VALUES ('00000000-0000-0000-0000-0000000000a1', 'P', 'Puducherry', 'never_pinned')")
+    query(empty_db, "INSERT INTO hotels (id, place_id) VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1')")
+    room = "INSERT INTO room_types (id, hotel_id, name, sleeps, max_occupancy{cols}) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000b1', 'R{n}', {sleeps}, {max}{vals})"
+    query(empty_db, room.format(n=1, sleeps=2, max=3, cols=", features", vals=", '{ac,western_toilet}'"))
+    for bad in (
+        "INSERT INTO hotels (id, place_id) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1')",  # one Hotel per Place
+        room.format(n=2, sleeps=3, max=2, cols="", vals=""),  # Max Occupancy below sleeps
+        room.format(n=3, sleeps=0, max=1, cols="", vals=""),
+        room.format(n=4, sleeps=2, max=2, cols=", features", vals=", '{jacuzzi}'"),
+        room.format(n=5, sleeps=2, max=2, cols=", usual_price_per_night", vals=", -5"),
+        room.format(n=1, sleeps=2, max=2, cols="", vals="").replace("'R1'", "'r1'"),  # a name once per Hotel, whatever its case
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    room_id = query(empty_db, "SELECT id FROM room_types LIMIT 1")[0][0]
+    block = f"INSERT INTO room_block_nights (room_type_id, night, rooms_held, release_date) VALUES ('{room_id}', '2027-02-12', {{held}}, '{{release}}')"
+    query(empty_db, block.format(held=5, release="2027-01-20"))
+    for bad in (block.format(held=5, release="2027-01-20"), block.format(held=-1, release="2027-01-20"), block.format(held=5, release="2027-02-13")):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    engine.dispose()

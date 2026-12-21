@@ -175,6 +175,26 @@ export const routes: Record<string, Route> = {
   // `assets-retired` really retires the seed card: to take it again, run `uv run --project api wedding-ops reset-and-seed` first.
   "assets-retired": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Retire Muhurtham card (sample)"] },
   "assets-delete-warning": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, click: ["Delete file Muhurtham card (sample)"] },
+  "schedule-propose-venue": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1", fillFirst: [["Choose the venue on the map", "Seed"]] },
+  // Spec 6.1 (#303): Places by city, an open Place, the add-by-search and typed forms, and the Unpinned queue.
+  places: { path: "/places", signedIn: true, as: "admin-2" },
+  "place-edit": { path: "/places", signedIn: true, as: "admin-2", click: ["Edit Chennai Central"] },
+  "place-add-search": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place"], fill: [["Search for a place", "Chennai"]] },
+  "place-add-typed": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place", "Can't find it"] },
+  "places-unpinned": { path: "/places/unpinned", signedIn: true, as: "admin-1" },
+  // Spec 6.1 (#305): Hotels by city, an open Hotel with its Room Types (prices for the Super Admin), the block entry and the add form.
+  hotels: { path: "/hotels", signedIn: true, as: "admin-2" },
+  "hotel-open": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel"] },
+  "hotel-room-block": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel", "Room Block for Deluxe Double"] },
+  "hotel-room-type-costs": { path: "/hotels", signedIn: true, click: ["Open Promenade Heritage Hotel", "Edit Garden Suite"] },
+  "hotel-add": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Add a Hotel"] },
+  // Spec 6.1 (#306): Vendors and Vehicle Types (admin-2 holds Manage Setup but not View Costs; the Super Admin sees prices).
+  vendors: { path: "/vendors", signedIn: true, as: "admin-2" },
+  "vendor-add": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Add a vendor"] },
+  "vehicle-types": { path: "/vehicle-types", signedIn: true, as: "admin-2" },
+  "vehicle-types-costs": { path: "/vehicle-types", signedIn: true },
+  "vehicle-type-edit": { path: "/vehicle-types", signedIn: true, click: ["Edit Tempo Traveller"] },
+  "setup-bookings": { path: "/setup", signedIn: true, as: "admin-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.5 (#185): Hot Periods. `hot-periods-add` adds one through the form (admin-1 holds Manage Hot Periods
   // by Role), so list it before the screens that need one; the others show the list and the edit form.

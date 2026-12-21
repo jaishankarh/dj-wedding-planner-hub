@@ -252,6 +252,12 @@ Only when the Gmail account is to be a Sending Account (Spec 4.5, ADR-029; optio
 
 Dev never calls Google: `GET /api/dev/google/authorize` is a fake consent screen and `fake-gmail` the sender.
 
+### Google Maps Platform (place search)
+
+Staff and Guests pick stations, airports, hotels and venues from Google place search (Spec 6.1, #301; the one human step is its own ticket, #302). Until the key exists the API still starts: the stack writes `/wedding/<env>/google-maps-key` as a plain String with the placeholder `unset`, and every place search raises `place_search_unavailable` (`not_set_up`), so a screen can say search isn't set up and offer typing the address. Dev never calls Google: it uses the fake place search (a fixed list of the seed cities' places).
+
+To set it up, once per wedding (one key per Environment is cleaner): in the Google Cloud console create or pick a project with billing, **enable Places API (New)**, create an **API key**, restrict it to that one API (and, once the API's egress address is known, to that), and set a daily quota cap. Then in AWS SSM Parameter Store (Mumbai), for each `<env>`, **edit `/wedding/<env>/google-maps-key`**, change its type to **SecureString** and replace `unset` with the key. OpenTofu never overwrites its value or type. Only the API path holds it: the ops function never searches places. The key is never pasted into chat, an issue or the repo, and is never logged. A search sends Google only the typed text and a session token, never a Guest or Household identity.
+
 ### Repository variables
 
 GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.

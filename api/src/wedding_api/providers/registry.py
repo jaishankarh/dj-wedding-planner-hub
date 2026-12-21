@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data, inbound, scheduler) or `google` (translation). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`, `PLACE_SEARCH_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`aws` (storage, email, sealed data, inbound, scheduler) or `google` (translation, place search). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, InboundMail, ObjectStorage, Scheduler, SealedData, Translator
+from . import EmailSender, InboundMail, ObjectStorage, PlaceSearch, Scheduler, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -117,6 +117,20 @@ def _eventbridge_scheduler(settings):
     return build_scheduler(settings.schedule_group, settings.warm_ping_target_arn, settings.scheduler_role_arn)
 
 
+def _fake_place_search(settings):
+    from .fake import FakePlaceSearch
+    from .place_log import LoggingPlaceSearch
+
+    return LoggingPlaceSearch(FakePlaceSearch(_fake_dir(settings)))
+
+
+def _google_place_search(settings):
+    from .google_places import build_google_place_search
+    from .place_log import LoggingPlaceSearch
+
+    return LoggingPlaceSearch(build_google_place_search(settings.google_maps_key))  # the placeholder `unset` starts the API
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -136,6 +150,11 @@ KINDS = (
     Kind(
         "scheduler", {"fake": _fake_scheduler, "aws": _eventbridge_scheduler},
         {"aws": ("schedule_group", "scheduler_role_arn", "warm_ping_target_arn")},
+    ),
+    Kind(
+        "place_search",
+        {"fake": _fake_place_search, "google": _google_place_search},
+        {"google": ("google_maps_key",)},  # the stack writes the placeholder `unset` until the setup is done
     ),
 )
 
@@ -198,6 +217,7 @@ class Providers:
     translation: Translator
     inbound: InboundMail
     scheduler: Scheduler
+    place_search: PlaceSearch
     gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
     gmail_oauth: object | None = None  # Google's OAuth for Connect Gmail
     gmail_tokens: object | None = None  # where the refresh token lives (SSM; a file in dev)

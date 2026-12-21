@@ -582,6 +582,52 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *The proof opens the test site*: the artwork came from staging. Download it again from the real app.
 - *You can't see Card QR in Setup*: you need Manage Setup; ask the Super Admin.
 
+## Places and the Unpinned queue
+
+**What it's for:** every ride, room and journey starts and ends at a **Place**: a station, airport, hotel, venue or someone's home. A Place has a name, a city and a **pin** on the map, so cabs can be pooled by how close pickups are. You add Places by searching (so a station is one Place however many times it is picked) or, when search can't find it, by typing it. A Place with no pin is **Unpinned** and waits in the **Unpinned queue** until someone pins it; Cab Pooling skips it until then.
+
+**Who can do it:** anyone with **Manage Bookings** (every Admin) can search, add, edit and pin Places, and sees **Setup** → **Unpinned queue**. Seeing the full **Places** list and **merging** a duplicate need **Manage Setup**, which the Super Admin grants to the Admins who do setup. Inviters and Coordinators have neither screen.
+
+**Steps**
+
+1. **Add a Place by search:** **Setup** → **Places** → **Add a place**, type part of its name (for example *Chennai Cen*) and tap the match. Nothing to pin: it comes with Google's pin. Picking the same place again just returns the one you already have.
+2. **Add a Place Google can't find** (a village home, a new venue): **Add a place** → **Can't find it**, type the name, city and optionally the address, choose the kind, and optionally paste a **Google Maps link** or type **latitude, longitude** (for example `12.97, 77.59`). Without a pin it joins the Unpinned queue.
+3. **Pin an Unpinned Place:** **Setup** → **Unpinned queue**, tap **Edit or pin** on the Place, then either paste a Google Maps link (open the place in Google Maps, tap Share → Copy link; the long `google.com/maps` form works, the short `maps.app.goo.gl` form does not) or type latitude, longitude and tap **Pin from link**, or search under **Or pin by searching**.
+4. **See where a pin came from:** each Place shows **Google pin** (refreshed from Google every 25 days) or **Hand pin** (ours: Google never overwrites it). If Google has a pin in the wrong spot, paste the right one; it becomes a hand pin.
+5. **Rename, fix the city or change the kind:** **Edit or pin** → change the fields → **Save**.
+6. **Merge a duplicate** (Manage Setup only): **Edit or pin** on the duplicate → **Merge into** → pick the Place to keep → **Merge** → **Yes, merge**. Everything that used the duplicate uses the kept Place; the duplicate disappears from the lists.
+
+**If something goes wrong**
+
+- *"We couldn't read that pin"*: paste the long Google Maps link, or type two numbers like `12.97, 77.59`. A short `maps.app.goo.gl` link can't be read.
+- *"Place search isn't available right now"*: use **Can't find it** and type the place; ask the Super Admin to check the Google Maps key.
+- *"Another Place already uses that map place"*: you picked a search result that is already a Place. Merge the two instead.
+- *You can't see Places or Merge*: you need Manage Setup; ask the Super Admin. The Unpinned queue needs only Manage Bookings.
+
+## Hotels, Room Types and Room Blocks
+
+**What it's for:** a **Hotel** is a Place the families hold rooms at. Each Hotel has **Room Types** (for example *Deluxe Double*) saying how many each sleeps and what it offers, and **Room Blocks**: how many rooms of a Room Type the Hotel holds on each night, and the **release date** after which it takes back rooms nobody confirmed. Nothing here books a room; it is what booking and room drafting later work from.
+
+**Who can do it:** **Manage Setup** (which the Super Admin grants) adds and changes Hotels, Room Types and Room Blocks, from **Setup** → **Hotels**. **Manage Bookings** holders (every Admin) can read the same screen but not change it. **Usual prices** are shown and set only with **View Costs**; without it you never see them and the app refuses to save one. Inviters and Coordinators have no Hotels screen.
+
+**Steps**
+
+1. **Add a Hotel:** **Hotels** → **Add a Hotel**, search for the Place (or **Can't find it** and type it), tap it. A Place can have only one Hotel.
+2. **Set the Hotel's details:** tap **Open** on the Hotel, tick **ID required at check-in** if the Hotel asks every Guest for ID (ID Proofs are collected only for Hotels that need them), optionally choose the **Vendor** that runs the Hotel (add it first under **Setup** → **Vendors**), set the check-in and check-out times and a note, then **Save Hotel**.
+3. **Add a Room Type:** **Add a Room Type**, give it a name, how many it **sleeps** and its **Max occupancy** with extra beds (never lower than sleeps), tick its **features** (ground floor or lift access, accessible bathroom, western toilet, AC, extra bed allowed) and, with View Costs, the usual price per night and the extra-bed price in rupees, then **Add Room Type**. The features are what room drafting matches Guests' Access Needs against, so tick what the Hotel really offers.
+4. **Change or retire a Room Type:** **Edit** → change the fields → **Save Room Type**. To stop using one, untick **Active**; Room Types are never deleted, so old bookings keep pointing at them.
+5. **Hold rooms for a run of nights:** **Room Block** on the Room Type, then under *Hold rooms for a run of nights* enter the **first night** and **last night** (the night you sleep, so 11 to 13 Feb is three nights), **rooms held each night** and the **release date**, then **Hold these nights**. Each night is saved on its own. Entering a run that overlaps nights already held overwrites those nights.
+6. **Change one night:** in the same list tap **Edit** on the night, change rooms held or its release date, **Save this night**. The other nights don't change.
+
+**If something goes wrong**
+
+- *"Max occupancy can't be lower than how many it sleeps"*: raise Max occupancy or lower sleeps.
+- *"The release date can't be after the night"*: the Hotel's release date is on or before the first night of the run; set an earlier date.
+- *"You need the View Costs permission to set prices"*: leave the price fields alone, or ask the Super Admin for View Costs.
+- *"That Place already has a Hotel"*: open the existing Hotel instead.
+- *"Both Places have a Hotel"* when merging Places: only one Hotel can stay on a Place; resolve the Hotels first.
+- *You can't see Hotels or Add a Hotel*: Hotels need Manage Setup to change (Manage Bookings only to read); ask the Super Admin.
+
 ## Proposing a Schedule Change
 
 **What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
@@ -625,6 +671,26 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *There is no Hot Periods link*: you don't hold the Permission; ask the Super Admin.
 
 **Before a Bulk send evening:** open **Hot Periods** a few hours before and check the evening's Hot Period says **Schedule in place**.
+
+## Vendors and Vehicle Types
+
+**What it's for:** a list of the businesses the families hire (caterers, event organizers, decorators, hotels, cab agencies) and of the kinds of cab (Sedan, SUV, Tempo Traveller), so bookings and later costs can name them. Nothing is booked from here.
+
+**Who can:** anyone holding **Manage Setup** (the Super Admin grants it). Holders of **Manage Bookings** can read these lists elsewhere in the app but not change them. The usual price per trip is shown and typed only by someone who also holds **View Costs**; without it you never see a price.
+
+**Steps:**
+
+1. On the home screen tap **Setup**, then **Vendors** or **Vehicle Types**.
+2. Tap **Add a vendor** (name, kind, the cities it serves or **All cities**, a business phone and email, a note) or **Add a vehicle type** (name, seats, step-free, wheelchair-ready, cities, and the usual price per trip if you may see costs). Tap the add button at the bottom of the form.
+3. To change one, tap **Edit** on its card, change it and tap **Save**.
+4. To stop using one, tap **Edit**, then **Deactivate**. It stays on record (marked Inactive) and **Reactivate** brings it back. Nothing is ever deleted.
+
+**If it goes wrong:**
+
+- *"A vehicle needs at least 1 seat."* Type a seat count of 1 or more.
+- *"A wheelchair-ready vehicle must also be step-free."* Tick Step-free as well, or untick Wheelchair-ready.
+- *"Only people who can see costs may set a price."* Leave the price empty, or ask the Super Admin for View Costs.
+- *"You don't have permission to do this."* You don't hold Manage Setup. Ask the Super Admin.
 
 ## Correcting a translation
 

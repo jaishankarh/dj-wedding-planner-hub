@@ -121,7 +121,7 @@ def app_env(monkeypatch):
         "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
         "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "HELP_NUMBER_READS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
-        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
+        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY", "PLACE_SEARCH_PROVIDER", "GOOGLE_MAPS_KEY",
         "SCHEDULER_PROVIDER", "SCHEDULE_GROUP", "SCHEDULER_ROLE_ARN", "WARM_PING_TARGET_ARN",
     ):
         monkeypatch.delenv(key, raising=False)
@@ -203,7 +203,7 @@ FAKE_GOOGLE_KEY = json.dumps(
         "token_uri": "https://oauth2.googleapis.com/token",
     }
 )
-GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY}
+GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY, "google_maps_key": "test-maps-key"}
 # The warm-ping schedules' settings: staging and production need all three to start (Spec 4.5, #185).
 SCHEDULER_SETTINGS = {
     "schedule_group": "wedding-test-schedules",
@@ -252,3 +252,12 @@ def seeded_template():
         os.environ.update(saved)
     yield name
     _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture(params=["fake", "google"])
+def place_search(request, tmp_path, app_env):
+    """Each place search implementation in turn, for the place search contract suite (Spec 6.1, #301).
+    The fake is reached the way the app reaches it (the registry, inside a dev app)."""
+    from place_search_harness import build
+
+    return build(request.param, tmp_path)

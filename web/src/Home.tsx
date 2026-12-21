@@ -124,7 +124,7 @@ export function Home() {
             Households
           </a>
         )}
-        {access?.permissions.includes("manage_setup") && (
+        {access?.permissions.some((p) => ["manage_setup", "manage_bookings"].includes(p)) && (
           <a href="/setup" onClick={(e) => { e.preventDefault(); navigate("/setup"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Setup
           </a>

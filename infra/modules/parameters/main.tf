@@ -161,6 +161,20 @@ resource "aws_ssm_parameter" "google_project_id" {
   }
 }
 
+# Google place search (Spec 6.1, #301). The Google Maps Platform API key is written here with the
+# placeholder "unset" (the API then starts and place search says it is unavailable) and replaced by
+# hand once the key exists, as a SecureString (the human-only setup ticket). OpenTofu never overwrites
+# the value or the type the person chose. Read by the API only (the ops function never searches places).
+resource "aws_ssm_parameter" "google_maps_key" {
+  name  = "${local.prefix}/google-maps-key"
+  type  = "String"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value, type]
+  }
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -193,6 +207,7 @@ output "entered_by_hand" {
     backup_url         = "${local.prefix}/backup/database-url (SecureString: the wedding_backup role's session pooler URL, port 5432)"
     staging_mailboxes  = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
     gmail_oauth        = "optional, once the Google Cloud OAuth client exists (#194): ${local.prefix}/google-oauth-client-id and google-oauth-client-secret (SecureString), both or neither, and both again under ${local.prefix}/ops/. The refresh token is written by Connect Gmail, never by hand"
+    google_maps        = "${local.prefix}/google-maps-key (SecureString: the Google Maps Platform API key, replacing the placeholder unset; the API path only)"
     google_translation = "${local.prefix}/google-project-id (replace the placeholder unset) and google-translation-key (SecureString: the service account's JSON key), and both again under ${local.prefix}/ops/"
   }
 }

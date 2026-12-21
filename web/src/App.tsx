@@ -24,6 +24,9 @@ import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { SendingAccountSettings } from "./SendingAccount";
 import { Settings } from "./Settings";
+import { Hotels } from "./Hotels";
+import { Places } from "./Places";
+import { VehicleTypes, Vendors } from "./Vendors";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
@@ -56,6 +59,9 @@ const SCREENS: Record<string, () => ReactNode> = {
   translations: () => <Translations />,
   "health-notes": () => <HealthNotes />,
   "health-note-views": () => <HealthNoteViews />,
+  vendors: () => <Vendors />,
+  "vehicle-types": () => <VehicleTypes />,
+  hotels: () => <Hotels />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };
@@ -98,6 +104,7 @@ export function App() {
   const name = screenFor(path);
   const screen =
     name === "ceremonies" ? () => <Ceremonies path={path} />
+    : name === "places" ? () => <Places path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
     : name === "proposals" ? () => <ProposalsScreen path={path} />

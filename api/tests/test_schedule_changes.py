@@ -130,8 +130,8 @@ def test_an_admin_proposes_a_first_date_and_nothing_changes_until_it_is_confirme
     body = made.json()
     assert body["status"] == "proposed"
     assert body["changed"] == ["date", "start_time"]
-    assert body["before"] == {"date": None, "start_time": None, "venue": None, "city": "Puducherry"}
-    assert body["after"] == {"date": "2027-02-15", "start_time": "18:30", "venue": None, "city": "Puducherry"}
+    assert body["before"] == {"date": None, "start_time": None, "venue": None, "venue_place_id": None, "city": "Puducherry"}
+    assert body["after"] == {"date": "2027-02-15", "start_time": "18:30", "venue": None, "venue_place_id": None, "city": "Puducherry"}
     ceremony = detail(admin)
     assert (ceremony["date"], ceremony["start_time"], ceremony["has_proposed_change"], ceremony["proposed_change_id"]) == (None, None, True, body["id"])
 
@@ -443,3 +443,144 @@ def test_schedule_change_logs_carry_ids_and_codes_never_reasons_or_venues(admin,
     text = json.dumps(lines)
     for secret in ("Zebracorn", "Seed Palace Grounds", "Puducherry", "2027-02-15"):
         assert secret not in text, secret
+
+
+# ---- A venue Place (Spec 6.1, #308) ---------------------------------------------------------------
+
+from wedding_api import places  # noqa: E402
+from wedding_api.seed_places import place_id  # noqa: E402
+
+HALL = str(place_id("puducherry-ocean-hall"))  # a shared, pinned seed Place of kind venue
+
+
+def make_place(db, **fields):
+    new_id = uuid.uuid4()
+    row = {"name": "Hall", "city": "Puducherry", "kind": "venue", "scope": "shared", **fields}
+    query(
+        db,
+        "INSERT INTO places (id, name, city, kind, lat, lng, pin_source, scope, household_id, unpinned_reason, merged_into) VALUES"
+        f" ('{new_id}', '{row['name']}', '{row['city']}', '{row['kind']}', 12.9, 80.1, 'hand', '{row['scope']}',"
+        f" {row.get('household') and repr(row['household']) or 'NULL'}, NULL, {row.get('merged_into') and repr(row['merged_into']) or 'NULL'})",
+    )
+    return str(new_id)
+
+
+def test_a_proposed_venue_place_is_shown_with_the_change_and_applied_only_on_confirmation(admin, boss):
+    change = propose(admin, venue_place_id=HALL).json()
+
+    assert change["changed"] == ["venue_place_id"]
+    assert change["before"]["venue_place_id"] is None and change["after"]["venue_place_id"] == HALL
+    assert detail(boss)["venue_place"] is None
+    shown = preview(boss, change["id"])
+    assert shown["after_venue_place"]["id"] == HALL and shown["after_venue_place"]["lat"] is not None
+    assert shown["before_venue_place"] is None
+
+    assert confirm(boss, change["id"]).status_code == 200
+    placed = detail(admin)["venue_place"]
+    assert placed["id"] == HALL and set(placed) == {"id", "name", "lat", "lng", "pin_source"}
+    assert placed["pin_source"] in ("google", "hand")
+
+
+def test_a_venue_place_can_be_cleared_and_travels_beside_the_venue_text(admin, boss):
+    first = propose(admin, venue="Hall", venue_place_id=HALL).json()
+    confirm(boss, first["id"])
+    cleared = propose(admin, venue_place_id=None).json()
+
+    assert cleared["changed"] == ["venue_place_id"]
+    confirm(boss, cleared["id"])
+    after = detail(boss)
+    assert after["venue_place"] is None and after["venue"] == "Hall"
+
+
+def test_an_unknown_merged_or_household_place_is_422_with_a_code(admin, dev_db):
+    keep = make_place(dev_db)
+    gone = make_place(dev_db, merged_into=keep)
+    cases = [
+        (str(uuid.uuid4()), "unknown_venue_place"),
+        ("not-a-uuid", "unknown_venue_place"),
+        (5, "unknown_venue_place"),
+        (gone, "venue_place_merged"),
+    ]
+    for value, code in cases:
+        refused = propose(admin, venue_place_id=value)
+        assert refused.status_code == 422 and refused.json() == {"error": code}
+    household = query(dev_db, "SELECT id FROM households LIMIT 1")[0][0]
+    private = make_place(dev_db, scope="household", household=str(household))
+    refused = propose(admin, venue_place_id=private)
+    assert refused.status_code == 422 and refused.json() == {"error": "venue_place_not_shared"}
+    assert query(dev_db, "SELECT count(*) FROM schedule_changes WHERE ceremony_id = '%s' AND status = 'proposed'" % BEACH) == [(0,)]
+
+
+def test_a_venue_place_must_be_of_kind_venue_or_hotel(admin, boss, dev_db):
+    hotel = make_place(dev_db, kind="hotel")
+    confirm(boss, propose(admin, venue_place_id=hotel).json()["id"])
+    assert detail(boss)["venue_place"]["id"] == hotel
+    for kind in ("station", "home", "other"):
+        wrong = make_place(dev_db, kind=kind)
+        refused = propose(admin, venue_place_id=wrong)
+        assert refused.status_code == 422 and refused.json() == {"error": "venue_place_wrong_kind"}
+
+
+def test_a_place_retyped_after_proposing_is_refused_at_confirmation(admin, boss, dev_db):
+    spare = make_place(dev_db)
+    change = propose(admin, venue_place_id=spare).json()
+    query(dev_db, f"UPDATE places SET kind = 'other' WHERE id = '{spare}'")
+
+    refused = boss.post(f"/api/schedule-changes/{change['id']}/confirm", json={"reach_seen": 0})
+
+    assert refused.status_code == 422 and refused.json() == {"error": "venue_place_wrong_kind"}
+
+
+def test_proposing_a_venue_place_still_needs_the_permission_and_confirming_stays_the_super_admins(make_client, admin):
+    change = propose(admin, venue_place_id=HALL).json()
+
+    assert admin.post(f"/api/schedule-changes/{change['id']}/confirm", json={"reach_seen": 0}).json() == FORBIDDEN
+
+
+def test_merging_places_moves_ceremony_and_schedule_change_references(admin, boss, make_client, dev_db):
+    dup, keep = make_place(dev_db, name="Dup"), make_place(dev_db, name="Keep")
+    done = propose(admin, ceremony=MUHURTHAM, venue_place_id=dup).json()
+    confirm(boss, done["id"])
+    waiting = propose(admin, venue_place_id=dup).json()
+    setup = signed_in(make_client, "admin-2")
+
+    assert setup.post(f"/api/places/{dup}/merge", json={"into": keep}).status_code == 200
+
+    assert detail(boss, MUHURTHAM)["venue_place"]["id"] == keep
+    assert preview(boss, waiting["id"])["after"]["venue_place_id"] == keep
+    assert confirm(boss, waiting["id"]).status_code == 200
+    assert detail(boss)["venue_place"]["id"] == keep
+
+
+def test_a_place_merged_after_proposing_is_refused_at_confirmation_not_applied(admin, boss, dev_db):
+    spare = make_place(dev_db)
+    change = propose(admin, venue_place_id=spare).json()
+    query(dev_db, f"UPDATE places SET merged_into = '{HALL}' WHERE id = '{spare}'")  # merged outside the movers
+
+    refused = boss.post(f"/api/schedule-changes/{change['id']}/confirm", json={"reach_seen": 0})
+
+    assert refused.status_code == 422 and refused.json() == {"error": "venue_place_merged"}
+    assert detail(boss)["venue_place"] is None
+
+
+def test_a_link_response_never_carries_the_venue_place(admin, boss, client):
+    confirm(boss, propose(admin, venue_place_id=HALL).json()["id"])
+    from wedding_api.seed_data import build_cast
+
+    home = build_cast().households[0]
+    token = client.app.state.links.issue(household=home.id)
+
+    response = client.get("/api/link", headers={"X-Link-Token": token})
+
+    assert response.json() == {"kind": "household"}
+    assert HALL not in response.text and "venue_place" not in response.text
+
+
+def test_the_log_lines_carry_ids_only(admin, boss, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO)
+    confirm(boss, propose(admin, venue_place_id=HALL).json()["id"])
+
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "Testwani" not in text
