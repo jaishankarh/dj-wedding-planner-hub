@@ -47,7 +47,7 @@ RATE_WINDOW = timedelta(minutes=1)
 REPORTS_PER_MINUTE = 30
 
 # The web app's route table (web/src/screens.json); a test keeps the two the same.
-SCREENS = frozenset({"home", "sign-in", "status", "people", "my-access", "rsvp-access", "id-proofs", "settings", "overrides", "link-household", "link-guest", "setup", "ceremony-kinds", "ceremonies", "schedule-changes", "households", "proposals", "acceptance-queue", "quota-usage", "circle", "triage", "translations", "guest-text", "unknown", "help-number", "card-qr", "health-notes", "health-note-views"})
+SCREENS = frozenset({"home", "sign-in", "status", "people", "my-access", "rsvp-access", "id-proofs", "settings", "settings-email", "overrides", "link-household", "link-guest", "setup", "ceremony-kinds", "ceremonies", "schedule-changes", "households", "proposals", "acceptance-queue", "quota-usage", "circle", "triage", "translations", "guest-text", "hot-periods", "unknown", "help-number", "card-qr", "health-notes", "health-note-views"})
 _RELEASE = re.compile(r"^([0-9a-f]{7,40}|[a-z][a-z0-9._-]{0,39})$")
 
 logs.register_field("kind", "enum")

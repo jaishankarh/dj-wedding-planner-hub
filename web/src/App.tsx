@@ -8,6 +8,7 @@ import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { HealthNotes, HealthNoteViews } from "./HealthNotesScreens";
 import { HelpNumberSetup } from "./HelpNumberSetup";
 import { Home } from "./Home";
+import { HotPeriods } from "./HotPeriods";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
 import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
@@ -21,6 +22,7 @@ import { QuotaUsage } from "./Quotas";
 import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
+import { SendingAccountSettings } from "./SendingAccount";
 import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
@@ -43,12 +45,14 @@ const SCREENS: Record<string, () => ReactNode> = {
   "rsvp-access": () => <RsvpAccessAdmin />,
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
+  "settings-email": () => <SendingAccountSettings />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   "help-number": () => <HelpNumberSetup />,
   "card-qr": () => <CardQrSetup />,
+  "hot-periods": () => <HotPeriods />,
   translations: () => <Translations />,
   "health-notes": () => <HealthNotes />,
   "health-note-views": () => <HealthNoteViews />,

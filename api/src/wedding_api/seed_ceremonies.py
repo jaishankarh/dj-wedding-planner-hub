@@ -114,3 +114,10 @@ def assets_step(conn: sa.Connection, ctx) -> None:
             kind=kind, label=label, file_name=file_name, content_type=content_type,
             data=SAMPLE_VIDEO_MP4 if content_type == "video/mp4" else SAMPLE_CARD_PNG, by=staff_id("admin-1"),
         )
+
+
+def hot_periods_step(conn: sa.Connection, ctx) -> None:
+    """The default Hot Period of every dated seed Ceremony (#193); a Ceremony dated later in the app gets its own then."""
+    from .ceremony_hot_periods import seed_defaults
+
+    seed_defaults(conn, SEED_NAMESPACE, staff_id("admin-2"))

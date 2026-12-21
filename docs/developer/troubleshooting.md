@@ -283,3 +283,10 @@ Other failures:
 **Cause:** every browser upload goes through the API and is capped at 4 MB (`uploads.MAX_UPLOAD_BYTES`, ADR-033): Lambda's request limit is 6 MB after base64 encoding, so a bigger file can't pass. It is not a bug.
 
 **Fix:** make the file smaller, or add a video or an album as an External Link (Photo Album or Live Stream). If bigger files are really needed, see ADR-033's next step (the bucket host in `connect-src`).
+## A Hot Period says "Schedule not in place"
+
+**Symptom:** a Hot Period is saved but shows *Schedule not in place* with **Retry**, and a `hot period schedule failed` warning (`code scheduler_refused`) is in the API's log.
+
+**Cause:** the scheduler call failed after the row was saved. In dev the cause is the fake scheduler set to `failing`. In staging or production it is almost always IAM: the API role lacks `scheduler:CreateSchedule`/`UpdateSchedule`/`DeleteSchedule` on `schedule/<group>/hot-period-*` or `iam:PassRole` for the scheduler role, or the three SSM parameters (`schedule-group`, `scheduler-role-arn`, `warm-ping-target-arn`) hold the wrong values (the API refuses to start without them, so a wrong value shows as this).
+
+**Fix:** correct it in `infra/modules/app` (never in the console), deploy, then press **Retry**. Steps: [RUNBOOK → Check a Hot Period's warm pings](../RUNBOOK.md#check-a-hot-periods-warm-pings). Design: [hot-periods.md](features/hot-periods.md).

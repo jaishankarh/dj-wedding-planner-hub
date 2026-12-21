@@ -18,6 +18,9 @@ the API function doesn't).
                                  machine-translate new and changed Catalogue strings into
                                  kn, ta and hi (Spec 4.2); idempotent; a provider failure
                                  leaves strings pending and still succeeds; reports counts
+    wedding-ops send-queue       one pass of the Email Queue worker (Spec 4.5): hands waiting emails
+                                 over, oldest first, within the daily budget on Gmail; idempotent;
+                                 reports counts only; the ops function runs it every 5 minutes
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
@@ -234,6 +237,20 @@ def purge_health_notes(engine: sa.Engine, app_env: str, settings: Settings | Non
     return {"command": "purge-health-notes", "result": "purged", "count": count}
 
 
+def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    """One pass of the Email Queue worker (Spec 4.5, #189): the ops function runs it every 5 minutes.
+
+    Hands waiting emails over, oldest first, within the daily budget on Gmail; idempotent, and an
+    overlapping run answers `busy`. The report holds counts only."""
+    from . import email_queue
+    from .providers.registry import build_email_senders
+    from .sending_account import SendingAccount
+
+    settings = settings or load_settings()
+    sending = SendingAccount(engine, build_email_senders(settings), app_origin=settings.app_origin)
+    return email_queue.run_once(sending)
+
+
 COMMANDS = {
     "migrate": migrate,
     "seed": seed,
@@ -243,6 +260,7 @@ COMMANDS = {
     "issue-link": issue_link,
     "translate-catalogue": translate_catalogue,
     "purge-health-notes": purge_health_notes,
+    "send-queue": send_queue,
 }
 CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 

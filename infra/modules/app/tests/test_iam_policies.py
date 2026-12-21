@@ -76,6 +76,28 @@ class ApiNeverTheMigratorCredential(unittest.TestCase):
         self.assertFalse(ops.can("ssm:GetParameter", f"{SSM}{API_PATH}/database-url"))
 
 
+class GmailRefreshToken(unittest.TestCase):
+    """Connect Gmail (#188): the API may put and delete exactly one parameter; the queue worker may read it."""
+
+    TOKEN = f"{SSM}{API_PATH}/gmail/refresh-token"
+
+    def test_the_api_may_put_and_delete_that_one_parameter(self):
+        for action in ("ssm:PutParameter", "ssm:DeleteParameter"):
+            self.assertTrue(FUNCTION_ROLES["api"].can(action, self.TOKEN), action)
+
+    def test_the_api_may_put_and_delete_nothing_else(self):
+        for resource in (f"{SSM}{API_PATH}/code-hash-key", f"{SSM}{API_PATH}/gmail/other", f"{SSM}{API_PATH}/gmail", f"{SSM}{API_PATH}/*"):
+            for action in ("ssm:PutParameter", "ssm:DeleteParameter"):
+                self.assertFalse(FUNCTION_ROLES["api"].can(action, resource), f"{action} {resource}")
+
+    def test_the_ops_function_reads_that_one_parameter_and_cannot_write_it(self):
+        ops = FUNCTION_ROLES["ops"]
+        self.assertTrue(ops.can("ssm:GetParameter", self.TOKEN))
+        self.assertFalse(ops.can("ssm:PutParameter", self.TOKEN))
+        self.assertFalse(ops.can("ssm:DeleteParameter", self.TOKEN))
+        self.assertFalse(ops.can("ssm:GetParameter", f"{SSM}{API_PATH}/gmail/other"))
+
+
 class NoWildcardsOnData(unittest.TestCase):
     def test_no_function_allows_a_wildcard_action_on_a_data_service(self):
         for name, role in FUNCTION_ROLES.items():

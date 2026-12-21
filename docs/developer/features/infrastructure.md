@@ -21,7 +21,7 @@ infra/
     docs/           docs site: private bucket, CloudFront, Docs Pass edge function and key-value store ([docs site](docs-site.md#hosting))
     cdn/            CloudFront: web app from the public bucket, /ceremony-assets/*, /api/* to the API; edge/app-routes.js (SPA fallback)
     email/          SES configuration set
-    scheduler/      EventBridge Scheduler group and execution role
+    scheduler/      EventBridge Scheduler group and execution role (the API creates one schedule per Hot Period in it; modules/app grants that, see hot-periods.md)
     alerts/         SNS alerts topic, email subscriptions from ALERT_EMAILS ([backups](backups.md#the-alerts-topic-inframodulesalerts))
     backup/         backup bucket (Object Lock), backup function, its schedule and two alarms ([backups](backups.md))
     parameters/     SSM parameter names under /wedding/<env>/

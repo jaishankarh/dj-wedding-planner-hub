@@ -63,6 +63,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `reported_path` | any string: cut at the first `?` or `#`, the net, then 300 characters. Client error reports only | `path` |
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |
 | `email_stream` | an Email Stream: `invites`, `rsvp`, `codes`, `updates` | `stream` |
+| `id` / `enum` (registered by `sending_account.py`) | as `id` / `enum` | `email` (an Email record's id), `account`, `email_status`, `error_code` |
 | `logger` | a dotted logger name | `logger` (library lines) |
 
 **Logging a new event:** pick a fixed name in the words of the glossary, use existing field names where they fit, and add any new field to `FIELDS` (or `logs.register_field(name, kind)` from a later module) **and to the table above** in the same change. Never add a free-text kind: names, notes, reasons and addresses can't be recognised by pattern, so they are never written. Log ids and look the rest up in the app.
@@ -84,6 +85,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 ### Request IDs
 
 - **Browser:** `web/src/api.ts` sends a fresh `X-Request-ID` (a UUID from `crypto.randomUUID()`) with every call, overriding any the caller passed, and remembers the last one: `lastRequestId()` (for error reports, #149).
+- **Warm pings are the one call without a `request` line** (`request_ids.QUIET_ROUTES`, `POST /events`): the ping writes its own single `warm ping` line (field `result` only), so a Hot Period costs one log line every 5 minutes ([hot-periods.md](hot-periods.md)).
 - **API:** `RequestIdMiddleware` (`api/src/wedding_api/request_ids.py`) is the outermost middleware. It keeps `X-Request-ID` when it is a UUID (lower-cased), otherwise makes one up, sets it for every line of the call and returns it on **every** response, the cross-origin `403`, `404`s and errors included. The same middleware stamps every response with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` ([security-baseline.md](security-baseline.md#api-headers)). CloudFront forwards the header (the `/api/*` origin request policy sends all viewer headers).
 - **Request line:** one `request` event per call: `method`, `route` (the matched route's template, or `unmatched`), `status`, `duration_ms`. Never the raw path or query string.
 - **Unhandled errors:** an exception nothing else handled is logged as `unhandled error` at `error` level (type and frames only), and answered `500 {"error": "internal"}` with the request ID.
@@ -117,10 +119,14 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `default invitation set` | info | `ceremony`, `outcome` (`on`, `off`), `by` (#174) | `invitations_routes.py` |
 | `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
-| `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |
+| `sign-in code sent` / `sign-in code not sent` | info / warning | `user` (the failure itself is the `email not handed over` line, with its `error_code`) | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |
 | `signed out other devices` | info | `user`, `count` | `auth.py` |
 | `staging email refused` | warning | `stream` | `providers/staging_guard.py` |
+| `email handed over` / `email not handed over` | info / warning | `email` (the Email record id), `stream`, `account` (`wedding_domain` or `gmail`), `email_status`, and `error_code` when not handed over; never the address, subject or text | `sending_account.py` ([sending-account.md](sending-account.md)) |
+| `email record not written` | warning | `stream` + `exception` (type, frames) | `sending_account.py`: the email went (or failed) but its row couldn't be written |
+| `sending account chosen` | info | `account`, `by` | `sending_account_routes.py` |
+| `dev gmail connection set` | info | `outcome` (the state) | `dev_routes.py`, dev only |
 | `permission granted` / `permission revoked` | info | `id`, `permission`, `person`, `by` | `grants_routes.py` |
 | `person added` | info | `person`, `role`, `by`, `welcome_sent` | `people.py` |
 | `person changed` | info | `person`, `role`, `role_changed`, `by` | `people_manage.py` |

@@ -82,3 +82,20 @@ def sign_in_with(client, email):
 def sign_in_as(client, key):
     """Sign `client` in as the seeded person with this roster key (`super-admin`, `admin-1`, ...)."""
     return sign_in_with(client, seed_email(key))
+
+
+def connect_gmail(boss, address="wedding.dev@gmail.invalid"):
+    """Connect Gmail the way the Super Admin does, against the fake Google: Connect, Google's consent
+    (the dev endpoint approves at once), the return with the code. Returns the final redirect's address."""
+    started = boss.post("/api/settings/sending-account/gmail/connect", json={"address": address})
+    assert started.status_code == 200, started.text
+    consent = boss.get(started.json()["authorization_url"], follow_redirects=False)
+    assert consent.status_code == 303, consent.text
+    back = boss.get(consent.headers["location"], follow_redirects=False)
+    assert back.status_code == 303, back.text
+    return back.headers["location"]
+
+
+def refuse_gmail_grant(boss):
+    """Google revokes the grant (the Super Admin removed the app in their Google account)."""
+    assert boss.post("/api/dev/google/revoke").status_code == 200

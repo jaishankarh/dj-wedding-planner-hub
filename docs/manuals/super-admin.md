@@ -619,6 +619,64 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
 
+## Settings: Email (the Sending Account)
+
+**What it's for:** the **Sending Account** is where every email the app sends goes out from: sign-in codes, welcome emails and, as later specs arrive, invitations and RSVP emails. There are two: the **Wedding domain** (the wedding's own address through Amazon SES in Mumbai: one address for each kind of email, and later delivery and bounce status) and a **Gmail account** (one Gmail address for every kind of email; no delivery or bounce status, and replies land in that Gmail inbox). A new wedding starts on the Wedding domain.
+
+**Who can do it:** only you (the `manage_settings` Permission, which can't be granted). Everyone else is told they don't have permission.
+
+**Steps**
+
+1. On the home screen tap **Settings**, then **Email: the Sending Account**.
+2. Each account shows whether it is **ready**. The Wedding domain is ready once the wedding's domain is set up. The Gmail account is **Not connected** until it is connected (connect it as below), and until then its button stays greyed out.
+3. Tap **Use the …** on the account you want. It says **In use** from then on.
+4. A change applies only to emails sent after it. Emails already sent are not touched, and each email is kept on record with the Sending Account that sent it.
+5. Every change is in the **Settings history** at the bottom of Settings: who, from which account to which, and when.
+
+**If something goes wrong**
+
+- *The Gmail button is greyed out*: the Gmail account isn't connected, so it can't be chosen. That is on purpose: choosing it would stop email silently.
+- *"The Gmail account isn't connected, so it can't be chosen yet."*: nothing was changed. Connect it first.
+- *A sign-in code doesn't arrive after a switch*: the account you chose may not be set up to send from this stack. Switch back to the other account, then ask the builder or a Tech Deputy to check the logs ([Reading the logs from your phone](#reading-the-logs-from-your-phone)); the lines name the Sending Account and a code such as `account_not_ready`, never an address.
+- *On staging*: only the family mailbox gets email, and the subject starts with **[TEST]**, whichever account is chosen.
+
+### Connecting and disconnecting the Gmail account
+
+**What it's for:** letting the app send email from a Gmail address, for example before the wedding domain's email is ready.
+
+**Who can do it:** only you.
+
+**Before you start:** use a Gmail account made just for the wedding, with **2-Step Verification** turned on, not your personal one. The app asks Google only for the send-only permission ("send email on your behalf"): it can never read the inbox. Replies land in that Gmail inbox, and there is no delivery or bounce status.
+
+**Steps**
+
+1. **Settings → Email**, on the Gmail account, type the Gmail address and tap **Connect Gmail**.
+2. Sign in on Google's own page (the app never sees your password) and allow "send email". You come back to Settings, which says **Gmail is connected**.
+3. Tap **Use the Gmail account** to send from it. While it is in use, Settings says there is no delivery or bounce status and replies land in that inbox.
+4. To stop, tap **Disconnect Gmail**. If Gmail was in use, email goes back to the Wedding domain. You can also remove the app in your Google account's security settings at any time.
+
+**If something goes wrong**
+
+- *"You didn't give Google permission"*: you tapped Cancel on Google's page; nothing changed. Connect again.
+- *"That connection attempt expired or wasn't started here"*: start **Connect Gmail** again (each attempt works once, for ten minutes).
+- *"Gmail can't be connected here yet"*: the builder still has to set up the Google sign-in for this stack (developer getting-started, "Gmail OAuth client").
+- *"Google refused the grant"* on the Gmail account: Google no longer lets the app send. Waiting emails are kept; sign-in codes go from the Wedding domain meanwhile. Type the address and tap **Reconnect Gmail**; if it keeps happening, see the RUNBOOK ("Gmail grant refused").
+
+### The daily budget and the email queue
+
+**What it's for:** a Gmail account only lets so many people be emailed in a day. The **daily budget** is the most recipients the app will email through the Gmail account in any 24 hours (the default is 400; you can set 1 to 2000). Every email except a sign-in code is put in the **email queue** and handed over oldest first. On the Gmail account, once the budget is used up, the rest wait and go, in order, as the 24 hours roll on. **Sign-in codes always go at once**, even with the budget used up (they still count toward it). The Wedding domain has **no** daily budget: its emails go out as fast as Amazon SES allows. The queue is checked every 5 minutes.
+
+**When to change it:** set it a little under what your Gmail account really allows (a free Gmail account allows about 500 recipients a day; Google Workspace allows more), so sign-in codes always have room. Lower it if Google starts refusing mail; raise it only if your account allows more. A change applies from the next check.
+
+**Steps:** on **Settings → Email**, under **Daily budget**, type a whole number from 1 to 2000 and tap **Save the daily budget**. The change is in the **Settings history** (who, old and new). Under **Email queue** you see how many emails are waiting, since when, how many will go in the next 24 hours, when the queue is expected to be empty, and how much of the budget the last 24 hours used. These are counts only: never names or addresses.
+
+**If something goes wrong**
+
+- *"The daily budget is a whole number from 1 to 2000."*: nothing was changed; type a whole number in that range.
+- *Emails wait and the "Expected empty" time is far away*: the budget is the limit. Raise it if your Gmail account allows, or switch the Sending Account to the Wedding domain: everything waiting goes out from there, with no budget.
+- *"Google refused the grant, so the queue is held"*: Google no longer lets the app send from the Gmail account. Nothing is lost: waiting emails stay in the queue and go once Gmail is connected again (or switch to the Wedding domain).
+- *The queue isn't emptying and none of this explains it*: ask the builder or a Tech Deputy to follow "The email queue isn't emptying" in the Runbook.
+
 ## Overriding a value (Super Admin Override)
 
 **What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).

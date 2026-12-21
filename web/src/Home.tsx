@@ -129,6 +129,11 @@ export function Home() {
             Setup
           </a>
         )}
+        {access?.permissions.includes("manage_hot_periods") && (
+          <a href="/hot-periods" onClick={(e) => { e.preventDefault(); navigate("/hot-periods"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Hot Periods
+          </a>
+        )}
         {access?.permissions.some((p) => ["propose_schedule_change", "manage_setup", "confirm_schedule_change"].includes(p)) && (
           <a href="/schedule-changes" onClick={(e) => { e.preventDefault(); navigate("/schedule-changes"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Schedule Changes

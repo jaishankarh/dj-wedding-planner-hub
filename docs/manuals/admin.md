@@ -602,6 +602,30 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
 
+## Hot Periods (keeping the app ready)
+
+**What it's for:** the app sleeps when nobody uses it, so the first person to open a link after a quiet spell can wait a few seconds. A **Hot Period** tells the app to stay awake between two times: while one lasts, the app pings itself every 5 minutes, so relatives opening their links on a Bulk send evening or a wedding day are served at once. Outside Hot Periods nothing runs and nothing is paid for. Times are India time.
+
+**Who can do it:** every Admin (the **Manage Hot Periods** Permission, which Admins hold by Role), and the Super Admin. Nobody else sees it.
+
+**Steps**
+
+1. Tap **Hot Periods** on the home screen. Each Hot Period shows its name, its times, a state (**Upcoming**, **Active now**, **Ended** or **Switched off**) and whether its schedule is in place (*Schedule in place: a ping every 5 minutes*).
+2. To add one, fill in **Name** (for example *Bulk send evening*), **Starts** and **Ends** under **Add a Hot Period** and tap **Add Hot Period**. Start it an hour or so before people are expected; it can last up to 14 days.
+3. To change one, tap **Edit**, change the name or times and tap **Save changes**. **Switch off** keeps it but stops the pings; **Switch on** starts them again. **Delete** asks first and removes it.
+4. **Ceremony days** are listed first, apart from the ones you added, each under its Ceremony's name. Every Ceremony with a date has one on its day, 6:00 am to 11:59 pm, already on. You don't add or delete these: **Switch off** to skip a day, or **Edit** to change the hours. They follow the Ceremony: when the Super Admin confirms a Schedule Change to the date, the Hot Period and its pings move too (a proposed change moves nothing). A Ceremony put back to *Date to be announced*, or removed, loses its Hot Period. A day you switched off, or hours you changed, stay that way when the date moves.
+5. A Hot Period that has **ended** stays in the list as a record; it can't be changed any more and no longer pings.
+
+**If something goes wrong**
+
+- *It says **Schedule not in place** (an amber box with **Retry**)*: the Hot Period is saved, but the app couldn't set up its pings, so it is **not** being kept ready. Tap **Retry**. If it still says not in place after two or three tries, tell a Tech Deputy and check again before the evening; the app still works, it is just cold at first.
+- *"That has already ended."* or *"It has to end after it starts."*: fix the times and save again.
+- *"The scheduler didn't answer, so it was switched off and not deleted."*: tap **Retry** on it, then **Delete** again.
+- *A Ceremony day says Schedule not in place right after a re-seed or a date change*: tap **Retry** on it.
+- *There is no Hot Periods link*: you don't hold the Permission; ask the Super Admin.
+
+**Before a Bulk send evening:** open **Hot Periods** a few hours before and check the evening's Hot Period says **Schedule in place**.
+
 ## Correcting a translation
 
 **What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.

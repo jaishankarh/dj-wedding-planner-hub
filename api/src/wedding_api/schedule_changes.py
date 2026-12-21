@@ -38,7 +38,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import ceremonies, logs
+from . import ceremonies, ceremony_hot_periods, logs
 from .ceremonies import CITY_MAX, SCHEDULE_FIELDS, VENUE_MAX, CeremonyError
 from .permissions import SUPER_ADMIN
 from .route_policy import parse_uuid, require, require_any
@@ -370,7 +370,7 @@ def _refusal(error: CeremonyError) -> JSONResponse:
     return JSONResponse(body, status_code=error.status)
 
 
-def schedule_changes_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
+def schedule_changes_router(engine: sa.Engine, clock: Callable[[], datetime], scheduler=None) -> APIRouter:
     router = APIRouter()
     may_propose = ("propose_schedule_change", "manage_setup")
 
@@ -416,6 +416,11 @@ def schedule_changes_router(engine: sa.Engine, clock: Callable[[], datetime]) ->
             # The exception's type only: its message could carry what a reaction was working on (ADR-021).
             logs.event("schedule change reaction failed", level="error", exc=error, change=parse_uuid(change_id), by=actor.id)
             return JSONResponse({"error": "reaction_failed"}, status_code=500)
+        if scheduler is not None:  # after the commit: the scheduler can't join the transaction (#193)
+            try:
+                ceremony_hot_periods.sync(engine, scheduler, parse_uuid(done["ceremony"]["id"]), actor, clock())
+            except Exception as error:  # the Schedule Change stands; the Hot Period can be fixed with Retry
+                logs.event("ceremony hot period sync failed", level="error", exc=error, ceremony=done["ceremony"]["id"], by=actor.id)
         logs.event("schedule change confirmed", change=done["id"], ceremony=done["ceremony"]["id"], reach=done["reach_seen"], by=actor.id)
         return done
 

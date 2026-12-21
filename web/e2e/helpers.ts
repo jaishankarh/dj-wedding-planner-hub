@@ -56,7 +56,7 @@ const ANDROID_PHONE =
  * error, as the route says.
  */
 export async function openRoute(page: Page, browser: Browser, route: Route) {
-  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false, upload } =
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false, upload, gmail } =
     typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
   for (let n = 0; n < otherDevices; n++) {
     const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
@@ -64,6 +64,7 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
     await phone.close();
   }
   if (signedIn) await (as ? signInAsSeed(page, as) : signIn(page));
+  if (gmail) await putGmailIn(page, gmail);
   if (environment)
     await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
   await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
@@ -84,6 +85,25 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
     await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));
     await expect(page.getByTestId("reference")).toBeVisible();
   }
+}
+
+/**
+ * Puts the Gmail account in a state through the real Connect flow against the fake Google (dev only), for
+ * the signed-in Super Admin: Disconnect first so every state starts the same, then Connect (Google approves
+ * at once and the browser is sent back with the code), and for a refused grant choose Gmail, have Google
+ * revoke the grant and let the next sign-in code find out.
+ */
+export async function putGmailIn(page: Page, state: "not_connected" | "connected" | "grant_refused") {
+  const api = page.request;
+  expect((await api.delete("/api/settings/sending-account/gmail")).ok()).toBeTruthy();
+  if (state === "not_connected") return;
+  const started = await api.post("/api/settings/sending-account/gmail/connect", { data: { address: "wedding.dev@gmail.invalid" } });
+  expect(started.ok()).toBeTruthy();
+  await api.get(((await started.json()) as { authorization_url: string }).authorization_url); // consent, then the return
+  if (state === "connected") return;
+  expect((await api.put("/api/settings/sending-account", { data: { account: "gmail" } })).ok()).toBeTruthy();
+  await api.post("/api/dev/google/revoke");
+  await api.post("/api/auth/code", { data: { email: "admin-2@seed.invalid" } }); // Gmail refuses: the grant is marked
 }
 
 /** Signs `page` in as another seeded staff person by roster key (`admin-1`, `inviter-1`, ...), through the real flow. */

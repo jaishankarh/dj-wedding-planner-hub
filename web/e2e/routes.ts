@@ -22,12 +22,14 @@ export type Route =
       link?: { household: string; guest?: string };
       fail?: boolean;
       upload?: { name: string; mimeType: string; text: string };
+      gmail?: "not_connected" | "connected" | "grant_refused";
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
 // `click` presses each button (or tab) whose name contains the given text (or ticks a checkbox of that label), in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
+// `gmail` first puts Settings → Email's Gmail account in that state through the real Connect flow against the fake Google (signedIn only).
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `upload` picks a file in the screen's file input (before the `click`s), e.g. to show a refused upload.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
@@ -47,6 +49,11 @@ export const MERGED_SEED_HOUSEHOLD_ID = "0f77870d-7a9d-5278-9996-223190148403";
 // The seeded Replies (seed_replies.py; uuid5 of "reply:<key>"): one matched to the Known Seed Guest's Household, one Unmatched.
 export const SEED_REPLY_MATCHED_ID = "5094f3dc-c796-5846-bb91-e45b2d7835ba";
 export const SEED_REPLY_UNMATCHED_ID = "b2d8f469-4d76-5bec-bbd2-1575f22beb00";
+/** A time `days` from now at `hour`:00 in India, as a datetime-local value (Hot Periods are always in the future). */
+export const hotPeriodTime = (days: number, hour: number): string => {
+  const india = new Date(Date.now() + 330 * 60_000 + days * 86_400_000);
+  return `${india.toISOString().slice(0, 10)}T${String(hour).padStart(2, "0")}:00`;
+};
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -123,6 +130,10 @@ export const routes: Record<string, Route> = {
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
+  "settings-email": { path: "/settings/email", signedIn: true, gmail: "not_connected" }, // with the daily budget and the Email Queue summary (#189)
+  // Spec 4.5 (#188): Connect Gmail. Connected (not in use), and a refused grant (Gmail chosen, Google revoked it).
+  "settings-email-connected": { path: "/settings/email", signedIn: true, gmail: "connected" },
+  "settings-email-grant-refused": { path: "/settings/email", signedIn: true, gmail: "grant_refused" },
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
   "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
   "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },
@@ -165,6 +176,17 @@ export const routes: Record<string, Route> = {
   "assets-retired": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Retire Muhurtham card (sample)"] },
   "assets-delete-warning": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, click: ["Delete file Muhurtham card (sample)"] },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
+  // Spec 4.5 (#185): Hot Periods. `hot-periods-add` adds one through the form (admin-1 holds Manage Hot Periods
+  // by Role), so list it before the screens that need one; the others show the list and the edit form.
+  "hot-periods-add": {
+    path: "/hot-periods", signedIn: true, as: "admin-1",
+    fillFirst: [["Name", "Bulk send evening"], ["Starts", hotPeriodTime(2, 18)], ["Ends", hotPeriodTime(2, 23)]],
+    click: ["Add Hot Period"],
+  },
+  "hot-periods": { path: "/hot-periods", signedIn: true, as: "admin-1" },
+  "hot-periods-edit": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Edit Bulk send evening"] },
+  "hot-periods-delete": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Delete Bulk send evening"] },
+  "hot-periods-coordinator": { path: "/hot-periods", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",
   "guest-text-kn": "/dev/guest-text?lang=kn",

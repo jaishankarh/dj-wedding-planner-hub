@@ -401,7 +401,7 @@ Ops Events recorded without signal, held on the Coordinator's phone (in the brow
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.
 
 **Hot Period**:
-A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are offered as Hot Periods by default.
+A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are Hot Periods by default: each dated Ceremony has one (6:00 am to 11:59 pm, on) that follows its date and can be switched off or given other hours. Each Hot Period shows whether its **schedule is in place** (the app's warm pings are set up) or **not in place** (saved, but the scheduler didn't answer: press Retry). A Hot Period is *Upcoming*, *Active now*, *Ended*, or *Switched off*.
 
 ## Messages & Documents
 
@@ -469,8 +469,23 @@ _Avoid_: Mailing list, channel (Email itself is the Channel)
 Where the app's email goes out from, chosen by the Super Admin and switchable at any time: the **Wedding domain** (Amazon SES Mumbai, one address per Email Stream, delivery and bounce status, replies into the Triage Inbox) or a **Gmail account** (the Gmail API with a send-only grant, all Streams from one address, a daily budget with the rest queued for the next day, no delivery status, replies read in Gmail). ADR-029.
 _Avoid_: Mail server, from-address, mailbox
 
+**Grant refused**:
+The state of the Gmail connection once Google answers `invalid_grant`: the app can no longer send from that Gmail account (it was removed in Google's settings, the password changed, or the grant expired). Settings → Email says so, the Gmail account can't be chosen, its emails wait in the Email Queue, a One-Time Code goes from the Wedding domain instead, and the failed-send event is raised at most once an hour. **Reconnect Gmail** clears it. _Avoid_: Token expired, Gmail down
+
+**Email Queue**:
+Where every email except a One-Time Code waits until the worker hands it over, oldest first. A queued row holds a message reference (kind and id), never a rendered body or a Magic Link token; the kind's renderer builds the message when it goes. On the Wedding domain it empties at SES's per-second rate; on a Gmail account it empties within the Daily Budget. A refused Gmail grant holds it and nothing is lost. The queue summary (counts only) is for Bulk Send, Manage Settings and Manage Hot Periods holders.
+_Avoid_: Outbox (that is the Dev Outbox), mail queue, send list
+
+**Daily Budget**:
+The most recipients the app emails through a Gmail account in any rolling 24 hours: a Super Admin setting from 1 to 2000, default 400, in the settings history. One-Time Codes always go at once and count against it; everything else waits in the Email Queue when it is used up. The Wedding domain has none.
+_Avoid_: Quota (that is an Inviter's Invitation Quota), limit, daily cap
+
+**Email record**:
+The row kept for every email the app sends, whatever its Email Stream: stream, priority (`code` or `normal`), recipient, the Sending Account that sent it, provider and provider message id, status (**Handed over** or **Failed** for now), error code and times. It never holds the body or a Magic Link token. Written by the Sending Account's `submit`, the only way the app sends email.
+_Avoid_: Mail log, sent folder
+
 **Dev Outbox**:
-Where the fake email sender keeps every message it would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. Exists only in dev.
+Where the fake email senders keep every message they would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. It shows which Sending Account sent each one: `fake` stands in for the Wedding domain and `fake-gmail` for a Gmail account. Exists only in dev.
 _Avoid_: Mail log, sent folder
 
 **Release**:

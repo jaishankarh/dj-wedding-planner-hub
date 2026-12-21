@@ -13,6 +13,9 @@
   raw MIME bytes, the provider's verdicts), for the Triage module (Spec 5.3). Domain code never
   parses a provider's events.
 
+- `Scheduler`: one recurring warm-ping schedule per Hot Period, created, updated and deleted by name
+  (Spec 4.5, #185). Only `hot_periods.py` calls it.
+
 Implementations: `fake.py` (dev and tests, local disk), `aws.py` (S3, SES, KMS) and `google.py`
 (Google Cloud Translation). The
 registry (`registry.py`) picks one per kind from settings and is the only place
@@ -24,6 +27,7 @@ from __future__ import annotations
 import re
 import secrets
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 BUCKETS = ("private", "public")
@@ -52,6 +56,10 @@ _PRIVATE_UPLOAD_KEY = re.compile(
 
 class ProviderError(RuntimeError):
     """A provider call failed or was given something it can't accept."""
+
+
+class GrantRefused(ProviderError):
+    """The Gmail account's grant was refused by Google: nothing can be sent until it is reconnected."""
 
 
 class ObjectNotFound(ProviderError):
@@ -137,6 +145,59 @@ class EmailSender(Protocol):
     def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
         """`stream` is one of `STREAMS`; anything else raises `ProviderError`."""
         ...
+
+
+class RefreshTokenStore(Protocol):
+    """Where the Gmail account's refresh token lives: one SSM SecureString, nowhere else (Spec 4.5, #188).
+    Never the database, a response, a log line or the web app."""
+
+    def put(self, token: str) -> None: ...
+
+    def get(self) -> str | None:
+        """The token, or None if Gmail isn't connected."""
+        ...
+
+    def delete(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class GmailGrant:
+    """What Google gave back for a code: the refresh token (stored by the caller, never shown)."""
+
+    refresh_token: str
+
+
+class GmailOAuth(Protocol):
+    """Google's OAuth for the Gmail account: authorization-code flow with PKCE, scope `gmail.send` only."""
+
+    def authorization_url(self, redirect_uri: str, state: str, code_challenge: str, login_hint: str | None) -> str: ...
+
+    def exchange(self, code: str, code_verifier: str, redirect_uri: str) -> GmailGrant:
+        """Raises `GrantRefused` if Google refuses the code (`invalid_grant`), `ProviderError` otherwise."""
+        ...
+
+
+class Scheduler(Protocol):
+    def put(self, name: str, starts_at: datetime, ends_at: datetime, payload: dict) -> None:
+        """Create the schedule `name`, or update it if it exists: `rate(5 minutes)` between the two
+        instants (timezone-aware), delivering `payload` to the API function. Raises `ProviderError`
+        (no details) when the scheduler refuses or can't be reached."""
+        ...
+
+    def delete(self, name: str) -> None:
+        """Delete the schedule; deleting a missing one is not an error. `ProviderError` on a failed call."""
+        ...
+
+
+SCHEDULE_EXPRESSION = "rate(5 minutes)"
+SCHEDULE_TIMEZONE = "Asia/Kolkata"  # a Hot Period's dates are India time (Spec 4.5)
+
+
+def check_schedule(name: str, starts_at: datetime, ends_at: datetime) -> None:
+    if not name or len(name) > 64 or not all(c.isalnum() or c in "-_." for c in name):
+        raise ProviderError("schedule names are 1-64 letters, digits, '-', '_' or '.'")
+    if starts_at.tzinfo is None or ends_at.tzinfo is None or ends_at <= starts_at:
+        raise ProviderError("a schedule runs between two timezone-aware instants, the end after the start")
 
 
 class SealedData(Protocol):

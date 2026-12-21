@@ -30,6 +30,8 @@ from .help_number import help_number_router
 from .circle_routes import circle_router
 from .circles_routes import circles_router
 from .health_notes_routes import health_notes_router
+from .events import events_router
+from .hot_periods import hot_periods_router
 from .households_routes import households_router
 from .invitations_routes import invitations_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
@@ -43,6 +45,9 @@ from .planning_settings import settings_router
 from .proposals_routes import proposals_router
 from .providers.registry import build_providers
 from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
+from .sending_account import SendingAccount
+from .sending_account_routes import sending_account_router
+from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .translations import translations_router
@@ -64,6 +69,15 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     sessions = Sessions(engine, clock) if engine is not None else None
     api.state.sessions = sessions
     api.state.access = Access(engine) if engine is not None else None
+    # The only holder of the email senders: everything the app emails goes through `sending.submit`.
+    sending = (
+        SendingAccount(
+            engine, {"wedding_domain": providers.email, "gmail": providers.gmail_email}, clock, settings.app_origin,
+            oauth=providers.gmail_oauth, tokens=providers.gmail_tokens,
+        )
+        if engine is not None else None
+    )
+    api.state.sending_account = sending
     api.state.links = MagicLinks(engine, settings.link_hash_key, clock) if engine is not None and settings.link_hash_key else None
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
@@ -100,7 +114,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
                     settings.code_requests_per_client,
                 ),
                 sessions,
-                providers.email,
+                sending,
                 settings,
                 clock,
             )
@@ -119,7 +133,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(help_number_router(engine, help_limiter))
 
     if engine is not None:
-        api.include_router(people_router(engine, providers.email, settings))
+        api.include_router(people_router(engine, sending, settings))
         api.include_router(grants_router(engine))
         api.include_router(directory_router(engine))
         api.include_router(my_access_router(engine))
@@ -130,14 +144,18 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(circles_router(engine, clock))
         api.include_router(proposals_router(engine, clock))
         api.include_router(settings_router(engine))
+        api.include_router(sending_account_router(engine, sending, settings))
+        api.include_router(email_queue_router(engine, sending))
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(external_links_router(engine))
         api.include_router(ceremony_assets_router(engine, providers))
-        api.include_router(schedule_changes_router(engine, clock))
         api.include_router(invitations_router(engine, clock))
         api.include_router(triage_router(engine, clock, providers.storage))
+        api.include_router(schedule_changes_router(engine, clock, providers.scheduler))
+        api.include_router(hot_periods_router(engine, providers.scheduler, clock))
+    api.include_router(events_router())
     if api.state.links is not None:
         api.include_router(link_router())
 
@@ -163,7 +181,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if settings.app_env == "dev":
         from .dev_routes import dev_router
 
-        api.include_router(dev_router(providers, engine, clock))
+        api.include_router(dev_router(providers, engine, clock, sending))
 
     return api
 

@@ -17,14 +17,15 @@ flowchart LR
     S3P[("S3 public bucket<br/>static app, cards, videos")]
     DOCS["Docs site<br/>docs.domain: private S3 + CloudFront,<br/>edge function checks the Docs Pass"]
     API["API Lambda<br/>FastAPI container, one access check<br/>staff sign-in: server-side Sessions, issues the Docs Pass<br/>settings from SSM at cold start"]
-    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person<br/>holds the migrator credential"]
-    JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
+    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person, send-queue<br/>holds the migrator credential"]
+    JOBS["EventBridge Scheduler → job Lambdas<br/>Email Queue worker every 5 min (Ops Lambda), Digest, Guest Notice emails,<br/>re-drafts, pin refresh; one schedule per Hot Period pings the API"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump, its own image per Release;<br/>also before every production migration"]
     ALR["SNS alerts topic, one per stack<br/>emails the builder + every Tech Deputy"]
     R53["Route 53<br/>thedjwedding.com DNS<br/>(registered at GoDaddy)"]
     ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
+    GMAIL["Gmail API<br/>the wedding Gmail address, send-only grant<br/>refresh token in SSM"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
@@ -55,8 +56,11 @@ flowchart LR
   OPS -->|migrations| DB
   API --> S3X
   JOBS --> DB
+  JOBS -->|"warm ping every 5 min in a Hot Period"| API
   API --> SES
   JOBS --> SES
+  API -. "Gmail Sending Account" .-> GMAIL
+  JOBS -. "queued email on Gmail" .-> GMAIL
   SES --> INB --> DB
   API --> BR
   API --> GM
@@ -85,11 +89,12 @@ flowchart LR
 | :-- | :-- | :-- |
 | CloudFront + S3 public bucket | Serves the React web app and Ceremony Assets; the API under `/api` on the same address. The web app reads `/config.json` (Environment, Release, API base), written by the deploy, so one build serves every Environment; see [web-shell](features/web-shell.md) | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
 | API Lambda | FastAPI in a container (Lambda Web Adapter); every staff request goes through one access check (Role defaults plus grants, every route declaring its Permission: [people and permissions](features/people-and-permissions.md)); staff sign in with an email One-Time Code and get a server-side Session, which also earns the Docs Pass ([staff sign-in](features/staff-sign-in.md), [Docs Pass](features/docs-pass.md)); settings from environment variables plus SSM `/wedding/<env>/` at cold start; public `/api/health`; reaches S3, SES and KMS only through provider interfaces chosen by the provider registry, which refuses fakes outside dev ([providers](features/providers.md)) | [ADR-001](../adr/001-backend-and-rbac.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
-| Ops Lambda | Same image as the API; runs `migrate`, `seed`, `reset-and-seed`, `ensure-super-admin` and `sign-out-person` (`seed` and `reset-and-seed` refuse unless the Environment Marker agrees) with the migrator credential, which the API doesn't hold. Code in `api/`, see [dev-environment](features/dev-environment.md) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
-| Job Lambdas + EventBridge Scheduler | Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
+| Ops Lambda | Same image as the API; runs `migrate`, `seed`, `reset-and-seed`, `ensure-super-admin`, `sign-out-person` and `send-queue` (the Email Queue worker: hands queued email over every 5 minutes, [sending-account](features/sending-account.md#the-email-queue-and-the-daily-budget); `seed` and `reset-and-seed` refuse unless the Environment Marker agrees) with the migrator credential, which the API doesn't hold. Code in `api/`, see [dev-environment](features/dev-environment.md) | [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
+| Job Lambdas + EventBridge Scheduler | The Email Queue worker (every 5 minutes, on the Ops Lambda), Planning Digest, daily Guest Notice email, Cab Pooling and Room Drafting re-drafts, Google pin refresh, warm pings in Hot Periods | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md), [ADR-014](../adr/014-cab-pooling-plans-never-books.md), [ADR-015](../adr/015-place-search-google-with-manual-pins.md) |
 | Supabase Postgres (Mumbai) | All wedding records; production on Pro from C − 66 | [ADR-013](../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md) |
 | S3 private bucket + KMS | ID Proofs, tickets, vouchers, invoices. ID Proofs are written with their own KMS key, and Health Notes are sealed with theirs; only the API role can use either ([security baseline → Keys](features/security-baseline.md#keys)) | [ADR-005](../adr/005-guest-uploads-and-id-security.md), [ADR-024](../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) |
 | Backup Lambda + backup bucket | Hourly portable `pg_dump`, Object Lock | [`ops/db-backup`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md) |
+| Gmail API | The Gmail account as a Sending Account (`gmail.send` only, OAuth with PKCE, refresh token in one SSM parameter, [sending account](features/sending-account.md)); chosen by the Super Admin instead of SES | [ADR-029](../adr/029-email-sending-account-domain-or-gmail.md) |
 | Amazon SES | Bulk email, One-Time Codes, Guest Notices, inbound replies | [ADR-011](../adr/011-channel-agnostic-dispatch-email-first.md) |
 | Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |

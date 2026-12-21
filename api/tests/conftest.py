@@ -122,6 +122,7 @@ def app_env(monkeypatch):
         "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "HELP_NUMBER_READS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
         "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
+        "SCHEDULER_PROVIDER", "SCHEDULE_GROUP", "SCHEDULER_ROLE_ARN", "WARM_PING_TARGET_ARN",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -203,6 +204,12 @@ FAKE_GOOGLE_KEY = json.dumps(
     }
 )
 GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY}
+# The warm-ping schedules' settings: staging and production need all three to start (Spec 4.5, #185).
+SCHEDULER_SETTINGS = {
+    "schedule_group": "wedding-test-schedules",
+    "scheduler_role_arn": "arn:aws:iam::111122223333:role/wedding-test-scheduler",
+    "warm_ping_target_arn": "arn:aws:lambda:ap-south-1:111122223333:function:wedding-test-api",
+}
 
 
 @pytest.fixture(params=["fake", "google"])

@@ -5,6 +5,7 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     storage/<bucket>/<key>      stored files (each with .~content-type, and .~purpose when put for one)
     sealed-keys/<purpose>       the fake sealed data's local key per purpose (made on first use)
     outbox/<seq>-<id>.json      one file per email "sent"
+    scheduler/schedules.json    the schedules the fake scheduler holds (Hot Periods)
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
     inbound/<id>.eml            one raw email "received" (with <id>.json: its verdicts), Spec 5.3
     link-secret                 signs time-limited links (made on first use)
@@ -18,9 +19,11 @@ CloudFront adds to them. Only `create_app` in dev mounts those routes.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 import uuid
@@ -32,11 +35,16 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import (
+    SCHEDULE_EXPRESSION,
+    SCHEDULE_TIMEZONE,
+    GmailGrant,
+    GrantRefused,
     UPLOAD_FORM_SECONDS,
     ObjectInfo,
     VERDICTS,
     ObjectNotFound,
     ReceivedEmail,
+    ProviderError,
     SealRefused,
     SentEmail,
     UploadForm,
@@ -44,12 +52,14 @@ from . import (
     check_key,
     check_public_asset,
     link_seconds,
+    check_schedule,
     check_storage_purpose,
     check_stream,
     check_translation,
 )
 from . import sealed_format
 
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 FILES_ROUTE = "/api/dev/files"
 UPLOADS_ROUTE = "/api/dev/uploads"
 PUBLIC_ROUTE = "/api/dev/public"
@@ -218,12 +228,22 @@ class FakeSealedData:
         return path.read_bytes()
 
 
-class FakeEmailSender:
-    provider = "fake"
+GMAIL_FAKE_ADDRESS = "wedding.dev@gmail.invalid"
 
-    def __init__(self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time):
+
+class FakeEmailSender:
+    """Stands in for the Wedding domain (`provider="fake"`, one address per Stream) and, built with
+    `from_address` and `provider="fake-gmail"`, for a Gmail account (all Streams from its one address).
+    Both write to the same outbox, so the Dev Outbox shows which account sent each message."""
+
+    def __init__(
+        self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time,
+        provider: str = "fake", from_address: str | None = None,
+    ):
+        self.provider = provider
         self.outbox = Path(root) / "outbox"
         self._domain = from_domain
+        self._from_address = from_address
         self._now = now
 
     def send(self, stream, to, subject, text, html=None):
@@ -236,7 +256,7 @@ class FakeEmailSender:
             "provider_message_id": message_id,
             "sent_at": self._now(),
             "stream": stream,
-            "from": f"{stream}@{self._domain}",
+            "from": self._from_address or f"{stream}@{self._domain}",
             "to": [to],
             "subject": subject,
             "text": text,
@@ -279,6 +299,84 @@ class FakeInbound:
         return ReceivedEmail(provider_message_id, raw.read_bytes(), json.loads(meta.read_text())["verdicts"])
 
 
+class FakeGmailSender(FakeEmailSender):
+    """The Gmail account in dev (`provider="fake-gmail"`, one address). Like Google, it refuses (`GrantRefused`)
+    once the fake grant has been revoked (`POST /api/dev/google/revoke`) and works again after a new Connect."""
+
+    def __init__(self, root: Path, now: Callable[[], float] = time.time):
+        super().__init__(root, now=now, provider="fake-gmail", from_address=GMAIL_FAKE_ADDRESS)
+        self._google = FakeGoogleOAuth(root)
+
+    def send(self, stream, to, subject, text, html=None):
+        if self._google.revoked:
+            raise GrantRefused("the fake grant is revoked")
+        return super().send(stream, to, subject, text, html)
+
+
+class FakeRefreshTokenStore:
+    """The refresh token in one file under the fake directory, standing in for the SSM parameter."""
+
+    def __init__(self, root: Path):
+        self._file = Path(root) / "gmail" / "refresh-token"
+
+    def put(self, token: str) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        self._file.write_text(token)
+
+    def get(self) -> str | None:
+        return self._file.read_text() if self._file.is_file() else None
+
+    def delete(self) -> None:
+        self._file.unlink(missing_ok=True)
+
+
+class FakeGoogleOAuth:
+    """A stand-in for Google's OAuth in dev: `/api/dev/google/authorize` (dev_routes.py) is its consent
+    screen, which approves at once (an address containing `deny` is declined, to try that path). It checks
+    what Google checks: the scope is `gmail.send` alone, PKCE is S256, and the code goes with its verifier."""
+
+    def __init__(self, root: Path):
+        self._dir = Path(root) / "google"
+
+    @property
+    def revoked(self) -> bool:
+        return (self._dir / "revoked").exists()
+
+    def revoke(self) -> None:
+        self._dir.mkdir(parents=True, exist_ok=True)
+        (self._dir / "revoked").write_text("1")
+
+    def authorization_url(self, redirect_uri: str, state: str, code_challenge: str, login_hint: str | None) -> str:
+        params = {
+            "redirect_uri": redirect_uri, "response_type": "code", "scope": GMAIL_SCOPE, "state": state,
+            "code_challenge": code_challenge, "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent",
+        }
+        if login_hint:
+            params["login_hint"] = login_hint
+        return "/api/dev/google/authorize?" + urlencode(params)
+
+    def authorize(self, params: dict[str, str]) -> str | None:
+        """The consent screen: a code bound to the challenge, or None when the request is one Google would refuse."""
+        if params.get("scope") != GMAIL_SCOPE or params.get("code_challenge_method") != "S256" or not params.get("code_challenge"):
+            return None
+        code = f"fake-code-{uuid.uuid4().hex}"
+        self._dir.mkdir(parents=True, exist_ok=True)
+        (self._dir / f"code-{code}").write_text(params["code_challenge"])
+        return code
+
+    def exchange(self, code: str, code_verifier: str, redirect_uri: str) -> GmailGrant:
+        path = self._dir / f"code-{code}"
+        if not re.fullmatch(r"fake-code-[0-9a-f]{32}", code) or not path.is_file():
+            raise GrantRefused("unknown code")
+        challenge = path.read_text()
+        path.unlink()
+        digest = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).rstrip(b"=").decode()
+        if digest != challenge:
+            raise GrantRefused("PKCE verifier mismatch")
+        (self._dir / "revoked").unlink(missing_ok=True)  # a new grant works
+        return GmailGrant(refresh_token=f"fake-refresh-{uuid.uuid4().hex}{uuid.uuid4().hex}")
+
+
 # The target script's first letter, so dev screenshots show which strings went through the layer.
 SCRIPT_MARKS = {"kn": "ಕ", "ta": "த", "hi": "ह"}
 
@@ -305,3 +403,48 @@ class FakeTranslator:
         if not self._log.is_file():
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines() if line]
+
+
+class FakeScheduler:
+    """Records the schedules it would create, in one JSON file under the fake directory.
+
+    `failing = True` makes every call raise `ProviderError`, to try the "not in place" paths."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._file = Path(root) / "scheduler" / "schedules.json"
+        self.failing = False
+
+    def put(self, name, starts_at, ends_at, payload):
+        check_schedule(name, starts_at, ends_at)
+        self._check_working()
+        held = self._read()
+        held[name] = {
+            "expression": SCHEDULE_EXPRESSION,
+            "timezone": SCHEDULE_TIMEZONE,
+            "starts_at": starts_at.isoformat(),
+            "ends_at": ends_at.isoformat(),
+            "payload": payload,
+        }
+        self._write(held)
+
+    def delete(self, name):
+        self._check_working()
+        held = self._read()
+        if held.pop(name, None) is not None:
+            self._write(held)
+
+    def schedules(self) -> dict[str, dict]:
+        return self._read()
+
+    def _check_working(self) -> None:
+        if self.failing:
+            raise ProviderError("the fake scheduler is set to fail")
+
+    def _read(self) -> dict:
+        return json.loads(self._file.read_text()) if self._file.exists() else {}
+
+    def _write(self, held: dict) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        self._file.write_text(json.dumps(held, indent=1, sort_keys=True))

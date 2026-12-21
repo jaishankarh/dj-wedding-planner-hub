@@ -1,6 +1,6 @@
-# Providers: object storage, email and sealed data
+# Providers: object storage, email, sealed data, translation and the scheduler
 
-**What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177. Private upload prefixes, server-side writes and five-minute private links: Spec 7.1 (#46), ticket #238.
+**What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177. Private upload prefixes, server-side writes and five-minute private links: Spec 7.1 (#46), ticket #238. The scheduler: Spec 4.5 (#26), ticket #185.
 
 ## How it works
 
@@ -8,17 +8,18 @@ Code lives in `api/src/wedding_api/providers/`:
 
 | File | Holds |
 | :-- | :-- |
-| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender` and `SealedData`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
+| `__init__.py` | The interfaces `ObjectStorage`, `EmailSender`, `SealedData`, `Translator` and `Scheduler`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
 | `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
-| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator` and `FakeInbound`: everything on local disk |
-| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API) and `KmsSealedData`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
-| `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError` |
+| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator`, `FakeInbound` and `FakeScheduler`, plus `FakeGmailSender`, `FakeGoogleOAuth` and `FakeRefreshTokenStore` for the Gmail flow: everything on local disk |
+| `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API), `KmsSealedData` and `EventBridgeScheduler` and `SsmRefreshTokenStore` (the Gmail refresh token, one SecureString), always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
+| `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError`. `Providers.email` is the Wedding domain's sender; `Providers.gmail_email` is the Gmail account's sender (the `fake-gmail` fake in dev; the Gmail adapter in staging and production once the OAuth client is set up, else `None`); `Providers.gmail_oauth` and `Providers.gmail_tokens` are Connect Gmail's OAuth client and refresh-token store; `check_gmail_settings` refuses a half-configured Gmail at startup |
+| `gmail.py` | The Gmail account's adapter (#188): `GmailSender` (`users.messages.send` over plain HTTPS from a refreshed access token; `invalid_grant` is `GrantRefused`) and `GoogleOAuth` (authorization-code flow with PKCE, scope `gmail.send` only). No Google SDK; endpoints and HTTP client injectable for the contract tests against a stub server |
 
 `api/src/wedding_api/dev_routes.py` holds the dev-only routes for the fakes.
 
 ### Interfaces
 
-Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.sealed_data` and `.translation`) and uses only these methods:
+Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.gmail_email`, `.sealed_data`, `.translation` and `.scheduler`) and uses only these methods. **Email is the exception: no domain code touches `.email` or `.gmail_email`.** Everything the app emails goes through the Sending Account module's `submit` ([sending-account.md](sending-account.md)), which picks the sender for the chosen account; a test fails if any module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender` or calls one.
 
 - **Object storage** (`ObjectStorage`), for the `private` and the `public` bucket:
   - `put(bucket, key, data, content_type=..., purpose=None)`: with `purpose="id_proofs"` (private bucket only) the file is encrypted with the ID Proofs KMS key (**storage purpose**, below); any other purpose, or `id_proofs` in the public bucket, raises `ProviderError` and stores nothing. Without a purpose the bucket's own encryption applies, also when the same key was stored for a purpose before.
@@ -38,10 +39,16 @@ Domain code receives the providers from `app.state.providers` (a `Providers` wit
   - `send(stream, to, subject, text, html=None) -> SentEmail(provider, provider_message_id)`
   - `stream` is one of the four Email Streams; the message goes from `<stream>@<EMAIL_FROM_DOMAIN>`, matching the SES addresses in the architecture diagram. Any other stream raises `ProviderError` and sends nothing.
   - A failed send on a real sender (SES, later Gmail) is logged as `email send failed` (Email Stream and error type only) by `FailureLoggingEmailSender`, which the registry wraps around it, and raised again; this line feeds the failed-email Error Alarm ([logging and alarms](logging-and-alarms.md#error-alarms)).
-  - Store `provider` (`fake` or `ses`) and `provider_message_id` with whatever records the send, so history survives a provider change.
+  - Store `provider` (`fake`, `fake-gmail` or `ses`) and `provider_message_id` with whatever records the send, so history survives a provider change (the Sending Account's Email record does).
+  - **Two senders, one interface.** The Wedding domain's sender is SES (staging, production) or `FakeEmailSender` (`provider = "fake"`, `<stream>@<domain>`). The Gmail account's sender is the same fake built as `provider = "fake-gmail"` with one `From` address for every Stream (`wedding.dev@gmail.invalid`), writing into the same outbox so the Dev Outbox shows which account sent each message. Outside dev there is no Gmail sender yet (`Providers.gmail_email` is `None`); the Gmail API adapter is a later ticket of Spec 4.5. Staging's allow-list guard wraps whichever senders exist ([staging-safety.md](staging-safety.md)).
 - **Sealed data** (`SealedData`), see below:
   - `seal(purpose, context, plaintext) -> bytes`
   - `open(purpose, context, sealed) -> bytes`; raises `SealRefused` (a `ProviderError`) for another purpose or context, tampered bytes or bytes never sealed.
+
+- **Scheduler** (`Scheduler`, Spec 4.5), called **only by the Hot Periods module** (`hot_periods.py`):
+  - `put(name, starts_at, ends_at, payload)`: create the schedule `name`, or update it if it exists. It runs `rate(5 minutes)` in `Asia/Kolkata` between the two timezone-aware instants and delivers `payload` to the API function. `name` is 1–64 letters, digits, `-`, `_` or `.`; a naive time or an end before the start raises `ProviderError`.
+  - `delete(name)`: deleting a missing schedule is not an error.
+  - A refusal or an unreachable service raises `ProviderError` naming only the AWS error code, never the request. The caller records *not in place* ([hot-periods.md](hot-periods.md)).
 
 ### Sealed data
 
@@ -74,11 +81,14 @@ link-secret                 signs time-limited links, made on first use
 sealed-keys/<purpose>       the fake sealed data's key per purpose, made on first use
 translator/calls.jsonl      one line per translate() call: the language and the texts sent
 inbound/<hash>.eml          one email "received" (with <hash>.json: its provider message id and verdicts)
+scheduler/schedules.json    the schedules the fake scheduler holds, by name
 ```
 
 - **Translator:** `FakeTranslator` prefixes each text with the target script's first letter in brackets (`[ಕ] Attending`, `[த] …`, `[ह] …`) and leaves placeholders alone, so dev screenshots show which strings went through the layer without calling Google. `calls()` reads the call log; the privacy guard test checks that no seed person appears in it.
 
 - **Inbound mail** (`InboundMail`, Spec 5.3 #287): `FakeInbound.receive(raw, verdicts=None, message_id=None)` stores a raw email as if the wedding domain had received it (verdicts default to `pass`) and returns its provider message id; `fetch(id)` returns the `ReceivedEmail` the Triage module files. `POST /api/dev/inbound` and the **Receive an email** form on `/api/dev/outbox` call both ([triage-inbox](triage-inbox.md)). Outside dev, `INBOUND_PROVIDER=aws` builds `NotSetUpInbound` (every `fetch` fails) until SES receiving lands (#289).
+
+- **Scheduler:** `FakeScheduler` keeps each schedule (`expression`, `timezone`, `starts_at`, `ends_at`, `payload`) in `scheduler/schedules.json`; `schedules()` reads them. Set `failing = True` on `app.state.providers.scheduler` to make every call raise `ProviderError`, to try the *not in place* paths in tests or a dev session.
 - **Storage links** look like `/api/dev/files/<bucket>/<key>?expires=<unix time>&signature=<hmac>`. The route serves the file until `expires`, then answers `403`; a changed signature or key also gets `403`, a deleted file `404`.
 - **Direct uploads** post to `/api/dev/uploads/<bucket>`. The form's fields are `key`, `Content-Type`, `Content-Disposition`, `x-fake-expires`, `x-fake-size-range` and `x-fake-signature` (an HMAC over all of them with `link-secret`), so a changed key, type or disposition, or an expired form, answers `403`, and a file outside the size range `400`; a good upload answers `204`, like S3.
 - **Public addresses** look like `<APP_ORIGIN>/api/dev/public/<key>` (just `/api/dev/public/<key>` when `APP_ORIGIN` isn't set, as in most dev sessions). The route serves public asset paths only (anything else `404`) with the headers CloudFront adds to them: `X-Robots-Tag: noindex`, `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff`.
@@ -95,6 +105,10 @@ inbound/<hash>.eml          one email "received" (with <hash>.json: its provider
 - Public addresses are `APP_ORIGIN` plus the URL-quoted key; `public_address` raises `ProviderError` if `APP_ORIGIN` is missing (staging and production refuse to start without it anyway).
 - `SesEmailSender` calls SES v2 `SendEmail` from `<stream>@<EMAIL_FROM_DOMAIN>`, tagging each message `stream=<stream>`. The domain must be a verified SES identity (infrastructure, #64).
 - Credentials come from the Lambda's role; nothing is configured in code.
+
+### EventBridge Scheduler adapter (staging and production)
+
+`EventBridgeScheduler(client, group, target_arn, role_arn)` (`SCHEDULER_PROVIDER=aws`, the default outside dev) makes one schedule per call to `put`: name `hot-period-<id>` in the stack's schedule group (`SCHEDULE_GROUP`), `ScheduleExpression=rate(5 minutes)`, `ScheduleExpressionTimezone=Asia/Kolkata`, `StartDate` and `EndDate` as given, `FlexibleTimeWindow` `OFF`, `ActionAfterCompletion=DELETE`, and a target of the API function (`WARM_PING_TARGET_ARN`) through the scheduler role (`SCHEDULER_ROLE_ARN`) with the payload as `Input` and no retries (the next ping is five minutes away). A `ConflictException` on create becomes an update. `delete` treats `ResourceNotFoundException` as done. The API's IAM allows this only for `hot-period-*` schedules in that group ([hot-periods.md](hot-periods.md#infrastructure)).
 
 ### Google Cloud Translation adapter (staging and production)
 
@@ -123,6 +137,10 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
 | `GOOGLE_TRANSLATION_KEY` | the service account's JSON key (SecureString) | required once `GOOGLE_PROJECT_ID` is a real project |
 | `INBOUND_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere (not set up until #289) |
+| `SCHEDULER_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
+| `SCHEDULE_GROUP` | the stack's EventBridge Scheduler group; the stack writes `/wedding/<env>/schedule-group` | required when `SCHEDULER_PROVIDER=aws` |
+| `SCHEDULER_ROLE_ARN` | the role Scheduler assumes to invoke the API; the stack writes `scheduler-role-arn` | required when `SCHEDULER_PROVIDER=aws` |
+| `WARM_PING_TARGET_ARN` | the API function's ARN; the stack writes `warm-ping-target-arn` | required when `SCHEDULER_PROVIDER=aws` |
 | `FAKE_PROVIDER_DIR` | a directory | `/tmp/wedding-fakes` |
 
 `create_app` calls `build_providers(settings)` before anything else, so a bad mix stops the API at cold start with `ProviderConfigError` naming every problem:
@@ -156,6 +174,7 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - `api/tests/test_sealed_data_contract.py`: round-trip for both purposes, sealed bytes never contain the plaintext and differ each time, wrong purpose or context refused, tampered and foreign bytes refused, unknown purpose and bad context names refused; against the fake and KMS under moto (`sealed_data` fixture).
 - `api/tests/s3_post_policy.py`: moto stores any POST without checking its policy, so the moto harness checks each upload the way S3 does first (SigV4 signature over the policy, expiration, every condition, no field outside the policy).
 - `api/tests/test_email_contract.py`: each stream delivers with the right sender, `provider` and distinct `provider_message_id`, unknown stream refused and nothing sent; against the fake and SES under moto.
+- `api/tests/test_sending_account.py` and `api/tests/test_staging_email_guard.py`: the Sending Account through the HTTP API with both fake senders, and the guard against both ([sending-account.md](sending-account.md)).
 - `api/tests/test_fake_providers.py`: fake files on disk, expired and tampered links refused, deleted file `404`, outbox readable in tests and on the dev page; the upload route storing a matching upload and refusing a tampered signature; public files served with CloudFront's asset headers and only on asset paths; `APP_ORIGIN` in the fake's public addresses.
 - `api/tests/test_provider_startup.py`: through `create_app`: fakes refused in staging and production (also when set in SSM), AWS refused in dev, unknown choice and missing AWS settings refused, defaults per environment, dev routes absent outside dev.
 - `api/tests/test_provider_imports.py`: no module outside `providers/aws.py`, `providers/google.py` and `settings.py` imports `boto3`, `google` or another provider SDK.
@@ -171,5 +190,6 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - moto's KMS doesn't enforce key policies, so the contract tests prove the format and refusals but not who may use a key; the key policy tests in `infra/modules/keys/tests` do that ([security baseline](security-baseline.md#keys)).
 - moto doesn't enforce presigned POST policies either; the S3 upload contract tests rely on `api/tests/s3_post_policy.py`, our model of S3's check. A real S3 refusal that model misses would only show on staging.
 - Fixed in #177: the public bucket had no permanent (CloudFront) URL helper; `public_address` is it, for public asset paths only.
+- No code outside `sending_account.py` may send email: sign-in codes and welcome emails used to call `providers.email.send` directly (moved in #183).
 - Inbound email (the receiver half of ADR-012's Email Channel) is not built here.
 - The Google adapter is tested only against `StubGoogle`; the first real call happens on staging once the Google Cloud setup is done ([RUNBOOK](../../RUNBOOK.md#guest-pages-stay-in-english)).
