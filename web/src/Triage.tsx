@@ -12,15 +12,17 @@ import { NoPermission } from "./NoPermission";
 type Household = { id?: string; name: string; side: string; inviter: string | null };
 type Row = { id: string; received_at: string; from: string; subject: string; match: string; state: string; household: Household | null };
 type Counts = { all: number; unread: number; resolved: number; matched: number; unmatched: number };
+type Attachment = { id: string; file_name: string; content_type: string; size: number; stored: boolean; url: string | null };
 type View = Row & {
+  attachments?: Attachment[];
   text: string; truncated: boolean; sent_at: string | null; resolved_by: { id: string; name: string } | null; resolved_at: string | null;
 };
 
 const STATE_LABELS: Record<string, string> = { unread: "Unread", read: "Read", resolved: "Resolved", not_a_reply: "Not a reply" };
 const MATCH_LABELS: Record<string, string> = {
   matched: "Matched",
-  unmatched_none: "Unmatched: no Household has this address",
-  unmatched_several: "Unmatched: several Households share this address",
+  unmatched_none: "No Household has this address.",
+  unmatched_several: "Several Households share this address, so it can't be told whose it is.",
 };
 
 type Filter = { key: string; label: string; count: keyof Counts; query: string };
@@ -35,6 +37,46 @@ const FILTERS: Filter[] = [
 function when(iso: string | null): string {
   if (!iso) return "";
   return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function size(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function kind(contentType: string): string {
+  if (contentType === "application/pdf") return "PDF";
+  if (contentType.startsWith("image/")) return "Photo";
+  return "File";
+}
+
+/** A Reply's attachments: kept ones open in a new tab by a link that works for 5 minutes (reopen the
+ *  Reply for a fresh one); others are named only. Never shown inline (the app's CSP allows its own images only). */
+function Attachments({ items }: { items: Attachment[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby="attachments-heading" className="flex flex-col gap-2">
+      <h2 id="attachments-heading" className="text-lg font-semibold text-stone-900">Attachments <span className="text-sm font-normal text-stone-500">{items.length}</span></h2>
+      <ul aria-label="Attachments" className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
+        {items.map((a) => (
+          <li key={a.id} data-testid="attachment" className="px-4 py-3">
+            {a.stored && a.url ? (
+              <a href={a.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3">
+                <span className="break-all text-base font-medium text-rose-700">{a.file_name || "(no name)"}</span>
+                <span className="shrink-0 text-sm text-stone-500">{kind(a.content_type)} · {size(a.size)}</span>
+              </a>
+            ) : (
+              <div className="flex flex-col gap-0.5">
+                <span className="break-all text-base text-stone-800">{a.file_name || "(no name)"}</span>
+                <span className="text-sm text-stone-500">{a.content_type} · {size(a.size)} · not kept (only photos and PDFs up to 10 MB, 10 per reply)</span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {items.some((a) => a.stored) && <p className="text-sm text-stone-500">Links work for 5 minutes. Open the reply again for fresh ones.</p>}
+    </section>
+  );
 }
 
 function StateBadge({ state }: { state: string }) {
@@ -187,6 +229,7 @@ export function TriageReply({ id }: { id: string }) {
             <p className="whitespace-pre-wrap break-words rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-800 shadow-sm">{view.text || "(no text)"}</p>
             {view.truncated && <p className="text-sm text-stone-500">This reply was longer than 100 KB; the rest was cut.</p>}
           </section>
+          <Attachments items={view.attachments ?? []} />
           {view.state === "resolved" ? (
             <div className="flex flex-col gap-2">
               {view.resolved_by && <p className="text-sm text-stone-600">Resolved by {view.resolved_by.name} {when(view.resolved_at)}</p>}

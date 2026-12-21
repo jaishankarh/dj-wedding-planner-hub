@@ -325,8 +325,11 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 4. Tap **Open Household** and record what the Reply says (attendance, travel, stay) on the Household, as if the family had told you on the phone.
 5. Back on the Reply, tap **Mark Resolved**. If you resolved it by mistake, tap **Mark Unread**.
 
+**Attachments:** photos and PDFs a relative attached (a train ticket, an itinerary) are listed under **Attachments**. Tap one to open it in a new tab. The link works for 5 minutes; if it has stopped working, go back and open the Reply again. Other files (Word documents, zip files) and files over 10 MB are only named, not kept: ask the family to send a photo or a PDF instead. At most 10 attachments per Reply are kept.
+
 **If something goes wrong**
 
+- *An attachment won't open ("link expired")*: open the Reply again for a fresh link.
 - *No Open Household button*: the Household isn't within your reach. Ask an Admin who reaches it to record the Reply.
 - *A Reply says "This reply was longer than 100 KB; the rest was cut"*: the start is kept; ask the family by phone for anything missing.
 - *An Unmatched Reply*: attaching it to a Household by hand comes in a later update; for now, find the family under **Households**, record what it says, then mark the Reply Resolved.

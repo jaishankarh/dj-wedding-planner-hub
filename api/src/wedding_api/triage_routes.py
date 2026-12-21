@@ -37,9 +37,9 @@ def _reaches(request: Request, actor) -> Callable:
     return lambda household_id: access.may(actor, "manage_households", household=household_id)
 
 
-def triage_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
+def triage_router(engine: sa.Engine, clock: Callable[[], datetime], storage=None) -> APIRouter:
     router = APIRouter()
-    triage = Triage(engine, clock)
+    triage = Triage(engine, clock, storage)
 
     @router.get("/api/replies")
     def inbox(state: str | None = None, match: str | None = None, actor=require(NEEDS)):

@@ -118,7 +118,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
-        api.include_router(triage_router(engine, clock))
+        api.include_router(triage_router(engine, clock, providers.storage))
     if api.state.links is not None:
         api.include_router(link_router())
 

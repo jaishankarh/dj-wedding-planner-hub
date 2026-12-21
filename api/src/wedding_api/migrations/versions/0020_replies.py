@@ -10,6 +10,9 @@ Additive only, so the previous API version still works.
   null). Its sender, subject and text are personal data (they may hold health details): read through
   the access check only (Handle Replies), never logged, never sent to any AI or Vendor. The columns
   for attaching by hand and the Auto-Reply are here now so later tickets (#290, #292) only write them.
+- `reply_attachments` (#293): one row per attachment of a Reply. Images and PDFs up to 10 MB, at most
+  10 per Reply, are stored in the private bucket (`object_key`); others are listed by name and type
+  only (`object_key` null). File names are personal data too: never logged.
 """
 
 from alembic import op
@@ -53,5 +56,15 @@ def upgrade(app_env: str) -> None:
         );
         CREATE INDEX replies_queue ON replies (state, received_at DESC);
         CREATE INDEX replies_household ON replies (household_id, received_at DESC) WHERE household_id IS NOT NULL;
+        CREATE TABLE reply_attachments (
+            id uuid PRIMARY KEY,
+            reply_id uuid NOT NULL REFERENCES replies (id),
+            position integer NOT NULL,
+            object_key text,
+            file_name text NOT NULL DEFAULT '',
+            content_type text NOT NULL,
+            size bigint NOT NULL CHECK (size >= 0),
+            UNIQUE (reply_id, position)
+        );
         """
     )

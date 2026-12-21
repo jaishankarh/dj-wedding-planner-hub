@@ -127,7 +127,7 @@ def dev_router(providers: Providers, engine=None, clock: Callable[[], datetime] 
             )
 
     if inbound is not None and hasattr(inbound, "receive") and engine is not None and clock is not None:
-        triage = Triage(engine, clock)
+        triage = Triage(engine, clock, storage)
 
         @router.post("/inbound")
         async def receive_email(request: Request):

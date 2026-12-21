@@ -211,6 +211,8 @@ FIELDS: dict[str, str] = {
     "reply": "id",  # a Reply in the Triage Inbox (Spec 5.3)
     "match": "enum",  # a Reply's match: matched, unmatched_none, unmatched_several
     "state": "enum",  # a Reply's state: unread, read, resolved, not_a_reply
+    "stored": "count",  # a Reply's attachments kept in the private bucket (Spec 5.3, #293)
+    "listed": "count",  # a Reply's attachments listed by name and type only
 }
 
 

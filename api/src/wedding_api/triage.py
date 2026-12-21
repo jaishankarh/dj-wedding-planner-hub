@@ -1,6 +1,6 @@
 """The Triage module (Spec 5.3, #287): the only writer of Replies.
 
-    triage = Triage(engine, clock)
+    triage = Triage(engine, clock, storage)
     triage.file(received)                      -> {"reply_id", "filed"}  (idempotent on provider message id)
     triage.list(state=, match=)                -> {"replies": [...], "counts": {...}}
     triage.read(reply_id, viewer_reaches)      -> Reply (marks an Unread one Read) or None
@@ -13,7 +13,11 @@ part as text), drops a virus-positive message (counted in the log only), matches
 address through Spec 2.1's contact lookup (exactly one accepted Household: `matched`; several:
 `unmatched_several`; none, or no usable address: `unmatched_none`) and stores the Reply as Unread.
 A later Contact change never re-files an old Reply. Text longer than `TEXT_MAX_BYTES` is cut and
-flagged `truncated`.
+flagged `truncated`. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
+`ATTACHMENTS_KEPT` per Reply, are put in the private bucket under `reply-attachments/<reply>/<id>`
+(the key never holds the file name); others are listed by name and type only. A Reply's view gives
+each stored one a `LINK_SECONDS` (5-minute) signed link, opened as its own page (never an inline
+image: the app's Content Security Policy allows images from itself only).
 
 Who may see what is the route layer's job (Handle Replies; the Household's id only for a caller who
 reaches it for Manage Households). `read` takes `viewer_reaches(household_id) -> bool` so the
@@ -39,6 +43,11 @@ from .contact_normalise import InvalidContact, normalise_email
 from .households import Households
 
 TEXT_MAX_BYTES = 100 * 1024
+ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+ATTACHMENTS_KEPT = 10
+ATTACHMENT_PREFIX = "reply-attachments/"
+LINK_SECONDS = 300
+FILE_NAME_MAX = 255
 STATES = ("unread", "read", "resolved", "not_a_reply")
 MATCHES = ("matched", "unmatched_none", "unmatched_several")
 MATCH_FILTERS = ("matched", "unmatched")
@@ -134,6 +143,27 @@ def _sent_at(message) -> datetime | None:
     return value if value is not None and value.tzinfo is not None else None
 
 
+def _keepable(content_type: str, size: int) -> bool:
+    return (content_type.startswith("image/") or content_type == "application/pdf") and size <= ATTACHMENT_MAX_BYTES
+
+
+def _attachments(message) -> list[tuple[str, str, bytes]]:
+    """(file name, content type, bytes) of each attachment, in order."""
+    found = []
+    try:
+        parts = list(message.iter_attachments())
+    except Exception:
+        return found
+    for part in parts:
+        try:
+            data = part.get_payload(decode=True) or b""
+            name = part.get_filename() or ""
+        except Exception:
+            continue
+        found.append((str(name)[:FILE_NAME_MAX], part.get_content_type(), data))
+    return found
+
+
 def _verdict(verdicts: dict, name: str) -> str:
     value = str(verdicts.get(name, "gray")).lower()
     return value if value in VERDICT_VALUES else "gray"
@@ -144,9 +174,10 @@ def _iso(value: datetime | None) -> str | None:
 
 
 class Triage:
-    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], storage=None):
         self._engine = engine
         self._clock = clock
+        self._storage = storage
         self._households = Households(engine, clock)  # every accepted Household: the matching reach
 
     # --- filing ---------------------------------------------------------------------------------
@@ -194,7 +225,10 @@ class Triage:
             ).scalar()
         if inserted is None:  # filed by a concurrent delivery of the same message
             return self.file(received)
-        logs.event("reply filed", reply=reply_id, match=match, household=household_id, count=len(households))
+        stored, listed = self._keep_attachments(reply_id, _attachments(message))
+        logs.event(
+            "reply filed", reply=reply_id, match=match, household=household_id, count=len(households), stored=stored, listed=listed,
+        )
         return {"reply_id": str(reply_id), "filed": True}
 
     # --- reading --------------------------------------------------------------------------------
@@ -274,6 +308,46 @@ class Triage:
 
     # --- internals ------------------------------------------------------------------------------
 
+    def _keep_attachments(self, reply_id: uuid.UUID, found: list[tuple[str, str, bytes]]) -> tuple[int, int]:
+        """Store what may be kept, list the rest. (stored, listed only)."""
+        stored = 0
+        rows = []
+        for position, (name, content_type, data) in enumerate(found):
+            attachment_id = uuid.uuid4()
+            key = None
+            if self._storage is not None and stored < ATTACHMENTS_KEPT and _keepable(content_type, len(data)):
+                key = f"{ATTACHMENT_PREFIX}{reply_id}/{attachment_id}"
+                self._storage.put("private", key, data, content_type)
+                stored += 1
+            rows.append({
+                "id": attachment_id, "reply": reply_id, "position": position, "key": key, "name": name,
+                "type": content_type, "size": len(data),
+            })
+        if rows:
+            with self._engine.begin() as conn:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO reply_attachments (id, reply_id, position, object_key, file_name, content_type, size)"
+                        " VALUES (:id, :reply, :position, :key, :name, :type, :size)"
+                    ),
+                    rows,
+                )
+        return stored, len(rows) - stored
+
+    def _attachment_views(self, conn, reply_id: uuid.UUID) -> list[dict]:
+        rows = conn.execute(
+            sa.text("SELECT * FROM reply_attachments WHERE reply_id = :id ORDER BY position"), {"id": reply_id}
+        ).all()
+        return [
+            {
+                "id": str(r.id), "file_name": r.file_name, "content_type": r.content_type, "size": r.size,
+                "stored": r.object_key is not None,
+                "url": self._storage.link("private", r.object_key, expires_in=LINK_SECONDS)
+                if r.object_key is not None and self._storage is not None else None,
+            }
+            for r in rows
+        ]
+
     def _set_state(self, reply_id, viewer_reaches, sql: str, params: dict, state: str, actor_id) -> dict | None:
         with self._engine.begin() as conn:
             changed = conn.execute(sa.text(sql), {"id": reply_id, **params}).scalar()
@@ -285,6 +359,7 @@ class Triage:
     def _view(self, reply_id: uuid.UUID, viewer_reaches: Callable[[uuid.UUID], bool]) -> dict | None:
         with self._engine.connect() as conn:
             row = conn.execute(sa.text(f"{self._ROW} WHERE r.id = :id"), {"id": reply_id}).one_or_none()
+            attachments = self._attachment_views(conn, reply_id) if row is not None else []
         if row is None:
             return None
         view = self._row(row)
@@ -295,7 +370,7 @@ class Triage:
             message_id=row.message_id, in_reply_to=row.in_reply_to,
             verdicts={"spam": row.spam_verdict, "spf": row.spf_verdict, "dkim": row.dkim_verdict, "dmarc": row.dmarc_verdict},
             resolved_by={"id": str(row.resolved_by), "name": row.resolver_name} if row.resolved_by else None,
-            resolved_at=_iso(row.resolved_at),
+            resolved_at=_iso(row.resolved_at), attachments=attachments,
         )
         return view
 

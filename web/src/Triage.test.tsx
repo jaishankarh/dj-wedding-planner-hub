@@ -119,4 +119,29 @@ describe("A Reply", () => {
 
     expect(await screen.findByText(/longer than 100 KB/)).toBeInTheDocument();
   });
+
+  it("lists attachments: stored ones open by their short-lived link, others by name only", async () => {
+    serve({
+      "/api/replies/r1": {
+        body: {
+          ...VIEW,
+          attachments: [
+            { id: "a1", file_name: "ticket.jpg", content_type: "image/jpeg", size: 120_000, stored: true, url: "/api/dev/files/private/x?expires=1&signature=s" },
+            { id: "a2", file_name: "itinerary.pdf", content_type: "application/pdf", size: 2_400_000, stored: true, url: "/api/dev/files/private/y?expires=1&signature=s" },
+            { id: "a3", file_name: "letter.docx", content_type: "application/msword", size: 30_000, stored: false, url: null },
+          ],
+        },
+      },
+    });
+    render(<App />);
+
+    const list = await screen.findByRole("list", { name: "Attachments" });
+    const image = within(list).getByRole("link", { name: /ticket\.jpg/ });
+    expect(image).toHaveAttribute("href", "/api/dev/files/private/x?expires=1&signature=s");
+    expect(image).toHaveAttribute("target", "_blank");
+    expect(within(list).getByRole("link", { name: /itinerary\.pdf/ })).toHaveTextContent("PDF");
+    expect(within(list).queryByRole("link", { name: /letter\.docx/ })).not.toBeInTheDocument();
+    expect(list).toHaveTextContent("letter.docx");
+    expect(list).toHaveTextContent(/not kept/i);
+  });
 });
