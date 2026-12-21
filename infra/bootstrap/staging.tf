@@ -89,6 +89,16 @@ data "aws_iam_policy_document" "staging_permissions" {
     }
   }
 
+  # Saved Logs Insights queries (modules/alarms) have no name or tag in any ARN: the one resource
+  # IAM checks is the empty log-group/log-stream ARN, so this cannot be limited to wedding-staging-*
+  # names (known gap: getting-started.md, Bootstrap). Reads come from ReadOnlyAccess.
+  statement {
+    sid       = "SavedLogsInsightsQueries"
+    effect    = "Allow"
+    actions   = ["logs:PutQueryDefinition", "logs:DeleteQueryDefinition"]
+    resources = ["${local.staging_arn.logs}:log-stream:"]
+  }
+
   statement {
     sid       = "StagingKeyAliases"
     effect    = "Allow"

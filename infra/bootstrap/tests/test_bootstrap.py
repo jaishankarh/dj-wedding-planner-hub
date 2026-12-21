@@ -624,6 +624,38 @@ class DomainPermissions(unittest.TestCase):
         self.assertFalse(s.can("acm:RequestCertificate", "*",
                                {"aws:RequestedRegion": "eu-west-1", "aws:RequestTag/wedding-env": "staging"}))
 
+    def test_staging_certificate_request_may_describe_keys_in_us_east_1_and_mumbai_only(self):
+        """Deploy to staging run 50864022434: RequestCertificate in us-east-1 calls kms:DescribeKey on
+        AWS's own aws/acm key. ReadOnlyAccess allows the read; the Mumbai lock denied it outside Mumbai.
+        The lock now lets this one read action through in us-east-1 (as it does for certificates), nothing else."""
+        key = f"arn:aws:kms:us-east-1:{ACCOUNT_ID}:key/150c47a1"
+        us = {"aws:RequestedRegion": "us-east-1"}
+        self.assertTrue(self.staging.can("kms:DescribeKey", key, us))
+        self.assertTrue(self.staging.can("kms:DescribeKey", arn("kms", "key/abc")))
+        # No other key action leaves Mumbai, and no region but the two is reachable.
+        for action in ("kms:Decrypt", "kms:Encrypt", "kms:CreateGrant", "kms:ScheduleKeyDeletion", "kms:PutKeyPolicy"):
+            self.assertFalse(self.staging.can(action, key, us), action)
+        eu = {"aws:RequestedRegion": "eu-west-1"}
+        self.assertFalse(self.staging.can("kms:DescribeKey", key.replace("us-east-1", "eu-west-1"), eu))
+        # Every role keeps the same lock: the production deploy and the plan role follow the same two regions.
+        for role in (self.production, self.plan):
+            self.assertTrue(role.can("kms:DescribeKey", key, us))
+            self.assertFalse(role.can("kms:DescribeKey", key.replace("us-east-1", "eu-west-1"), eu))
+            self.assertFalse(role.can("kms:Decrypt", key, us))
+
+    def test_staging_may_save_and_delete_logs_insights_queries(self):
+        """The same run: the alarms module's saved queries failed with PutQueryDefinition, whose only
+        resource is the empty log-group/log-stream ARN. Allowed by that one ARN, nothing wider."""
+        s = self.staging
+        queries = f"arn:aws:logs:ap-south-1:{ACCOUNT_ID}:log-group::log-stream:"
+        for action in ("logs:PutQueryDefinition", "logs:DeleteQueryDefinition"):
+            self.assertTrue(s.can(action, queries), action)
+        self.assertFalse(s.can("logs:PutQueryDefinition", queries, {"aws:RequestedRegion": "eu-west-1"}))
+        self.assertFalse(s.can("logs:PutQueryDefinition", f"arn:aws:logs:ap-south-1:{ACCOUNT_ID}:log-group:other:*"))
+        self.assertFalse(s.can("logs:DeleteLogGroup", queries))
+        self.assertFalse(self.plan.can("logs:PutQueryDefinition", queries))
+        self.assertFalse(ROOT.role(LOGS_STAGING).can("logs:PutQueryDefinition", queries))
+
     def test_production_certificates_only_in_us_east_1_or_mumbai(self):
         self.assertTrue(self.production.can("acm:RequestCertificate", "*", {"aws:RequestedRegion": "us-east-1"}))
         self.assertFalse(self.production.can("acm:RequestCertificate", "*", {"aws:RequestedRegion": "eu-west-1"}))
