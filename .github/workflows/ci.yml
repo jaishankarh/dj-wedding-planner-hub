@@ -1,4 +1,6 @@
-# CI: every test and migration check, on every pull request and push (Spec 0.1, #60).
+# CI: every test and migration check (Spec 0.1, #60). Runs on pull requests into main, on
+# pushes to main and on a manual start, never on other branches: pushes to a feature branch
+# with no pull request use no Actions minutes (the Actions spending limit is small).
 # The job names are the required checks the Deploy Plan reads (REQUIRED_CHECKS in
 # api/src/wedding_api/deploy_plan.py); api/tests/test_ci_workflow.py keeps them equal.
 # Seed data only: CI never touches AWS or real data and has read-only access.
@@ -6,7 +8,10 @@ name: CI
 
 on:
   pull_request:
+    branches: [main]
   push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -41,7 +41,7 @@ From the repo root:
 
 How these work, and the rules for migrations: [features/dev-environment.md](features/dev-environment.md). The web app, `/config.json` and screenshots: [features/web-shell.md](features/web-shell.md). In a session, storage and email are fakes on local disk (`/tmp/wedding-fakes`): see [features/providers.md](features/providers.md).
 
-**What CI runs.** On every pull request and push, GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five required jobs (plus `docs-build`, the two strict docs builds, and `api-image`, the API container image check, which are not yet required): `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
+**What CI runs.** On pull requests into `main` and pushes to `main` (feature-branch pushes without a pull request don't start it), GitHub Actions runs the same tests as `scripts/dev/test-all.sh` as five required jobs (plus `docs-build`, the two strict docs builds, and `api-image`, the API container image check, which are not yet required): `api-tests` (with the backup job tests), `migration-checks`, `web-tests`, `e2e-tests` and `tofu-validate`. If CI is red, run `scripts/dev/test-all.sh` in your session to reproduce it. The jobs are described in [Deploys](features/deploys.md#ci).
 
 ## On a computer (Codespaces)
 

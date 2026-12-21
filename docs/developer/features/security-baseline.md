@@ -124,7 +124,7 @@ A violation in a browser is reported by the web app's `securitypolicyviolation` 
 
 Any of the three also fails on an expired or malformed Accepted Finding (the two vulnerability scans read the file; the secret scan never does).
 
-**When they run:** on every pull request and every push (`ci.yml`), and once a day on `main` (`.github/workflows/scans-daily.yml`, 00:41 UTC, the same three jobs under the same names). The daily results attach to `main`'s tip, so a vulnerability published after it passed CI turns its check red and the Deploy Plan stops deploying it (see [Deploys](deploys.md#scans-and-accepted-findings)). A daily failure shows in GitHub Actions only; no issue is opened.
+**When they run:** on every pull request into `main` and every push to `main` (`ci.yml`), and once a day on `main` (`.github/workflows/scans-daily.yml`, 00:41 UTC, the same three jobs under the same names). The daily results attach to `main`'s tip, so a vulnerability published after it passed CI turns its check red and the Deploy Plan stops deploying it (see [Deploys](deploys.md#scans-and-accepted-findings)). A daily failure shows in GitHub Actions only; no issue is opened.
 
 **Effect on deploys:** a failed or missing scan stops Deploy production and the staging deploy from `main`, naming the scan; only a Forced Deploy ("force prod") goes past it, marked FORCED. A rollback to a Release from before #154 has no scan results (missing, not failed), and while that Release's production image exists they are waived like every check added later ([the rules](deploys.md#the-rules)).
 

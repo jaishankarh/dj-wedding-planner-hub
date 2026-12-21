@@ -251,7 +251,7 @@ Tests: `api/tests/test_deploy_facts.py` (up to date, pending with phases, empty 
 
 ## Migration compatibility (release-compat)
 
-**What it does:** proves, on every pull request and push, that the Release now in production still works once this commit's migrations have run, instead of assuming it (ADR-020: expand then contract; during a deploy the old API runs on the new schema until `switch-api`, and a rollback runs it there for good). Spec 0.1, ticket #110. It is the required check `release-compat` in `ci.yml`; `api/src/wedding_api/release_compat.py` (`wedding-release-compat`) and `scripts/dev/release-compat.sh`.
+**What it does:** proves, on every pull request into `main` and every push to `main`, that the Release now in production still works once this commit's migrations have run, instead of assuming it (ADR-020: expand then contract; during a deploy the old API runs on the new schema until `switch-api`, and a rollback runs it there for good). Spec 0.1, ticket #110. It is the required check `release-compat` in `ci.yml`; `api/src/wedding_api/release_compat.py` (`wedding-release-compat`) and `scripts/dev/release-compat.sh`.
 
 1. **Find the Release in production.** `wedding-release-compat find --base-url "$PRODUCTION_BASE_URL" --summary "$GITHUB_STEP_SUMMARY"` reads production's `/api/health` (public, no personal data). CI on a pull request has no AWS role, so production's address comes from the **repository variable `PRODUCTION_BASE_URL`** (for example `https://<domain>`), not from `tofu output`.
 
@@ -299,7 +299,7 @@ Tests: `api/tests/test_release_compat.py` (`find`: no variable skips and says wh
 IMAGE_CHECK_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres api/image-check.sh
 ```
 
-It builds the image, checks it carries the adapter and no test, docs, `.git` or credential, then starts it on the host network against the given database (which it **resets**): the ops command answers `migrate` and `reset-and-seed` with the same reports as the `wedding-ops` CLI in the same image and fails an unknown command with 500, and the default command serves `/api/health` with `database: ok`, the seeded schema revision and the Release. Optional: `IMAGE_CHECK_PORT` (default 18080), `IMAGE_TAG`, `PYTHON_IMAGE`, `ADAPTER_IMAGE`. The `api-image` CI job runs it on every pull request and push against a PostgreSQL 16 service; it is a required check since #105 (it had passed on every run before).
+It builds the image, checks it carries the adapter and no test, docs, `.git` or credential, then starts it on the host network against the given database (which it **resets**): the ops command answers `migrate` and `reset-and-seed` with the same reports as the `wedding-ops` CLI in the same image and fails an unknown command with 500, and the default command serves `/api/health` with `database: ok`, the seeded schema revision and the Release. Optional: `IMAGE_CHECK_PORT` (default 18080), `IMAGE_TAG`, `PYTHON_IMAGE`, `ADAPTER_IMAGE`. The `api-image` CI job runs it on every pull request into `main` and every push to `main` against a PostgreSQL 16 service; it is a required check since #105 (it had passed on every run before).
 
 In a cloud session the proxy blocks `public.ecr.aws` blob downloads, and a build can't reach PyPI because it doesn't trust the proxy's certificate (`CERTIFICATE_VERIFY_FAILED`), so build two local stand-ins first (never pushed anywhere):
 
@@ -334,7 +334,7 @@ aws lambda invoke --function-name wedding-staging-ops --cli-binary-format raw-in
 
 ## CI
 
-**What it does:** `.github/workflows/ci.yml` runs on every pull request and every push, on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into eight required jobs plus the three required scans (#154) and the `tofu-plan` comment. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy and the staging deploy from `main`.
+**What it does:** `.github/workflows/ci.yml` runs on pull requests into `main`, on pushes to `main` and on a manual start (not on other branches, to keep the Actions minutes for what matters), on a GitHub Actions runner with seed data only (Spec 0.1, ticket #60). It has read-only access to the repository and no AWS access. It runs the same set as `scripts/dev/test-all.sh`, split into eight required jobs plus the three required scans (#154) and the `tofu-plan` comment. **The job names are the required checks**: the Deploy Plan reads them (`REQUIRED_CHECKS`), so a job that is renamed or removed counts as a missing check and stops a production deploy and the staging deploy from `main`.
 
 | Job (required check) | Runs |
 | :-- | :-- |
@@ -483,7 +483,7 @@ None in the app. Who can deploy is decided outside the plan: write access to the
 
 ## Tests
 
-`api/tests/test_ci_workflow.py` (CI): the workflow's job names equal `REQUIRED_CHECKS`, it triggers on every pull request and push, it can only read the repository, the API and migration jobs use PostgreSQL 16 service containers and the backup tests run.
+`api/tests/test_ci_workflow.py` (CI): the workflow's job names equal `REQUIRED_CHECKS`, it triggers on pull requests into `main` and on pushes to `main` (and on a manual start), it can only read the repository, the API and migration jobs use PostgreSQL 16 service containers and the backup tests run.
 
 `api/tests/test_smoke_check.py` (smoke check): a stub stack over real HTTP, one case per failure (mismatched Release, mismatched environment, unreachable database, missing `noindex` on staging but not elsewhere, missing page shell, `config.json` not JSON, unreachable stack, every failure reported, exit codes), and `web/e2e/smoke.e2e.ts` runs the real CLI against the dev stack (passes on a matching Release, fails on another).
 

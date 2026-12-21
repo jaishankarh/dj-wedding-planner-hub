@@ -37,12 +37,13 @@ def test_every_required_check_is_a_ci_job_and_nothing_else_is(ci):
     assert sorted(names) == sorted(REQUIRED_CHECKS)
 
 
-def test_ci_runs_on_every_pull_request_and_push(ci):
+def test_ci_runs_only_for_pull_requests_and_pushes_to_main(ci):
+    # Feature-branch pushes without a pull request must not use Actions minutes.
     triggers = ci.get(True, ci.get("on"))  # YAML reads a bare `on` as True
 
-    assert "pull_request" in triggers
-    assert "push" in triggers
-    assert triggers["push"] is None or "branches" not in triggers["push"], "push must not be limited to some branches"
+    assert triggers["pull_request"] == {"branches": ["main"]}
+    assert triggers["push"] == {"branches": ["main"]}
+    assert "workflow_dispatch" in triggers
 
 
 def test_ci_can_only_read_the_repository_except_the_plan_job(ci):
