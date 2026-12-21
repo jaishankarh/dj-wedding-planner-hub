@@ -24,7 +24,6 @@ from . import (
     check_bucket,
     check_key,
     check_public_asset,
-    check_upload_path,
     link_seconds,
     check_storage_purpose,
     check_stream,
@@ -89,7 +88,7 @@ class S3Storage:
 
 
     def upload_form(self, bucket, key, content_type, content_disposition, max_size, min_size=1):
-        check_upload_path(bucket, key)
+        check_public_asset(bucket, key)
         name = self._name(bucket, key)
         fields = {"Content-Type": content_type, "Content-Disposition": content_disposition}
         post = self._s3.generate_presigned_post(

@@ -77,8 +77,6 @@ Who reads it:
 
 ### Widening the policy for one screen
 
-**Open: direct uploads to S3.** Ceremony Assets (Spec 3.2) and invoices and bills (Spec 7.1, #238) are built to upload straight from the browser to a bucket's regional endpoint, which `connect-src 'self'` blocks on staging and production (dev uploads to the same origin). The builder's choice is pending on #120 (comment 7893442003): add the environment's exact bucket host(s) to `connect-src`, upload in pieces through the API, or a separate fully loaded upload page. Nothing is widened until then; the storage interface hides which answer is chosen from the domain code.
-
 A screen that needs more (place search on Guest pages, Spec 6.1, [ADR-015](../../adr/015-place-search-google-with-manual-pins.md)) is a **named, ADR-referenced entry** in `app.widenings`, never an edit of `app.csp`:
 
 ```json

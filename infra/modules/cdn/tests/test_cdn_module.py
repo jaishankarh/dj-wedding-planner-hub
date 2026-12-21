@@ -108,25 +108,18 @@ class PublicBucketUploads(unittest.TestCase):
         self.storage = load(INFRA / "modules" / "storage" / "main.tf")
 
     def test_cors_allows_post_from_the_app_origin_only(self):
-        # Both buckets take direct uploads: Ceremony Assets (public, Spec 3.2) and invoices and
-        # bills (private, Spec 7.1, #238). Each answers POST from the app's own origin only.
-        cors = resources(self.storage, "aws_s3_bucket_cors_configuration")
-        self.assertEqual(
-            sorted(unquote(c["bucket"]) for c in cors.values()),
-            ["${aws_s3_bucket.private.id}", "${aws_s3_bucket.public.id}"],
-        )
-        for config in cors.values():
-            (rule,) = config["cors_rule"]
-            self.assertEqual([unquote(m) for m in rule["allowed_methods"]], ["POST"])
-            self.assertEqual([unquote(o) for o in rule["allowed_origins"]], ["${var.app_origin}"])
-            self.assertNotIn("*", [unquote(h) for h in rule.get("allowed_headers", [])] + [unquote(o) for o in rule["allowed_origins"]])
+        (cors,) = resources(self.storage, "aws_s3_bucket_cors_configuration").values()
+        self.assertEqual(unquote(cors["bucket"]), "${aws_s3_bucket.public.id}")
+        (rule,) = cors["cors_rule"]
+        self.assertEqual([unquote(m) for m in rule["allowed_methods"]], ["POST"])
+        self.assertEqual([unquote(o) for o in rule["allowed_origins"]], ["${var.app_origin}"])
+        self.assertNotIn("*", [unquote(h) for h in rule.get("allowed_headers", [])] + [unquote(o) for o in rule["allowed_origins"]])
 
     def test_the_stack_gives_storage_the_app_origin_and_names_the_upload_endpoint(self):
         stack = (STACK / "main.tf").read_text()
         self.assertRegex(stack, r'module "storage" \{[^}]*app_origin\s*=\s*local\.app_origin')
         outputs = {unquote(k) for block in self.storage.get("output", []) for k in block}
         self.assertIn("public_upload_endpoint", outputs)
-        self.assertIn("private_upload_endpoint", outputs)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,9 @@
 """Provider-neutral interfaces (ADR-012). Domain code depends on these, never on an SDK.
 
 - `ObjectStorage`: files in the `private` or `public` bucket, direct browser uploads to the
-  public asset paths with permanent public addresses (Spec 3.2), and direct uploads to the
-  private upload prefixes with links of at most five minutes (Spec 7.1).
+  public asset paths with permanent public addresses (Spec 3.2). Private files under the upload
+  prefixes (invoices, bills) are written by the API (`private_uploads.py`, ADR-033) and read through
+  links of at most five minutes (Spec 7.1).
 - `EmailSender`: one email from a named stream, sent from `<stream>@<domain>`.
 - `SealedData`: seal and open bytes for a named purpose (`id_proofs`, `health_notes`),
   each with its own key, the context bound to the sealed bytes (Spec 0.2, #158).
@@ -38,8 +39,8 @@ MAX_TRANSLATION_BATCH = 128
 PUBLIC_ASSET_PREFIXES = ("ceremony-assets/",)
 UPLOAD_FORM_SECONDS = 300  # a direct upload form works for five minutes
 
-# Paths of the private bucket a browser may upload into directly (Spec 7.1): Expense invoice
-# files and Submitted Bills. Keys are `<prefix><128-bit random id as 32 hex>/<ascii-safe name>`
+# Paths of the private bucket for uploaded invoices and bills (Spec 7.1): Expense invoice files
+# and Submitted Bills. The API writes them (a browser never posts to S3, ADR-033). Keys are `<prefix><128-bit random id as 32 hex>/<ascii-safe name>`
 # (`private_upload_key`), and a link to one works for at most `PRIVATE_LINK_SECONDS`.
 PRIVATE_UPLOAD_PREFIXES = ("invoices/", "bills/")
 PRIVATE_LINK_SECONDS = 300
@@ -105,8 +106,8 @@ class ObjectStorage(Protocol):
         """A form for one browser upload straight to the bucket, for `UPLOAD_FORM_SECONDS`.
 
         Only this key, exactly this content type and disposition, and a file of `min_size` to
-        `max_size` bytes are accepted. Public asset paths (`PUBLIC_ASSET_PREFIXES`) and private
-        upload keys (`PRIVATE_UPLOAD_PREFIXES`) only (`check_upload_path`)."""
+        `max_size` bytes are accepted. Public asset paths only (`PUBLIC_ASSET_PREFIXES`); private
+        files are never uploaded by a browser directly (ADR-033)."""
         ...
 
     def stat(self, bucket: str, key: str) -> ObjectInfo:
@@ -217,14 +218,11 @@ def check_public_asset(bucket: str, key: str) -> None:
         raise ProviderError("only public asset paths have uploads and public addresses")
 
 
-def check_upload_path(bucket: str, key: str) -> None:
-    """Where a direct browser upload may go: a public asset path, or a private upload key."""
-    check_bucket(bucket)
+def check_private_upload_key(key: str) -> None:
+    """A key in the private bucket's upload prefixes: `<prefix><32 hex>/<ascii-safe name>`."""
     check_key(key)
-    if bucket == "public":
-        check_public_asset(bucket, key)
-    elif not _PRIVATE_UPLOAD_KEY.fullmatch(key):
-        raise ProviderError("only private upload keys (invoices/, bills/) take direct uploads in the private bucket")
+    if not _PRIVATE_UPLOAD_KEY.fullmatch(key):
+        raise ProviderError("not a private upload key (invoices/ or bills/ with a random id and a safe name)")
 
 
 def link_seconds(bucket: str, key: str, expires_in: int) -> int:

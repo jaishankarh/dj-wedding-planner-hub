@@ -2,8 +2,7 @@
 # and other personal files, later slices) and public (the web app and Ceremony Assets;
 # read only by CloudFront through origin access control, never public). Staff upload
 # Ceremony Assets from the browser straight into the public bucket with a presigned
-# POST (Spec 3.2), and invoices and bills into the private bucket's upload prefixes
-# (Spec 7.1), so both buckets answer CORS for the app's origin.
+# POST (Spec 3.2), so the public bucket answers CORS for the app's origin.
 
 variable "prefix" {
   description = "Name prefix, e.g. wedding-staging-."
@@ -11,7 +10,7 @@ variable "prefix" {
 }
 
 variable "app_origin" {
-  description = "The app's own origin (https://...), the only one that may POST uploads to either bucket."
+  description = "The app's own origin (https://...), the only one that may POST uploads to the public bucket."
   type        = string
 }
 
@@ -101,20 +100,6 @@ resource "aws_s3_bucket_cors_configuration" "public" {
   }
 }
 
-# Direct uploads of invoices and bills (Spec 7.1, #238): the same rule for the private
-# bucket. The form limits the key to the private upload prefixes (invoices/, bills/).
-# Whether browsers reach it on staging and production waits on the connect-src decision
-# (#120); the rule is harmless until then.
-resource "aws_s3_bucket_cors_configuration" "private" {
-  bucket = aws_s3_bucket.private.id
-
-  cors_rule {
-    allowed_methods = ["POST"]
-    allowed_origins = [var.app_origin]
-    max_age_seconds = 3000
-  }
-}
-
 resource "aws_s3_bucket_server_side_encryption_configuration" "public" {
   bucket = aws_s3_bucket.public.id
   rule {
@@ -171,11 +156,6 @@ output "public_bucket_arn" {
 
 output "public_bucket_regional_domain_name" {
   value = aws_s3_bucket.public.bucket_regional_domain_name
-}
-
-output "private_upload_endpoint" {
-  description = "Where browsers POST invoice and bill uploads (the private bucket's regional endpoint, Spec 7.1)."
-  value       = "https://${aws_s3_bucket.private.bucket_regional_domain_name}"
 }
 
 output "public_upload_endpoint" {
