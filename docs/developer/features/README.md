@@ -34,4 +34,5 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
 - [triage-inbox.md](triage-inbox.md): the Triage Inbox (Spec 5.3): the inbound email provider, the Triage module filing Replies and matching them to a Household, Handle Replies, the `/api/replies` routes, the dev Receive an email form.
+- [card-qr.md](card-qr.md): the Card QR (Spec 5.1): the Help Number (setting, history, the public read and the "link not found" line) and the Card QR artwork for the printer; the `/card` page and its codes as they land.
 - [translations.md](translations.md): the Catalogue, the translation store, the public bundle, `useT` and `render`, English fallback, the Guest page frame and its lint rules (Spec 4.2).

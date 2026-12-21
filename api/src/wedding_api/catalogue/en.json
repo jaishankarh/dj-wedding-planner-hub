@@ -50,5 +50,21 @@
   "message.one_time_code.body": {
     "en": "Your code is {code}. It works for {minutes} minutes. If you did not ask for it, you can ignore this email.",
     "note": "Body of the email that sends a Guest a One-Time Code; {code} is the code, {minutes} how long it works"
+  },
+  "link.checking": {
+    "en": "Opening your link…",
+    "note": "Shown on a Household or Guest Link page while the link is checked"
+  },
+  "link.not_found.title": {
+    "en": "This link doesn't work",
+    "note": "Heading of the page shown for an unknown, old, replaced or incomplete Household or Guest Link"
+  },
+  "link.not_found.body": {
+    "en": "It may be old or incomplete. Please ask the person who sent it to you for a new link.",
+    "note": "Text under the heading of the \"link not found\" page"
+  },
+  "help_number.line": {
+    "en": "Can't get in? Call {name} on {phone}.",
+    "note": "Line on the \"link not found\" and Card QR pages; {name} is the helper's name as an Admin wrote it, {phone} their phone number (a tap-to-call link)"
   }
 }

@@ -442,3 +442,37 @@ def test_the_ceremony_name_sources_revision_registers_existing_ceremonies_for_tr
         ("ceremony.00000000-0000-0000-0000-0000000000c1.name", "Haldi", "ceremony", "00000000-0000-0000-0000-0000000000c1"),
     ]
     engine.dispose()
+
+
+def test_the_help_number_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0021")
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'super_admin')")
+    query(
+        empty_db,
+        "INSERT INTO settings_history (setting, old_value, new_value, changed_by)"
+        " VALUES ('size_cap', 8, 10, '00000000-0000-0000-0000-000000000001')",
+    )
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT setting, old_value, new_value, old_text FROM settings_history") == [("size_cap", 8, 10, None)]
+    assert query(empty_db, "SELECT name, phone FROM help_number") == [(None, None)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0022")
+    assert revision.down_revision == "0021"
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    # The database refuses a name without a phone, and a phone that isn't E.164, whatever writes.
+    import sqlalchemy as sa
+
+    for bad in ("name = 'A'", "name = 'A', phone = '98450 12345'"):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, f"UPDATE help_number SET {bad} WHERE id = 1")
+    app = role_url(empty_db, "wedding_app")
+    query(app, "UPDATE help_number SET name = 'A', phone = '+919845012345' WHERE id = 1")
+    engine.dispose()

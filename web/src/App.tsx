@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { CardQrSetup } from "./card/CardQrSetup";
 import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
+import { HelpNumberSetup } from "./HelpNumberSetup";
 import { Home } from "./Home";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
@@ -44,6 +46,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   "quota-usage": () => <QuotaUsage />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
+  "help-number": () => <HelpNumberSetup />,
+  "card-qr": () => <CardQrSetup />,
   translations: () => <Translations />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
