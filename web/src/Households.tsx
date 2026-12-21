@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { ChangeProposer } from "./CirclesAdmin";
 import { ContactCorrections } from "./ContactCorrections";
+import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
@@ -605,6 +606,8 @@ export function HouseholdDetail({ id }: { id: string }) {
           </section>
 
           <HouseholdContacts household={household} onChanged={setHousehold} />
+
+          <HouseholdInvitations key={household.guests.length} householdId={household.id} />
 
           <ContactCorrections key={JSON.stringify(household.contacts)} householdId={household.id} />
 

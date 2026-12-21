@@ -181,6 +181,19 @@ The Households list is for Admins and the Super Admin. You put families forward 
 
 **If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
 
+## Seeing your Circle's Invitations
+
+**What it's for:** a family calls and asks "are we invited to the Haldi?". You can answer on the spot.
+
+**Who can do it:** anyone with **Send to Circle** (Inviters by default), for the Households in your Circle only.
+
+**Steps**
+1. Open **My Circle** and tap the Household.
+2. **Invitations** lists every Ceremony (including ones still *Date to be announced*) marked **Invited** or **Not invited**, and how many of the family's Guests that covers.
+3. Under a Ceremony, **Left out** names anyone not asked to it (for example the men of a family for a women-only Haldi), and **Invited alone** names anyone asked without the rest of the family. Don't promise those people a place.
+
+**If it goes wrong:** you can't change Invitations: only an Admin can. If something is wrong, ask your Reporting Admin. A Household that isn't in your Circle won't open.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

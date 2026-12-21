@@ -47,6 +47,13 @@ export const ACTION_LABELS: Record<string, string> = {
   contact_corrected: "Contact corrected",
   contact_changed: "Contact changed",
   contact_removed: "Contact removed",
+  invitation_added: "Invited to a Ceremony",
+  invitation_ended: "Invitation ended",
+  exclusion_added: "Left out of a Ceremony",
+  exclusion_ended: "Exclusion ended",
+  invitation_reviewed: "Added after the Invitation: looked at",
+  individual_invitation_added: "Invited alone to a Ceremony",
+  individual_invitation_ended: "Own Invitation ended",
 };
 
 /** Google Maps at a pin, opened from a Household's Home location. No Google call is made by the app. */
@@ -102,6 +109,13 @@ const CONFLICTS: Record<string, string> = {
   already_linked: "This Household already has that Contact.",
   already_removed: "This Household was already removed.",
   not_proposed: "This proposal has already been decided or withdrawn.",
+  not_invited: "This Household isn't invited to that Ceremony any more.",
+  all_excluded: "That would leave everyone in the Household out. End the Household's Invitation instead.",
+  not_excluded: "That Guest isn't left out any more.",
+  not_flagged: "Someone has already looked at that.",
+  already_invited: "That Guest is already invited through the Household's Invitation.",
+  excluded: "That Guest is left out of this Ceremony. Untick the Exclusion instead.",
+  individually_invited: "That Guest is invited alone to this Ceremony. End their own Invitation first.",
 };
 
 /** The Size Cap refusal (409 household_full) with the real numbers: at the cap, over it after the cap was lowered, or a new Household with too many. */

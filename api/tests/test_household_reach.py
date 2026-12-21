@@ -210,3 +210,8 @@ def test_an_outside_reach_refusal_is_logged_with_ids_only(inviter):
     text = json.dumps(lines)
     for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["email"], KNOWN_SEED_GUEST["phone"], "Testwani"):
         assert secret not in text
+
+
+def test_send_to_circle_and_manage_invitations_are_household_scoped():
+    assert REGISTRY["send_to_circle"].household_scoped
+    assert REGISTRY["manage_invitations"].household_scoped

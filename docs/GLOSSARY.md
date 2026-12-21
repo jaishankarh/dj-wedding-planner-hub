@@ -163,10 +163,10 @@ What sort of Ceremony it is, with a default city that only the Super Admin can c
 An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
 
 **Invitation**:
-Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). People a Household adds itself inherit its Household Invitations, never anyone's Individual Invitations.
+Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). Every Guest added to a Household later, by staff or by the Household itself, is covered by its Household Invitations at once (minus their own Exclusions), never by anyone's Individual Invitation. One Guest is invited to a Ceremony for one reason at a time: an Individual Invitation can't be made for a Guest the Household Invitation covers or who is Excluded, and an Exclusion can't be made for a Guest with an Individual Invitation. Only accepted Households can be invited, and a removed Household or Guest is never invited.
 
 **Exclusion**:
-A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi.
+A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi. It ends with its Household Invitation. A Guest added after an Invitation that has Exclusions is flagged **added after the Invitation** until an Admin has looked.
 
 **Channel**:
 A way an Invitation reaches a Household: Email, WhatsApp, Signal, Telegram, Hand Delivery or Post/Courier.
