@@ -1,5 +1,5 @@
-"""Ceremony Assets (Spec 3.2, #178): start an upload, the browser's upload to the storage form, confirm,
-list and remove, through the HTTP API against a real PostgreSQL with the seed wedding and the fake storage.
+"""Ceremony Assets (Spec 3.2, #178; ADR-033): one multipart upload through the API (4 MB cap), list and remove
+an unfinished one, through the HTTP API against a real PostgreSQL with the seed wedding and the fake storage.
 admin-1 and the Super Admin hold Manage Invitations; inviter-1 holds Send to Circle; coordinator-1 neither."""
 
 import dataclasses
@@ -49,19 +49,27 @@ def coordinator(make_client):
     return signed_in(make_client, "coordinator-1")
 
 
-def start(person, ceremony=MEHENDI, **change):
-    body = {"kind": "card", "label": "Wedding card, Kannada", "file_name": "Mürhūrtham card (final).png",
-            "content_type": "image/png", "size": len(PNG), **change}
-    return person.post(f"/api/ceremonies/{ceremony}/assets", json=body)
+MAX = 4 * 1024 * 1024  # ADR-033: Lambda's 6 MB request limit counts the file after base64 encoding
 
 
-def send_file(person, started, data=PNG, content_type="image/png"):
-    form = started.json()["upload"]
-    return person.post(form["url"], data=form["fields"], files={"file": ("x", data, content_type)})
+def upload(person, ceremony=MEHENDI, data=PNG, content_type="image/png", file_name="Mürhūrtham card (final).png", **fields):
+    """The one upload request: the file plus kind, label and (optionally) language as multipart form fields."""
+    form = {"kind": "card", "label": "Wedding card, Kannada", **fields}
+    return person.post(f"/api/ceremonies/{ceremony}/assets", data=form, files={"file": (file_name, data, content_type)})
 
 
-def confirm(person, asset_id, ceremony=MEHENDI):
-    return person.post(f"/api/ceremonies/{ceremony}/assets/{asset_id}/confirm")
+def unfinished(dev_db, ceremony=MEHENDI, status="uploading"):
+    """A row an older version left behind (its upload never finished or failed): the only way to get one now."""
+    from conftest import query
+
+    asset_id = uuid.uuid4()
+    query(
+        dev_db,
+        "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes, original_file_name, uploaded_by, failure_code)"
+        f" SELECT '{asset_id}', '{ceremony}', 'card', 'Old', '{status}', 'ceremony-assets/{asset_id.hex}/old.png', 'image/png', 5, 'old.png', id,"
+        f" {'NULL' if status == 'uploading' else repr('size_mismatch')} FROM users LIMIT 1",
+    )
+    return str(asset_id)
 
 
 def listing(person, ceremony=MEHENDI):
@@ -69,31 +77,27 @@ def listing(person, ceremony=MEHENDI):
 
 
 def upload_ready(person, ceremony=MEHENDI, data=PNG, content_type="image/png", **change):
-    started = start(person, ceremony, content_type=content_type, size=len(data), **change)
-    assert started.status_code == 201, started.text
-    assert send_file(person, started, data, content_type).status_code == 204
-    done = confirm(person, started.json()["asset"]["id"], ceremony)
-    assert done.status_code == 200, done.text
+    done = upload(person, ceremony, data, content_type, **change)
+    assert done.status_code == 201, done.text
     return done.json()
 
 
-def test_an_admin_uploads_a_card_confirms_it_and_it_is_served_at_its_public_address(admin):
-    started = start(admin)
+def test_an_admin_uploads_a_card_in_one_request_and_it_is_served_at_its_public_address(admin):
+    done = upload(admin)
 
-    assert started.status_code == 201
-    asset = started.json()["asset"]
-    assert (asset["status"], asset["kind"], asset["label"], asset["size"]) == ("uploading", "card", "Wedding card, Kannada", len(PNG))
-    assert send_file(admin, started).status_code == 204
-
-    done = confirm(admin, asset["id"])
-
-    assert done.status_code == 200
-    ready = done.json()
-    assert ready["status"] == "ready" and ready["content_type"] == "image/png"
-    served = admin.get(ready["address"])
+    assert done.status_code == 201
+    asset = done.json()
+    assert (asset["status"], asset["kind"], asset["label"], asset["size"]) == ("ready", "card", "Wedding card, Kannada", len(PNG))
+    assert asset["content_type"] == "image/png" and asset["language"] is None and asset["failure"] is None
+    served = admin.get(asset["address"])
     assert served.status_code == 200 and served.content == PNG
     assert served.headers["content-type"] == "image/png"
     assert [a["id"] for a in listing(admin).json()["assets"]] == [asset["id"]]
+
+
+def test_a_language_can_be_chosen_at_upload(admin):
+    assert upload(admin, language="kn").json()["language"] == "kn"
+    assert upload(admin, language=None).json()["language"] is None
 
 
 def stored(admin, include_seed=False):
@@ -103,40 +107,96 @@ def stored(admin, include_seed=False):
     return sorted(p for p in files if include_seed or p.parent.name not in seeded)
 
 
-# ---- Refused before upload -----------------------------------------------------------------------
+# ---- Refused, and nothing kept --------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "change, code",
+    "fields, content_type, code",
     [
-        ({"kind": "poster"}, "unknown_kind"),
-        ({"content_type": "image/svg+xml"}, "type_not_allowed"),
-        ({"content_type": "text/html"}, "type_not_allowed"),
-        ({"content_type": "video/mp4"}, "type_not_allowed"),  # a Card is not an MP4
-        ({"kind": "video"}, "type_not_allowed"),  # a Video is only MP4
-        ({"size": 15 * 1024 * 1024 + 1}, "too_large"),
-        ({"kind": "video", "content_type": "video/mp4", "size": 50 * 1024 * 1024 + 1}, "too_large"),
-        ({"size": 0}, "invalid_size"),
-        ({"size": "12"}, "invalid_size"),
-        ({"label": "  "}, "invalid_label"),
-        ({"label": "x" * 81}, "invalid_label"),
+        ({"kind": "poster"}, "image/png", "unknown_kind"),
+        ({}, "image/svg+xml", "type_not_allowed"),
+        ({}, "text/html", "type_not_allowed"),
+        ({}, "video/mp4", "type_not_allowed"),  # a Card is not an MP4
+        ({"kind": "video"}, "image/png", "type_not_allowed"),  # a Video is only MP4
+        ({"label": "  "}, "image/png", "invalid_label"),
+        ({"label": "x" * 81}, "image/png", "invalid_label"),
+        ({"language": "fr"}, "image/png", "unknown_language"),
+        ({"surprise": "1"}, "image/png", "invalid_request"),
     ],
 )
-def test_a_start_with_a_bad_kind_type_size_or_label_is_refused_and_creates_nothing(admin, change, code):
-    refused = start(admin, **change)
+def test_a_bad_kind_type_label_or_language_is_refused_and_creates_nothing(admin, fields, content_type, code):
+    refused = upload(admin, content_type=content_type, **fields)
 
     assert (refused.status_code, refused.json()) == (422, {"error": code})
+    assert listing(admin).json() == {"assets": []} and stored(admin) == []
+
+
+def test_an_empty_file_or_a_request_with_no_file_or_not_multipart_is_refused(admin):
+    base = f"/api/ceremonies/{MEHENDI}/assets"
+
+    assert (upload(admin, data=b"").status_code, upload(admin, data=b"").json()) == (422, {"error": "invalid_size"})
+    assert admin.post(base, data={"kind": "card", "label": "L"}).json() == {"error": "invalid_request"}
+    assert admin.post(base, json={"kind": "card", "label": "L"}).json() == {"error": "invalid_request"}
     assert listing(admin).json() == {"assets": []}
 
 
-def test_the_size_caps_are_allowed_exactly(admin):
-    assert start(admin, size=15 * 1024 * 1024).status_code == 201
-    assert start(admin, kind="video", content_type="video/mp4", size=50 * 1024 * 1024, file_name="clip.mp4").status_code == 201
+@pytest.mark.parametrize(
+    "data, content_type",
+    [
+        (HTML, "image/jpeg"),  # an HTML file named .jpg
+        (b"<svg xmlns='http://www.w3.org/2000/svg'/>" + b"0" * 80, "image/png"),  # a renamed SVG
+        (PDF, "image/png"),
+        (PNG, "application/pdf"),
+    ],
+)
+def test_bytes_that_are_not_the_declared_type_are_refused_and_nothing_is_stored(admin, data, content_type):
+    refused = upload(admin, data=data, content_type=content_type)
+
+    assert refused.status_code == 422
+    body = refused.json()
+    assert body["error"] == "content_mismatch" and body["message"]
+    assert listing(admin).json() == {"assets": []}
+    assert stored(admin) == []
 
 
-def test_an_unknown_ceremony_is_not_found(admin):
-    assert start(admin, ceremony="00000000-0000-4000-8000-000000000000").status_code == 404
-    assert listing(admin, "not-a-uuid").status_code == 404
+def test_the_cap_is_four_megabytes_and_a_file_of_exactly_that_size_is_accepted(admin):
+    from wedding_api.uploads import MAX_UPLOAD_BYTES
+
+    assert MAX_UPLOAD_BYTES == MAX == 4 * 1024 * 1024
+    exact = PNG + b"\x00" * (MAX - len(PNG))
+
+    assert upload(admin, data=exact).status_code == 201
+
+
+@pytest.mark.parametrize("extra", [1, 3 * 1024 * 1024])
+def test_a_file_over_the_cap_is_refused_with_413_without_echoing_it_and_nothing_is_stored(admin, extra):
+    big = PNG + b"\x00" * (MAX - len(PNG) + extra)
+
+    refused = upload(admin, data=big, label="Zyxwv big one", file_name="Zyxwv-big.png")
+
+    assert (refused.status_code, refused.json()) == (413, {"error": "file_too_large"})
+    assert "Zyxwv" not in refused.text
+    assert listing(admin).json() == {"assets": []} and stored(admin) == []
+
+
+def test_a_video_over_the_cap_is_refused_the_same_way(admin):
+    refused = upload(admin, data=MP4 + b"\x00" * MAX, content_type="video/mp4", kind="video", file_name="clip.mp4")
+
+    assert (refused.status_code, refused.json()) == (413, {"error": "file_too_large"})
+
+
+def test_the_storage_being_down_refuses_with_502_and_keeps_no_row(admin, monkeypatch):
+    from wedding_api.providers import ProviderError
+
+    def down(*a, **k):
+        raise ProviderError("down")
+
+    monkeypatch.setattr(admin.app.state.providers.storage, "put", down)
+
+    refused = upload(admin)
+
+    assert (refused.status_code, refused.json()) == (502, {"error": "storage_unavailable"})
+    assert listing(admin).json() == {"assets": []}
 
 
 def test_assets_can_be_uploaded_for_a_ceremony_whose_date_is_to_be_announced(admin):
@@ -170,85 +230,19 @@ def test_a_hostile_file_name_cannot_change_the_key_or_the_extension(admin):
     assert key.startswith("ceremony-assets/") and key.count("/") == 2 and key.endswith(".png") and ".." not in key
 
 
-# ---- Confirm -------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "data, content_type, reason",
-    [
-        (HTML, "image/jpeg", "content_mismatch"),  # an HTML file named .jpg
-        (b"<svg xmlns='http://www.w3.org/2000/svg'/>" + b"0" * 80, "image/png", "content_mismatch"),  # a renamed SVG
-        (PDF, "image/png", "content_mismatch"),
-        (PNG, "application/pdf", "content_mismatch"),
-    ],
-)
-def test_bytes_that_are_not_the_declared_type_fail_the_asset_and_leave_no_served_file(admin, data, content_type, reason):
-    started = start(admin, content_type=content_type, size=len(data))
-    assert send_file(admin, started, data, content_type).status_code == 204
-
-    failed = confirm(admin, started.json()["asset"]["id"])
-
-    assert failed.status_code == 422
-    body = failed.json()
-    assert (body["error"], body["reason"], body["asset"]["status"], body["asset"]["address"]) == ("upload_failed", reason, "failed", None)
-    assert body["message"] and body["asset"]["failure"]["code"] == reason
-    assert stored(admin) == []
-    assert listing(admin).json()["assets"][0]["status"] == "failed"
-
-
-def test_a_file_of_a_different_size_than_declared_fails_the_asset_and_is_deleted(admin):
-    started = start(admin, size=len(PNG))
-    storage = admin.app.state.providers.storage
-    storage.put("public", started.json()["upload"]["fields"]["key"], PNG + b"extra", content_type="image/png")  # past the form's own range
-
-    failed = confirm(admin, started.json()["asset"]["id"])
-
-    assert failed.status_code == 422 and failed.json()["reason"] == "size_mismatch"
-    assert stored(admin) == []
-
-
-def test_the_upload_form_itself_refuses_another_size(admin):
-    started = start(admin)
-
-    assert send_file(admin, started, PNG + b"more").status_code == 400
-    assert stored(admin) == []
-
-
-def test_confirming_before_the_file_arrived_leaves_the_asset_uploading_so_it_can_be_confirmed_later(admin):
-    started = start(admin)
-    asset_id = started.json()["asset"]["id"]
-
-    early = confirm(admin, asset_id)
-
-    assert (early.status_code, early.json()) == (409, {"error": "not_uploaded"})
-    assert listing(admin).json()["assets"][0]["status"] == "uploading"
-    assert send_file(admin, started).status_code == 204
-    assert confirm(admin, asset_id).json()["status"] == "ready"
-
-
-def test_confirming_twice_is_harmless_and_a_failed_asset_cannot_be_confirmed_again(admin):
-    ready = upload_ready(admin)
-    assert confirm(admin, ready["id"]).json()["address"] == ready["address"]
-
-    started = start(admin, content_type="image/jpeg", size=len(HTML))
-    send_file(admin, started, HTML, "image/jpeg")
-    assert confirm(admin, started.json()["asset"]["id"]).status_code == 422
-    assert confirm(admin, started.json()["asset"]["id"]).status_code == 409
-
-
 # ---- Listing and removing ------------------------------------------------------------------------
 
 
-def test_the_list_shows_kind_size_uploader_and_time_and_an_address_only_once_ready(admin, boss):
+def test_the_list_shows_kind_size_uploader_and_time_and_an_address_only_once_ready(admin, boss, dev_db):
     ready = upload_ready(boss, label="Card")
-    pending = start(admin, label="Clip", kind="video", content_type="video/mp4", size=len(MP4), file_name="clip.mp4").json()["asset"]
+    old = unfinished(dev_db)
 
     assets = {a["label"]: a for a in listing(admin).json()["assets"]}
 
     assert (assets["Card"]["kind"], assets["Card"]["size"], assets["Card"]["status"]) == ("card", len(PNG), "ready")
     assert assets["Card"]["uploaded_by"] == boss.get("/api/auth/me").json()["name"] and assets["Card"]["uploaded_at"]
     assert assets["Card"]["address"] == ready["address"]
-    assert (assets["Clip"]["status"], assets["Clip"]["address"], assets["Clip"]["id"]) == ("uploading", None, pending["id"])
+    assert (assets["Old"]["status"], assets["Old"]["address"], assets["Old"]["id"]) == ("uploading", None, old)
 
 
 def test_a_video_uploads_and_is_served_with_its_type(admin):
@@ -258,15 +252,13 @@ def test_a_video_uploads_and_is_served_with_its_type(admin):
     assert served.headers["content-type"] == "video/mp4" and served.content == MP4
 
 
-def test_removing_an_unfinished_or_failed_upload_deletes_it_and_its_file(admin):
-    unfinished = start(admin).json()["asset"]
-    failed_start = start(admin, content_type="image/jpeg", size=len(HTML))
-    send_file(admin, failed_start, HTML, "image/jpeg")
-    confirm(admin, failed_start.json()["asset"]["id"])
-    half = start(admin)
-    send_file(admin, half)
+def test_removing_an_unfinished_or_failed_leftover_deletes_its_row_and_any_file(admin, dev_db):
+    leftovers = [unfinished(dev_db), unfinished(dev_db, status="failed")]
+    storage = admin.app.state.providers.storage
+    key = f"ceremony-assets/{uuid.UUID(leftovers[0]).hex}/old.png"
+    storage.put("public", key, PNG, content_type="image/png")
 
-    for asset_id in (unfinished["id"], failed_start.json()["asset"]["id"], half.json()["asset"]["id"]):
+    for asset_id in leftovers:
         assert admin.delete(f"/api/ceremonies/{MEHENDI}/assets/{asset_id}").status_code == 204
 
     assert listing(admin).json() == {"assets": []}
@@ -285,24 +277,23 @@ def test_a_ready_asset_is_not_removed_by_this_endpoint(admin):
 # ---- Access --------------------------------------------------------------------------------------
 
 
-def test_inviters_may_list_but_not_start_confirm_or_remove(admin, inviter):
+def test_inviters_may_list_but_not_upload_or_remove(admin, inviter, dev_db):
     ready = upload_ready(admin)
-    pending = start(admin).json()["asset"]
+    pending = unfinished(dev_db)
 
     listed = listing(inviter)
-    assert listed.status_code == 200 and {a["id"] for a in listed.json()["assets"]} == {ready["id"], pending["id"]}
-    assert start(inviter).status_code == 403
-    assert confirm(inviter, pending["id"]).status_code == 403
-    assert inviter.delete(f"/api/ceremonies/{MEHENDI}/assets/{pending['id']}").status_code == 403
+    assert listed.status_code == 200 and {a["id"] for a in listed.json()["assets"]} == {ready["id"], pending}
+    assert upload(inviter).status_code == 403
+    assert inviter.delete(f"/api/ceremonies/{MEHENDI}/assets/{pending}").status_code == 403
     assert len(listing(admin).json()["assets"]) == 2
+    assert len(stored(admin)) == 1
 
 
 def _each_endpoint(person, asset_id):
     base = f"/api/ceremonies/{MEHENDI}/assets"
     return [
         person.get(base),
-        person.post(base, json={"kind": "card", "label": "L", "file_name": "a.png", "content_type": "image/png", "size": 5}),
-        person.post(f"{base}/{asset_id}/confirm"),
+        person.post(base, data={"kind": "card", "label": "L"}, files={"file": ("a.png", PNG, "image/png")}),
         person.delete(f"{base}/{asset_id}"),
     ]
 
@@ -323,16 +314,19 @@ def test_signed_out_callers_are_refused_everywhere_with_no_data(admin, client):
         assert "Secret" not in response.text and ready["id"] not in response.text
 
 
-def test_an_asset_id_from_one_ceremony_cannot_be_confirmed_or_removed_through_another(admin):
-    started = start(admin, MEHENDI)
-    send_file(admin, started)
-    asset_id = started.json()["asset"]["id"]
+def test_an_asset_id_from_one_ceremony_cannot_be_removed_through_another(admin, dev_db):
+    asset_id = unfinished(dev_db, MEHENDI)
 
-    assert confirm(admin, asset_id, RECEPTION).status_code == 404
     assert admin.delete(f"/api/ceremonies/{RECEPTION}/assets/{asset_id}").status_code == 404
-    assert confirm(admin, asset_id, "not-a-uuid").status_code == 404
+    assert admin.delete(f"/api/ceremonies/not-a-uuid/assets/{asset_id}").status_code == 404
     assert [a["kind"] for a in listing(admin, HALDI).json()["assets"]] == []
-    assert confirm(admin, asset_id, MEHENDI).json()["status"] == "ready"
+    assert admin.delete(f"/api/ceremonies/{MEHENDI}/assets/{asset_id}").status_code == 204
+
+
+def test_an_upload_to_an_unknown_ceremony_or_a_removed_one_is_not_found_and_stores_nothing(admin):
+    assert upload(admin, "00000000-0000-4000-8000-000000000000").status_code == 404
+    assert upload(admin, "not-a-uuid").status_code == 404
+    assert stored(admin) == []
 
 
 def test_the_endpoints_are_wedding_level_and_take_no_household_id():
@@ -354,13 +348,9 @@ def test_logs_carry_ids_kind_size_and_outcome_only_never_names_or_labels(admin, 
     caplog.set_level(logging.DEBUG)
     label, name = "Zyxwv hush label", "Zyxwv-secret-name.png"
     ready = upload_ready(admin, label=label, file_name=name)
-    pending = start(admin, label=label, file_name=name).json()["asset"]
-    bad = start(admin, label=label, file_name=name, content_type="image/jpeg", size=len(HTML))
-    send_file(admin, bad, HTML, "image/jpeg")
-    confirm(admin, bad.json()["asset"]["id"])
-    start(admin, kind="poster", label=label, file_name=name)
-    admin.delete(f"/api/ceremonies/{MEHENDI}/assets/{pending['id']}")
-    admin.delete(f"/api/ceremonies/{MEHENDI}/assets/{ready['id']}")
+    upload(admin, label=label, file_name=name, data=HTML, content_type="image/jpeg")  # refused: content
+    upload(admin, label=label, file_name=name, kind="poster")  # refused: kind
+    upload(admin, label=label, file_name=name, data=PNG + b"\x00" * MAX)  # refused: size
     listing(admin)
 
     lines = [r.getMessage() for r in caplog.records if r.name.startswith("wedding_api")]

@@ -282,7 +282,7 @@ The Households list is for Admins and the Super Admin. You put families forward 
 
 **Read this first: assets are public.** Anyone with an address can open the file without signing in. Send an address only to the people it is meant for, and never add a Guest's personal details to anything you share.
 
-**If something goes wrong:** *no Assets & links section or no assets*: an Admin hasn't uploaded one yet, ask them. *An asset says "Not finished" or "Failed"*: its upload didn't complete; it is not usable, tell an Admin. *The address doesn't open*: check you pasted all of it; if it still fails, tell an Admin.
+**If something goes wrong:** *no Assets & links section or no assets*: an Admin hasn't uploaded one yet, ask them. *An asset says "Not finished" or "Failed"*: an old upload that never completed; it is not usable, tell an Admin. *The address doesn't open*: check you pasted all of it; if it still fails, tell an Admin.
 
 ### Photo album and live stream links
 

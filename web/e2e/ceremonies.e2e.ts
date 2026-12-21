@@ -143,7 +143,7 @@ test("an Admin uploads an image to a Ceremony, sees it listed with a preview and
 
 });
 
-test("a file that is not what it says is refused after uploading, shown as failed, and can be removed", async ({ page }) => {
+test("a file that is not what it says is refused and nothing is listed", async ({ page }) => {
   await signInAsSeed(page, "admin-1", "/ceremonies");
   await page.getByTestId("ceremony").filter({ hasText: "Mehendi" }).click();
   const section = page.getByTestId("assets-section");
@@ -153,10 +153,22 @@ test("a file that is not what it says is refused after uploading, shown as faile
   await section.getByRole("button", { name: "Upload" }).click();
 
   await expect(page.getByRole("alert").first()).toContainText("contents don't match");
-  const failed = section.getByTestId("asset").filter({ hasText: "Renamed web page" });
-  await expect(failed).toContainText("Failed:");
-  await failed.getByRole("button", { name: "Remove Renamed web page" }).click();
   await expect(section.getByTestId("asset").filter({ hasText: "Renamed web page" })).toHaveCount(0);
+});
+
+test("a file over 4 MB is refused on the screen with a pointer to External Links, and sends nothing", async ({ page }) => {
+  await signInAsSeed(page, "admin-1", "/ceremonies");
+  await page.getByTestId("ceremony").filter({ hasText: "Mehendi" }).click();
+  const section = page.getByTestId("assets-section");
+  const sentUploads: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && r.url().includes("/assets") && sentUploads.push(r.url()));
+
+  await section.getByLabel("File").setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(4 * 1024 * 1024 + 1) });
+  await section.getByRole("button", { name: "Upload" }).click();
+
+  await expect(page.getByRole("alert").first()).toContainText("over 4 MB");
+  await expect(page.getByRole("alert").first()).toContainText("External Link");
+  expect(sentUploads).toEqual([]);
 });
 
 // Spec 3.2 (#179): keeping assets right. Only the Super Admin sees Delete file.

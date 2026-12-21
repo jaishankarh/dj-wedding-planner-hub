@@ -142,8 +142,8 @@ export const routes: Record<string, Route> = {
   // External Links on the seed's Muhurtham (#180): the Admin's form and the Inviter's read-only view.
   "external-links-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
   "external-links-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
-  // Assets & links (Spec 3.2, #178) on the seed's Muhurtham, which has a sample card and clip. The failed one is a web page
-  // renamed .jpg: it uploads, then the API's check of its first bytes refuses it.
+  // Assets & links (Spec 3.2, #178) on the seed's Muhurtham, which has a sample card and clip. The refused one is a web page
+  // renamed .jpg: the API checks its first bytes and refuses it (nothing is listed).
   "assets-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
   "assets-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
   "assets-failed": {

@@ -1,11 +1,10 @@
 """Ceremony Assets (Spec 3.2, #178): the only writer of asset rows and the only caller of storage for them.
 
-An Admin uploads a Card, Image or Video for a Ceremony straight to the public bucket and the API checks it:
+An Admin uploads a Card, Image or Video for a Ceremony through the API (ADR-033) and the API checks it:
 
-    POST   /api/ceremonies/{ceremony_id}/assets                        start an upload (manage_invitations)
-    POST   /api/ceremonies/{ceremony_id}/assets/{asset_id}/confirm     check the stored file (manage_invitations)
+    POST   /api/ceremonies/{ceremony_id}/assets                        upload one file, multipart (manage_invitations)
     GET    /api/ceremonies/{ceremony_id}/assets                        list (manage_invitations or send_to_circle)
-    DELETE /api/ceremonies/{ceremony_id}/assets/{asset_id}             remove an unfinished or failed upload (manage_invitations)
+    DELETE /api/ceremonies/{ceremony_id}/assets/{asset_id}             remove a leftover unfinished or failed row (manage_invitations)
 
 and, to keep them right (#179, all manage_invitations except the last):
 
@@ -18,12 +17,12 @@ and, to keep them right (#179, all manage_invitations except the last):
 
 `ready_assets(conn, storage, ceremony_ids, language=None)` is the read interface later specs call (no HTTP endpoint).
 
-**Start** validates the kind, the file type and the declared size (PDF, JPEG, PNG, WebP up to 15 MB for Cards and
-Images; MP4 up to 50 MB for Videos; everything else refused), creates the asset as *uploading* with a random key
-(`ceremony-assets/<128-bit id>/<ascii-safe name>`) and returns the storage's upload form, which accepts only that
-key, that type and that size range. **Confirm** stats the object and reads its first bytes: a different size or bytes
-that are not the declared type delete the object and mark the asset *failed*; otherwise it is *ready* and its
-permanent public address is returned. The endpoints are wedding-level: no Household id (ADR-032).
+**Upload** takes the file with `kind`, `label` and optionally `language` as one multipart request, checks the kind,
+label, language, type (PDF, JPEG, PNG, WebP for Cards and Images; MP4 for Videos; everything else refused), the size
+(at most `uploads.MAX_UPLOAD_BYTES`, 4 MB: Lambda's 6 MB request limit counts the body after base64 encoding, ADR-033) and the
+file's first bytes, then writes it to the public bucket through the storage provider under a random key
+(`ceremony-assets/<128-bit id>/<ascii-safe name>`) and answers with the *ready* asset and its permanent public
+address. A refused file is never stored and leaves no row. The endpoints are wedding-level: no Household id (ADR-032).
 
 Logs carry ids, kind, size and outcome only: never file names, labels or addresses (ADR-021).
 """
@@ -43,6 +42,7 @@ from fastapi.responses import JSONResponse, Response
 from .providers import ObjectNotFound, ProviderError
 from .providers.registry import Providers
 from .route_policy import parse_uuid, require
+from .uploads import MAX_UPLOAD_BYTES, UploadTooLarge, declared_too_large, read_capped, too_large_response
 
 log = logging.getLogger("wedding_api.ceremony_assets")
 
@@ -53,23 +53,25 @@ LABEL_MAX = 80
 FILE_NAME_MAX = 200
 KEY_PREFIX = "ceremony-assets/"
 
-# content type -> (extension, check of the first bytes, cap in bytes)
+# content type -> extension
 _IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 ALLOWED_TYPES = {
-    "application/pdf": (".pdf", 15 * MB),
-    "image/jpeg": (".jpg", 15 * MB),
-    "image/png": (".png", 15 * MB),
-    "image/webp": (".webp", 15 * MB),
-    "video/mp4": (".mp4", 50 * MB),
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "video/mp4": ".mp4",
 }
 TYPES_BY_KIND = {"card": ("application/pdf", *_IMAGE_TYPES), "image": ("application/pdf", *_IMAGE_TYPES), "video": ("video/mp4",)}
 HEAD_BYTES = 16
 
+# Why an older, unfinished upload failed (rows made before ADR-033 can still carry these).
 FAILURES = {
     "size_mismatch": "The file that arrived is not the size you chose. Remove it and upload again.",
     "type_mismatch": "The file that arrived is not the type you chose. Remove it and upload again.",
     "content_mismatch": "The file's contents don't match its type, so it was removed. Upload a real PDF, JPEG, PNG, WebP or MP4.",
 }
+CONTENT_MISMATCH_MESSAGE = "The file's contents don't match its type. Upload a real PDF, JPEG, PNG, WebP or MP4."
 
 
 class AssetError(Exception):
@@ -98,7 +100,7 @@ def safe_file_name(original: str, content_type: str) -> str:
     ascii_only = unicodedata.normalize("NFKD", original).encode("ascii", "ignore").decode()
     stem = ascii_only.rsplit(".", 1)[0] if "." in ascii_only else ascii_only
     stem = re.sub(r"[^A-Za-z0-9_-]+", "-", stem).strip("-_")[:60] or "file"
-    return stem + ALLOWED_TYPES[content_type][0]
+    return stem + ALLOWED_TYPES[content_type]
 
 
 def new_key(original: str, content_type: str) -> str:
@@ -174,75 +176,53 @@ def _text(value, limit: int, code: str) -> str:
     return value.strip()
 
 
-def start(conn: sa.Connection, storage, ceremony_id, body, by) -> tuple[dict, object]:
-    """Create the asset as *uploading* and return it with the storage's upload form."""
-    required = {"kind", "label", "file_name", "content_type", "size"}
-    if not isinstance(body, dict) or not required <= set(body) <= required | {"language"}:
+def upload(conn: sa.Connection, storage, ceremony_id, fields: dict, file_name: str, content_type: str, data: bytes, by) -> dict:
+    """Check the file and its fields, write it to the public bucket and add the asset as *ready* (ADR-033).
+
+    Raises `AssetError` before anything is stored; if the row can't be written after the file, the file is deleted again.
+    """
+    if not set(fields) <= {"kind", "label", "language"} or not {"kind", "label"} <= set(fields):
         raise AssetError("invalid_request")
-    language = body.get("language")
+    language = fields.get("language") or None
     if language is not None and language not in LANGUAGES:
         raise AssetError("unknown_language")
     if not _ceremony_exists(conn, ceremony_id):
         raise AssetError("not_found", 404)
-    kind = body["kind"]
+    kind = fields["kind"]
     if kind not in KINDS:
         raise AssetError("unknown_kind")
-    label = _text(body["label"], LABEL_MAX, "invalid_label")
-    file_name = _text(body["file_name"], FILE_NAME_MAX, "invalid_file_name")
-    content_type = body["content_type"]
+    label = _text(fields["label"], LABEL_MAX, "invalid_label")
+    file_name = _text(file_name or "", FILE_NAME_MAX, "invalid_file_name")
     if content_type not in TYPES_BY_KIND[kind]:
         raise AssetError("type_not_allowed")
-    size = body["size"]
-    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise AssetError("file_too_large", 413)
+    if not data:
         raise AssetError("invalid_size")
-    if size > ALLOWED_TYPES[content_type][1]:
-        raise AssetError("too_large")
+    if not matches_type(content_type, data[:HEAD_BYTES]):
+        raise AssetError("content_mismatch")
     key = new_key(file_name, content_type)
     asset_id = uuid.uuid4()
-    conn.execute(
-        sa.text(
-            "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, storage_key, content_type, size_bytes, original_file_name, uploaded_by, position, language)"
-            " VALUES (:id, :c, :kind, :label, :key, :type, :size, :name, :by,"
-            " (SELECT COALESCE(MAX(position), 0) + 1 FROM ceremony_assets WHERE ceremony_id = :c), :language)"
-        ),
-        {"id": asset_id, "c": ceremony_id, "kind": kind, "label": label, "key": key, "type": content_type, "size": size,
-         "name": file_name, "by": by.id, "language": language},
-    )
-    filename = key.rsplit("/", 1)[1]
-    form = storage.upload_form("public", key, content_type, f'inline; filename="{filename}"', max_size=size, min_size=size)
-    return _shape(_asset_row(conn, ceremony_id, asset_id), storage), form
-
-
-def confirm(conn: sa.Connection, storage, ceremony_id, asset_id) -> tuple[dict, str | None]:
-    """Check the stored file. Returns the asset and, if it failed, the failure code (the object is then deleted)."""
-    row = _asset_row(conn, ceremony_id, asset_id, lock=True)
-    if row is None:
-        raise AssetError("not_found", 404)
-    if row.status == "ready":
-        return _shape(row, storage), None
-    if row.status == "failed":
-        raise AssetError("already_failed", 409)
+    storage.put("public", key, data, content_type=content_type)
     try:
-        info = storage.stat("public", row.storage_key)
-    except ObjectNotFound:
-        raise AssetError("not_uploaded", 409) from None
-    failure = None
-    if info.size != row.size_bytes:
-        failure = "size_mismatch"
-    elif info.content_type != row.content_type:
-        failure = "type_mismatch"
-    elif not matches_type(row.content_type, storage.first_bytes("public", row.storage_key, HEAD_BYTES)):
-        failure = "content_mismatch"
-    if failure:
-        storage.delete("public", row.storage_key)
-        conn.execute(sa.text("UPDATE ceremony_assets SET status = 'failed', failure_code = :f WHERE id = :id"), {"f": failure, "id": row.id})
-    else:
-        conn.execute(sa.text("UPDATE ceremony_assets SET status = 'ready', confirmed_at = now() WHERE id = :id"), {"id": row.id})
-    return _shape(_asset_row(conn, ceremony_id, asset_id), storage), failure
+        conn.execute(
+            sa.text(
+                "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes, original_file_name,"
+                " uploaded_by, confirmed_at, position, language)"
+                " VALUES (:id, :c, :kind, :label, 'ready', :key, :type, :size, :name, :by, now(),"
+                " (SELECT COALESCE(MAX(position), 0) + 1 FROM ceremony_assets WHERE ceremony_id = :c), :language)"
+            ),
+            {"id": asset_id, "c": ceremony_id, "kind": kind, "label": label, "key": key, "type": content_type, "size": len(data),
+             "name": file_name, "by": by.id, "language": language},
+        )
+    except Exception:
+        storage.delete("public", key)
+        raise
+    return _shape(_asset_row(conn, ceremony_id, asset_id), storage)
 
 
 def remove(conn: sa.Connection, storage, ceremony_id, asset_id) -> str:
-    """Remove an unfinished or failed upload (row and any stored object). A ready asset is not removed here."""
+    """Remove a leftover unfinished or failed upload row (and any stored object); uploads no longer leave any (ADR-033). A ready asset is not removed here."""
     row = _asset_row(conn, ceremony_id, asset_id, lock=True)
     if row is None:
         raise AssetError("not_found", 404)
@@ -451,32 +431,41 @@ def ceremony_assets_router(engine: sa.Engine, providers: Providers) -> APIRouter
             return _refusal(error)
 
     @router.post("/api/ceremonies/{ceremony_id}/assets", status_code=201)
-    async def start_upload(ceremony_id: str, request: Request, actor=require("manage_invitations")):
-        body = await _json(request)
+    async def upload_asset(ceremony_id: str, request: Request, actor=require("manage_invitations")):
+        if declared_too_large(request):  # refuse before reading the body
+            log.info("ceremony asset refused code=file_too_large by=%s", actor.id)
+            return too_large_response()
         try:
+            form = await request.form()
+        except Exception:  # not multipart, or a broken body
+            form = None
+        upload_part = form.get("file") if form is not None else None
+        try:
+            if form is None or not hasattr(upload_part, "read"):
+                raise AssetError("invalid_request")
+            fields = {name: value for name, value in form.items() if name != "file"}
+            if any(not isinstance(value, str) for value in fields.values()) or len(form.getlist("file")) != 1:
+                raise AssetError("invalid_request")
+            data = await read_capped(upload_part)
             with engine.begin() as conn:
-                asset, form = start(conn, storage, parse_uuid(ceremony_id), body, actor)
+                asset = upload(conn, storage, parse_uuid(ceremony_id), fields, upload_part.filename or "", upload_part.content_type or "", data, actor)
+        except UploadTooLarge:
+            log.info("ceremony asset refused code=file_too_large by=%s", actor.id)
+            return too_large_response()
         except (AssetError, ProviderError) as error:
             code = error.code if isinstance(error, AssetError) else "storage_unavailable"
             log.info("ceremony asset refused code=%s by=%s", code, actor.id)
-            return _refusal(error) if isinstance(error, AssetError) else JSONResponse({"error": code}, status_code=502)
-        log.info("ceremony asset upload started asset=%s ceremony=%s kind=%s size=%s by=%s", asset["id"], ceremony_id, asset["kind"], asset["size"], actor.id)
-        return JSONResponse(
-            {"asset": asset, "upload": {"url": form.url, "fields": form.fields, "expires_at": form.expires_at}}, status_code=201
-        )
-
-    @router.post("/api/ceremonies/{ceremony_id}/assets/{asset_id}/confirm")
-    def confirm_upload(ceremony_id: str, asset_id: str, actor=require("manage_invitations")):
-        try:
-            with engine.begin() as conn:
-                asset, failure = confirm(conn, storage, parse_uuid(ceremony_id), parse_uuid(asset_id))
-        except AssetError as error:
-            log.info("ceremony asset confirm refused code=%s by=%s", error.code, actor.id)
-            return _refusal(error)
-        log.info("ceremony asset confirmed asset=%s ceremony=%s kind=%s size=%s outcome=%s by=%s", asset["id"], ceremony_id, asset["kind"], asset["size"], failure or "ready", actor.id)
-        if failure:
-            return JSONResponse({"error": "upload_failed", "reason": failure, "message": asset["failure"]["message"], "asset": asset}, status_code=422)
-        return asset
+            if isinstance(error, AssetError):
+                body = {"error": error.code}
+                if error.code == "content_mismatch":
+                    body["message"] = CONTENT_MISMATCH_MESSAGE
+                return JSONResponse(body, status_code=error.status)
+            return JSONResponse({"error": code}, status_code=502)
+        finally:
+            if form is not None:
+                await form.close()
+        log.info("ceremony asset uploaded asset=%s ceremony=%s kind=%s size=%s by=%s", asset["id"], ceremony_id, asset["kind"], asset["size"], actor.id)
+        return JSONResponse(asset, status_code=201)
 
     @router.delete("/api/ceremonies/{ceremony_id}/assets/{asset_id}", status_code=204)
     def remove_upload(ceremony_id: str, asset_id: str, actor=require("manage_invitations")):

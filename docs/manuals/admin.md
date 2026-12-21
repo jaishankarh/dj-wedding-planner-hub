@@ -570,23 +570,23 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 
 **Who can do it:** anyone holding **Manage Invitations** (every Admin and the Super Admin) uploads. Inviters can see and copy; Coordinators see nothing.
 
-**Allowed files:** PDF, JPEG, PNG or WebP up to **15 MB** for a Card or an Image; MP4 up to **50 MB** for a Video. SVG, web pages and everything else are refused.
+**Allowed files:** PDF, JPEG, PNG or WebP for a Card or an Image, or a short MP4 for a Video, each **no bigger than 4 MB**. SVG, web pages and everything else are refused. **A longer video or a whole album doesn't go here**: put it online (a shared album or a video link) and add it as the Ceremony's **Photo Album** or **Live Stream** External Link, just below.
 
 **Steps**
 
 1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
 2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
-3. Tap **Upload**. A progress bar shows while it goes. When it finishes and the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
+3. Tap **Upload**. When the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
 4. To use it, tap **Copy address** on the asset and paste the address into a message.
 
 **Read this first: assets are public.** Anyone who has an asset's address can open the file, without signing in. The address is long and can't be guessed, but once it is in a message it can be forwarded. **Never upload anything that holds a Guest's personal details**, such as a guest list, an ID or a phone number. The screen reminds you.
 
 **If something goes wrong**
 
-- *"That kind of file can't be used here"* or *"That file is too big"*: the app refused it before uploading. Export the file as a PDF, JPEG, PNG, WebP (or an MP4 video) within the size limits.
-- *"The upload didn't finish. Check your connection…"*: the file didn't arrive. The unfinished upload is listed under the form as *Not finished*: tap **Remove**, then try again on a better connection.
-- *"Failed: the file's contents don't match its type, so it was removed"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again; tap **Remove** to clear the *Failed* row.
-- *"Failed: the file that arrived is not the size you chose"*: the upload was cut or changed on the way. Remove it and upload again.
+- *"That kind of file can't be used here"*: the app refused it before uploading. Export the file as a PDF, JPEG, PNG, WebP (or an MP4 video).
+- *"That file is over 4 MB…"*: nothing was sent. Make the file smaller (export the image at a lower quality, or the PDF at screen size). For a video or an album, add an **External Link** instead.
+- *"The upload didn't finish. Check your connection…"*: the file didn't arrive and nothing was kept. Try again on a better connection.
+- *"The file's contents don't match its type"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again.
 - A finished asset can't be removed with **Remove**: **Retire** it. If a card must disappear for good (wrong date, wrong names), ask the Super Admin to delete its file.
 - *"That file was deleted for good…"*: the Super Admin deleted that file. It can't be edited or restored; upload it again.
 - *"Only a finished asset that isn't retired can be Shared by default"*: restore it, or wait for its upload to finish.

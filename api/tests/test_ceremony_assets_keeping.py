@@ -10,8 +10,8 @@ import pytest
 
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
 from test_ceremony_assets import (  # noqa: F401
-    FORBIDDEN, HALDI, MEHENDI, MP4, MUHURTHAM, PNG, RECEPTION, admin, boss, confirm, coordinator, inviter, listing,
-    send_file, signed_in, start, stored, upload_ready,
+    FORBIDDEN, HALDI, MEHENDI, MP4, MUHURTHAM, PNG, RECEPTION, admin, boss, coordinator, inviter, listing,
+    signed_in, stored, unfinished, upload_ready,
 )
 from wedding_api import permissions
 from wedding_api.ceremony_assets import ready_assets
@@ -142,8 +142,8 @@ def test_changing_a_shared_assets_language_cannot_clash_and_moves_the_flag_with_
     assert flags == {kn: True, en: False}  # one per language: the mover gives up the flag
 
 
-def test_only_a_ready_unretired_asset_can_be_shared_by_default(admin):
-    pending = start(admin).json()["asset"]["id"]
+def test_only_a_ready_unretired_asset_can_be_shared_by_default(admin, dev_db):
+    pending = unfinished(dev_db)
     retired = card(admin)["id"]
     act(admin, retired, "retire")
 
@@ -198,9 +198,9 @@ def test_restoring_brings_it_back_into_the_read_interface(admin, dev_db):
     assert [a["id"] for a in _read(dev_db, admin, MEHENDI)] == [asset["id"]]
 
 
-def test_retire_and_restore_are_idempotent_and_an_unfinished_upload_cannot_be_retired(admin):
+def test_retire_and_restore_are_idempotent_and_an_unfinished_upload_cannot_be_retired(admin, dev_db):
     asset = card(admin)["id"]
-    pending = start(admin).json()["asset"]["id"]
+    pending = unfinished(dev_db)
 
     assert act(admin, asset, "restore").status_code == 200
     assert act(admin, asset, "retire").status_code == 200 and act(admin, asset, "retire").status_code == 200
@@ -244,8 +244,8 @@ def test_an_asset_can_be_deleted_while_retired_and_deleting_twice_is_harmless(bo
     assert act(boss, asset["id"], "delete-file").status_code == 200
 
 
-def test_an_unfinished_upload_has_no_file_to_delete_this_way(boss, admin):
-    pending = start(admin).json()["asset"]["id"]
+def test_an_unfinished_upload_has_no_file_to_delete_this_way(boss, admin, dev_db):
+    pending = unfinished(dev_db)
 
     assert act(boss, pending, "delete-file").status_code == 409
 
@@ -350,10 +350,8 @@ def test_the_read_interface_covers_several_ceremonies_and_never_returns_uploadin
     act(admin, retired, "retire")
     deleted = card(admin, label="deleted")["id"]
     act(boss, deleted, "delete-file")
-    start(admin)  # uploading
-    bad = start(admin, content_type="image/jpeg", size=5)
-    send_file(admin, bad, b"<html>", "image/jpeg")
-    confirm(admin, bad.json()["asset"]["id"])  # failed
+    unfinished(dev_db)  # uploading
+    unfinished(dev_db, status="failed")
 
     result = _read(dev_db, admin, MEHENDI, RECEPTION, HALDI)
 

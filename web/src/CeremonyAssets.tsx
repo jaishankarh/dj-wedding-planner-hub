@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
-import { uploadToStorage } from "./storageUpload";
+import { TOO_LARGE_TEXT, tooLarge } from "./uploads";
 import { useMyAccess } from "./useMyAccess";
 import { card, input, primary, secondary } from "./ui";
 
@@ -48,18 +48,17 @@ const KINDS: { key: Asset["kind"]; label: string }[] = [
 ];
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,video/mp4";
 const MB = 1024 * 1024;
-const CAPS: Record<string, number> = { "application/pdf": 15 * MB, "image/jpeg": 15 * MB, "image/png": 15 * MB, "image/webp": 15 * MB, "video/mp4": 50 * MB };
+const TYPES = new Set(ACCEPT.split(","));
 
 const PROBLEMS: Record<string, string> = {
   unknown_kind: "Choose Card, Image or Video.",
   type_not_allowed: "That kind of file can't be used here. Cards and Images are PDF, JPEG, PNG or WebP; Videos are MP4.",
-  too_large: "That file is too big. Cards and Images can be up to 15 MB; Videos up to 50 MB.",
+  file_too_large: TOO_LARGE_TEXT,
+  content_mismatch: "The file's contents don't match its type. Upload a real PDF, JPEG, PNG, WebP or MP4.",
   invalid_size: "That file is empty or its size could not be read.",
   invalid_label: "Give it a short label (up to 80 characters).",
   invalid_file_name: "That file's name could not be used.",
   not_found: "That Ceremony or asset isn't there any more. Reload the page.",
-  not_uploaded: "The file hasn't arrived yet. Wait a moment and try again, or remove it and upload again.",
-  already_failed: "That upload failed and can only be removed.",
   asset_is_ready: "A finished asset can't be removed here.",
   unknown_language: "Choose English, Kannada, Tamil, Hindi or any language.",
   invalid_request: "That change couldn't be understood. Try again.",
@@ -216,7 +215,7 @@ export function CeremonyAssets({ ceremonyId }: { ceremonyId: string }) {
   const [label, setLabel] = useState("");
   const [kind, setKind] = useState<Asset["kind"]>("card");
   const [language, setLanguage] = useState<Language | "">("");
-  const [progress, setProgress] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const base = `/ceremonies/${ceremonyId}/assets`;
 
@@ -249,26 +248,19 @@ export function CeremonyAssets({ ceremonyId }: { ceremonyId: string }) {
   async function upload(e: React.FormEvent) {
     e.preventDefault();
     if (!file) return setNotice({ kind: "alert", text: "Choose a file first." });
-    if (!(file.type in CAPS)) return setNotice({ kind: "alert", text: PROBLEMS.type_not_allowed });
-    if (file.size > CAPS[file.type]) return setNotice({ kind: "alert", text: PROBLEMS.too_large });
+    if (!TYPES.has(file.type)) return setNotice({ kind: "alert", text: PROBLEMS.type_not_allowed });
+    if (tooLarge(file)) return setNotice({ kind: "alert", text: TOO_LARGE_TEXT });
     setNotice(null);
-    setProgress(0);
+    setUploading(true);
     try {
-      const started = await apiFetch(base, {
-        method: "POST",
-        body: JSON.stringify({ kind, label, file_name: file.name, content_type: file.type, size: file.size, ...(language ? { language } : {}) }),
-      });
-      const begun = await started.json().catch(() => ({}));
-      if (!started.ok) return setNotice({ kind: "alert", text: problem(begun.error) });
-      const arrived = await uploadToStorage(begun.upload, file, setProgress);
-      if (!arrived) {
-        setNotice({ kind: "alert", text: "The upload didn't finish. Check your connection and try again; the unfinished upload is listed below, and you can remove it." });
-        return;
-      }
-      setProgress(100);
-      const confirmed = await apiFetch(`${base}/${begun.asset.id}/confirm`, { method: "POST", body: "{}" });
-      const result = await confirmed.json().catch(() => ({}));
-      if (confirmed.ok) {
+      const form = new FormData();
+      form.append("kind", kind);
+      form.append("label", label);
+      if (language) form.append("language", language);
+      form.append("file", file);
+      const sent = await apiFetch(base, { method: "POST", form });
+      const result = await sent.json().catch(() => ({}));
+      if (sent.ok) {
         setNotice({ kind: "status", text: "Uploaded. It is ready to use." });
         setFile(null);
         setLabel("");
@@ -277,7 +269,7 @@ export function CeremonyAssets({ ceremonyId }: { ceremonyId: string }) {
     } catch {
       setNotice({ kind: "alert", text: "The upload didn't finish. Check your connection and try again." });
     } finally {
-      setProgress(null);
+      setUploading(false);
       reload();
     }
   }
@@ -348,7 +340,7 @@ export function CeremonyAssets({ ceremonyId }: { ceremonyId: string }) {
             File
             <input ref={picker} type="file" accept={ACCEPT} onChange={choose} className="text-base" />
           </label>
-          <p className="text-sm text-stone-600">PDF, JPEG, PNG or WebP up to 15 MB; MP4 video up to 50 MB.</p>
+          <p className="text-sm text-stone-600">PDF, JPEG, PNG or WebP, or a short MP4, up to 4 MB. For a longer video or an album, add an External Link below instead.</p>
           <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
             Label
             <input className={input} value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder="Wedding card" />
@@ -369,13 +361,7 @@ export function CeremonyAssets({ ceremonyId }: { ceremonyId: string }) {
               {LANGUAGES.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
             </select>
           </label>
-          {progress !== null && (
-            <div className="flex flex-col gap-1">
-              <progress aria-label="Upload progress" value={progress} max={100} className="w-full" />
-              <p className="text-sm text-stone-600">Uploading… {progress}%</p>
-            </div>
-          )}
-          <button type="submit" disabled={progress !== null} className={primary}>Upload</button>
+          <button type="submit" disabled={uploading} className={primary}>{uploading ? "Uploading…" : "Upload"}</button>
         </form>
       )}
       {assets && assets.length === 0 && <p className="text-sm text-stone-500">No assets yet.</p>}

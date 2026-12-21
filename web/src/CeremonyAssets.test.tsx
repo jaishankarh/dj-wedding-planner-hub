@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { type Asset } from "./CeremonyAssets";
 import { sent } from "./test-calls";
+import { MAX_UPLOAD_BYTES } from "./uploads";
 
 type Route = { status?: number; body?: unknown };
 
@@ -22,28 +23,8 @@ function serve(routes: Record<string, Route | ((init?: RequestInit) => Route)>) 
   return calls;
 }
 
-/** The storage upload goes through XMLHttpRequest, not fetch: a stand-in that finishes with `status`. */
-function stubUpload(status: number) {
-  const posted: { url: string; data: FormData }[] = [];
-  class FakeRequest {
-    upload: { onprogress?: (e: unknown) => void } = {};
-    onload?: () => void;
-    onerror?: () => void;
-    status = 0;
-    url = "";
-    open(_method: string, url: string) {
-      this.url = url;
-    }
-    send(data: FormData) {
-      posted.push({ url: this.url, data });
-      this.upload.onprogress?.({ lengthComputable: true, loaded: 5, total: 10 });
-      this.status = status;
-      setTimeout(() => this.onload?.(), 0);
-    }
-  }
-  vi.stubGlobal("XMLHttpRequest", FakeRequest);
-  return posted;
-}
+/** The text of an upload request's multipart body (the form fields and the file's bytes as text). */
+const bodyText = (init?: RequestInit) => new TextDecoder().decode(init?.body as ArrayBuffer);
 
 const config = { "/config.json": { body: { environment: "dev", release: "x", apiBase: "/api" } } };
 const access = (role: string, permissions: string[]) => ({ "/api/my-access": { body: { role, role_label: role, permissions, held: [] } } });
@@ -85,18 +66,14 @@ describe("Assets & links on the Ceremony screen", () => {
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });
 
-  it("uploads: starts, sends the file straight to the storage form, confirms and shows the new asset", async () => {
-    const posted = stubUpload(204);
+  it("uploads in one request to the API, then lists the new asset", async () => {
     let listed: Asset[] = [];
     const calls = serve({
       ...admin,
-      "/api/ceremonies/c2/assets": (init) =>
-        init?.method === "POST"
-          ? { status: 201, body: { asset: asset({ id: "n1", status: "uploading", address: null }), upload: { url: "/api/dev/uploads/public", fields: { key: "ceremony-assets/k/card.png" }, expires_at: 1 } } }
-          : { body: { assets: listed } },
-      "/api/ceremonies/c2/assets/n1/confirm": () => {
+      "/api/ceremonies/c2/assets": (init) => {
+        if (init?.method !== "POST") return { body: { assets: listed } };
         listed = [asset({ id: "n1" })];
-        return { body: listed[0] };
+        return { status: 201, body: listed[0] };
       },
     });
     render(<App />);
@@ -107,33 +84,24 @@ describe("Assets & links on the Ceremony screen", () => {
     expect(screen.getByLabelText("Label")).toHaveValue("Wedding card");
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
 
-    const start = await sent(calls, (c) => c.path === "/api/ceremonies/c2/assets" && c.init?.method === "POST");
-    expect(JSON.parse(String(start.init?.body))).toEqual({ kind: "card", label: "Wedding card", file_name: "Wedding card.png", content_type: "image/png", size: 2048 });
-    await sent(calls, (c) => c.path.endsWith("/n1/confirm"));
-    expect(posted[0].url).toBe("/api/dev/uploads/public");
-    expect([...posted[0].data.keys()]).toEqual(["key", "file"]); // the file is the last field
+    const post = await sent(calls, (c) => c.path === "/api/ceremonies/c2/assets" && c.init?.method === "POST");
+    const text = bodyText(post.init);
+    expect(text).toContain('name="kind"');
+    expect(text).toContain("card");
+    expect(text).toContain('filename="Wedding card.png"');
+    expect(new Headers(post.init?.headers).get("content-type")).toMatch(/^multipart\/form-data/);
+    expect(calls.every((c) => c.path.startsWith("/api/") || c.path === "/config.json")).toBe(true); // the API origin only
     expect(await screen.findByRole("status")).toHaveTextContent("Uploaded");
     expect(await screen.findByAltText("Preview of Wedding card")).toBeInTheDocument();
   });
 
-  it("shows why a file was refused after it uploaded, lists it as failed and lets staff remove it", async () => {
-    stubUpload(204);
-    const failed = asset({ id: "f1", status: "failed", address: null, failure: { code: "content_mismatch", message: "The file's contents don't match its type, so it was removed." } });
-    let listed: Asset[] = [];
+  it("shows why the API refused a file whose contents don't match, and keeps nothing", async () => {
     const calls = serve({
       ...admin,
       "/api/ceremonies/c2/assets": (init) =>
         init?.method === "POST"
-          ? { status: 201, body: { asset: failed, upload: { url: "/u", fields: { key: "k" }, expires_at: 1 } } }
-          : { body: { assets: listed } },
-      "/api/ceremonies/c2/assets/f1/confirm": () => {
-        listed = [failed];
-        return { status: 422, body: { error: "upload_failed", reason: "content_mismatch", message: failed.failure!.message, asset: failed } };
-      },
-      "/api/ceremonies/c2/assets/f1": () => {
-        listed = [];
-        return { status: 204 };
-      },
+          ? { status: 422, body: { error: "content_mismatch", message: "The file's contents don't match its type." } }
+          : { body: { assets: [] } },
     });
     render(<App />);
     await screen.findByText("No assets yet.");
@@ -141,12 +109,38 @@ describe("Assets & links on the Ceremony screen", () => {
     await userEvent.upload(screen.getByLabelText("File"), new File(["x"], "evil.png", { type: "image/png" }));
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
 
-    const alerts = await screen.findAllByRole("alert");
-    expect(alerts.map((a) => a.textContent).join(" ")).toContain("contents don't match its type");
-    expect(await screen.findByTestId("asset")).toHaveTextContent("Failed:");
-    await userEvent.click(screen.getByRole("button", { name: "Remove Wedding card" }));
-    await sent(calls, (c) => c.init?.method === "DELETE");
-    expect(await screen.findByText("No assets yet.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("contents don't match its type");
+    expect(screen.queryByTestId("asset")).toBeNull();
+    expect(calls.filter((c) => c.init?.method === "POST")).toHaveLength(1);
+  });
+
+  it("refuses a file over 4 MB before sending anything and points to External Links", async () => {
+    const calls = serve({ ...admin, "/api/ceremonies/c2/assets": { body: { assets: [] } } });
+    render(<App />);
+    await screen.findByText("No assets yet.");
+
+    await userEvent.upload(screen.getByLabelText("File"), new File([new Uint8Array(MAX_UPLOAD_BYTES + 1)], "clip.mp4", { type: "video/mp4" }));
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("over 4 MB");
+    expect(alert).toHaveTextContent("External Link");
+    expect(alert).not.toHaveTextContent("clip.mp4");
+    expect(calls.some((c) => c.init?.method === "POST")).toBe(false);
+  });
+
+  it("shows the same plain message when the API answers 413", async () => {
+    serve({
+      ...admin,
+      "/api/ceremonies/c2/assets": (init) => (init?.method === "POST" ? { status: 413, body: { error: "file_too_large" } } : { body: { assets: [] } }),
+    });
+    render(<App />);
+    await screen.findByText("No assets yet.");
+
+    await userEvent.upload(screen.getByLabelText("File"), new File([new Uint8Array(10)], "a.png", { type: "image/png" }));
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("External Link");
   });
 
   it("refuses an SVG before it uploads, without calling the API", async () => {
@@ -204,13 +198,10 @@ describe("Assets & links on the Ceremony screen", () => {
     expect(JSON.parse(String(call.init?.body))).toEqual({ label: "Card, Kannada", kind: "image", language: "kn" });
   });
 
-  it("starts an upload with the chosen language", async () => {
-    stubUpload(204);
+  it("uploads with the chosen language", async () => {
     const calls = serve({
       ...admin,
-      "/api/ceremonies/c2/assets": (init) =>
-        init?.method === "POST" ? { status: 201, body: { asset: asset({ id: "n1" }), upload: { url: "/u", fields: { key: "k" }, expires_at: 1 } } } : { body: { assets: [] } },
-      "/api/ceremonies/c2/assets/n1/confirm": { body: asset({ id: "n1" }) },
+      "/api/ceremonies/c2/assets": (init) => (init?.method === "POST" ? { status: 201, body: asset({ id: "n1" }) } : { body: { assets: [] } }),
     });
     render(<App />);
     await screen.findByText("No assets yet.");
@@ -219,8 +210,8 @@ describe("Assets & links on the Ceremony screen", () => {
     await userEvent.selectOptions(screen.getAllByLabelText("Language")[0], "ta");
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
 
-    const start = await sent(calls, (c) => c.path === "/api/ceremonies/c2/assets" && c.init?.method === "POST");
-    expect(JSON.parse(String(start.init?.body)).language).toBe("ta");
+    const post = await sent(calls, (c) => c.path === "/api/ceremonies/c2/assets" && c.init?.method === "POST");
+    expect(bodyText(post.init)).toMatch(/name="language"\s+ta/);
   });
 
   it("moves an asset up with one PUT of the new order", async () => {

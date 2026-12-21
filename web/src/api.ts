@@ -15,14 +15,42 @@ export function signInPathFor(here: string): string {
 }
 
 /** Options for an API call. Bodies are text (JSON), so the wrapper can hash them. */
-export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string; headers?: Record<string, string> };
+export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string; form?: FormData; headers?: Record<string, string> };
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const OWN_HEADERS = new Set(["x-amz-content-sha256", "x-request-id"]);
 
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+async function sha256Hex(data: string | ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A form as multipart/form-data bytes (we choose the boundary, so the body can be hashed exactly as sent). */
+async function encodeMultipart(form: FormData): Promise<{ contentType: string; bytes: ArrayBuffer }> {
+  const boundary = `----wedding${newRequestId().replace(/-/g, "")}`;
+  const text = new TextEncoder();
+  const parts: BlobPart[] = [];
+  const quoted = (value: string) => value.replace(/[\r\n"]/g, "_");
+  for (const [name, value] of form.entries()) {
+    if (typeof value === "string") {
+      parts.push(text.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${quoted(name)}"\r\n\r\n${value}\r\n`));
+    } else {
+      parts.push(
+        text.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${quoted(name)}"; filename="${quoted(value.name)}"\r\nContent-Type: ${value.type || "application/octet-stream"}\r\n\r\n`),
+        value,
+        text.encode("\r\n"),
+      );
+    }
+  }
+  parts.push(text.encode(`--${boundary}--\r\n`));
+  const blob = new Blob(parts);
+  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
+  return { contentType: `multipart/form-data; boundary=${boundary}`, bytes };
 }
 
 let lastId: string | null = null;
@@ -59,15 +87,21 @@ export function newRequestId(): string {
 async function send(path: string, init: ApiInit, reportFor?: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {};
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  let body: string | ArrayBuffer | undefined = init.body;
+  if (init.form) {
+    // A file upload (ADR-033): encode the form to bytes first, so the hash CloudFront needs is of the exact bytes sent.
+    const encoded = await encodeMultipart(init.form);
+    headers["Content-Type"] = encoded.contentType;
+    body = encoded.bytes;
+  } else if (init.body !== undefined) headers["Content-Type"] = "application/json";
   // The caller's headers, except a hash or request ID of its own (in any letter case).
   for (const [name, value] of Object.entries(init.headers ?? {})) {
     if (!OWN_HEADERS.has(name.toLowerCase())) headers[name] = value;
   }
-  if (WRITES.has(method)) headers["x-amz-content-sha256"] = await sha256Hex(init.body ?? "");
+  if (WRITES.has(method)) headers["x-amz-content-sha256"] = await sha256Hex(body ?? "");
   if (reportFor) headers["X-Request-ID"] = reportFor;
   else headers["X-Request-ID"] = lastId = newRequestId();
-  return fetch(`/api${path}`, { ...init, method, credentials: "same-origin", headers });
+  return fetch(`/api${path}`, { ...init, form: undefined, body, method, credentials: "same-origin", headers } as RequestInit);
 }
 
 /** A call to the API; a 401 sends the person to sign in and brings them back here afterwards. */
