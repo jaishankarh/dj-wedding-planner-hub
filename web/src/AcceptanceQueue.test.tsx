@@ -25,7 +25,8 @@ const detail = {
   id: "h1", name: "Iyer family", status: "proposed", default_side: "groom", preferred_language: "kn", preferred_channel: "whatsapp",
   contacts: [{ id: "c", kind: "phone", value: "+919845012345", added_by: { name: "Nikhil Fakename" } }],
   guests: [{ id: "g", name: "Ramesh Iyer", side: "groom", added_by: { name: "Nikhil Fakename" } }],
-  proposers: [{ id: "u1", name: "Nikhil Fakename", note: "College friend's family", proposed_at: "2027-01-04T09:00:00Z" }],
+  proposers: [{ id: "u1", name: "Nikhil Fakename", note: "College friend's family", proposed_at: "2027-01-04T09:00:00Z", may_accept_for: true }],
+  flags: { several_matches: false, shares_accepted_household: false }, shares_with_accepted: [],
   earlier_rejections: [{ at: "2026-12-01T09:00:00Z", note: "Too many", by: { name: "Arvind Seedwell" } }],
   history: [{ event: "proposed", at: "2027-01-04T09:00:00Z", note: null, actor: { name: "Nikhil Fakename" } }],
 };
@@ -73,5 +74,45 @@ describe("Acceptance Queue", () => {
 
     const call = await sent(calls, (c) => c.path === "/api/acceptance-queue/h1/reject");
     expect(JSON.parse(String(call.init?.body))).toEqual({ note: "Second list" });
+  });
+
+  it("shows a merged proposal's proposers, who added what, and splits a chosen proposer out", async () => {
+    window.history.replaceState(null, "", "/acceptance-queue/h1");
+    const merged = {
+      ...detail,
+      proposers: [
+        { id: "u1", name: "Nikhil Fakename", note: "First", proposed_at: "2027-01-04T09:00:00Z", may_accept_for: true },
+        { id: "u2", name: "Shruti Pretendia", note: "Second", proposed_at: "2027-01-05T09:00:00Z", may_accept_for: true },
+        { id: "u3", name: "Someone Else", note: "Third", proposed_at: "2027-01-06T09:00:00Z", may_accept_for: false },
+      ],
+      guests: [{ id: "g", name: "Ramesh Iyer", side: "groom", added_by: { name: "Shruti Pretendia" } }],
+    };
+    const calls = serve({
+      "/api/acceptance-queue/h1": { body: merged }, "/api/acceptance-queue/h1/split": { status: 201, body: { id: "h2" } },
+      "/api/acceptance-queue/h2": { body: { ...detail, id: "h2" } },
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/added by Shruti Pretendia/)).toBeInTheDocument();
+    expect(screen.getAllByTestId("proposer")).toHaveLength(3);
+    expect(screen.queryByLabelText("Move Someone Else")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Move Shruti Pretendia"));
+    await userEvent.click(screen.getByRole("button", { name: "Split" }));
+
+    const call = await sent(calls, (c) => c.path === "/api/acceptance-queue/h1/split");
+    expect(JSON.parse(String(call.init?.body))).toEqual({ proposer_ids: ["u2"] });
+  });
+
+  it("flags a Contact shared with an accepted Household and joins the proposer to it", async () => {
+    window.history.replaceState(null, "", "/acceptance-queue/h1");
+    const flagged = { ...detail, flags: { several_matches: false, shares_accepted_household: true }, shares_with_accepted: [{ id: "a1", name: "Testwani family" }] };
+    const calls = serve({ "/api/acceptance-queue/h1": { body: flagged }, "/api/acceptance-queue/h1/join": { body: { id: "h1", status: "joined" } }, "/api/acceptance-queue": { body: { queue: [] } } });
+    render(<App />);
+
+    expect(await screen.findByLabelText("Flags")).toHaveTextContent("Shares a Contact with an accepted Household: Testwani family");
+    await userEvent.click(screen.getByRole("button", { name: "Join to Testwani family" }));
+
+    const call = await sent(calls, (c) => c.path === "/api/acceptance-queue/h1/join");
+    expect(JSON.parse(String(call.init?.body))).toEqual({ household_id: "a1" });
   });
 });

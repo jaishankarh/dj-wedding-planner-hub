@@ -9,8 +9,8 @@
 
 Household reach (Spec 2.2, #126): a Permission registered `household_scoped` holds only for the
 Households within the person's reach. Reach is every accepted Household for a holder of Reach every
-Household; anyone else reaches their **Circle**: the accepted Households whose Proposer they are
-(Circle entries join it in #131). Proposed, Rejected and Withdrawn Households are in nobody's reach.
+Household; anyone else reaches their **Circle**: the accepted Households whose Proposer they are,
+plus their live Circle entries (an Own Household, or one an Admin added: `circle_entries`, #131). Proposed, Rejected and Withdrawn Households are in nobody's reach.
 `reach()` answers with a `Reach`, whose `clause(alias)` is a WHERE fragment and its parameters for
 the caller to put in its own query: never a list the handler filters afterwards.
 
@@ -76,20 +76,33 @@ class Reach:
 
 def circle_sql(alias: str = "h") -> str:
     """The Circle of the User `:reach_user`, as a condition on the Household `alias` (accepted under
-    them). The one definition: #131 adds live Circle entries here."""
-    return f"{alias}.proposer_id = :reach_user"
+    them, or a live Circle entry: Own Household or added by an Admin, #131). The one definition."""
+    return f"({alias}.proposer_id = :reach_user OR {_entry_sql(alias)})"
 
 
-# Why a Household is in a Circle: the codes My Circle shows (#130). #131 adds "own_household" and
-# "added_by_admin" here and in `circle_reasons_sql`, next to the condition they extend.
-CIRCLE_REASONS = ("accepted_under_you",)
+def _entry_sql(alias: str, kind: str | None = None) -> str:
+    """EXISTS a live Circle entry of `:reach_user` for the Household `alias` (of `kind`, if given)."""
+    only = f" AND ce.kind = '{kind}'" if kind else ""
+    return (
+        f"EXISTS (SELECT 1 FROM circle_entries ce WHERE ce.household_id = {alias}.id"
+        f" AND ce.inviter_id = :reach_user AND ce.removed_at IS NULL{only})"
+    )
+
+
+# Why a Household is in a Circle: the codes My Circle shows (#130, #131), one per way into `circle_sql`.
+CIRCLE_REASONS = ("accepted_under_you", "own_household", "added_by_admin")
 EVERY_REASON = "every_household"  # a holder of Reach every Household: not a Circle entry, the whole list
 
 
 def circle_reasons_sql(alias: str = "h") -> str:
     """A `text[]` of the reasons the Household `alias` is in the Circle of `:reach_user` (one per
-    Circle entry kind in `circle_sql`; empty when it is not in it)."""
-    return f"array_remove(ARRAY[CASE WHEN {alias}.proposer_id = :reach_user THEN 'accepted_under_you' END], NULL)"
+    way in `circle_sql`; empty when it is not in it)."""
+    return (
+        "array_remove(ARRAY["
+        f"CASE WHEN {alias}.proposer_id = :reach_user THEN 'accepted_under_you' END, "
+        f"CASE WHEN {_entry_sql(alias, 'own')} THEN 'own_household' END, "
+        f"CASE WHEN {_entry_sql(alias, 'added')} THEN 'added_by_admin' END], NULL)"
+    )
 
 
 def _proposers_sql(users: str = "pu") -> str:
@@ -107,7 +120,7 @@ class ProposerReach:
         if self.user is None:
             return "FALSE", {}
         return (
-            f"EXISTS (SELECT 1 FROM proposals rp WHERE rp.household_id = {alias}.id AND rp.proposer_id = :proposer_user)",
+            f"EXISTS (SELECT 1 FROM proposals rp WHERE rp.household_id = {alias}.id AND rp.proposer_id = :proposer_user AND rp.how <> 'joined')",
             {"proposer_user": self.user},
         )
 
@@ -130,7 +143,7 @@ class AcceptReach:
         if self.nothing:
             return "FALSE", {}
         proposed = "TRUE" if decided else f"{alias}.planning_status = 'proposed'"
-        live = "" if decided else " AND ap.withdrawn_at IS NULL"
+        live = " AND ap.how <> 'joined'" + ("" if decided else " AND ap.withdrawn_at IS NULL")
         if self.every:
             return f"({proposed} AND EXISTS (SELECT 1 FROM proposals ap WHERE ap.household_id = {alias}.id{live}))", {}
         return (

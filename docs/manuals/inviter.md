@@ -130,6 +130,8 @@ The Households list is for Admins and the Super Admin. You put families forward 
 3. Choose the Default Side, Preferred Language and Preferred Channel, list the Guests you know of (one name per line) and add a short note for your Admin ("my college friend's family, they live in Pune", at most 500 characters).
 4. Tap **Propose Household**.
 
+**When a family is already proposed:** if the phone number or email address you typed is already on a proposal someone else made, your proposal is **merged** into theirs automatically (names and postal addresses never match). It counts against your Quota as well as theirs until your Admin accepts it; then it counts only against the person it was accepted under. In **My proposals** it shows "Merged: also proposed by …" and, when you open it, you see the other proposers' names, but only the phones, emails and Guests *you* added (a number you both typed shows for both of you). Your Admin sees everyone's. Proposing a family you already proposed yourself is refused ("already proposed"). If the number belongs to a family that is already **accepted**, your proposal is not merged: your Admin decides whether to join you to that Household or accept yours as a separate one. If joined, My proposals shows only **Accepted** and nothing counts against your Quota; you are not told which Household it was.
+
 **If it goes wrong:** "A Contact is needed" means no phone or email was typed; "can take at most N Guests" is the Household Size Cap, so split the family or list fewer names; ages need Enter RSVPs, so leave them out.
 
 ## My proposals
@@ -154,14 +156,14 @@ The Households list is for Admins and the Super Admin. You put families forward 
 **If it goes wrong:** over your Quota, withdraw a proposal you no longer need (it frees its place at once) or ask the Super Admin to raise your Quota. If the Super Admin lowers your Quota below what you've already used, your Households stay and only new proposals are blocked.
 ## My Circle
 
-**What it's for:** to see the Households you can help, and why each is in your Circle. For now that is every Household an Admin accepted under you (**Accepted under you**); later updates add your own Household and Households an Admin adds for you.
+**What it's for:** to see the Households you can help, and why each is in your Circle. A Household is there for one or more reasons: **Accepted under you** (an Admin accepted your proposal, or made you its Proposer), **Your own Household** (an Admin marked it as your own family, even though someone else proposed it) or **Added by an Admin** (an Admin put it in your Circle, for example a nephew you want to send to).
 
 **Who can do it:** you, with **Fix Contacts** (an Inviter has it by default). Open it from **My Circle** on Home.
 
 **Steps**
 1. Tap **My Circle** on Home. Each Household shows its Side, how many Guests, and the reason it is there.
 2. Tap one to open it. You see its name, Preferred Channel and Language, the Guests' names and Sides, and its Contacts. You never see bookings, costs, ID Proofs, ages, diet or staff notes.
-3. A Household accepted a moment ago appears the next time you open My Circle.
+3. A Household accepted, added or marked as your own a moment ago appears the next time you open My Circle. If an Admin removes one, or hands its Proposer role to someone else, it disappears just as quickly.
 
 **If it goes wrong:** *"That Household isn't in your Circle"*: it isn't accepted under you (a proposal still waiting is not in your Circle yet), or the link is wrong. *"You don't have permission to do this"*: your access changed; tap **See what you can do** on Home.
 

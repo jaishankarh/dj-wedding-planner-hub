@@ -5,12 +5,15 @@ import { AddPerson, PersonActions, type Person } from "./PeopleManage";
 import { ROLE_LABELS } from "./roles";
 import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
+import { CirclesPanel, useCirclePeople } from "./CirclesAdmin";
 
-// People (Super Admin): who is on the staff; add, change and deactivate people (PeopleManage.tsx).
+// People: the Super Admin sees who is on the staff and adds, changes and deactivates people (PeopleManage.tsx);
+// Admins and the Super Admin (Manage Circles) also get the Inviters' Circles panel (CirclesAdmin.tsx, #131).
 
 export function People() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [refused, setRefused] = useState(false);
+  const circles = useCirclePeople();
 
   async function load(live: () => boolean = () => true) {
     const response = await apiFetch("/people");
@@ -34,13 +37,14 @@ export function People() {
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">People</h1>
       </header>
 
-      {refused ? (
+      {refused && circles === false ? (
         <NoPermission />
       ) : (
         <>
-          <AddPerson people={people ?? []} onAdded={() => load()} />
+          {!refused && <AddPerson people={people ?? []} onAdded={() => load()} />}
+          {circles && <CirclesPanel people={circles} />}
 
-          <ul aria-label="Staff" className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
+          {!refused && <ul aria-label="Staff" className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
             {(people ?? []).map((p) => (
               <li key={p.id} data-testid="person" className="px-4 py-3">
                 <p className="flex items-center justify-between gap-3 text-base font-medium text-stone-900">
@@ -55,9 +59,9 @@ export function People() {
                 <PersonActions key={`${p.id}-${p.role}-${p.active}-${p.reports_to}`} person={p} people={people ?? []} onChanged={() => load()} />
               </li>
             ))}
-          </ul>
+          </ul>}
 
-          <AccessPanel />
+          {!refused && <AccessPanel />}
         </>
       )}
     </main>
