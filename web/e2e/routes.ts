@@ -38,6 +38,9 @@ export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 // The seeded Proposed Household waiting in `admin-1`'s Acceptance Queue (Spec 2.2, #127).
 export const PROPOSED_SEED_HOUSEHOLD_ID = "a746a524-7e06-58b3-b7a0-e43e169bd720";
 
+// The seeded merged Proposed Household: proposed by `inviter-1` and `inviter-3`, so in both Admins' queues (#129).
+export const MERGED_SEED_HOUSEHOLD_ID = "0f77870d-7a9d-5278-9996-223190148403";
+
 export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
@@ -61,10 +64,17 @@ export const routes: Record<string, Route> = {
   "my-circle": { path: "/circle", signedIn: true, as: "inviter-1" },
   "circle-household": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
+  // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
+  "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
+  "my-circle-reasons": { path: "/circle", signedIn: true, as: "inviter-3" },
+  "household-change-proposer": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Change Proposer"] },
   "household-contact-corrections": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-queue": { path: "/acceptance-queue", signedIn: true, as: "admin-1" },
   "acceptance-detail": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-reject": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Reject"] },
+  "acceptance-merged": { path: `/acceptance-queue/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "my-proposals-merged": { path: "/proposals", signedIn: true, as: "inviter-3" },
+  "proposal-merged": { path: `/proposals/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
   households: { path: "/households", signedIn: true },
   "household-add": { path: "/households", signedIn: true, click: ["Add a Household"] },
   // The Known Seed Guest's Household (seed_data: uuid5 of "household:household-001"; ids never change).

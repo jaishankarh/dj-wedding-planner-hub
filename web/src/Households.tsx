@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
+import { ChangeProposer } from "./CirclesAdmin";
 import { ContactCorrections } from "./ContactCorrections";
 import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
@@ -586,6 +587,11 @@ export function HouseholdDetail({ id }: { id: string }) {
                 </Detail>
               </dl>
               <button type="button" onClick={() => setEditing(true)} className={secondary}>Edit Household</button>
+              <ChangeProposer
+                householdId={household.id}
+                currentId={household.proposer?.id}
+                onChanged={(name, id) => setHousehold({ ...household, proposer: { id, name } })}
+              />
             </section>
           )}
 

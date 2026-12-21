@@ -2,7 +2,7 @@
 
 **What it does:** decides which Households each staff person can see and act on (**Reach**), and how a Household gets onto the guest list: put forward as a **Proposed Household**, counted against the proposer's **Invitation Quota**, accepted or rejected in an **Acceptance Queue**, and then part of its **Proposer**'s **Circle**. Spec 2.2 ([#14](https://github.com/jaishankarh/dj-wedding-planner-hub/issues/14)). Decisions: [ADR-009](../../adr/009-planning-proposals-and-quotas.md) (Quotas and Acceptance), [ADR-006](../../adr/006-guest-list-bulk-import.md) (no way round Acceptance, Bulk Import included), [ADR-001](../../adr/001-backend-and-rbac.md) and [ADR-022](../../adr/022-assistance-requests-approval-and-super-admin-override.md) (access by Permission, never by Role name), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md) (the one staff access check).
 
-Tickets: #126 Household reach in the one staff access check (this page's first section); #127 propose and the Acceptance Queue; #128 Invitation Quotas; #129 merging, splitting and joining; #130 the Inviter's Circle and Contact correction; #131 Admins manage Circles and Proposers. Each adds a section below.
+Tickets: #126 Household reach in the one staff access check (this page's first section); #127 propose and the Acceptance Queue; #128 Invitation Quotas; #129 merging, splitting and joining; #130 the Inviter's Circle and Contact correction; #131 Admins manage Circles and Proposers (last section). Each adds a section below.
 
 ## Household reach (#126)
 
@@ -31,7 +31,7 @@ Existing rows are backfilled as proposed and accepted by their creator (`created
 **Reach** for a Household-scoped Permission:
 
 - a holder of **Reach every Household** (`reach_every_household`, new: Admin Role default, granted only by the Super Admin) reaches every accepted Household;
-- anyone else reaches their **Circle**: accepted Households whose `proposer_id` is them. `circle_sql()` is the one definition; #131 adds live Circle entries (Own Household, added by an Admin) to it;
+- anyone else reaches their **Circle**: accepted Households whose `proposer_id` is them. `circle_sql()` is the one definition: accepted under them, or a live `circle_entries` row (Own Household, added by an Admin, #131);
 - Proposed, Rejected and Withdrawn Households are in nobody's reach.
 
 Everything is read from the database on every call: a grant, a revocation, a deactivation, an Acceptance or a Proposer change applies on the next request. Decided by Permission, never by Role name; the Super Admin holds every Permission, so reaches every accepted Household.
@@ -140,7 +140,6 @@ Spec 2.1's `households.create` (an Admin's Add a Household) also writes a `direc
 
 ### Known issues
 
-- A merged proposal (two proposers) can't be created yet: #129 adds merge on propose; the data model and views already carry several proposers.
 - The acceptor's screen can't edit before deciding yet (the API can).
 
 ## Invitation Quotas (#128)
@@ -186,7 +185,7 @@ No migration: the Quota is Spec 1.2's setting (`planning_settings.effective_quot
 
 `Circle` lists and opens Households within a `Reach` and corrects their Contacts. Every query joins `Reach.clause()`; nothing is filtered afterwards, so **the list equals what can be opened** (a removed Household is in neither). The Circle Household view is an explicit allow-list: `id`, `name`, `default_side`, `preferred_language`, `preferred_channel`, `reasons`, `guests` (`id`, `name`, `side`), `contacts`. No bookings, costs, ID Proofs, ages, diet, access needs or staff notes. Later specs (Dispatch status, RSVP status, Ceremony Updates) add their columns to `_LIST` and `view()` there, behind the same reach.
 
-**Reasons** (`access.py`): `Reach.reasons(alias)` gives a `text[]` per Household: `accepted_under_you` from `circle_reasons_sql` (next to `circle_sql`; #131 adds `own_household` and `added_by_admin` to both), or `every_household` for a holder of Reach every Household. The web maps codes to words (`REASON_LABELS`).
+**Reasons** (`access.py`): `Reach.reasons(alias)` gives a `text[]` per Household: `accepted_under_you`, `own_household` and `added_by_admin` from `circle_reasons_sql` (next to `circle_sql`), or `every_household` for a holder of Reach every Household. The web maps codes to words (`REASON_LABELS`).
 
 ### Contact correction
 
@@ -218,3 +217,79 @@ All use `require_household`: outside reach, a Proposed Household and a missing i
 
 - The record shows an Inviter's corrections only; an Admin's own Contact edit is in the Household history.
 - Two proposers on one Household (merge, #129) is simulated in tests by inserting the second `proposals` row.
+
+
+## Merge, split and join (#129)
+
+Migration: none (the `0018` tables already carry `how` merged/joined, the per-proposer `added_by_proposer` columns and the planning events).
+
+### Rules
+
+- **Merge** (`Planning.propose_detailed`, inside the same transaction and after the Quota check, which applies to the merging proposer): the normalised phone/email values of the new Contacts are matched (`_live_matches`) against live Contacts of `proposed` Households that still have a live proposer. Match → the proposer gets a `proposals` row `how='merged'` on the **oldest** match (a withdrawn row of theirs is revived) with their note, unmatched Contacts and Guests (a name equal ignoring case isn't added twice; Size Cap applies), and a `merged` history row. Several matches: the history note is `SEVERAL_NOTE`, which is the "several matches" flag (`flags.several_matches`). Names and postal addresses are never matched. A proposer already live on a match gets `409 already_proposed`.
+- **A matched Contact is shared, not copied:** the Contact stays one link added by the first proposer; the merger is recorded in `household_history` (`action='contact_shared'`, `actor_id`=merger). Proposers see Contacts where `added_by_proposer` is them *or* they appear in a `contact_shared` row; the acceptor sees `added_by` and `also_given_by`.
+- **Per-proposer views:** `view_own` returns `merged`, `proposers: [{id, name, you}]` (names only, never notes) and only their own Contacts and Guests; My proposals adds `merged` and `other_proposers` (names). The acceptor's `detail` adds `flags`, `shares_with_accepted` and per-proposer `may_accept_for` (the "Accept under" choices). Queue items carry `flags`. Reach is unchanged: a merged Household is in every relevant Admin's queue, and Accept checks the chosen Proposer against the acceptor.
+- **Split** (`POST /api/acceptance-queue/{id}/split {proposer_ids}`, `201 {id}`): the chosen proposers must be live and ones the acceptor may accept for (`422 proposer_ids: not_a_proposer`), and not all of them (`all_proposers`). A new `proposed` Household is created from the old one's fields; their proposals, Contact links and Guests move (by `added_by_proposer`); `_share_after_split` keeps a shared Contact on every side that still has a party to it. `split` history on both.
+- **Join** (`POST /api/acceptance-queue/{id}/join {household_id}`): the target must be one of the accepted Households sharing a phone/email (`flags.shares_accepted_household`, `shares_with_accepted`, acceptor only); every live proposer must be one the acceptor may accept for (else `409 split_first`). Each is recorded on the accepted Household as a `proposals` row `how='joined'`; the Proposed Household is closed as `withdrawn` **leaving its proposers' rows live**, which is how a join reads: `_status` shows the proposer only "Accepted" with their own household name. `joined` history on both. Quota counts only live proposals on `proposed` Households and accepted Households' Proposers, so a joined proposer counts nothing. `proposer_reach` and `accept_reach` ignore `joined` rows, so the proposer can never open the accepted Household and an Admin can't reach it through the queue. "Accept as separate" is the ordinary Accept.
+- The "never merged with an accepted Household" case also shows when a proposal merges into a Proposed one: the flag is computed live from the Household's Contacts.
+
+Routes are in `PROPOSAL_CATALOGUE` (`needs="merged"` / `"flagged"` set up the probe). Logs: `household merged`, `household split` (`household`, `new_household`, `by`), `household joined` (`household`, `joined_to`, `by`): ids only.
+
+### Seed
+
+`p-rao` ("Rao family"): proposed by `inviter-1`, merged by `inviter-3` (an email and a Guest), so it is in both Admins' queues.
+
+### Tests
+
+`api/tests/test_merge_split_join.py` (merge on phone/email in any format, never names or postal addresses, Guests, Quota counting for each proposer until accepted then only the Proposer, several matches, visibility, queues of both Admins, split, join, access and logs); `PROPOSAL_CATALOGUE` entries; web: `AcceptanceQueue.test.tsx`, `Proposals.test.tsx`.
+
+### Known issues
+
+- A Contact one proposer shares with another is shown as theirs, but removing it is only for whoever added it.
+- Join needs all of a Household's proposers to be ones you may accept for; otherwise split first.
+- There is no seeded Proposed Household flagged against an accepted one; to try Join on staging, propose a phone from an accepted seed Household (e.g. the Known Seed Guest's) as another Inviter.
+
+## Admins manage Circles and Proposers (#131)
+
+### Data (migration `0023`, phase `expand`, no downgrade)
+
+- `circle_entries`: `inviter_id`, `household_id`, `kind` (`own` | `added`), `added_by`, `added_at`, `removed_at`, `removed_by` (both set together or neither). **Ended, never deleted.** Partial unique indexes: one live `own` per Inviter (`circle_entries_one_own`) and one live entry per Inviter and Household (`circle_entries_one_live`).
+- `planning_history.event` gains `circle_added`, `circle_removed`, `own_household_marked` (the CHECK is widened; Change Proposer uses the existing `proposer_changed`, `proposers` = [old, new]). For the circle events `proposers` holds the Inviter.
+
+### Rules (`circles.py`)
+
+- **Manage Circles** (`manage_circles`, Admin default, Super Admin holds every Permission) is **not** Household-scoped: an Admin may put any accepted Household in any Circle. So its routes use plain `require` and need no `STAFF_CATALOGUE` entry; `test_circle_admin.py` has the per-route cross-person checks (Inviter and Coordinator `403`, signed out `401`).
+- The Circle now has three ways in (`access.circle_sql`): `households.proposer_id = person`, a live `own` entry, a live `added` entry. Reasons `accepted_under_you`, `own_household`, `added_by_admin` (a Household can have several). Read fresh on every request, so adding, removing and Change Proposer apply on the Inviter's next request.
+- Only **accepted**, not removed Households; Proposed ones answer `404`. Coordinators have no Circle (`404`). Adding or marking for a deactivated person is `409 person_inactive`; removing still works.
+- Marking Own ends the person's previous Own entry (recorded `circle_removed` for that Household) and any live `added` entry for the same Household, then inserts the new one. Adding something already in the Circle (accepted under them, or a live entry) is `409 already_in_circle`; marking the current Own again `409 already_own`; removing a Household that is in the Circle only because it is accepted under them is `409 not_an_entry` (change the Proposer).
+- **Change Proposer**: the new Proposer must be an active person who holds Propose Households (`422 proposer_id: not_a_proposer`), not the current one (`409 already_proposer`); `check_quota(conn, new, 1)` runs in the same transaction after locking the Household (lock order: Household, then user), refusing `409 over_quota`. Only `households.proposer_id` changes: the old proposer's `proposals` row stays as the record of who put it forward, so it still shows in their My proposals as Accepted. Quota usage follows `proposer_id`, so the old Proposer's count drops and the new one's rises at once.
+- A deactivated Inviter changes nothing by itself: their waiting proposals stay in their Admin's queue (`users.reports_to` is kept) and their accepted Households stay counted until Change Proposer (tested).
+
+### Endpoints (`circles_routes.py`, all need Manage Circles)
+
+| Route | |
+| :-- | :-- |
+| `GET /api/circles` | people with a Circle (active proposers; a deactivated one while something is still theirs): `quota`, `used`, `circle_size` |
+| `GET /api/circles/{person_id}` | the Circle panel: each Household with `reasons`, `entry` (`own`, `added` or null) and its `proposer` |
+| `POST /api/circles/{person_id}/households` `{household_id}` | add; `201` with the panel |
+| `POST /api/circles/{person_id}/households/{household_id}/remove` | end the live entry |
+| `POST /api/circles/{person_id}/own` `{household_id}` | mark the Own Household |
+| `POST /api/circles/households/{household_id}/proposer` `{proposer_id}` | Change Proposer (kept under `/api/circles`, so `/api/households` stays Manage Households only) |
+
+Logs (ids only): `circle entry added`, `circle entry removed`, `own household marked` (`person`, `household`, `by`), `proposer changed` (`household`, `to`, `by`); an `over_quota` refusal logs `quota refused`.
+
+### Seed
+
+`seed_circles.py` (last step): `inviter-3` gets an Own Household (the first Household accepted under `admin-1`) and an entry added by `admin-1` (the first accepted under `admin-2`), with their history rows. Quotas are unaffected (usage counts the Proposer only).
+
+### Web
+
+`CirclesAdmin.tsx`: the **Inviters' Circles** panel on People (shown to Manage Circles holders; Admins don't get the staff list, which needs Manage People) and **Change Proposer** on the Admin Household screen. Home links it ("Inviters' Circles" for an Admin, People for the Super Admin). My Circle shows the new reasons.
+
+### Tests
+
+`api/tests/test_circle_admin.py` (add, remove, Own, history, Change Proposer and Quota, deactivated Inviter, access, logs), `test_migrations.py` (`0023`), `web/src/CirclesAdmin.test.tsx`.
+
+### Known issues
+
+- A Household's history screen shows Spec 2.1's history only; planning history events have no screen yet.
+- The Change Proposer person list shows every active proposer; it doesn't hide those at their Quota (the API refuses).

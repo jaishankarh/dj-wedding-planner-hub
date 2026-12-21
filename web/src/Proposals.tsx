@@ -11,7 +11,7 @@ import { navigate } from "./router";
 // (edit what you added, or withdraw, while it is still Proposed). Staff screen: English only, laid
 // out for a 390 px phone. Needs Propose Households; the API decides, this screen shows its answers.
 
-export type Proposal = { id: string; name: string; status: Status; changed_at: string | null; note?: string | null; guest_count?: number; rejection_note?: string | null };
+export type Proposal = { id: string; name: string; status: Status; changed_at: string | null; note?: string | null; guest_count?: number; rejection_note?: string | null; merged?: boolean; other_proposers?: string[] };
 type Status = "proposed" | "accepted" | "rejected" | "withdrawn";
 type Match = { status: "proposed" | "accepted"; by: { id: string; name: string } | null; on: string | null; household_name: string };
 
@@ -74,6 +74,7 @@ export function MyProposals() {
                     <StatusBadge status={p.status} />
                   </span>
                   <span className="text-sm text-stone-500">{p.status === "proposed" ? "Proposed" : STATUS_LABELS[p.status]} {day(p.changed_at)}</span>
+                  {p.merged && <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Merged: also proposed by {(p.other_proposers ?? []).join(", ")}</span>}
                   {p.status === "rejected" && p.rejection_note && <span className="text-sm text-stone-700">Note: {p.rejection_note}</span>}
                 </Link>
               </li>
@@ -193,7 +194,7 @@ export function ProposeHousehold() {
 
 type Own = {
   id: string; name: string; status: Status; changed_at?: string | null; notice: string; note?: string | null; rejection_note?: string | null;
-  contacts?: { id: string; kind: string; value: string | null }[]; guests?: { id: string; name: string }[]; proposers?: { id: string; name: string }[];
+  contacts?: { id: string; kind: string; value: string | null }[]; guests?: { id: string; name: string }[]; proposers?: { id: string; name: string; you?: boolean }[]; merged?: boolean;
 };
 
 /** `/proposals/<id>`: my proposal; while Proposed, edit what I added or withdraw. */
@@ -242,8 +243,10 @@ export function ProposalDetail({ id }: { id: string }) {
         </section>
       ) : (
         <>
-          {p.proposers && p.proposers.length > 1 && (
-            <p className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-700">Also proposed by {p.proposers.filter((x) => x.name).map((x) => x.name).join(", ")}.</p>
+          {p.merged && p.proposers && (
+            <p className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-700">
+              This family was already proposed, so your proposal was merged with it. Also proposed by {p.proposers.filter((x) => !x.you).map((x) => x.name).join(", ")}. You see only what you added.
+            </p>
           )}
           <section aria-label="Contacts" className={card}>
             <h2 className="text-lg font-semibold text-stone-900">Contacts</h2>

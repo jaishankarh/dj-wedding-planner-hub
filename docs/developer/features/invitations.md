@@ -6,14 +6,14 @@ Read first: GLOSSARY (Ceremonies & Invitations), ADR-004, ADR-009, ADR-019, ADR-
 
 ## How it works
 
-### Data (migration `0023`, phase `expand`, no downgrade)
+### Data (migration `0024`, phase `expand`, no downgrade)
 
 - `household_invitations`: id, Household, Ceremony, `how` (`app`, `bulk`, `default_invitation`, `bulk_import`: how it was made), created by and at, ended at and by. A partial unique index allows **one live row** (`ended_at IS NULL`) per Household and Ceremony. Ending sets `ended_at`/`ended_by` and keeps the row (history and Override targets refer to it); inviting again inserts a new row.
 - `invitation_exclusions` (#171): id, Household Invitation, Guest, created by and at, ended at and by. One live row per Guest and Household Invitation. Ending the Household Invitation ends its live Exclusions in the same transaction, so re-inviting starts clean; the rows stay.
 - `individual_invitations` (#172): id, Guest, Ceremony, created by and at, ended at and by. One live row per Guest and Ceremony; ending keeps the row.
 - `invitation_reviews` (#171): Guest, Household Invitation, reviewed by and at (unique per pair): an Admin has looked at a Guest flagged "added after the Invitation".
-- `invitation_previews` (#173, migration `0024`, expand): one row per bulk preview, its id the `preview_token`: Ceremony, who made it, action (`invite`, `end`), the filters as given, the Household ids it would change, created and applied at. Ids and filter values only.
-- `default_invitations` (#174, migration `0024`): Ceremony, set by and at, cleared at and by; one live row per Ceremony. Spec 3.1's Ceremony record is not changed.
+- `invitation_previews` (#173, migration `0025`, expand): one row per bulk preview, its id the `preview_token`: Ceremony, who made it, action (`invite`, `end`), the filters as given, the Household ids it would change, created and applied at. Ids and filter values only.
+- `default_invitations` (#174, migration `0025`): Ceremony, set by and at, cleared at and by; one live row per Ceremony. Spec 3.1's Ceremony record is not changed.
 - The resolver never names Spec 3.1's tables: it joins `ceremonies.LISTED_SQL` (the Ceremonies still listed) and orders by `ceremonies.PROGRAMME_ORDER`, and reads one Ceremony through `ceremonies.ceremony()`; `test_first_ceremony.py` enforces this.
 - Ceremony ids are foreign keys to Spec 3.1's `ceremonies`; Household ids to Spec 2.1's `households`.
 
@@ -143,7 +143,7 @@ Three kinds registered in `invitations.py` with Spec 1.2's registry ([super-admi
 - `api/tests/test_default_invitations.py` (#174): Acceptance through the queue invites to the Default Invitation Ceremony (how and history); an Admin's direct create too; a failing apply fails the Acceptance (still Proposed); turning off ends nothing and later Acceptances get none; "invite existing" previews then applies within reach; bad bodies `422`, unknown Ceremony `404`, Inviter `403`.
 - `api/tests/test_invitation_resolver.py`: table-driven truth table where the single-Guest, per-Household and per-Ceremony forms must agree: invited; not invited; Guest added later by staff; Guest added by the Household (origin `household`); removed Guest; removed Household; Proposed Household; Ceremony no longer listed; Invitation ended; excluded Guest; Guest added later despite others' Exclusions; Exclusion ended; invited alone (source `individual`); a Household-added Guest never gets an Individual Invitation; Individual then Household Invitation ended; Individual Invitation ended. Three set-ups write directly (no endpoint exists yet), each marked in the test. Also the seed's Reception and Muhurtham Invitations.
 - `api/tests/cross_household.py`: every route here in `STAFF_CATALOGUE` (the probing Inviter is granted Manage Invitations too).
-- `api/tests/test_seed.py`: seed Invitations deterministic; `test_migrations.py`: `0023` is expand, forward-only.
+- `api/tests/test_seed.py`: seed Invitations deterministic; `test_migrations.py`: `0024` is expand, forward-only.
 - `web/src/HouseholdInvitations.test.tsx` and `web/e2e/households.e2e.ts` (invite to the Haldi, end after the confirmation); screenshots `household-invitations`, `household-invitation-end`, `household-exclusions`, `household-individual-invitation`, `circle-household` (the Inviter's read-only block), `ceremony-invited`, `ceremony-invited-preview`; `web/src/CeremonyInvited.test.tsx` and `web/e2e/ceremonies.e2e.ts` (bulk invite of one home city after a preview). The three Exclusion routes' live probe answers `409` (the probing Inviter's Household has one Guest), which proves the request got past the reach check.
 
 ## Known issues
