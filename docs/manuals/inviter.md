@@ -160,7 +160,7 @@ An Admin may load a family's guest list from a spreadsheet (see the Admin manual
 
 ## Ceremonies (the programme)
 
-**What it's for:** answering "when is it, and where?" without asking. Every Ceremony is listed with its Kind, date and start time (or **Date to be announced**), venue (or *Venue to be announced*) and city, in date order with the ones still to be announced after them. **C**, the first Ceremony's date, is at the top.
+**What it's for:** answering "when is it, and where?" without asking. Every Ceremony is listed with its Kind, date and start time (or **Date to be announced**), venue (or *Venue to be announced*) and city, in date order with the ones still to be announced after them. **C**, the first Ceremony's date, is at the top (or *Date to be announced* while no Ceremony has one), with how many Ceremonies still have no date. C is the earliest date among the Ceremonies that have one: a Ceremony still to be announced doesn't hold it back. Age Groups are worked out as of C, so they follow it when the Super Admin confirms a date.
 
 **Who can see it:** every staff person, read-only. If the Super Admin grants you **Manage Setup**, you also get **Setup** on your home screen, where you can add Ceremonies and change their name and Kind.
 
