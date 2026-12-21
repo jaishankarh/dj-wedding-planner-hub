@@ -47,7 +47,7 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 `reply_attachments` (same migration): `id`, `reply_id`, `position`, `object_key` (null: listed only), `file_name`, `content_type`, `size`.
 
-`replies` (migration `0023`, expand): `id`, `provider_message_id` (unique), `received_at`, `sent_at`, `from_address`, `subject`, `text`, `text_truncated`, `message_id`, `in_reply_to`, the four verdicts, `match`, `household_id` (null when Unmatched), `attached_by` and `attached_at` (for #292), `state` (`unread`, `read`, `resolved`, `not_a_reply`), `resolved_by`, `resolved_at`, `auto_reply` and `auto_reply_email_id` (for #290). Sender, subject and text are personal data and may hold health details: read only through Handle Replies, never logged, never sent to any AI or Vendor.
+`replies` (migration `0025`, expand): `id`, `provider_message_id` (unique), `received_at`, `sent_at`, `from_address`, `subject`, `text`, `text_truncated`, `message_id`, `in_reply_to`, the four verdicts, `match`, `household_id` (null when Unmatched), `attached_by` and `attached_at` (for #292), `state` (`unread`, `read`, `resolved`, `not_a_reply`), `resolved_by`, `resolved_at`, `auto_reply` and `auto_reply_email_id` (for #290). Sender, subject and text are personal data and may hold health details: read only through Handle Replies, never logged, never sent to any AI or Vendor.
 
 ### Endpoints
 

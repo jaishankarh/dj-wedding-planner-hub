@@ -38,6 +38,8 @@ export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 // The seeded Proposed Household waiting in `admin-1`'s Acceptance Queue (Spec 2.2, #127).
 export const PROPOSED_SEED_HOUSEHOLD_ID = "a746a524-7e06-58b3-b7a0-e43e169bd720";
 
+// The seeded merged Proposed Household: proposed by `inviter-1` and `inviter-3`, so in both Admins' queues (#129).
+export const MERGED_SEED_HOUSEHOLD_ID = "0f77870d-7a9d-5278-9996-223190148403";
 // The seeded Replies (seed_replies.py; uuid5 of "reply:<key>"): one matched to the Known Seed Guest's Household, one Unmatched.
 export const SEED_REPLY_MATCHED_ID = "5094f3dc-c796-5846-bb91-e45b2d7835ba";
 export const SEED_REPLY_UNMATCHED_ID = "b2d8f469-4d76-5bec-bbd2-1575f22beb00";
@@ -65,10 +67,17 @@ export const routes: Record<string, Route> = {
   "my-circle": { path: "/circle", signedIn: true, as: "inviter-1" },
   "circle-household": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
+  // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
+  "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
+  "my-circle-reasons": { path: "/circle", signedIn: true, as: "inviter-3" },
+  "household-change-proposer": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Change Proposer"] },
   "household-contact-corrections": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-queue": { path: "/acceptance-queue", signedIn: true, as: "admin-1" },
   "acceptance-detail": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-reject": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Reject"] },
+  "acceptance-merged": { path: `/acceptance-queue/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "my-proposals-merged": { path: "/proposals", signedIn: true, as: "inviter-3" },
+  "proposal-merged": { path: `/proposals/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
   // Spec 5.3 (#287): the Triage Inbox, a matched Reply (Admin: Open Household; Coordinator: the name only) and an Unmatched one.
   "triage-inbox": { path: "/triage", signedIn: true, as: "admin-1" },
   "triage-reply": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "admin-1" },
@@ -88,6 +97,15 @@ export const routes: Record<string, Route> = {
   "household-full": {
     path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
   },
+  // Spec 3.3 (#169): the Invitations section on the Household screen, and ending one (the Known Seed Guest's is invited to the Reception).
+  "household-invitations": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "household-invitation-end": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["End the Invitation to Reception"],
+  },
+  // #171: a seed Household with an Exclusion from the Muhurtham (seed_invitations.EXCLUDED_HOUSEHOLD).
+  "household-exclusions": { path: "/households/6f20ba7d-91c7-55ea-a77a-d6e0d5b61d8c", signedIn: true, as: "admin-1" },
+  // #172: a seed Household whose first Guest is invited to the Muhurtham alone (seed_invitations.INDIVIDUAL_HOUSEHOLD).
+  "household-individual-invitation": { path: "/households/de628070-bbd6-582f-b48e-1b0761e05905", signedIn: true, as: "admin-1" },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

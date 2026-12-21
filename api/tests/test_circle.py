@@ -170,7 +170,8 @@ def test_a_proposer_of_a_household_accepted_under_someone_else_sees_only_accepte
     row = next(p for p in other.get("/api/proposals/mine").json()["proposals"] if p["id"] == str(KNOWN.id))
 
     assert row["status"] == "accepted"
-    assert set(row) <= {"id", "name", "status", "changed_at", "proposed_at"}
+    # `merged` (#129) only repeats what the proposer saw while it was Proposed; nothing about the accepted Household.
+    assert set(row) <= {"id", "name", "status", "changed_at", "proposed_at", "merged"}
     detail = other.get(f"/api/proposals/{KNOWN.id}").json()
     assert detail["status"] == "accepted"
     assert not set(detail) & {"contacts", "guests", "proposers", "note", "proposer", "accepted"}

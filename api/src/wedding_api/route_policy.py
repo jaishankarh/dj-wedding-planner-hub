@@ -145,33 +145,38 @@ def require(permission: str, scope: str | None = None):
     return Depends(check)
 
 
-def require_household(permission: str):
+def require_household(permission: str, *more: str):
     """A dependency for a route about one Household: the signed-in User, or 401 / the fixed 403 / 404.
 
     The Household is the path's `household_id`. Outside the person's reach (the one access check)
     answers exactly like a Household that doesn't exist, so ids can't be probed. An id that isn't a
-    UUID is left to the handler, which answers 404 too."""
-    entry = REGISTRY.get(permission)
-    if entry is None or not entry.household_scoped:
-        raise ValueError(f"{permission!r} is not a Household-scoped Permission")
+    UUID is left to the handler, which answers 404 too. With more than one Permission (a read open
+    to Admins and Inviters, Spec 3.3 #175) holding any one of them, within reach, is enough."""
+    permissions = (permission, *more)
+    for name in permissions:
+        entry = REGISTRY.get(name)
+        if entry is None or not entry.household_scoped:
+            raise ValueError(f"{name!r} is not a Household-scoped Permission")
 
     def check(request: Request, household_id: str):
         user = signed_in_user(request)
         access = request.app.state.access
-        if not access.may(user, permission):
+        held = [name for name in permissions if access.may(user, name)]
+        if not held:
             refuse(request, user, permission)
             raise Forbidden
         hid = parse_uuid(household_id)
-        if hid is not None and not access.may(user, permission, household=hid):
+        if hid is not None and not any(access.may(user, name, household=hid) for name in held):
             route = request.scope.get("route")
             logs.event(
-                "household refused", level="warning", user=user.id, permission=permission,
+                "household refused", level="warning", user=user.id, permission=held[0],
                 route=getattr(route, "path", "unmatched"), household=hid,
             )
             raise OutsideReach
         return user
 
     check.required_permission = permission  # what the inventory looks for
+    check.required_permissions = permissions
     check.household_scoped = True
     return Depends(check)
 

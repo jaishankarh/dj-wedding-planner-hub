@@ -120,10 +120,13 @@ _Avoid_: access request, permission request
 The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
 
 **Proposer**:
-The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined.
+The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined. An Admin with Manage Circles (and the Super Admin) can change it, for example when an Inviter is deactivated or hands over; the new Proposer must be an active person who may propose, and their Invitation Quota is checked (`409 over_quota`). The change is in the planning history.
+
+**Own Household**:
+The one Household an Admin marks as an Inviter's own family, so it is in their Circle even though someone else proposed it. At most one is live per Inviter; marking another replaces it. Shown on My Circle as "Your own Household".
 
 **Proposed Household**:
-A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
+A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address with another live Proposed Household are merged into it, showing every proposer (names and postal addresses never merge). Exceptions: a match with an **accepted** Household is never merged (the Admin joins the proposer to it or accepts the proposal as separate), and an Admin can split a merged one back into two.
 _Avoid_: Draft guest, pending invite
 
 **Acceptance**:
@@ -160,10 +163,10 @@ What sort of Ceremony it is, with a default city that only the Super Admin can c
 An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
 
 **Invitation**:
-Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). People a Household adds itself inherit its Household Invitations, never anyone's Individual Invitations.
+Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). Every Guest added to a Household later, by staff or by the Household itself, is covered by its Household Invitations at once (minus their own Exclusions), never by anyone's Individual Invitation. One Guest is invited to a Ceremony for one reason at a time: an Individual Invitation can't be made for a Guest the Household Invitation covers or who is Excluded, and an Exclusion can't be made for a Guest with an Individual Invitation. Only accepted Households can be invited, and a removed Household or Guest is never invited.
 
 **Exclusion**:
-A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi.
+A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi. It ends with its Household Invitation. A Guest added after an Invitation that has Exclusions is flagged **added after the Invitation** until an Admin has looked.
 
 **Channel**:
 A way an Invitation reaches a Household: Email, WhatsApp, Signal, Telegram, Hand Delivery or Post/Courier.

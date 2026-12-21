@@ -398,6 +398,14 @@ Your own proposals follow the same path (**My proposals**); you may accept them 
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
 
+### Circles
+
+**What it's for:** you do everything an Admin can with Circles, for any Inviter: add any accepted Household to their Circle, mark their **Own Household**, remove an entry and **Change Proposer** on a Household. You hold **Manage Circles** like every Admin.
+
+**Steps:** **People** has an **Inviters' Circles** panel: tap a person, see each Household with its reason (*Accepted under them*, *Their own Household*, *Added by an Admin*), then **Add a Household**, **Make Own Household** or **Remove**. **Change Proposer** is on the Household screen. See the Admin manual ("Managing an Inviter's Circle", "Changing a Proposer") for the messages. Every change applies on the Inviter's next request and is kept in the Household's planning history; entries are ended, never deleted. Changing a Proposer checks the new Proposer's Quota (raise it in Settings first if needed).
+
+**If it goes wrong:** the same messages as for Admins. A deactivated Inviter's Households stay counted against their Quota until you or an Admin change each Proposer.
+
 ### Who sees which Households
 
 **What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.
@@ -405,11 +413,11 @@ Every change is kept in the Household's **Household history**: who changed what,
 **Who sees what:**
 
 - You and every Admin see **every accepted Household**: Admins through the Permission **Reach every Household**, which every Admin has by default. You can grant it to an Inviter (for example a family elder who helps with the whole list) under **Granting and revoking Permissions**; revoking it takes effect on their next request.
-- An Inviter sees only their **Circle**: the Households accepted under them (and, later, their own family and any an Admin adds for them).
+- An Inviter sees only their **Circle**: the Households accepted under them plus their Own Household and any an Admin added (see Circles above).
 - A Household that is only **proposed** (not accepted yet), or was rejected or withdrawn, is in nobody's list, search or Household screen; it appears only in the proposal screens.
 - A Household you add yourself with **Add a Household** is accepted under you straight away: you are its Proposer.
 
-**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: check its Proposer (or, once Circles arrive, add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
+**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: check its Proposer (or add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
 
 ### Guest details: Diet, Food Needs, Access Needs and Staff Notes
 

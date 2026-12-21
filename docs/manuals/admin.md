@@ -149,6 +149,19 @@ An accepted Household appears at once in Households and in its Proposer's Circle
 
 **If it goes wrong:** "This proposal has already been decided or withdrawn" means the proposer withdrew it or someone else decided it first. A proposal that isn't there is one you may not decide (another Admin's Inviter) or that doesn't exist.
 
+### Merged proposals, splitting and joining
+
+**What it's for:** two people often propose the same family. A proposal whose phone number or email address equals a Contact of a live Proposed Household is merged into it (the oldest, if several match; those are marked "This matched several Proposed Households"). Names and postal addresses never merge.
+
+**Who can do it:** the holder of **Accept Households** for the proposers concerned (the Super Admin, with Accept for Anyone, for anyone). A merged proposal whose proposers report to different Admins is in each Admin's queue; each can accept it only under one of their own proposers.
+
+**Steps**
+- Open the proposal: it lists every proposer with their note, and each Contact and Guest shows who added it. Under **Accept under**, pick one of *your* proposers.
+- **Split**: if it is really two families sharing a Contact (a son handling his parents' family and his own), tick the proposer(s) to move under **Split this proposal** and tap **Split**. They go, with the Contacts and Guests they added, to a new Proposed Household in the queue; a Contact both typed stays with both. You can only move proposers you may accept for, and at least one proposer stays.
+- **Join**: a proposal sharing a phone or email with an **accepted** Household is never merged. It is marked "Shares a Contact with an accepted Household" and names it. Tap **Join to …** to record the proposer on that Household (they see only "Accepted" in My proposals; nothing counts against their Quota), or simply **Accept** it as a separate Household. If another Admin's proposer is also on it, you can't join: split first ("split_first").
+
+Merge, split and join are in the proposal's history. **If it goes wrong:** "not_a_proposer" means a proposer you may not accept for was chosen; a missing proposal is one outside your queue.
+
 ### Quota usage
 
 **What it's for:** to see who is near their limit. **Quota usage** lists you and the Inviters who report to you now, each with their Invitation **Quota**, how many Households are **Proposed** and how many **Accepted** under them (Households, not people).
@@ -310,6 +323,80 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 2. If a correction is wrong, **Correct** the Contact yourself above (that is a normal Admin change and is in the Household history).
 
 **If it goes wrong:** *"No Inviter has corrected a Contact of this Household"* just means nothing has been changed through a Circle. A Household you can't open is outside your reach. The record is only ever shown here, never in logs.
+
+### Managing an Inviter's Circle
+
+**What it's for:** an Inviter's **Circle** is the Households they can help and send to. Normally that is every Household accepted under them. You can also put any accepted Household in their Circle (for example a nephew an elder wants to send to), mark one Household as their **Own Household**, and take such entries out again.
+
+**Who can do it:** anyone with **Manage Circles** (every Admin has it by default; so does the Super Admin).
+
+**Steps**
+1. Tap **Inviters' Circles** on Home (it opens People). Each person shows how many Households are in their Circle and their Quota.
+2. Tap the person. Each Household shows its reason: *Accepted under them*, *Their own Household* or *Added by an Admin*.
+3. **Add a Household**: type at least two letters of a name, phone number or email, then tap **Add** next to the family.
+4. **Make Own Household** marks that family as theirs. A person has one Own Household: marking another replaces the first.
+5. **Remove** takes out an entry you or another Admin added (or the Own Household). The Inviter loses access on their next request. The record stays: who added it, who removed it, and when.
+
+**If it goes wrong:** *"That Household is already in this Circle"*: it is accepted under them or already added. *"That Household is here because it is accepted under them"*: it can't be removed here; change its Proposer instead. *"They are deactivated"*: nothing can be added to a deactivated person's Circle, but entries can still be removed. A Household that is only proposed can't be added until it is accepted.
+
+### Changing a Proposer
+
+**What it's for:** when an Inviter is deactivated or hands a family over, so someone follows up with it. A deactivated Inviter's waiting proposals stay in their Admin's queue and their accepted Households stay counted against their Quota until you change the Proposer.
+
+**Who can do it:** anyone with **Manage Circles**.
+
+**Steps**
+1. Open the Household (**Households**) and tap **Change Proposer**.
+2. Choose the new Proposer (only active people who may propose are listed, with their Quota use) and tap **Change Proposer**.
+3. The Household leaves the old Proposer's Circle and Quota and joins the new one's, on their next request.
+
+**If it goes wrong:** *"This would take the proposer over their Invitation Quota"*: nothing changed; ask the Super Admin to raise their Quota or choose someone else. *"They are already the Proposer"*: pick another person.
+
+## Invitations: who is asked to which Ceremony
+
+**What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.
+
+**Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin), for a Household in your reach. Only accepted Households can be invited.
+
+### Inviting a Household to a Ceremony
+
+1. Open the Household. The **Invitations** section lists every Ceremony, including ones still *Date to be announced*, each marked **Invited** or **Not invited**.
+2. Tap **Invite** under a Ceremony. It now says **Invited** and how many of the Household's Guests that covers ("All 4 Guests"), and who invited them.
+3. Tapping **Invite** on one already invited changes nothing.
+
+### Ending an Invitation
+
+1. Under an invited Ceremony, tap **End Invitation**.
+2. The app asks you to confirm and reminds you the Invitation **may already have been sent** to the family. Tap **Yes, end it**, or **Keep the Invitation**.
+3. The Household is no longer invited. You can invite it again later; both changes stay in the history.
+
+### Leaving someone out (Exclusions)
+
+**What it's for:** the men of a family are not asked to a women-only Haldi, but the rest of the Household is.
+
+1. Under a Ceremony the Household is invited to, **Leave out (Exclusions)** lists its Guests with a tick each.
+2. Tick a Guest to leave them out of that Ceremony. Their name is struck through and the count changes ("3 of 4 Guests").
+3. Untick to undo it. Both are in the history ("Left out of a Ceremony", "Exclusion ended").
+
+You can only leave someone out of a Ceremony the Household is invited to. Leaving **everyone** out is refused: end the Household's Invitation instead, so the record says what you meant. Ending a Household's Invitation also ends its Exclusions, so inviting it again starts with nobody left out (the old ones stay in the history).
+
+### Inviting one Guest alone (Individual Invitations)
+
+**What it's for:** a colleague comes to the Reception without their family.
+
+1. Under a Ceremony the Household is **not** invited to, open **Invite someone alone**.
+2. Tap **Invite alone** next to the Guest. They are now invited to that Ceremony; nobody else in the Household is.
+3. **End** next to their name takes it back. Both are in the history ("Invited alone to a Ceremony", "Own Invitation ended").
+
+**One reason per Guest:** each Guest is invited to a Ceremony for one reason. You can't invite someone alone who is already covered by the Household's Invitation, or who is left out of it (untick the Exclusion instead), and you can't leave out someone invited alone (end their own Invitation first). If you invite someone alone and later invite the whole Household, their own Invitation stays and shows **also covered by the Household Invitation**, so ending the Household's Invitation later doesn't drop them. People the family adds itself never get anyone's Invitation to come alone.
+
+### People added later
+
+A Guest added to an invited Household, by you or (later) by the family through its link, is invited to that Household's Ceremonies straight away. There is nothing to remember. A removed Guest or Household is never counted as invited.
+
+If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
+
+**If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
 ## The Triage Inbox (replies by email)
 

@@ -99,10 +99,20 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `unhandled error` | error | exception | API |
 | `permission refused` | warning | `user`, `permission`, `route` | `route_policy.refuse` |
 | `household refused` | warning | `user`, `permission`, `route`, `household` (a Household outside the person's reach: answered 404, Spec 2.2) | `route_policy.require_household` |
-| `quota refused` | info | `by`, `quota`, `used` (an `over_quota` refusal of a proposal, an Acceptance or a direct create; counts only, Spec 2.2 #128) | `proposals_routes.py`, `households_routes.py` |
+| `quota refused` | info | `by`, `quota`, `used` (an `over_quota` refusal of a proposal, an Acceptance or a direct create; counts only, Spec 2.2 #128) | `proposals_routes.py`, `households_routes.py`, `circles_routes.py` |
 | `household proposed` / `proposal edited` / `proposal withdrawn` / `household accepted` / `household rejected` | info | `household`, `by` (and `person`: the Proposer chosen at Acceptance); never a name, Contact, Guest or note (the note is a database value, Spec 2.2 #127) | `proposals_routes.py` |
+| `circle entry added`, `circle entry removed`, `own household marked` | info | `person` (the Inviter), `household`, `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
+| `proposer changed` | info | `household`, `to` (the new Proposer), `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
 | `reply filed` / `reply refiled` / `reply dropped` / `reply opened` / `reply state changed` | info | `reply`, `match`, `state`, `household`, `outcome`, `count`, `by`; never the sender, subject, text or a file name (Spec 5.3 #287) | `triage.py` |
 | `contact corrected` | info | `household`, `id` (the Contact), `outcome` (`fixed`, `added`, `removed`), `by`; never a value, name or the old/new value (those are in `contact_corrections`, Spec 2.2 #130) | `circle_routes.py` |
+| `household merged` / `household split` / `household joined` | info | `household`, `by` (and `new_household` on a split, `joined_to` on a join); never a name, Contact or note (Spec 2.2 #129) | `proposals_routes.py` |
+| `invitation added` | info | `household`, `ceremony`, `outcome` (`created`, `already_invited`), `by`; never a Guest, Household or Ceremony name (Spec 3.3 #169) | `invitations_routes.py` |
+| `invitation ended` | info | `household`, `ceremony`, `outcome` (`ended`), `by` (Spec 3.3 #169) | `invitations_routes.py` |
+| `exclusion added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_excluded`), `by` (Spec 3.3 #171) | `invitations_routes.py` |
+| `exclusion ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#171) | `invitations_routes.py` |
+| `individual invitation added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_individually_invited`), `by` (Spec 3.3 #172) | `invitations_routes.py` |
+| `individual invitation ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#172) | `invitations_routes.py` |
+| `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |

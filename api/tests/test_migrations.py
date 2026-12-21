@@ -393,6 +393,40 @@ def test_0019_adds_the_contact_correction_record_as_an_expand_with_no_downgrade(
         )
 
 
+def test_0023_adds_circle_entries_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM circle_entries") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0023")
+    assert revision.down_revision == "0022" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # an entry needs a real Inviter and Household
+        query(
+            empty_db,
+            "INSERT INTO circle_entries (id, inviter_id, household_id, kind, added_by)"
+            " VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'added', gen_random_uuid())",
+        )
+    allowed = query(empty_db, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'planning_history_event_check'")[0][0]
+    assert all(event in allowed for event in ("circle_added", "circle_removed", "own_household_marked", "proposer_changed", "accepted"))
+
+
+
+def test_0024_adds_household_invitations_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM household_invitations") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0024")
+    assert revision.down_revision == "0023" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # an Invitation needs a real Household and Ceremony
+        query(
+            empty_db,
+            "INSERT INTO household_invitations (id, household_id, ceremony_id) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid())",
+        )
+
+
 def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_guests_on_it(empty_db, app_env):
     from alembic import command
 

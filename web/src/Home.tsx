@@ -137,9 +137,9 @@ export function Home() {
         <a href="/ceremonies" onClick={(e) => { e.preventDefault(); navigate("/ceremonies"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           Ceremonies
         </a>
-        {me?.role === "super_admin" && (
+        {(me?.role === "super_admin" || access?.permissions.includes("manage_circles")) && (
           <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
-            People
+            {me?.role === "super_admin" ? "People" : "Inviters' Circles"}
           </a>
         )}
         {(me?.role === "super_admin" || me?.role === "admin") && (

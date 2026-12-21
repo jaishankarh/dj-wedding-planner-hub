@@ -98,7 +98,10 @@ register(
     "manage_households", "Households", "Create and edit Households and Guests (those within your reach).",
     default_roles=("admin",), household_scoped=True,
 )
-register("manage_invitations", "Invitations", "Prepare and send Invitations.", default_roles=("admin",))
+register(
+    "manage_invitations", "Invitations", "Invite Households and Guests to Ceremonies and send Invitations (those within your reach).",
+    default_roles=("admin",), household_scoped=True,
+)
 register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
 register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
 register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter", "admin"))
@@ -111,7 +114,10 @@ register(
 register(
     "accept_for_anyone", "Households", "Accept or reject any Proposed Household, under any of its proposers.",
 )
-register("send_to_circle", "Invitations", "Send Invitations to the Households in your Circle.", default_roles=("inviter",))
+register(
+    "send_to_circle", "Invitations", "See and send Invitations to the Households in your Circle.",
+    default_roles=("inviter",), household_scoped=True,
+)
 register(
     "fix_contacts", "Households", "Correct the Contact details of a Household in your Circle.",
     default_roles=("inviter",), household_scoped=True,
@@ -119,6 +125,12 @@ register(
 # Household reach (Spec 2.2, #126): without it a person reaches only their Circle.
 register(
     "reach_every_household", "Households", "See and act on every accepted Household, not only your Circle.",
+    default_roles=("admin",),
+)
+# Circles and Proposers (Spec 2.2, #131): not Household-scoped (an Admin may put any accepted Household in any Circle).
+register(
+    "manage_circles", "Households",
+    "Add Households to an Inviter's Circle, mark an Own Household, and change a Household's Proposer.",
     default_roles=("admin",),
 )
 # The Triage Inbox (Spec 5.3, #287): read and resolve Replies across the Inbox. Attaching and moving
