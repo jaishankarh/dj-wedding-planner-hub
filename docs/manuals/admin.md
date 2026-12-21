@@ -371,6 +371,43 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **Ceremony Kinds:** each Ceremony is a Marriage (default city Bengaluru) or a Reception & Party (default Puducherry); a new Ceremony starts in its Kind's city. If you hold Manage Setup you can see them under **Setup** → **Ceremony Kinds**, but only the Super Admin changes a default city: ask them. Changing it never moves an existing Ceremony.
 
+## Help Number and the Card QR (with Manage Setup)
+
+If the Super Admin grants you **Manage Setup**, you also look after two things Guests rely on. Both are under **Setup**.
+
+### The Help Number
+
+**What it's for:** the name and phone number Guests call when they can't get into their link (an old or broken link shows "This link doesn't work") or, soon, the wedding card's QR code. It is shown in the Guest's language as *Can't get in? Call <name> on <number>*, with the number as a tap-to-call link, and in every Auto-Reply. Pick someone who can send a Household its link personally.
+
+**Who can do it:** holders of Manage Setup (and the Super Admin). Changing it changes it everywhere at once.
+
+**Steps:** **Setup** → **Help Number**. Type the **Name** (as Guests should see it, up to 80 characters) and the **Phone number** (any usual form: `98450 12345`, `098450 12345` or `+91 98450 12345`) and tap **Save**. To show no Help Number, tap **Clear**.
+
+**If something goes wrong**
+
+- *"That phone number can't be used…"*: type 10 digits, or `+` and the country code for a number outside India.
+- *"Give both a name and a phone number, or press Clear."*: a Help Number needs both.
+- *Guests still see the old number*: they see the new one the next time the page opens; ask them to reload.
+
+### The Card QR for the card designer
+
+**What it's for:** every printed card carries the same QR code with the address under it (`thedjwedding.com/card`). Guests scan it, or type the address, to reach their Household's RSVP. You download it here and give it to the card designer.
+
+**Who can do it:** holders of Manage Setup (and the Super Admin).
+
+**Steps**
+
+1. Open the app at its real address (not staging) and tap **Setup** → **Card QR**. If you see a yellow **TEST** mark, you are on the test site: that code must never be printed.
+2. Tap **Download SVG** (scales to any size, best for the printer) and **Download PNG** (1200 px square). Send both to the designer with the address shown under **Print under the code**, to print beneath it.
+3. Ask the designer to keep the white border around the code.
+4. When the printed proof arrives, **scan it with a phone before printing them all**: it must open the wedding site's Card QR page at that address.
+
+**If something goes wrong**
+
+- *The proof doesn't scan*: check the white border wasn't cropped and the code isn't printed too small (at least 2 cm wide); download again and resend.
+- *The proof opens the test site*: the artwork came from staging. Download it again from the real app.
+- *You can't see Card QR in Setup*: you need Manage Setup; ask the Super Admin.
+
 ## Proposing a Schedule Change
 
 **What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
