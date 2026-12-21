@@ -216,6 +216,18 @@ To change a note, record it again: the new one replaces the old one, with a fres
 ### What holders of View Health Notes see
 
 People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
+## Seeing your Circle's Invitations
+
+**What it's for:** a family calls and asks "are we invited to the Haldi?". You can answer on the spot.
+
+**Who can do it:** anyone with **Send to Circle** (Inviters by default), for the Households in your Circle only.
+
+**Steps**
+1. Open **My Circle** and tap the Household.
+2. **Invitations** lists every Ceremony (including ones still *Date to be announced*) marked **Invited** or **Not invited**, and how many of the family's Guests that covers.
+3. Under a Ceremony, **Left out** names anyone not asked to it (for example the men of a family for a women-only Haldi), and **Invited alone** names anyone asked without the rest of the family. Don't promise those people a place.
+
+**If it goes wrong:** you can't change Invitations: only an Admin can. If something is wrong, ask your Reporting Admin. A Household that isn't in your Circle won't open.
 
 ## "Something went wrong"
 

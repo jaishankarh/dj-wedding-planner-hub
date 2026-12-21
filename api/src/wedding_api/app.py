@@ -29,6 +29,7 @@ from .circle_routes import circle_router
 from .circles_routes import circles_router
 from .health_notes_routes import health_notes_router
 from .households_routes import households_router
+from .invitations_routes import invitations_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
@@ -130,6 +131,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
+        api.include_router(invitations_router(engine, clock))
     if api.state.links is not None:
         api.include_router(link_router())
 

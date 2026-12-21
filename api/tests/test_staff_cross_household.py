@@ -42,8 +42,9 @@ def carries(response, t: Target) -> list[str]:
 def inviter(make_client):
     boss = make_client()
     sign_in_as(boss, "super-admin")
-    made = boss.post(f"/api/access/people/{staff_id('inviter-2')}/grants", json={"permission": "manage_households"})
-    assert made.status_code in (200, 201), made.text
+    for permission in ("manage_households", "manage_invitations"):
+        made = boss.post(f"/api/access/people/{staff_id('inviter-2')}/grants", json={"permission": permission})
+        assert made.status_code in (200, 201), made.text
     person = make_client()
     sign_in_as(person, "inviter-2")
     return person

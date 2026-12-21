@@ -387,6 +387,51 @@ To change a note, record it again: the new one replaces the old one, with a fres
 ### What holders of View Health Notes see
 
 People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
+## Invitations: who is asked to which Ceremony
+
+**What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.
+
+**Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin), for a Household in your reach. Only accepted Households can be invited.
+
+### Inviting a Household to a Ceremony
+
+1. Open the Household. The **Invitations** section lists every Ceremony, including ones still *Date to be announced*, each marked **Invited** or **Not invited**.
+2. Tap **Invite** under a Ceremony. It now says **Invited** and how many of the Household's Guests that covers ("All 4 Guests"), and who invited them.
+3. Tapping **Invite** on one already invited changes nothing.
+
+### Ending an Invitation
+
+1. Under an invited Ceremony, tap **End Invitation**.
+2. The app asks you to confirm and reminds you the Invitation **may already have been sent** to the family. Tap **Yes, end it**, or **Keep the Invitation**.
+3. The Household is no longer invited. You can invite it again later; both changes stay in the history.
+
+### Leaving someone out (Exclusions)
+
+**What it's for:** the men of a family are not asked to a women-only Haldi, but the rest of the Household is.
+
+1. Under a Ceremony the Household is invited to, **Leave out (Exclusions)** lists its Guests with a tick each.
+2. Tick a Guest to leave them out of that Ceremony. Their name is struck through and the count changes ("3 of 4 Guests").
+3. Untick to undo it. Both are in the history ("Left out of a Ceremony", "Exclusion ended").
+
+You can only leave someone out of a Ceremony the Household is invited to. Leaving **everyone** out is refused: end the Household's Invitation instead, so the record says what you meant. Ending a Household's Invitation also ends its Exclusions, so inviting it again starts with nobody left out (the old ones stay in the history).
+
+### Inviting one Guest alone (Individual Invitations)
+
+**What it's for:** a colleague comes to the Reception without their family.
+
+1. Under a Ceremony the Household is **not** invited to, open **Invite someone alone**.
+2. Tap **Invite alone** next to the Guest. They are now invited to that Ceremony; nobody else in the Household is.
+3. **End** next to their name takes it back. Both are in the history ("Invited alone to a Ceremony", "Own Invitation ended").
+
+**One reason per Guest:** each Guest is invited to a Ceremony for one reason. You can't invite someone alone who is already covered by the Household's Invitation, or who is left out of it (untick the Exclusion instead), and you can't leave out someone invited alone (end their own Invitation first). If you invite someone alone and later invite the whole Household, their own Invitation stays and shows **also covered by the Household Invitation**, so ending the Household's Invitation later doesn't drop them. People the family adds itself never get anyone's Invitation to come alone.
+
+### People added later
+
+A Guest added to an invited Household, by you or (later) by the family through its link, is invited to that Household's Ceremonies straight away. There is nothing to remember. A removed Guest or Household is never counted as invited.
+
+If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
+
+**If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
 ## "Something went wrong"
 

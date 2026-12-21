@@ -1,3 +1,4 @@
+import { HouseholdInvitations } from "./HouseholdInvitations";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import type { Contact } from "./Households";
@@ -141,6 +142,7 @@ export function CircleHousehold({ id }: { id: string }) {
             )}
           </section>
           <HouseholdContacts household={view} base={`/circle/${view.id}`} onChanged={(h) => setView(h)} />
+          <HouseholdInvitations householdId={view.id} readOnly />
         </>
       )}
     </main>

@@ -91,6 +91,15 @@ export const routes: Record<string, Route> = {
   "household-full": {
     path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
   },
+  // Spec 3.3 (#169): the Invitations section on the Household screen, and ending one (the Known Seed Guest's is invited to the Reception).
+  "household-invitations": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "household-invitation-end": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["End the Invitation to Reception"],
+  },
+  // #171: a seed Household with an Exclusion from the Muhurtham (seed_invitations.EXCLUDED_HOUSEHOLD).
+  "household-exclusions": { path: "/households/6f20ba7d-91c7-55ea-a77a-d6e0d5b61d8c", signedIn: true, as: "admin-1" },
+  // #172: a seed Household whose first Guest is invited to the Muhurtham alone (seed_invitations.INDIVIDUAL_HOUSEHOLD).
+  "household-individual-invitation": { path: "/households/de628070-bbd6-582f-b48e-1b0761e05905", signedIn: true, as: "admin-1" },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

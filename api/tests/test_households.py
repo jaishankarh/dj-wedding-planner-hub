@@ -171,7 +171,7 @@ def test_a_seeded_household_has_its_history_from_the_familys_list(admin):
     entries = history(admin, KNOWN_HOUSEHOLD.id)
 
     assert entries[-1]["action"] == "household_created"
-    assert {e["how"] for e in entries} == {"family_list"}
+    assert {e["how"] for e in entries if e["action"] != "invitation_added"} == {"family_list"}  # seed Invitations (Spec 3.3) are made in the app
     assert len([e for e in entries if e["action"] == "guest_added"]) == len(KNOWN_HOUSEHOLD.guests)
 
 
@@ -378,7 +378,7 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
     needs = {
         (method, route.path): [d.call.required_permission for d in route.dependant.dependencies if hasattr(d.call, "required_permission")]
         for route in _flat_routes(app.routes)
-        if getattr(route, "path", "").startswith("/api/households")
+        if getattr(route, "path", "").startswith("/api/households") and "invitation" not in route.path  # Spec 3.3's own
         for method in route.methods
     }
     assert len(needs) == 13  # Spec 2.1's twelve and the Contact correction record (#130)

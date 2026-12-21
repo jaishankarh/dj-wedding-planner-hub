@@ -21,12 +21,12 @@ type Entry = {
   changes: Record<string, Change>;
 };
 
-const HIDDEN = new Set(["contact_id", "owner_guest_id"]);
+const HIDDEN = new Set(["contact_id", "owner_guest_id", "ceremony_id", "invited_how"]);
 const FIELD_NAMES: Record<string, string> = {
   name: "Name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel",
   home_city: "Home city", side: "Side", kind: "Kind", value: "Value", apps: "Apps", address_lines: "Address", city: "City",
   postal_code: "Postal code", country: "Country", home_location: "Home location", removed: "Removed", diet: "Diet", food_needs: "Food Needs", access_needs: "Access Needs",
-  staff_note: "Staff Note",
+  staff_note: "Staff Note", ceremony: "Ceremony", excluded: "Left out", exclusions_ended: "Exclusions ended",
 };
 
 // Codes shown in words, per field; the fields in a fixed reading order.

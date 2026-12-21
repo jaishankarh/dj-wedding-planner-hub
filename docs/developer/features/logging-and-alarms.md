@@ -105,6 +105,13 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `proposer changed` | info | `household`, `to` (the new Proposer), `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
 | `contact corrected` | info | `household`, `id` (the Contact), `outcome` (`fixed`, `added`, `removed`), `by`; never a value, name or the old/new value (those are in `contact_corrections`, Spec 2.2 #130) | `circle_routes.py` |
 | `household merged` / `household split` / `household joined` | info | `household`, `by` (and `new_household` on a split, `joined_to` on a join); never a name, Contact or note (Spec 2.2 #129) | `proposals_routes.py` |
+| `invitation added` | info | `household`, `ceremony`, `outcome` (`created`, `already_invited`), `by`; never a Guest, Household or Ceremony name (Spec 3.3 #169) | `invitations_routes.py` |
+| `invitation ended` | info | `household`, `ceremony`, `outcome` (`ended`), `by` (Spec 3.3 #169) | `invitations_routes.py` |
+| `exclusion added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_excluded`), `by` (Spec 3.3 #171) | `invitations_routes.py` |
+| `exclusion ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#171) | `invitations_routes.py` |
+| `individual invitation added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_individually_invited`), `by` (Spec 3.3 #172) | `invitations_routes.py` |
+| `individual invitation ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#172) | `invitations_routes.py` |
+| `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |
