@@ -7,6 +7,7 @@
 (a real code from the fake outbox, no backdoor).
 """
 
+import shutil
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -17,7 +18,7 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import seed_email
 
-from conftest import ADMIN_URL, _admin, roles_env
+from conftest import ADMIN_URL, TEMPLATE_FAKES, _admin, apply_roles, roles_env
 
 
 class Clock:
@@ -42,7 +43,10 @@ def dev_db(seeded_template, app_env, tmp_path):
     name = f"t_{uuid.uuid4().hex[:10]}"
     _admin(f'CREATE DATABASE "{name}" TEMPLATE "{seeded_template}"')
     url = f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}"
-    app_env(app_env="dev", **roles_env(url), fake_provider_dir=str(tmp_path / "fakes"))
+    apply_roles(url)  # a copy keeps the roles and tables but not the database-level grants (reset-and-seed needs CREATE)
+    fakes = tmp_path / "fakes"
+    shutil.copytree(TEMPLATE_FAKES[seeded_template], fakes)  # the seed's sealed keys and sample files
+    app_env(app_env="dev", **roles_env(url), fake_provider_dir=str(fakes))
     yield url
     _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 

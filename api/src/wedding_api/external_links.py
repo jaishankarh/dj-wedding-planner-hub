@@ -27,6 +27,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from . import ceremonies
 from .route_policy import parse_uuid, require, require_any
 
 log = logging.getLogger("wedding_api.external_links")
@@ -92,9 +93,7 @@ def links_of(conn: sa.Connection, ceremony_id) -> dict[str, dict | None]:
 
 
 def _exists(conn: sa.Connection, ceremony_id) -> bool:
-    if ceremony_id is None:
-        return False
-    return conn.execute(sa.text("SELECT 1 FROM ceremonies WHERE id = :c AND removed_at IS NULL"), {"c": ceremony_id}).first() is not None
+    return ceremonies.exists(conn, ceremony_id)
 
 
 def _check_target(conn: sa.Connection, ceremony_id, kind) -> None:

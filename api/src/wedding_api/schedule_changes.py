@@ -99,6 +99,15 @@ def reach(conn: sa.Connection, ceremony_id) -> dict:
 # ---- Validation ----------------------------------------------------------------------------------
 
 
+def confirmed_after_sql(ceremony_column: str, moment_column: str) -> str:
+    """A SQL condition: a Schedule Change of the Ceremony in `ceremony_column` was confirmed after `moment_column`
+    (so another module can flag what predates a change without querying the Schedule Change tables itself)."""
+    return (
+        f"EXISTS (SELECT 1 FROM schedule_changes s WHERE s.ceremony_id = {ceremony_column}"
+        f" AND s.status = 'confirmed' AND s.decided_at > {moment_column})"
+    )
+
+
 def india_today(now: datetime) -> date:
     """Today's calendar date in India for a UTC (or naive UTC) instant."""
     if now.tzinfo is not None:

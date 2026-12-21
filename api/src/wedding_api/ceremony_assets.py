@@ -39,6 +39,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from . import ceremonies, schedule_changes
 from .providers import ObjectNotFound, ProviderError
 from .providers.registry import Providers
 from .route_policy import parse_uuid, require
@@ -112,8 +113,7 @@ def new_key(original: str, content_type: str) -> str:
 _SELECT = (
     "SELECT a.id, a.ceremony_id, a.kind, a.label, a.status, a.failure_code, a.storage_key, a.content_type, a.size_bytes,"
     " a.original_file_name, a.uploaded_at, a.language, a.position, a.shared_by_default, a.retired_at, a.deleted_at, u.name AS uploaded_by,"
-    " EXISTS (SELECT 1 FROM schedule_changes s WHERE s.ceremony_id = a.ceremony_id AND s.status = 'confirmed'"
-    " AND s.decided_at > a.uploaded_at) AS before_schedule_change"
+    f" {schedule_changes.confirmed_after_sql('a.ceremony_id', 'a.uploaded_at')} AS before_schedule_change"
     " FROM ceremony_assets a JOIN users u ON u.id = a.uploaded_by"
 )
 
@@ -145,9 +145,7 @@ def _shape(row, storage) -> dict:
 
 
 def _ceremony_exists(conn: sa.Connection, ceremony_id) -> bool:
-    return ceremony_id is not None and conn.execute(
-        sa.text("SELECT 1 FROM ceremonies WHERE id = :id AND removed_at IS NULL"), {"id": ceremony_id}
-    ).first() is not None
+    return ceremonies.exists(conn, ceremony_id)
 
 
 def assets(conn: sa.Connection, storage, ceremony_id) -> list[dict]:
@@ -390,11 +388,13 @@ def seed_asset(conn: sa.Connection, storage, *, asset_id, ceremony_id, kind, lab
         storage.stat("public", key)
     except ObjectNotFound:
         storage.put("public", key, data, content_type=content_type)
+    if not ceremonies.exists(conn, ceremony_id, include_removed=True):
+        return
     conn.execute(
         sa.text(
             "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes, original_file_name,"
             " uploaded_by, confirmed_at) SELECT :id, :c, :kind, :label, 'ready', :key, :type, :size, :name, :by, now()"
-            " WHERE EXISTS (SELECT 1 FROM ceremonies WHERE id = :c) AND EXISTS (SELECT 1 FROM users WHERE id = :by)"
+            " WHERE EXISTS (SELECT 1 FROM users WHERE id = :by)"
             " ON CONFLICT DO NOTHING"
         ),
         {"id": asset_id, "c": ceremony_id, "kind": kind, "label": label, "key": key, "type": content_type, "size": len(data),

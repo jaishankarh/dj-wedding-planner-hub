@@ -12,6 +12,7 @@ migrations and seed as `wedding_migrator`, as in every Environment.
 
 import json
 import os
+import shutil
 import tempfile
 import re
 import pathlib
@@ -230,6 +231,10 @@ def _ops():
     return ops
 
 
+# template database name -> the folder the seed wrote its fake provider files into
+TEMPLATE_FAKES: dict[str, str] = {}
+
+
 @pytest.fixture(scope="session")
 def seeded_template():
     """One database, migrated and seeded once per test run (once per xdist worker). Every
@@ -246,15 +251,19 @@ def seeded_template():
             if key in ("DATABASE_URL", "MIGRATOR_DATABASE_URL", "FAKE_PROVIDER_DIR"):
                 del os.environ[key]
         os.environ.update(APP_ENV="dev", DATABASE_URL=roles_env(url)["database_url"], MIGRATOR_DATABASE_URL=roles_env(url)["migrator_database_url"])
-        with tempfile.TemporaryDirectory() as fakes:
-            os.environ["FAKE_PROVIDER_DIR"] = fakes
-            assert _ops().main(["migrate"]) == 0
-            assert _ops().main(["seed"]) == 0
+        # The seed also writes files (sealed Health Note keys, the sample Ceremony Assets) into the
+        # fake providers' folder; keep it so every `dev_db` can start from a copy of it.
+        fakes = tempfile.mkdtemp(prefix="seed-fakes-")
+        TEMPLATE_FAKES[name] = fakes
+        os.environ["FAKE_PROVIDER_DIR"] = fakes
+        assert _ops().main(["migrate"]) == 0
+        assert _ops().main(["seed"]) == 0
     finally:
         os.environ.clear()
         os.environ.update(saved)
     yield name
     _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    shutil.rmtree(TEMPLATE_FAKES.pop(name, ""), ignore_errors=True)
 
 
 @pytest.fixture(params=["fake", "google"])

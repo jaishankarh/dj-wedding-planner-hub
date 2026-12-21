@@ -233,6 +233,14 @@ def dated_days(conn: sa.Connection) -> list:
     return conn.execute(sa.text("SELECT id, name, date FROM ceremonies WHERE date IS NOT NULL AND removed_at IS NULL")).all()
 
 
+def exists(conn: sa.Connection, ceremony_id, *, include_removed: bool = False) -> bool:
+    """Whether a Ceremony with this id exists (a removed one only when asked), so other modules never query the tables."""
+    if ceremony_id is None:
+        return False
+    sql = "SELECT 1 FROM ceremonies WHERE id = :id" + ("" if include_removed else " AND removed_at IS NULL")
+    return conn.execute(sa.text(sql), {"id": ceremony_id}).first() is not None
+
+
 def name_sql(column: str) -> str:
     """A SQL expression for the name of the Ceremony whose id is in `column` (null if none), so another
     module can show a Ceremony's name without querying the Ceremony tables itself."""

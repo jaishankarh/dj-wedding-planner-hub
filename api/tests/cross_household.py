@@ -183,6 +183,23 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             "PUT", "/api/ceremonies/{ceremony_id}/default-invitation",
             lambda t: Probe({"ceremony_id": str(ceremony_id("beach-party"))}, {"on": True, "invite_existing": True}),
         ),
+        # Ceremony Assets and External Links (Spec 3.2): Ceremony-level, no Household in the path or the
+        # answer. A made-up asset id is unknown (404); the real behaviour is tested in test_ceremony_assets.py.
+        Entry("GET", "/api/ceremonies/{ceremony_id}/assets", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
+        Entry("POST", "/api/ceremonies/{ceremony_id}/assets", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))}), ok_status=422),
+        Entry("PUT", "/api/ceremonies/{ceremony_id}/assets/order", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))}, {"order": []}), ok_status=422),
+        Entry("DELETE", "/api/ceremonies/{ceremony_id}/assets/{asset_id}", lambda t: Probe({"ceremony_id": str(ceremony_id("reception")), "asset_id": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404),
+        Entry("PATCH", "/api/ceremonies/{ceremony_id}/assets/{asset_id}", lambda t: Probe({"ceremony_id": str(ceremony_id("reception")), "asset_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=422),
+        Entry("POST", "/api/ceremonies/{ceremony_id}/assets/{asset_id}/shared-by-default", lambda t: Probe({"ceremony_id": str(ceremony_id("reception")), "asset_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("DELETE", "/api/ceremonies/{ceremony_id}/assets/{asset_id}/shared-by-default", lambda t: Probe({"ceremony_id": str(ceremony_id("reception")), "asset_id": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404),
+        Entry("POST", "/api/ceremonies/{ceremony_id}/assets/{asset_id}/retire", lambda t: Probe({"ceremony_id": str(ceremony_id("reception")), "asset_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/ceremonies/{ceremony_id}/assets/{asset_id}/restore", lambda t: Probe({"ceremony_id": str(ceremony_id("reception")), "asset_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("GET", "/api/ceremonies/{ceremony_id}/external-links", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
+        Entry(
+            "PUT", "/api/ceremonies/{ceremony_id}/external-links/{kind}",
+            lambda t: Probe({**{"ceremony_id": str(ceremony_id("reception"))}, "kind": "photo_album"}, {"url": "https://example.org/probe"}),
+        ),
+        Entry("DELETE", "/api/ceremonies/{ceremony_id}/external-links/{kind}", lambda t: Probe({**{"ceremony_id": str(ceremony_id("reception"))}, "kind": "photo_album"})),
     ]
 }
 
