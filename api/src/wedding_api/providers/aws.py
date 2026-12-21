@@ -24,6 +24,7 @@ from . import (
     check_bucket,
     check_key,
     check_public_asset,
+    link_seconds,
     check_storage_purpose,
     check_stream,
 )
@@ -81,7 +82,8 @@ class S3Storage:
 
     def link(self, bucket, key, expires_in=900):
         return self._s3.generate_presigned_url(
-            "get_object", Params={"Bucket": self._name(bucket, key), "Key": key}, ExpiresIn=int(expires_in)
+            "get_object", Params={"Bucket": self._name(bucket, key), "Key": key},
+            ExpiresIn=link_seconds(bucket, key, expires_in),
         )
 
 

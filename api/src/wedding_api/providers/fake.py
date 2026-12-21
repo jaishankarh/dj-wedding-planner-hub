@@ -43,6 +43,7 @@ from . import (
     check_bucket,
     check_key,
     check_public_asset,
+    link_seconds,
     check_storage_purpose,
     check_stream,
     check_translation,
@@ -104,7 +105,7 @@ class FakeStorage:
 
     def link(self, bucket, key, expires_in=900):
         self._path(bucket, key)
-        expires = int(self._now()) + int(expires_in)
+        expires = int(self._now()) + link_seconds(bucket, key, expires_in)
         query = urlencode({"expires": expires, "signature": self._sign(bucket, key, expires)})
         return f"{FILES_ROUTE}/{bucket}/{quote(key)}?{query}"
 
