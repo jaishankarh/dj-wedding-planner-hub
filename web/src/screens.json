@@ -20,5 +20,6 @@
   "/proposals": "proposals",
   "/acceptance-queue": "acceptance-queue",
   "/quota-usage": "quota-usage",
-  "/circle": "circle"
+  "/circle": "circle",
+  "/triage": "triage"
 }

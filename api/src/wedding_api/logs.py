@@ -208,6 +208,9 @@ FIELDS: dict[str, str] = {
     "permission": "permission",
     "stream": "email_stream",
     "logger": "logger",
+    "reply": "id",  # a Reply in the Triage Inbox (Spec 5.3)
+    "match": "enum",  # a Reply's match: matched, unmatched_none, unmatched_several
+    "state": "enum",  # a Reply's state: unread, read, resolved, not_a_reply
 }
 
 

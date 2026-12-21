@@ -40,6 +40,7 @@ from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_r
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .translations import translations_router
+from .triage_routes import triage_router
 
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
@@ -117,6 +118,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))
         api.include_router(schedule_changes_router(engine, clock))
+        api.include_router(triage_router(engine, clock))
     if api.state.links is not None:
         api.include_router(link_router())
 
@@ -142,7 +144,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if settings.app_env == "dev":
         from .dev_routes import dev_router
 
-        api.include_router(dev_router(providers))
+        api.include_router(dev_router(providers, engine, clock))
 
     return api
 

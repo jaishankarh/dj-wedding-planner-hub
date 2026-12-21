@@ -98,6 +98,23 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 The Households screens are for Admins and the Super Admin. You'll see the Guests you look after through your Posts in a later update (Spec 8.1). If a family's details need fixing now, tell your Admin.
 
+## The Triage Inbox (replies by email)
+
+**What it's for:** relatives often answer the invitation email in their own words. Those emails (**Replies**) collect in the **Triage Inbox**, and you can help read them in the busy weeks.
+
+**Who can do it:** Coordinators hold **Handle Replies** by default.
+
+**Steps**
+
+1. On Home, tap **Triage Inbox**. Unread Replies come first; the buttons along the top filter the list.
+2. Tap a Reply to read it. It shows the family's Household name, Side and Inviter when the sender is known.
+3. You usually can't open the Household itself. Tell an Admin what the Reply says (or forward them the Reply), and mark it **Resolved** once it's handled.
+
+**If something goes wrong**
+
+- *"This Household isn't one you can open"*: that's expected for Coordinators; hand it to an Admin.
+- *You don't see Triage Inbox on Home*: the Super Admin may have taken Handle Replies away from Coordinators; ask them.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

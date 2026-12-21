@@ -121,6 +121,12 @@ register(
     "reach_every_household", "Households", "See and act on every accepted Household, not only your Circle.",
     default_roles=("admin",),
 )
+# The Triage Inbox (Spec 5.3, #287): read and resolve Replies across the Inbox. Attaching and moving
+# a Reply also need Manage Households within reach; opening its Household needs that reach too.
+register(
+    "handle_replies", "Households", "Read and resolve Replies in the Triage Inbox.",
+    default_roles=("admin", "coordinator"),
+)
 register("view_day", "Operations", "See the day view for your Posts.", default_roles=("coordinator",))
 register("record_ops_events", "Operations", "Record Ops Events.", default_roles=("coordinator",))
 register("view_driver_details", "Operations", "See driver details.", default_roles=("coordinator",))

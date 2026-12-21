@@ -9,16 +9,24 @@
   CloudFront's `/ceremony-assets/*` behaviour adds (noindex, sandbox CSP, nosniff).
 - `GET /api/dev/outbox`: a page listing every email the fake sender "sent".
 - `GET /api/dev/outbox.json`: the same, for tests and scripts.
+- `POST /api/dev/inbound`: "Receive an email" (Spec 5.3, #287): a raw email (JSON `{"raw",
+  "message_id"?, "verdicts"?}`, or the outbox page's form: from, subject, text) is stored by the fake
+  inbound provider and filed by the Triage module, as SES and the `triage-inbound` job will.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import datetime
+from email.message import EmailMessage
+from email.utils import format_datetime
 from html import escape
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import logs
+from .triage import Triage
 from .providers import ObjectNotFound, ProviderError, check_public_asset
 from .providers.registry import Providers
 
@@ -31,9 +39,31 @@ ASSET_HEADERS = {
 }
 
 
-def dev_router(providers: Providers) -> APIRouter:
+RECEIVE_FORM = (
+    "<h2>Receive an email</h2>"
+    "<p>Files a reply in the Triage Inbox as if it had arrived at rsvp@ (fake inbound provider).</p>"
+    "<form method=post action='/api/dev/inbound'>"
+    "<p><label>From <input name=from type=email required></label></p>"
+    "<p><label>Subject <input name=subject value='Re: Invitation'></label></p>"
+    "<p><label>Text<br><textarea name=text rows=5 cols=40></textarea></label></p>"
+    "<p><button>Receive</button></p></form>"
+)
+
+
+def _form_email(fields: dict, now: datetime) -> bytes:
+    message = EmailMessage()
+    message["From"] = fields.get("from", "")
+    message["To"] = "rsvp@dev.invalid"
+    message["Subject"] = fields.get("subject", "")
+    message["Date"] = format_datetime(now)
+    message.set_content(fields.get("text", ""))
+    return bytes(message)
+
+
+def dev_router(providers: Providers, engine=None, clock: Callable[[], datetime] | None = None) -> APIRouter:
     router = APIRouter(prefix="/api/dev")
     storage, email = providers.storage, providers.email
+    inbound = getattr(providers, "inbound", None)
 
     if hasattr(storage, "verify"):
 
@@ -93,6 +123,26 @@ def dev_router(providers: Providers) -> APIRouter:
                 "<title>Dev outbox</title><h1>Dev outbox (fake email)</h1>"
                 "<table border=1 cellpadding=4><tr><th>Stream</th><th>To</th><th>Subject</th><th>Text</th></tr>"
                 f"{rows}</table>"
+                + (RECEIVE_FORM if inbound is not None and hasattr(inbound, "receive") and engine is not None else "")
             )
+
+    if inbound is not None and hasattr(inbound, "receive") and engine is not None and clock is not None:
+        triage = Triage(engine, clock)
+
+        @router.post("/inbound")
+        async def receive_email(request: Request):
+            if request.headers.get("content-type", "").startswith("application/json"):
+                body = await request.json()
+                raw = str(body.get("raw", "")).encode("utf-8")
+                message_id, verdicts, from_form = body.get("message_id"), body.get("verdicts"), False
+            else:
+                form = await request.form()
+                fields = {k: v for k, v in form.items() if isinstance(v, str)}
+                raw, message_id, verdicts, from_form = _form_email(fields, clock()), None, None, True
+            provider_id = inbound.receive(raw, verdicts, message_id)
+            filed = triage.file(inbound.fetch(provider_id))
+            if from_form:
+                return RedirectResponse("/api/dev/outbox", status_code=303)
+            return JSONResponse(filed)
 
     return router
