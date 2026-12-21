@@ -367,6 +367,8 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them; propose a Schedule Change (below). *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
 
+**Ceremony names in Guests' languages:** when a Ceremony is added or renamed, its name is translated into Kannada, Tamil and Hindi by itself, so Guests read "Reception" in their own language. If a translation sounds wrong, anyone with Edit Translations corrects it on **Translations** (choose **Show: Ceremony names**; see *Correcting a translation* below). A correction is kept even if the Ceremony is renamed later; it is then marked *English changed since correction* so someone checks it still fits. Venues and cities are never translated. If the name shows *Waiting to translate* (translation was down when it was saved), tap it and **Translate again**, or leave it: the next update of the app fills it, and Guests see the English meanwhile.
+
 **Ceremony Kinds:** each Ceremony is a Marriage (default city Bengaluru) or a Reception & Party (default Puducherry); a new Ceremony starts in its Kind's city. If you hold Manage Setup you can see them under **Setup** → **Ceremony Kinds**, but only the Super Admin changes a default city: ask them. Changing it never moves an existing Ceremony.
 
 ## Proposing a Schedule Change
@@ -398,7 +400,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.
