@@ -31,6 +31,14 @@
     "en": "Guests in your Household: {count}",
     "note": "Example count line on the Household Link; {count} is a number in the page's language"
   },
+  "ceremony.date_tba": {
+    "en": "Date to be announced",
+    "note": "Shown to a Guest in place of a Ceremony's date while the families have not fixed it yet"
+  },
+  "ceremony.venue_tba": {
+    "en": "Venue to be announced",
+    "note": "Shown to a Guest in place of a Ceremony's venue (hall, temple or grounds) while it is not fixed yet"
+  },
   "rsvp.attending": {
     "en": "Attending",
     "note": "Button under each Ceremony on the Household Link: this Guest will come"

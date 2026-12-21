@@ -28,7 +28,8 @@ A Ceremony's **name** is staff-written fixed text: adding or renaming one regist
 translation layer (`translations.register`, key `ceremony.<id>.name`) in the same transaction, and the
 route machine-translates it right after the commit; a provider failure leaves it pending (Guests see
 English) and never fails the save (#170). Venues and cities are names of places: never translated.
-Guest-facing reads use `name_in(conn, ceremony_id, language)`.
+Guest-facing reads use `for_guest(conn, ceremony_id, language)` (#190): the whole Ceremony in a
+Guest's language, the one render function; `name_in` is the name alone.
 
 Logs carry ids, field names and outcomes only: never names, venues or cities (ADR-021).
 """
@@ -39,6 +40,7 @@ import uuid
 from datetime import date, time
 
 import sqlalchemy as sa
+from babel.dates import format_date, format_time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -159,6 +161,29 @@ def name_key(ceremony_id) -> str:
 def name_in(conn: sa.Connection, ceremony_id, language: str | None) -> str:
     """The Ceremony's name as Guests read it in `language` (correction, else machine text, else English)."""
     return translations.text(conn, name_key(ceremony_id), language)
+
+
+def for_guest(conn: sa.Connection, ceremony_id, language: str | None) -> dict | None:
+    """A Ceremony as a Guest reads it in `language` (en, kn, ta or hi; anything else is English): the one
+    render function Guest pages and messages call (Specs 4.3, 4.4, 5.4), never formatting a Ceremony
+    themselves. Its name through the translation layer; its date and start time the way that language
+    writes them (CLDR, as the web's `Intl` does); the Date and Venue to be announced labels from the
+    Catalogue. Venue and city are place names, never translated. None if unknown or removed. Never calls
+    the translation provider and logs nothing of what it renders."""
+    row = _row(conn, ceremony_id)
+    if row is None:
+        return None
+    language = language if language in translations.LANGUAGES else "en"
+    where = f"{language}_IN"
+    return {
+        "id": str(row.id),
+        "name": name_in(conn, row.id, language),
+        "dated": row.date is not None,
+        "date": format_date(row.date, "full", locale=where) if row.date is not None else translations.text(conn, "ceremony.date_tba", language),
+        "start_time": format_time(row.start_time, "short", locale=where) if row.date is not None and row.start_time is not None else None,
+        "venue": row.venue if row.venue is not None else translations.text(conn, "ceremony.venue_tba", language),
+        "city": row.city,
+    }
 
 
 def register_name(conn: sa.Connection, ceremony_id, name: str) -> str:
