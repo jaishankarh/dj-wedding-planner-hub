@@ -402,6 +402,14 @@ A permanent, timestamped fact a Coordinator records, such as picked up, no-show,
 The web app added to a phone's home screen from the browser, so it opens like an app and its Coordinator screens work without signal. The same app as in the browser, with every feature; a Capacitor Android build is deferred (ADR-003).
 _Avoid_: PWA, native app, mobile app
 
+**This phone**:
+The screen at `/this-phone` where a staff person checks, where they have signal, that the app opens without signal, that the phone keeps the app's saved data, and whether the app runs from the home screen or from a browser. Reads only the browser, so it works offline; shows how to add the app to the home screen when it isn't there yet.
+_Avoid_: Device check, readiness
+
+**Update banner**:
+The bar on every staff screen that appears when a new version of the app is waiting. The app reloads only when **Update** is tapped, never by itself; **Later** hides it until the next new version. Never shown on Guest screens, which take the new version the next time their link is opened.
+_Avoid_: Notification, update prompt
+
 **Offline Action Queue**:
 Ops Events recorded without signal, held on the Coordinator's phone (in the browser's storage) until they reconnect.
 

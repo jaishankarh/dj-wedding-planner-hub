@@ -102,6 +102,8 @@ The status page needs no sign-in and holds no personal data. The signed-in home 
 
 - iPhones keep a Safari tab's storage only for a while unused; installed to the home screen, the app keeps it. This phone says so. There is no install button inside the app on iPhone (Apple gives none); the steps are Share, then Add to Home Screen.
 
+- The installed app's name is fixed at build time to "DJ Wedding". The manifest's `name` and `short_name` come from `APP_NAME` in `web/vite.config.ts`, and `apple-mobile-web-app-title` is hard-coded in `web/index.html`; change the two together. Ticket #259 asks for the name to come from a wedding name setting, but a static manifest can't read a setting at runtime. Using one would need that setting plus a build step, or a generated manifest endpoint. Until then the name is not per wedding.
+
 - Playwright's own Chromium can't be downloaded in some cloud sessions; see Chromium above.
 - `crypto.subtle` exists only in secure contexts (HTTPS, `localhost`, `127.0.0.1`). Opening the dev server by a LAN address over plain HTTP makes every write fail in the browser before it is sent.
 - Fixed (#177): web unit tests that read the recorded fetch calls straight after a click (Settings, ID Proofs, Overrides, Enter RSVPs) failed now and then in `scripts/dev/test-all.sh` with `SyntaxError: "undefined" is not valid JSON`: the fetch wrapper hashes a write's body with `crypto.subtle` before sending it, so under load the request wasn't recorded yet. They now wait for it with `sent(calls, match)` from `web/src/test-calls.ts`; use it in new tests that check what a screen sent.
