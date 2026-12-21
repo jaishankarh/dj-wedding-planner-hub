@@ -157,6 +157,16 @@ export function Home() {
             Enter RSVPs requests
           </a>
         )}
+        {access?.permissions.includes("view_health_notes") && (
+          <a href="/health-notes" onClick={(e) => { e.preventDefault(); navigate("/health-notes"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Health Notes
+          </a>
+        )}
+        {access?.permissions.includes("manage_permissions") && (
+          <a href="/health-notes/views" onClick={(e) => { e.preventDefault(); navigate("/health-notes/views"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Health Note views
+          </a>
+        )}
         <a href="/translations" onClick={(e) => { e.preventDefault(); navigate("/translations"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           Translations
         </a>

@@ -5,6 +5,7 @@ import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
+import { HealthNotes, HealthNoteViews } from "./HealthNotesScreens";
 import { HelpNumberSetup } from "./HelpNumberSetup";
 import { Home } from "./Home";
 import { HouseholdHistory } from "./HouseholdHistory";
@@ -48,6 +49,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   "help-number": () => <HelpNumberSetup />,
   "card-qr": () => <CardQrSetup />,
   translations: () => <Translations />,
+  "health-notes": () => <HealthNotes />,
+  "health-note-views": () => <HealthNoteViews />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };
