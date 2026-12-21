@@ -3,6 +3,7 @@ import { apiFetch } from "./api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, problemOf, SIDE_LABELS } from "./householdLabels";
 import { card, input, label, Link, primary, secondary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
+import { QuotaLine, type QuotaUse } from "./Quotas";
 import { navigate } from "./router";
 
 // Proposing Households (Spec 2.2, #127): My proposals at /proposals, Propose a Household at
@@ -32,6 +33,7 @@ export function StatusBadge({ status }: { status: string }) {
 export function MyProposals() {
   const [rows, setRows] = useState<Proposal[] | null>(null);
   const [notice, setNotice] = useState("");
+  const [quota, setQuota] = useState<QuotaUse | null>(null);
   const [refused, setRefused] = useState(false);
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export function MyProposals() {
       const body = await response.json();
       setRows(body.proposals);
       setNotice(body.notice);
+      setQuota(body.quota ?? null);
     })().catch(() => undefined);
     return () => {
       live = false;
@@ -58,6 +61,7 @@ export function MyProposals() {
       </header>
       {refused ? <NoPermission /> : (
         <>
+          <QuotaLine quota={quota} />
           <button type="button" onClick={() => navigate("/proposals/new")} className={primary}>Propose a Household</button>
           {notice && <p role="note" className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-700">{notice}</p>}
           {rows && rows.length === 0 && <p className="text-base text-stone-600">You haven't proposed any Households yet.</p>}
@@ -114,7 +118,16 @@ export function ProposeHousehold() {
   const [f, setF] = useState({ name: "", default_side: "groom", preferred_language: "en", preferred_channel: "whatsapp", phone: "", email: "", guests: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [quota, setQuota] = useState<QuotaUse | null>(null);
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
+
+  useEffect(() => {
+    let live = true;
+    apiFetch("/proposals/mine")
+      .then(async (r) => { if (live && r.ok) setQuota((await r.json()).quota ?? null); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -144,6 +157,7 @@ export function ProposeHousehold() {
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">Propose a Household</h1>
         <p className="mt-1 text-sm text-stone-500">Your Admin decides. Nothing is sent to the family until it is accepted, and each proposal counts against your Quota.</p>
       </header>
+      <QuotaLine quota={quota} />
       <form onSubmit={save} aria-label="Propose a Household" className={card}>
         <label className={label}>
           Household name

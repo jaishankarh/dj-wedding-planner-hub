@@ -89,7 +89,7 @@ One interface; each operation checks its rules and writes its `planning_history`
 | `reject(actor, id, {note?}, reach)` | status `rejected`, `rejected` history with the note |
 | `mine`, `view_own`, `queue`, `detail`, `contact_check` | the reads below |
 
-Quota counting (#128), merge, split and join (#129) and Change Proposer (#131) will be added here; Bulk Import (Spec 2.3) calls `propose` and `accept`, so an import can't bypass Acceptance. **Not in this ticket: Quotas** (a proposal over Quota is not refused yet).
+Quota counting (#128, below), merge, split and join (#129) and Change Proposer (#131) will be added here; Bulk Import (Spec 2.3) calls `propose` and `accept`, so an import can't bypass Acceptance.
 
 ### Proposal reach (`access.py`)
 
@@ -140,3 +140,37 @@ Spec 2.1's `households.create` (an Admin's Add a Household) also writes a `direc
 
 - A merged proposal (two proposers) can't be created yet: #129 adds merge on propose; the data model and views already carry several proposers.
 - The acceptor's screen can't edit before deciding yet (the API can).
+
+## Invitation Quotas (#128)
+
+No migration: the Quota is Spec 1.2's setting (`planning_settings.effective_quota`: own, else the Role's default; none for Coordinators) and usage is counted from `proposals` and `households`.
+
+### Rules
+
+- **Usage** (in Households, never people) = the person's live proposals (`withdrawn_at` null) on `proposed` Households + `accepted` Households whose `proposer_id` is them. A merged Proposed Household counts for each live proposer until accepted, then only for the Proposer. Rejected, Withdrawn and joined proposals count nothing.
+- **Refusal** `409 {"error": "over_quota", "quota", "used", "message"}` for everyone, the Super Admin included (they raise the Quota). Applies to: `propose` (adds 1), `accept` (checks the **chosen Proposer**; adds 0, because the Household already counts as Proposed, so only a Quota lowered below the count refuses), Spec 2.1's `households.create` (adds 1: no way round Quotas), and later Change Proposer (#131, new Proposer, adds 1) and Bulk Import (Spec 2.3, through `propose`).
+- **Lowering a Quota** keeps every Household; it only blocks further proposals and Acceptances.
+- **Concurrency:** `planning.check_quota(conn, person, adding)` runs inside the write's transaction and first locks the person's `users` row (`FOR UPDATE`), so two proposals at once queue and the second counts the first's committed row. Lock order is Household, then user.
+
+### Module and endpoints
+
+| Call | Does |
+| :-- | :-- |
+| `planning.usage(conn, ids)` | `{id: (proposed, accepted)}`: the one counting query |
+| `planning.check_quota(conn, person, adding=1, own=True)` | the refusal; `own=False` words the message for an acceptor |
+| `Planning.my_quota(person)` | `{quota, source, proposed, accepted, used}`; also `quota` in `GET /api/proposals/mine` |
+| `Planning.quota_usage(user, everyone)` | the view below |
+
+`GET /api/quota-usage` needs **Accept Households** (Admins; Inviters and Coordinators get the fixed `403`, signed out `401`). Without **Accept for Anyone** it lists the caller and the Inviters whose `reports_to` is them now (read fresh: a Reporting Admin change applies on the next request); with it (the Super Admin) every proposing person, plus `totals` and `worst_case` `{quotas, size_cap, guests}` (active proposers' Quotas × Household Size Cap). A deactivated person shows only while something of theirs still counts, and isn't in the totals. Each person: `quota`, `source`, `proposed`, `accepted`, `used`, `active`.
+
+### Web
+
+"Used X of Y" (`QuotaLine`, `Quotas.tsx`) on Propose a Household and My proposals; `/quota-usage` (screen `quota-usage`) from Home for Accept Households holders. The API's `message` is shown on a refusal.
+
+### Seed
+
+`seed_quotas.py` gives `inviter-2` a Quota of 16 (was 5), and the Super Admin 100 (the e2e tests add Households as them: at the default 20, the seeded 17 plus a few runs would hit the Quota): the seed accepts 14 Households under them and one is proposed, so 5 would start them over. Seeded state must be valid; `test_quotas.py` checks nobody starts over.
+
+### Tests
+
+`api/tests/test_quotas.py`: usage counts; Withdrawn and Rejected free a place; Acceptance keeps the total; over-Quota proposal refused for an Inviter, Admin and Super Admin; a refusal leaves nothing behind; lowering keeps Households; Acceptance refused after a Quota is lowered; an Admin's direct create counts and is refused; two simultaneous proposals can't both take the last place; refusal log has no names or notes; the usage view per Admin, after a Reporting Admin change, for the Super Admin (totals, worst case); seeded state valid; Inviter and Coordinator `403`, signed out `401`. Web: `Quotas.test.tsx`.

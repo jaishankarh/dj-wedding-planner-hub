@@ -12,6 +12,13 @@ operation checks its own rules and writes its planning-history row in the same t
     planning.queue(reach)                      -> {queue}                  the Acceptance Queue, oldest first
     planning.detail(reach, household_id)       -> the acceptor's full view, with history and earlier Rejections
     planning.contact_check(kind, value)        -> [{status, by, on, household_name}]   the live duplicate warning
+    planning.my_quota(person_id)               -> {quota, source, proposed, accepted, used}   "used X of Y"
+    planning.quota_usage(user, everyone)       -> the Quota usage view (Admin: their proposers; Super Admin: everyone)
+
+Quota counting is two module functions, the one place usage is defined (Bulk Import, Spec 2.3, and Change
+Proposer, #131, call them too): `usage(conn, ids)` counts; `check_quota(conn, person, adding)` locks the person's
+users row, counts and refuses `409 over_quota`. It runs inside the caller's write transaction, so two proposals at
+once can't both take the last place. Spec 2.1's direct create calls `check_quota` as well.
 
 `reach` is an `access.AcceptReach` (the Proposed Households the caller may accept or reject: the
 one access check, read fresh on every request). `edit` without `reach` is the proposer's edit: only
@@ -36,6 +43,7 @@ import sqlalchemy as sa
 
 from .access import AcceptReach
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone
+from .planning_settings import effective_quota, size_cap
 from .households import (
     CONTACT_KINDS, HOUSEHOLD_FIELDS, Conflict, Households, Invalid, NeedsEnterRsvps, NotFound,
     _check, _guest_values, _household_values, _iso, _location_params, _needs_enter_rsvps, _person, _plain, _stored_location,
@@ -46,6 +54,48 @@ HOW = "app"
 NOTICE = "Nothing has been sent to these families yet. An Invitation goes out only after your Admin accepts a proposal."
 AGE_FIELDS = ("birth_date", "stated_age")
 MINOR_FIELDS = ("diet", "food_needs", "access_needs")
+
+
+OVER_QUOTA_YOU = (
+    "This would take you over your Invitation Quota ({used} of {quota} Households used). "
+    "Ask the Super Admin to raise your Quota, or withdraw a proposal you no longer need."
+)
+OVER_QUOTA_THEM = (
+    "This would take the proposer over their Invitation Quota ({used} of {quota} Households used). "
+    "The Super Admin can raise their Quota."
+)
+
+
+def usage(conn: sa.Connection, ids: list) -> dict:
+    """Quota usage per person, in Households (never people): their live proposals on Proposed Households plus the
+    accepted Households whose Proposer they are. A merged Proposed Household counts for each live proposer until it is
+    accepted, then only for the Proposer; Rejected, Withdrawn and joined proposals count nothing. {id: (proposed, accepted)}"""
+    rows = conn.execute(
+        sa.text(
+            "SELECT u.id,"
+            " (SELECT count(*) FROM proposals pr JOIN households h ON h.id = pr.household_id"
+            "  WHERE pr.proposer_id = u.id AND pr.withdrawn_at IS NULL AND h.planning_status = 'proposed') AS proposed,"
+            " (SELECT count(*) FROM households h WHERE h.planning_status = 'accepted' AND h.proposer_id = u.id) AS accepted"
+            " FROM users u WHERE u.id = ANY(CAST(:ids AS uuid[]))"
+        ),
+        {"ids": [str(i) for i in ids]},
+    ).all()
+    return {r.id: (r.proposed, r.accepted) for r in rows}
+
+
+def check_quota(conn: sa.Connection, person_id, adding: int = 1, *, own: bool = True) -> None:
+    """Refuse `409 over_quota` when `person_id`'s usage plus `adding` would exceed their Invitation Quota: for everyone,
+    the Super Admin included (who raises the Quota instead). Locks the person's users row first, so concurrent writes for
+    the same person queue up and each counts the other's committed row: call it in the same transaction as the write.
+    `adding=0` (an Acceptance: the Household already counts as Proposed) refuses only when a lowered Quota leaves them over."""
+    conn.execute(sa.text("SELECT 1 FROM users WHERE id = :id FOR UPDATE"), {"id": person_id})
+    proposed, accepted = usage(conn, [person_id]).get(person_id, (0, 0))
+    found = effective_quota(conn, person_id)
+    quota = found["quota"] if found else 0
+    used = proposed + accepted
+    if used + adding > quota:
+        text = (OVER_QUOTA_YOU if own else OVER_QUOTA_THEM).format(used=used, quota=quota)
+        raise Conflict("over_quota", quota=quota, used=used, message=text)
 
 
 def _note(value, errors: dict, key: str = "note") -> str | None:
@@ -106,6 +156,7 @@ class Planning:
         now = self._clock()
         household_id = uuid.uuid4()
         with self._engine.begin() as conn:
+            check_quota(conn, actor_id, 1)
             conn.execute(
                 sa.text(
                     "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
@@ -308,6 +359,7 @@ class Planning:
             ).first()
             if allowed is None:
                 raise Invalid({"proposer_id": "not_a_proposer"})
+            check_quota(conn, chosen, 0, own=chosen == actor_id)
             proposers = self._live_proposers(conn, household_id)
             conn.execute(
                 sa.text(
@@ -358,7 +410,46 @@ class Planning:
             if status == "rejected":
                 item["rejection_note"] = r.rejection_note
             proposals.append(item)
-        return {"proposals": proposals, "notice": NOTICE}
+        return {"proposals": proposals, "notice": NOTICE, "quota": self.my_quota(actor_id)}
+
+    def my_quota(self, person_id) -> dict:
+        """"Used X of Y" for one proposer: their Quota (own or their Role's default), and what counts against it."""
+        with self._engine.connect() as conn:
+            found = effective_quota(conn, person_id) or {"quota": 0, "source": None}
+            proposed, accepted = usage(conn, [person_id]).get(person_id, (0, 0))
+        return {**found, "proposed": proposed, "accepted": accepted, "used": proposed + accepted}
+
+    def quota_usage(self, user, everyone: bool) -> dict:
+        """The Quota usage view. `everyone` (Accept for Anyone: the Super Admin): every proposer, the totals and the
+        worst-case headcount (Quotas added up times the Household Size Cap). Otherwise the person and the Inviters who
+        report to them now. A deactivated person shows only while something of theirs still counts."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(
+                    "SELECT u.id, u.name, u.role, u.active FROM users u WHERE u.role IN ('super_admin', 'admin', 'inviter')"
+                    " AND (:everyone OR u.id = :me OR (u.role = 'inviter' AND u.reports_to = :me))"
+                    " ORDER BY lower(u.name), u.id"
+                ),
+                {"everyone": everyone, "me": user.id},
+            ).all()
+            counts = usage(conn, [r.id for r in rows])
+            quotas = {r.id: effective_quota(conn, r.id) for r in rows}
+            cap = size_cap(conn)
+        people = []
+        for r in rows:
+            proposed, accepted = counts.get(r.id, (0, 0))
+            if not r.active and proposed + accepted == 0:
+                continue
+            people.append({
+                "id": str(r.id), "name": r.name, "role": r.role, "active": r.active, "quota": quotas[r.id]["quota"],
+                "source": quotas[r.id]["source"], "proposed": proposed, "accepted": accepted, "used": proposed + accepted,
+            })
+        counted = [p for p in people if p["active"]]
+        totals = {key: sum(p[key] for p in counted) for key in ("quota", "proposed", "accepted", "used")}
+        view = {"scope": "everyone" if everyone else "mine", "people": people, "totals": totals}
+        if everyone:
+            view["worst_case"] = {"quotas": totals["quota"], "size_cap": cap, "guests": totals["quota"] * cap}
+        return view
 
     def view_own(self, actor_id, household_id) -> dict:
         with self._engine.connect() as conn:

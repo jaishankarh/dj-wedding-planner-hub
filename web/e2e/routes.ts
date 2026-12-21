@@ -55,6 +55,8 @@ export const routes: Record<string, Route> = {
   "propose-household-duplicate": {
     path: "/proposals/new", signedIn: true, as: "inviter-2", fillFirst: [["Phone number", "91000 00001"]],
   },
+  "quota-usage": { path: "/quota-usage", signedIn: true, as: "admin-1" },
+  "quota-usage-super-admin": { path: "/quota-usage", signedIn: true },
   "acceptance-queue": { path: "/acceptance-queue", signedIn: true, as: "admin-1" },
   "acceptance-detail": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-reject": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Reject"] },

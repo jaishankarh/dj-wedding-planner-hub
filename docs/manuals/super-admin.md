@@ -347,6 +347,12 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
 
+### Quotas and the worst-case headcount
+
+Open **Quota usage** on Home to see **everyone**: each proposer's Quota with how many Households are Proposed and Accepted under them, the totals, and the **worst-case headcount**: every active proposer's Quota added up, times the Household Size Cap. Show that number to venues and caterers.
+
+A proposal, an Acceptance, or a Household an Admin adds directly that would go past the proposer's Quota is refused for everyone, you included: raise the Quota (Settings, **Invitation Quotas**) instead. Lowering a Quota below someone's count keeps their Households and blocks only further proposals and Acceptances. A merged proposal counts for each of its proposers until it's accepted, then only for the Proposer. If something looks wrong, the history of Quota changes is in Settings.
+
 ## Accepting for anyone
 
 **What it's for:** so no family waits on one Admin. The **Acceptance Queue** (Home) shows you every Proposed Household, from every Inviter and Admin, oldest first, and you may accept or reject any of them under any of its proposers, exactly as an Admin does for theirs (see the Admin manual, "The Acceptance Queue").
@@ -609,7 +615,7 @@ Nobody else can open this screen or read your reasons; they only see **Set by th
 
 ### Invitation Quotas and the worst case
 
-**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. Counting what each person has used, and refusing proposals over it, arrives with Proposals (Spec 2.2).
+**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. What each person has used is on **Quota usage** (Home); proposals over a Quota are refused.
 
 **The worst case** at the top of the section is every active proposer's Quota added up, times the Household Size Cap: the most Guests these rules allow. Give that ceiling to venues and caterers.
 

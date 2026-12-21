@@ -143,6 +143,16 @@ The Households list is for Admins and the Super Admin. You put families forward 
 
 **If it goes wrong:** "This proposal has already been decided or withdrawn" means your Admin acted first; refresh the list. A proposal you can't open is not yours or doesn't exist.
 
+## Your Invitation Quota
+
+**What it's for:** how many Households you may put forward. Your **Quota** is set by the Super Admin and counts Households, never people. **Used X of Y** counts the proposals of yours that are still **Proposed**, plus the Households accepted under you. A family you withdraw or that your Admin rejects stops counting at once, and a family accepted under someone else (or joined to one already accepted) doesn't count against you.
+
+**Who can see it:** you, at the top of **My proposals** and **Propose a Household**. Nobody sees your count except you, your Admin and the Super Admin.
+
+**Steps:** nothing to do; check "Used X of Y" before you propose. When it says no places are left, the **Propose Household** button is refused with *"This would take you over your Invitation Quota"*.
+
+**If it goes wrong:** over your Quota, withdraw a proposal you no longer need (it frees its place at once) or ask the Super Admin to raise your Quota. If the Super Admin lowers your Quota below what you've already used, your Households stay and only new proposals are blocked.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

@@ -18,5 +18,6 @@
   "/translations": "translations",
   "/dev/guest-text": "guest-text",
   "/proposals": "proposals",
-  "/acceptance-queue": "acceptance-queue"
+  "/acceptance-queue": "acceptance-queue",
+  "/quota-usage": "quota-usage"
 }

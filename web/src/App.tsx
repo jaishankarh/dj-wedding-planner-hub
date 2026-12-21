@@ -13,6 +13,7 @@ import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
 import { People } from "./People";
+import { QuotaUsage } from "./Quotas";
 import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
@@ -38,6 +39,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   overrides: () => <Overrides />,
+  "quota-usage": () => <QuotaUsage />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   translations: () => <Translations />,

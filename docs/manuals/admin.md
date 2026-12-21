@@ -149,6 +149,16 @@ An accepted Household appears at once in Households and in its Proposer's Circle
 
 **If it goes wrong:** "This proposal has already been decided or withdrawn" means the proposer withdrew it or someone else decided it first. A proposal that isn't there is one you may not decide (another Admin's Inviter) or that doesn't exist.
 
+### Quota usage
+
+**What it's for:** to see who is near their limit. **Quota usage** lists you and the Inviters who report to you now, each with their Invitation **Quota**, how many Households are **Proposed** and how many **Accepted** under them (Households, not people).
+
+**Who can do it:** an Admin, with **Accept Households**. You see only your own proposers; the Super Admin sees everyone.
+
+**Steps:** on Home, tap **Quota usage**.
+
+**If it goes wrong:** accepting a proposal for someone whose Quota has since been lowered below what they've used is refused (*"This would take the proposer over their Invitation Quota"*): ask the Super Admin to raise it, or reject the proposal. An Inviter who moved to another Admin disappears from your list on the next load.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.

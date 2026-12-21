@@ -118,6 +118,7 @@ export async function problemOf(response: Response, labels: Record<string, strin
   if (response.status === 404) return "That Household isn't there any more.";
   if (response.status === 403) return "You need Enter RSVPs to enter ages or change a minor's details.";
   if (response.status === 409 && body.error === "household_full") return householdFull(body.size_cap, body.guest_count);
+  if (response.status === 409 && body.error === "over_quota" && typeof body.message === "string") return body.message;
   if (response.status === 409) return CONFLICTS[body.error] ?? "That can't be done now.";
   const fields = (body.fields ?? {}) as Record<string, string>;
   const lines = Object.entries(fields).map(([field, code]) => {

@@ -6,6 +6,7 @@
     GET   /api/proposals/{household_id}                   my proposal (only what I added while Proposed)
     PATCH /api/proposals/{household_id}                   edit my own Contacts and Guests while Proposed (409 not_proposed)
     POST  /api/proposals/{household_id}/withdraw          withdraw while Proposed
+    GET   /api/quota-usage                                Quota usage: my proposers (Admin) or everyone (Super Admin)
     GET   /api/acceptance-queue                           Proposed Households I may accept for, oldest first
     GET   /api/acceptance-queue/{household_id}            details, notes, history, earlier Rejections
     PATCH /api/acceptance-queue/{household_id}            edit before deciding
@@ -57,6 +58,8 @@ def proposals_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRou
         except Invalid as exc:
             return JSONResponse({"error": "invalid_request", "fields": exc.fields}, status_code=422)
         except Conflict as exc:
+            if exc.code == "over_quota":  # ids and counts only (ADR-021)
+                logs.event("quota refused", by=actor.id, quota=exc.details["quota"], used=exc.details["used"])
             return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
 
     def may_enter(request: Request, actor) -> bool:
@@ -110,6 +113,11 @@ def proposals_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRou
             return done
         logs.event("proposal withdrawn", household=hid, by=actor.id)
         return planning.view_own(actor.id, hid)
+
+    @router.get("/api/quota-usage")
+    def quota_usage(request: Request, actor=require("accept_households")):
+        # Admins: themselves and the Inviters reporting to them now. Accept for Anyone (the Super Admin): everyone.
+        return planning.quota_usage(actor, request.app.state.access.may(actor, "accept_for_anyone"))
 
     # --- the acceptor's side ---------------------------------------------------------------
 

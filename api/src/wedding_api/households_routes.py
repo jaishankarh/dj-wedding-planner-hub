@@ -79,6 +79,8 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         except Invalid as exc:
             return _invalid(exc)
         except Conflict as exc:
+            if exc.code == "over_quota" and actor is not None:  # ids and counts only (ADR-021)
+                log.info("quota refused by=%s quota=%s used=%s", actor.id, exc.details["quota"], exc.details["used"])
             return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
 
     @router.post("/api/households", status_code=201)

@@ -430,6 +430,9 @@ class Households:
         now = self._clock()
         household_id = uuid.uuid4()
         with self._engine.begin() as conn:
+            from .planning import check_quota  # Spec 2.2: no way round Quotas (planning imports this module)
+
+            check_quota(conn, actor_id, 1)
             conn.execute(
                 sa.text(
                     "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
