@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "inbound")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
-PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google"}
+PROVIDER_DEFAULTS = {"storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google", "inbound": "aws"}
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
 DEV_DOCS_PASS_KEY = "dev-only-docs-pass-key-not-a-secret"

@@ -26,7 +26,7 @@ const SCREENS: Record<string, string> = screens;
 /** The screen's name in the route table (web/src/screens.json), or "unknown". */
 export function screenFor(path: string): string {
   // Screens with sub-paths (`/ceremonies/<id>`, `/households/<id>`) are named by their first segment.
-  const base = /^\/(ceremonies|schedule-changes|households|proposals|acceptance-queue|circle)\//.test(path) ? "/" + path.split("/")[1] : path;
+  const base = /^\/(ceremonies|schedule-changes|households|proposals|acceptance-queue|circle|triage)\//.test(path) ? "/" + path.split("/")[1] : path;
   return SCREENS[base] ?? "unknown";
 }
 

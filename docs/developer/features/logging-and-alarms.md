@@ -45,8 +45,8 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 
 | Kind | Accepts | Fields today |
 | :-- | :-- | :-- |
-| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `target` (the person an Override is about) |
-| `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result` |
+| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `target` (the person an Override is about), `reply` (a Reply in the Triage Inbox, Spec 5.3) |
+| `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result`, `match` and `state` (a Reply's match and state, Spec 5.3) |
 | `http_method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` | `method` |
 | `route` | a route template (`/api/access/people/{person_id}`) or `unmatched` | `route` |
 | `http_status` | an integer 100–599 | `status` |
@@ -103,6 +103,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `household proposed` / `proposal edited` / `proposal withdrawn` / `household accepted` / `household rejected` | info | `household`, `by` (and `person`: the Proposer chosen at Acceptance); never a name, Contact, Guest or note (the note is a database value, Spec 2.2 #127) | `proposals_routes.py` |
 | `circle entry added`, `circle entry removed`, `own household marked` | info | `person` (the Inviter), `household`, `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
 | `proposer changed` | info | `household`, `to` (the new Proposer), `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
+| `reply filed` / `reply refiled` / `reply dropped` / `reply opened` / `reply state changed` | info | `reply`, `match`, `state`, `household`, `outcome`, `count`, `by`; never the sender, subject, text or a file name (Spec 5.3 #287) | `triage.py` |
 | `contact corrected` | info | `household`, `id` (the Contact), `outcome` (`fixed`, `added`, `removed`), `by`; never a value, name or the old/new value (those are in `contact_corrections`, Spec 2.2 #130) | `circle_routes.py` |
 | `household merged` / `household split` / `household joined` | info | `household`, `by` (and `new_household` on a split, `joined_to` on a join); never a name, Contact or note (Spec 2.2 #129) | `proposals_routes.py` |
 | `invitation added` | info | `household`, `ceremony`, `outcome` (`created`, `already_invited`), `by`; never a Guest, Household or Ceremony name (Spec 3.3 #169) | `invitations_routes.py` |

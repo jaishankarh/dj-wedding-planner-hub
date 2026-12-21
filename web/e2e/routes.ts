@@ -40,6 +40,9 @@ export const PROPOSED_SEED_HOUSEHOLD_ID = "a746a524-7e06-58b3-b7a0-e43e169bd720"
 
 // The seeded merged Proposed Household: proposed by `inviter-1` and `inviter-3`, so in both Admins' queues (#129).
 export const MERGED_SEED_HOUSEHOLD_ID = "0f77870d-7a9d-5278-9996-223190148403";
+// The seeded Replies (seed_replies.py; uuid5 of "reply:<key>"): one matched to the Known Seed Guest's Household, one Unmatched.
+export const SEED_REPLY_MATCHED_ID = "5094f3dc-c796-5846-bb91-e45b2d7835ba";
+export const SEED_REPLY_UNMATCHED_ID = "b2d8f469-4d76-5bec-bbd2-1575f22beb00";
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -75,6 +78,11 @@ export const routes: Record<string, Route> = {
   "acceptance-merged": { path: `/acceptance-queue/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "my-proposals-merged": { path: "/proposals", signedIn: true, as: "inviter-3" },
   "proposal-merged": { path: `/proposals/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
+  // Spec 5.3 (#287): the Triage Inbox, a matched Reply (Admin: Open Household; Coordinator: the name only) and an Unmatched one.
+  "triage-inbox": { path: "/triage", signedIn: true, as: "admin-1" },
+  "triage-reply": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "admin-1" },
+  "triage-reply-coordinator": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "coordinator-1" },
+  "triage-reply-unmatched": { path: `/triage/${SEED_REPLY_UNMATCHED_ID}`, signedIn: true, as: "admin-1" },
   households: { path: "/households", signedIn: true },
   "household-add": { path: "/households", signedIn: true, click: ["Add a Household"] },
   // The Known Seed Guest's Household (seed_data: uuid5 of "household:household-001"; ids never change).

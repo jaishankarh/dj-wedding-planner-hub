@@ -426,6 +426,30 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
+## The Triage Inbox (replies by email)
+
+**What it's for:** many relatives answer the invitation email by pressing Reply and writing in their own words ("We are 4, coming on 13th by Shatabdi"). Those emails land in the **Triage Inbox**, so none is lost. Each one is a **Reply**.
+
+**Who can do it:** anyone holding **Handle Replies** (Admins and Coordinators by default). Opening a Reply's Household needs that Household within your reach.
+
+**Steps**
+
+1. On Home, tap **Triage Inbox**. Unread Replies come first. The buttons along the top filter the list (**All**, **Unread**, **Unmatched**, **Matched**, **Resolved**) and show how many each holds.
+2. A **matched** Reply shows its Household's name: the sender's email is a Contact of exactly that one Household. An **Unmatched** one came from an address no Household has, or one that several Households share.
+3. Tap a Reply to read it: who sent it, when, the subject and the text. Opening it marks it Read.
+4. Tap **Open Household** and record what the Reply says (attendance, travel, stay) on the Household, as if the family had told you on the phone.
+5. Back on the Reply, tap **Mark Resolved**. If you resolved it by mistake, tap **Mark Unread**.
+
+**Attachments:** photos and PDFs a relative attached (a train ticket, an itinerary) are listed under **Attachments**. Tap one to open it in a new tab. The link works for 5 minutes; if it has stopped working, go back and open the Reply again. Other files (Word documents, zip files) and files over 10 MB are only named, not kept: ask the family to send a photo or a PDF instead. At most 10 attachments per Reply are kept.
+
+**If something goes wrong**
+
+- *An attachment won't open ("link expired")*: open the Reply again for a fresh link.
+- *No Open Household button*: the Household isn't within your reach. Ask an Admin who reaches it to record the Reply.
+- *A Reply says "This reply was longer than 100 KB; the rest was cut"*: the start is kept; ask the family by phone for anything missing.
+- *An Unmatched Reply*: attaching it to a Household by hand comes in a later update; for now, find the family under **Households**, record what it says, then mark the Reply Resolved.
+- *The Inbox stays empty*: replies arrive only once the wedding domain receives email (a later update) and only while the Sending Account is the Wedding domain.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

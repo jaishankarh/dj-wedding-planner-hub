@@ -96,3 +96,14 @@ export async function signInAsSeed(page: Page, key: string, next?: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).not.toHaveURL(/\/sign-in/);
 }
+
+// A raw email with a photo and a .docx, for the Triage Inbox's attachments (Spec 5.3, #293).
+const JPEG_BASE64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString("base64");
+export const REPLY_WITH_ATTACHMENTS = [
+  "From: son.in.law@work.seed.invalid", "To: rsvp@dev.invalid", "Subject: Our train tickets", "MIME-Version: 1.0",
+  'Content-Type: multipart/mixed; boundary="b"', "", "--b", "Content-Type: text/plain", "", "Tickets attached, coach C4.", "--b",
+  'Content-Type: image/jpeg; name="ticket.jpg"', 'Content-Disposition: attachment; filename="ticket.jpg"', "Content-Transfer-Encoding: base64", "",
+  JPEG_BASE64, "--b", 'Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name="letter.docx"',
+  'Content-Disposition: attachment; filename="letter.docx"', "Content-Transfer-Encoding: base64", "", Buffer.from("PKdocx").toString("base64"),
+  "--b--", "",
+].join("\r\n");

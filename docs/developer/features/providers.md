@@ -10,7 +10,7 @@ Code lives in `api/src/wedding_api/providers/`:
 | :-- | :-- |
 | `__init__.py` | The interfaces `ObjectStorage`, `EmailSender` and `SealedData`, `SentEmail`, `UploadForm`, `ObjectInfo`, the buckets (`private`, `public`), `PUBLIC_ASSET_PREFIXES`, `UPLOAD_FORM_SECONDS`, the Email Streams (`invites`, `rsvp`, `codes`, `updates`), the purposes (`id_proofs`, `health_notes`) and the errors `ProviderError`, `ObjectNotFound`, `SealRefused` |
 | `sealed_format.py` | The sealed bytes format both sealed data providers share (AES-256-GCM, wrapped data key) |
-| `fake.py` | `FakeStorage`, `FakeEmailSender` and `FakeSealedData`: everything on local disk |
+| `fake.py` | `FakeStorage`, `FakeEmailSender`, `FakeSealedData`, `FakeTranslator` and `FakeInbound`: everything on local disk |
 | `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API) and `KmsSealedData`, always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
 | `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError` |
 
@@ -70,10 +70,12 @@ outbox/<seq>-<id>.json      one file per email "sent"
 link-secret                 signs time-limited links, made on first use
 sealed-keys/<purpose>       the fake sealed data's key per purpose, made on first use
 translator/calls.jsonl      one line per translate() call: the language and the texts sent
+inbound/<hash>.eml          one email "received" (with <hash>.json: its provider message id and verdicts)
 ```
 
 - **Translator:** `FakeTranslator` prefixes each text with the target script's first letter in brackets (`[ಕ] Attending`, `[த] …`, `[ह] …`) and leaves placeholders alone, so dev screenshots show which strings went through the layer without calling Google. `calls()` reads the call log; the privacy guard test checks that no seed person appears in it.
 
+- **Inbound mail** (`InboundMail`, Spec 5.3 #287): `FakeInbound.receive(raw, verdicts=None, message_id=None)` stores a raw email as if the wedding domain had received it (verdicts default to `pass`) and returns its provider message id; `fetch(id)` returns the `ReceivedEmail` the Triage module files. `POST /api/dev/inbound` and the **Receive an email** form on `/api/dev/outbox` call both ([triage-inbox](triage-inbox.md)). Outside dev, `INBOUND_PROVIDER=aws` builds `NotSetUpInbound` (every `fetch` fails) until SES receiving lands (#289).
 - **Storage links** look like `/api/dev/files/<bucket>/<key>?expires=<unix time>&signature=<hmac>`. The route serves the file until `expires`, then answers `403`; a changed signature or key also gets `403`, a deleted file `404`.
 - **Direct uploads** post to `/api/dev/uploads/<bucket>`. The form's fields are `key`, `Content-Type`, `Content-Disposition`, `x-fake-expires`, `x-fake-size-range` and `x-fake-signature` (an HMAC over all of them with `link-secret`), so a changed key, type or disposition, or an expired form, answers `403`, and a file outside the size range `400`; a good upload answers `204`, like S3.
 - **Public addresses** look like `<APP_ORIGIN>/api/dev/public/<key>` (just `/api/dev/public/<key>` when `APP_ORIGIN` isn't set, as in most dev sessions). The route serves public asset paths only (anything else `404`) with the headers CloudFront adds to them: `X-Robots-Tag: noindex`, `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff`.
@@ -117,6 +119,7 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `TRANSLATION_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
 | `GOOGLE_TRANSLATION_KEY` | the service account's JSON key (SecureString) | required once `GOOGLE_PROJECT_ID` is a real project |
+| `INBOUND_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere (not set up until #289) |
 | `FAKE_PROVIDER_DIR` | a directory | `/tmp/wedding-fakes` |
 
 `create_app` calls `build_providers(settings)` before anything else, so a bad mix stops the API at cold start with `ProviderConfigError` naming every problem:
