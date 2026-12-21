@@ -5,6 +5,8 @@ test.describe.configure({ mode: "serial" }); // they share one Sending Account
 
 test("the Super Admin sees the Sending Account, and can use the Gmail account once it is connected", async ({ page }) => {
   await signIn(page, "/settings");
+  await putGmailIn(page, "not_connected"); // other tests (the policy test's grant-refused route) may leave Gmail chosen
+  await page.reload();
   await page.getByRole("link", { name: "Email: the Sending Account" }).click();
   await expect(page).toHaveURL("/settings/email");
   await expect(page.getByTestId("account-wedding_domain")).toContainText("In use");
@@ -56,6 +58,9 @@ test("declining on Google's page leaves Gmail not connected", async ({ page }) =
 
 test("the Super Admin sees the Email Queue and changes the daily budget", async ({ page }) => {
   await signIn(page, "/settings/email");
+  // Welcome emails other tests queued while Gmail was held go now that the Wedding domain is in use.
+  expect((await page.request.post("/api/email-queue/run")).ok()).toBeTruthy();
+  await page.reload();
   await expect(page.getByTestId("queue-summary")).toContainText("Nothing waiting");
   await expect(page.getByTestId("queue-waiting")).toHaveText("0");
 
