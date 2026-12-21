@@ -198,4 +198,10 @@ test("an Admin invites a Household to a Date to be announced Ceremony and ends i
   await expect(page.getByText(/may already have been sent/)).toBeVisible();
   await page.getByRole("button", { name: "Yes, end it" }).click();
   await expect(haldi).toContainText("Not invited");
+
+  // #172: one Guest invited alone to a Ceremony the Household isn't invited to.
+  const party = page.getByTestId(/^invitation-/).filter({ hasText: "Beach Party" });
+  await party.getByText("Invite someone alone").click();
+  await page.getByRole("button", { name: "Invite Asha Invite alone to Beach Party" }).click();
+  await expect(party).toContainText("1 Guest invited alone");
 });

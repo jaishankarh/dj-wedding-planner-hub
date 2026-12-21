@@ -11,6 +11,8 @@ Additive only (new tables), so the previous API version still works.
   history and Override targets can refer to it and inviting again makes a new row.
 - `invitation_exclusions` (#171): one Guest left out of one Household Invitation. At most one live
   row per Guest and Household Invitation; ending the Household Invitation ends its Exclusions.
+- `individual_invitations` (#172): one named Guest asked to one Ceremony without the rest of the
+  Household. At most one live row per Guest and Ceremony; ending keeps the row.
 - `invitation_reviews` (#171): an Admin has looked at a Guest added after a Household Invitation
   with Exclusions ("added after the Invitation" is worked out on read; this row clears it).
 
@@ -58,6 +60,19 @@ def upgrade(app_env: str) -> None:
         );
         CREATE UNIQUE INDEX invitation_exclusions_one_live ON invitation_exclusions (household_invitation_id, guest_id)
             WHERE ended_at IS NULL;
+
+        CREATE TABLE individual_invitations (
+            id uuid PRIMARY KEY,
+            guest_id uuid NOT NULL REFERENCES guests (id),
+            ceremony_id uuid NOT NULL REFERENCES ceremonies (id),
+            created_by uuid REFERENCES users (id),
+            created_at timestamptz NOT NULL DEFAULT now(),
+            ended_at timestamptz,
+            ended_by uuid REFERENCES users (id),
+            CHECK (ended_by IS NULL OR ended_at IS NOT NULL)
+        );
+        CREATE UNIQUE INDEX individual_invitations_one_live ON individual_invitations (guest_id, ceremony_id) WHERE ended_at IS NULL;
+        CREATE INDEX individual_invitations_ceremony ON individual_invitations (ceremony_id) WHERE ended_at IS NULL;
 
         CREATE TABLE invitation_reviews (
             id uuid PRIMARY KEY,

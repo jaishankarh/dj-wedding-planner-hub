@@ -156,6 +156,7 @@ def test_a_guest_added_later_is_invited_at_once(admin):
 
     assert guest == {
         "id": new_id, "name": "New Baby Testwani", "invited": True, "source": "household", "excluded": False, "added_after_invitation": False,
+        "individually_invited": False, "also_covered": False,
     }
 
 
@@ -327,4 +328,122 @@ def test_no_guest_name_reaches_a_log_line_through_the_exclusion_routes(admin, cl
     text = "\n".join(r.getMessage() for r in caplog.records)
     assert "exclusion" in text
     for secret in (KNOWN_SEED_GUEST["name"], "Other Rao", "Haldi"):
+        assert secret not in text
+
+
+# --- Individual Invitations (#172) ----------------------------------------------------------
+
+
+def individually(admin, household_id, guest_id, ceremony=HALDI):
+    return admin.post(f"/api/households/{household_id}/guests/{guest_id}/individual-invitations", json={"ceremony_id": ceremony})
+
+
+def uninvited_family(admin, names=("Ravi Kumar", "Sita Kumar")):
+    made = admin.post("/api/households", json={"name": "Kumar family", "default_side": "groom", "guests": [{"name": n} for n in names]}).json()
+    return made["id"], {g["name"]: g["id"] for g in made["guests"]}
+
+
+def test_one_guest_is_invited_alone_and_the_rest_of_the_household_is_not(admin):
+    hid, guests = uninvited_family(admin)
+    before = len(history(admin, hid))
+
+    response = individually(admin, hid, guests["Ravi Kumar"])
+
+    assert response.status_code == 201, response.text
+    ravi = guest_row(admin, hid, HALDI, guests["Ravi Kumar"])
+    assert (ravi["invited"], ravi["source"], ravi["individually_invited"]) == (True, "individual", True)
+    assert guest_row(admin, hid, HALDI, guests["Sita Kumar"])["invited"] is False
+    assert invitations(admin, hid)[HALDI]["invited"] is False  # the Household isn't
+    entries = history(admin, hid)
+    assert len(entries) == before + 1
+    assert (entries[0]["action"], entries[0]["guest_id"]) == ("individual_invitation_added", guests["Ravi Kumar"])
+
+
+def test_an_individual_invitation_is_refused_where_the_household_invitation_covers_the_guest(admin, clock):
+    hid, guests = family(admin, clock)
+    before = len(history(admin, hid))
+
+    response = individually(admin, hid, guests["Ravi Rao"])
+
+    assert (response.status_code, response.json()) == (409, {"error": "already_invited"})
+    assert len(history(admin, hid)) == before
+
+
+def test_an_individual_invitation_is_refused_for_an_excluded_guest(admin, clock):
+    hid, guests = family(admin, clock)
+    exclude(admin, hid, guests["Ravi Rao"])
+
+    response = individually(admin, hid, guests["Ravi Rao"])
+
+    assert (response.status_code, response.json()) == (409, {"error": "excluded"})
+
+
+def test_an_exclusion_is_refused_for_a_guest_invited_alone(admin):
+    hid, guests = uninvited_family(admin)
+    individually(admin, hid, guests["Ravi Kumar"])
+    assert admin.post(f"/api/households/{hid}/invitations", json={"ceremony_id": HALDI}).status_code == 201
+    before = len(history(admin, hid))
+
+    response = exclude(admin, hid, guests["Ravi Kumar"])
+
+    assert (response.status_code, response.json()) == (409, {"error": "individually_invited"})
+    assert len(history(admin, hid)) == before
+
+
+def test_an_earlier_individual_invitation_stays_also_covered_and_survives_the_household_invitation_ending(admin):
+    hid, guests = uninvited_family(admin)
+    individually(admin, hid, guests["Ravi Kumar"])
+    admin.post(f"/api/households/{hid}/invitations", json={"ceremony_id": HALDI})
+
+    ravi = guest_row(admin, hid, HALDI, guests["Ravi Kumar"])
+    assert (ravi["invited"], ravi["individually_invited"], ravi["also_covered"]) == (True, True, True)
+
+    admin.post(f"/api/households/{hid}/invitations/{HALDI}/end", json={})
+    ravi = guest_row(admin, hid, HALDI, guests["Ravi Kumar"])
+    assert (ravi["invited"], ravi["source"], ravi["also_covered"]) == (True, "individual", False)
+    assert guest_row(admin, hid, HALDI, guests["Sita Kumar"])["invited"] is False
+
+
+def test_ending_an_individual_invitation(admin):
+    hid, guests = uninvited_family(admin)
+    individually(admin, hid, guests["Ravi Kumar"])
+
+    ended = admin.post(f"/api/households/{hid}/guests/{guests['Ravi Kumar']}/individual-invitations/{HALDI}/end", json={})
+
+    assert ended.status_code == 200, ended.text
+    assert guest_row(admin, hid, HALDI, guests["Ravi Kumar"])["invited"] is False
+    assert history(admin, hid)[0]["action"] == "individual_invitation_ended"
+    again = admin.post(f"/api/households/{hid}/guests/{guests['Ravi Kumar']}/individual-invitations/{HALDI}/end", json={})
+    assert (again.status_code, again.json()) == (409, {"error": "not_invited"})
+
+
+def test_inviting_alone_twice_changes_nothing_and_another_households_guest_is_not_found(admin):
+    hid, guests = uninvited_family(admin)
+    individually(admin, hid, guests["Ravi Kumar"])
+    before = len(history(admin, hid))
+
+    again = individually(admin, hid, guests["Ravi Kumar"])
+    other = individually(admin, hid, str(KNOWN.guests[0].id))
+
+    assert again.status_code == 200 and again.json()["already_individually_invited"] is True
+    assert len(history(admin, hid)) == before
+    assert (other.status_code, other.json()) == (404, NOT_FOUND)
+
+
+def test_the_seed_has_an_individual_invitation(admin):
+    found = [g for hid in [h.id for h in CAST.households[:10]] for c in invitations(admin, hid).values() for g in c["guests"] if g["individually_invited"]]
+    assert len(found) == 1
+
+
+def test_no_guest_name_reaches_a_log_line_through_the_individual_invitation_routes(admin, caplog):
+    hid, guests = uninvited_family(admin, names=(KNOWN_SEED_GUEST["name"] + " Three", "Sita Kumar"))
+    caplog.set_level(logging.DEBUG)
+    gid = guests[KNOWN_SEED_GUEST["name"] + " Three"]
+    individually(admin, hid, gid)
+    individually(admin, hid, gid)
+    admin.post(f"/api/households/{hid}/guests/{gid}/individual-invitations/{HALDI}/end", json={})
+
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "individual invitation" in text
+    for secret in (KNOWN_SEED_GUEST["name"], "Haldi"):
         assert secret not in text

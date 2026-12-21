@@ -339,6 +339,16 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 You can only leave someone out of a Ceremony the Household is invited to. Leaving **everyone** out is refused: end the Household's Invitation instead, so the record says what you meant. Ending a Household's Invitation also ends its Exclusions, so inviting it again starts with nobody left out (the old ones stay in the history).
 
+### Inviting one Guest alone (Individual Invitations)
+
+**What it's for:** a colleague comes to the Reception without their family.
+
+1. Under a Ceremony the Household is **not** invited to, open **Invite someone alone**.
+2. Tap **Invite alone** next to the Guest. They are now invited to that Ceremony; nobody else in the Household is.
+3. **End** next to their name takes it back. Both are in the history ("Invited alone to a Ceremony", "Own Invitation ended").
+
+**One reason per Guest:** each Guest is invited to a Ceremony for one reason. You can't invite someone alone who is already covered by the Household's Invitation, or who is left out of it (untick the Exclusion instead), and you can't leave out someone invited alone (end their own Invitation first). If you invite someone alone and later invite the whole Household, their own Invitation stays and shows **also covered by the Household Invitation**, so ending the Household's Invitation later doesn't drop them. People the family adds itself never get anyone's Invitation to come alone.
+
 ### People added later
 
 A Guest added to an invited Household, by you or (later) by the family through its link, is invited to that Household's Ceremonies straight away. There is nothing to remember. A removed Guest or Household is never counted as invited.

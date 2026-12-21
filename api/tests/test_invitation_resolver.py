@@ -162,6 +162,38 @@ def exclusion_ended(admin, engine):
     return gid, hid, ceremony
 
 
+def individually_invited(admin, engine):
+    hid, gid = new_household(admin)
+    admin.post(f"/api/households/{hid}/guests", json={"name": "Not Asked"})
+    r = admin.post(f"/api/households/{hid}/guests/{gid}/individual-invitations", json={"ceremony_id": str(HALDI)})
+    assert r.status_code == 201, r.text
+    return gid, hid, HALDI
+
+
+def household_added_guest_never_gets_an_individual_invitation(admin, engine):
+    _, hid, _ = individually_invited(admin, engine)
+    gid = uuid.uuid4()
+    with engine.begin() as conn:  # no endpoint yet: Spec 4.3 adds Guests through the Household Link
+        conn.execute(
+            sa.text("INSERT INTO guests (id, household_id, name, side, origin) VALUES (:id, :h, 'Self Added', 'bride', 'household')"),
+            {"id": gid, "h": hid},
+        )
+    return gid, hid, HALDI
+
+
+def individual_then_household_invitation_ended(admin, engine):
+    gid, hid, _ = individually_invited(admin, engine)
+    invite(admin, hid)
+    assert admin.post(f"/api/households/{hid}/invitations/{HALDI}/end", json={}).status_code == 200
+    return gid, hid, HALDI
+
+
+def individual_invitation_ended(admin, engine):
+    gid, hid, _ = individually_invited(admin, engine)
+    assert admin.post(f"/api/households/{hid}/guests/{gid}/individual-invitations/{HALDI}/end", json={}).status_code == 200
+    return gid, hid, HALDI
+
+
 # (set up, is the Guest invited, is their Household invited)
 CASES = [
     (household_invited, True, True),
@@ -176,6 +208,10 @@ CASES = [
     (excluded_guest, False, True),
     (added_later_despite_others_exclusions, True, True),
     (exclusion_ended, True, True),
+    (individually_invited, True, True),  # the Household counts as invited through its Guest
+    (household_added_guest_never_gets_an_individual_invitation, False, True),
+    (individual_then_household_invitation_ended, True, True),
+    (individual_invitation_ended, False, False),
 ]
 
 
@@ -193,6 +229,13 @@ def test_a_guests_ceremonies_name_their_source(admin, engine):
         found = resolver.invited_ceremonies(conn, guest)
 
     assert found == [{"ceremony_id": HALDI, "source": "household"}]
+
+
+def test_an_individual_invitation_names_its_source(admin, engine):
+    guest, _, _ = individually_invited(admin, engine)
+
+    with engine.connect() as conn:
+        assert resolver.invited_ceremonies(conn, guest) == [{"ceremony_id": HALDI, "source": "individual"}]
 
 
 def test_the_seed_invites_every_household_to_the_reception_and_some_to_the_muhurtham(engine):

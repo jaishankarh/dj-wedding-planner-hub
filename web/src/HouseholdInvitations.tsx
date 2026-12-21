@@ -8,9 +8,13 @@ import { primary, secondary } from "./ui";
 // whether this Household is invited, one tap to invite it, a confirmation before ending. Who in the
 // Household is invited comes from the API's Invitation resolver, never worked out here. Under an
 // invited Ceremony, a tick per Guest leaves them out (an Exclusion, #171), and a Guest added after an
-// Invitation with Exclusions is flagged until an Admin has looked. Staff screen, English only.
+// Invitation with Exclusions is flagged until an Admin has looked. One Guest can be invited alone (an
+// Individual Invitation, #172). Staff screen, English only.
 
-type Guest = { id: string; name: string; invited: boolean; source: "household" | null; excluded: boolean; added_after_invitation: boolean };
+type Guest = {
+  id: string; name: string; invited: boolean; source: "household" | "individual" | null; excluded: boolean; added_after_invitation: boolean;
+  individually_invited: boolean; also_covered: boolean;
+};
 type Row = {
   ceremony: { id: string; name: string; date: string | null };
   invited: boolean;
@@ -21,6 +25,7 @@ type Row = {
 function guestsText(row: Row): string {
   const invited = row.guests.filter((g) => g.invited).length;
   if (row.guests.length === 0) return "No Guests listed yet";
+  if (!row.invited) return invited === 1 ? "1 Guest invited alone" : `${invited} Guests invited alone`;
   if (invited === row.guests.length) return invited === 1 ? "The 1 Guest" : `All ${invited} Guests`;
   return `${invited} of ${row.guests.length} Guests`;
 }
@@ -75,6 +80,7 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
                 </span>
               </div>
               {row.invited && <p className="text-sm text-stone-700">{guestsText(row)}{row.invitation?.by ? ` · by ${row.invitation.by.name}` : ""}</p>}
+              {!row.invited && row.guests.some((g) => g.individually_invited) && <p className="text-sm text-stone-700">{guestsText(row)}</p>}
               {row.invited && row.guests.length > 1 && (
                 <fieldset className="flex flex-col gap-1">
                   <legend className="text-sm text-stone-500">Leave out (Exclusions)</legend>
@@ -85,7 +91,7 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
                           type="checkbox"
                           className="h-5 w-5"
                           checked={g.excluded}
-                          disabled={busy}
+                          disabled={busy || g.individually_invited}
                           aria-label={`Leave ${g.name} out of ${row.ceremony.name}`}
                           onChange={() =>
                             g.excluded
@@ -95,6 +101,9 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
                         />
                         <span className={g.excluded ? "text-stone-500 line-through" : ""}>{g.name}</span>
                       </label>
+                      {g.individually_invited && (
+                        <p className="ml-7 text-sm text-stone-600">Invited alone · also covered by the Household Invitation</p>
+                      )}
                       {g.added_after_invitation && (
                         <p data-testid="added-after" className="ml-7 flex flex-wrap items-center gap-2 text-sm text-amber-800">
                           Added after the Invitation
@@ -112,6 +121,27 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
                     </div>
                   ))}
                 </fieldset>
+              )}
+              {!row.invited && row.guests.length > 0 && (
+                <details open={row.guests.some((g) => g.individually_invited)} className="text-sm">
+                  <summary className="cursor-pointer text-stone-600">Invite someone alone</summary>
+                  <ul className="mt-1 flex flex-col gap-1">
+                    {row.guests.map((g) => (
+                      <li key={g.id} className="flex items-center justify-between gap-2">
+                        <span className="text-base text-stone-800">{g.name}{g.individually_invited ? " · invited alone" : ""}</span>
+                        {g.individually_invited ? (
+                          <button type="button" disabled={busy} aria-label={`End ${g.name}'s own Invitation to ${row.ceremony.name}`} onClick={() => change(`/households/${householdId}/guests/${g.id}/individual-invitations/${row.ceremony.id}/end`, { how: "app" })} className="shrink-0 font-medium text-rose-700">
+                            End
+                          </button>
+                        ) : (
+                          <button type="button" disabled={busy} aria-label={`Invite ${g.name} alone to ${row.ceremony.name}`} onClick={() => change(`/households/${householdId}/guests/${g.id}/individual-invitations`, { ceremony_id: row.ceremony.id, how: "app" })} className="shrink-0 font-medium text-rose-700">
+                            Invite alone
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               )}
               {ending === row.ceremony.id ? (
                 <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">

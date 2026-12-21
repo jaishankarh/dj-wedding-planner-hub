@@ -2,12 +2,17 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { HouseholdInvitations } from "./HouseholdInvitations";
 
-const guests = (invited: boolean, ravi: Partial<{ excluded: boolean; added_after_invitation: boolean }> = {}) => [
-  { id: "g1", name: "Priya Testwani", invited, source: invited ? "household" : null, excluded: false, added_after_invitation: false },
-  { id: "g2", name: "Ravi Testwani", invited: invited && !ravi.excluded, source: invited && !ravi.excluded ? "household" : null, excluded: false, added_after_invitation: false, ...ravi },
+type Ravi = Partial<{ excluded: boolean; added_after_invitation: boolean; individually_invited: boolean; also_covered: boolean }>;
+const flags = { excluded: false, added_after_invitation: false, individually_invited: false, also_covered: false };
+const guests = (invited: boolean, ravi: Ravi = {}) => [
+  { id: "g1", name: "Priya Testwani", invited, source: invited ? "household" : null, ...flags },
+  {
+    id: "g2", name: "Ravi Testwani", invited: (invited && !ravi.excluded) || !!ravi.individually_invited,
+    source: ravi.individually_invited ? "individual" : invited && !ravi.excluded ? "household" : null, ...flags, ...ravi,
+  },
 ];
 
-function view(haldiInvited: boolean, ravi: Partial<{ excluded: boolean; added_after_invitation: boolean }> = {}) {
+function view(haldiInvited: boolean, ravi: Ravi = {}) {
   return {
     household_id: "h1",
     ceremonies: [
@@ -90,5 +95,26 @@ describe("A Household's Invitations", () => {
     const post = calls.find((c) => c.init?.method === "POST");
     expect(post?.url).toContain("/households/h1/guests/g2/invitation-review");
     expect(JSON.parse(String(post?.init?.body))).toEqual({ ceremony_id: "c1", how: "app" });
+  });
+
+  it("invites one Guest alone to a Ceremony the Household isn't invited to", async () => {
+    const calls = serve(view(false), view(false, { individually_invited: true }));
+    render(<HouseholdInvitations householdId="h1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Invite Ravi Testwani alone to Haldi" }));
+
+    expect(await screen.findByRole("button", { name: "End Ravi Testwani's own Invitation to Haldi" })).toBeInTheDocument();
+    expect(screen.getByTestId("invitation-c1")).toHaveTextContent("1 Guest invited alone");
+    const post = calls.find((c) => c.init?.method === "POST");
+    expect(post?.url).toContain("/households/h1/guests/g2/individual-invitations");
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ ceremony_id: "c1", how: "app" });
+  });
+
+  it("shows an Individual Invitation also covered by the Household Invitation, which can't be excluded", async () => {
+    serve(view(true, { individually_invited: true, also_covered: true }));
+    render(<HouseholdInvitations householdId="h1" />);
+
+    expect(await screen.findByText("Invited alone · also covered by the Household Invitation")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Leave Ravi Testwani out of Haldi" })).toBeDisabled();
   });
 });

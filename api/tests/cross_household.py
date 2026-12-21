@@ -159,6 +159,14 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             "POST", "/api/households/{household_id}/guests/{guest_id}/invitation-review",
             lambda t: Probe(_hg(t), {"ceremony_id": str(ceremony_id("reception"))}), ok_status=409, ids_refusal=OUTSIDE_REACH,
         ),
+        Entry(
+            "POST", "/api/households/{household_id}/guests/{guest_id}/individual-invitations",
+            lambda t: Probe(_hg(t), {"ceremony_id": str(ceremony_id("haldi"))}), ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "POST", "/api/households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end",
+            lambda t: Probe({**_hg(t), "ceremony_id": str(ceremony_id("haldi"))}, {}), ok_status=409, ids_refusal=OUTSIDE_REACH,
+        ),
     ]
 }
 
