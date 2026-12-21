@@ -231,7 +231,7 @@ def test_a_signed_out_caller_cannot_ask_for_an_age_group(client):
 
 # ---- #137: Invitation Quotas ---------------------------------------------------------------------
 
-SEED_OWN = {"inviter-1": 40, "inviter-2": 5}  # seed_quotas.py; the deactivated Inviter's 12 is kept but never counted
+SEED_OWN = {"super-admin": 100, "inviter-1": 40, "inviter-2": 16}  # seed_quotas.py; the deactivated Inviter's 12 is kept but never counted
 
 
 def my_quota(person):
@@ -260,7 +260,7 @@ def test_a_fresh_migrate_without_seed_has_default_quotas_of_20_and_no_own_quotas
 
 def test_the_seed_adds_invented_own_quotas(boss):
     assert quota_of(boss, "inviter-1") == {**quota_of(boss, "inviter-1"), "quota": 40, "source": "own"}
-    assert quota_of(boss, "inviter-2")["quota"] == 5
+    assert quota_of(boss, "inviter-2")["quota"] == 16
     assert quota_of(boss, "admin-1")["source"] == "role_default"
 
 
@@ -345,13 +345,13 @@ def test_an_own_quota_survives_a_role_change_and_a_coordinator_keeps_it_uncounte
     assert boss.patch(f"/api/people/{staff_id('inviter-2')}", json={"role": "coordinator"}).status_code == 200
     assert my_quota(signed_in(make_client, "inviter-2")) == {"quota": None, "source": None}
     assert boss.patch(f"/api/people/{staff_id('inviter-2')}", json={"role": "inviter", "reports_to": str(staff_id("admin-1"))}).status_code == 200
-    assert my_quota(signed_in(make_client, "inviter-2")) == {"quota": 5, "source": "own"}
+    assert my_quota(signed_in(make_client, "inviter-2")) == {"quota": 16, "source": "own"}
 
 
 def test_the_worst_case_is_active_proposers_quotas_times_the_size_cap(boss):
     worst = boss.get("/api/settings").json()["worst_case"]
 
-    expected_quotas = 20 * 4 + SEED_OWN["inviter-1"] + SEED_OWN["inviter-2"]  # SA, admin-1, admin-2, inviter-3 at the default
+    expected_quotas = 20 * 3 + SEED_OWN["super-admin"] + SEED_OWN["inviter-1"] + SEED_OWN["inviter-2"]  # admin-1, admin-2, inviter-3 at the default
     assert worst == {"quotas": expected_quotas, "size_cap": 8, "guests": expected_quotas * 8}
 
     boss.put("/api/settings", json={"size_cap": 10})

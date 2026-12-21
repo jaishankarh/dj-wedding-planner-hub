@@ -347,6 +347,22 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
 
+### Quotas and the worst-case headcount
+
+Open **Quota usage** on Home to see **everyone**: each proposer's Quota with how many Households are Proposed and Accepted under them, the totals, and the **worst-case headcount**: every active proposer's Quota added up, times the Household Size Cap. Show that number to venues and caterers.
+
+A proposal, an Acceptance, or a Household an Admin adds directly that would go past the proposer's Quota is refused for everyone, you included: raise the Quota (Settings, **Invitation Quotas**) instead. Lowering a Quota below someone's count keeps their Households and blocks only further proposals and Acceptances. A merged proposal counts for each of its proposers until it's accepted, then only for the Proposer. If something looks wrong, the history of Quota changes is in Settings.
+
+## Accepting for anyone
+
+**What it's for:** so no family waits on one Admin. The **Acceptance Queue** (Home) shows you every Proposed Household, from every Inviter and Admin, oldest first, and you may accept or reject any of them under any of its proposers, exactly as an Admin does for theirs (see the Admin manual, "The Acceptance Queue").
+
+**Accept for Anyone** is a Permission you hold and can grant to one person, for example a trusted Admin who covers while another is away: Settings is not needed, use **Granting and revoking Permissions**. Only you can grant it. Revoke it the same way; it ends on their next tap.
+
+Your own proposals follow the same path (**My proposals**); you may accept them yourself. When you change who an Inviter reports to (**Managing people**), their waiting proposals move to the new Admin's queue on the next screen load. A deactivated Inviter's waiting proposals stay in their Admin's queue.
+
+**If it goes wrong:** the same messages as for Admins: "already decided or withdrawn" means someone got there first.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.
@@ -366,6 +382,19 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Who sees which Households
+
+**What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.
+
+**Who sees what:**
+
+- You and every Admin see **every accepted Household**: Admins through the Permission **Reach every Household**, which every Admin has by default. You can grant it to an Inviter (for example a family elder who helps with the whole list) under **Granting and revoking Permissions**; revoking it takes effect on their next request.
+- An Inviter sees only their **Circle**: the Households accepted under them (and, later, their own family and any an Admin adds for them).
+- A Household that is only **proposed** (not accepted yet), or was rejected or withdrawn, is in nobody's list, search or Household screen; it appears only in the proposal screens.
+- A Household you add yourself with **Add a Household** is accepted under you straight away: you are its Proposer.
+
+**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: check its Proposer (or, once Circles arrive, add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
 
 ### Guest details: Diet, Food Needs, Access Needs and Staff Notes
 
@@ -586,7 +615,7 @@ Nobody else can open this screen or read your reasons; they only see **Set by th
 
 ### Invitation Quotas and the worst case
 
-**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. Counting what each person has used, and refusing proposals over it, arrives with Proposals (Spec 2.2).
+**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. What each person has used is on **Quota usage** (Home); proposals over a Quota are refused.
 
 **The worst case** at the top of the section is every active proposer's Quota added up, times the Household Size Cap: the most Guests these rules allow. Give that ceiling to venues and caterers.
 
@@ -690,7 +719,7 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.

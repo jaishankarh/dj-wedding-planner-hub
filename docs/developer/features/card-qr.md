@@ -10,7 +10,7 @@ Built so far: the Help Number (#273) and the Card QR artwork (#280). Still to co
 
 The name and phone number of the person a Guest calls when they can't get into their link or the Card QR. One for the whole wedding (the page can't know the visitor's Side without revealing it).
 
-**Data** (migration `0017`, expand):
+**Data** (migration `0022`, expand):
 
 - `help_number`: one row (`id = 1`, inserted empty by the migration so every environment has it): `name` (1 to 80 characters), `phone` (E.164, checked by the database), `updated_at`, `updated_by`. Both set or both null (a check constraint).
 - `settings_history` gains `old_text` and `new_text`: changes are recorded as `help_number_name` and `help_number_phone`, one row per value that changed, in the same transaction. `GET /api/settings/history` (Super Admin) shows them with the labels *Help Number name* and *Help Number phone*.
@@ -49,7 +49,7 @@ The public read is counted by `ReportLimiter` (the client error reports' limiter
 ## Tests
 
 - `api/tests/test_help_number.py`: no Help Number on a fresh migrate; the seed's readable by anyone; a Manage Setup holder (`admin-2`) sets it and the phone is stored E.164; clearing; settings history with old and new; invalid phone refused without echo; name and phone go together; Inviter, Coordinator and an Admin without the Permission get the fixed 403; signed out 401; the public read's rate limit; the name and phone never in a log line.
-- `api/tests/test_migrations.py`: `0017` is an expand that upgrades from `0016` with history kept, and the database refuses a name without a phone or a non-E.164 phone.
+- `api/tests/test_migrations.py`: `0022` is an expand that upgrades from `0021` with history kept, and the database refuses a name without a phone or a non-E.164 phone.
 - `web/src/HelpNumber.test.tsx`: the Setup section, save, clear, the invalid-phone message, no permission; `phoneText`; the link-not-found line, no line when none is set, Kannada from `?lang=kn`.
 - `web/src/card/cardQr.test.ts`: the generated SVG is rasterised and decoded with `jsqr` (dev dependency, `1.4.0`) back to exactly the configured `/card` address (production and staging origins); the quiet zone; level M.
 - `web/src/card/CardQrSetup.test.tsx`: the Setup section, the address, image, both buttons and the proof note, the TEST mark outside production, no permission.

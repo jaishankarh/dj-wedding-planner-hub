@@ -14,6 +14,13 @@
     households.update_contact(actor_id, household_id, contact_id, body) -> Household
     households.remove_contact(actor_id, household_id, contact_id, body) -> Household
     households.lookup(kind, raw_value)                        -> [{id, name}] (the contact lookup)
+    households.within(reach)                                  -> the same, limited to a Reach (access.py)
+
+Planning (Spec 2.2, #126): everything here is about **accepted** Households only; a Proposed,
+Rejected or Withdrawn one is not found, listed, looked up or named as sharing a Contact. A Household
+created here is proposed and accepted by its creator in one step (its Proposer). `within(reach)`
+returns a view whose search, reads and "shared with" lists are limited to the caller's reach, as a
+condition joined into each query; routes always call through it.
 
 Every write runs in one transaction that also appends a `household_history` row per change
 (actor, how, action, fields with old and new values). Later specs (2.2-2.4, 4.3) call this module
@@ -49,7 +56,8 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import planning_settings
+from . import health_notes, planning_settings
+from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
 from .home_location import InvalidLocation, parse_home_location
@@ -374,14 +382,26 @@ def _shown(kind: str, value: dict) -> dict:
     return {"value": value.get("value")} if kind != "postal" else {f: value.get(f) for f in POSTAL_FIELDS}
 
 
+def _person(user_id, name) -> dict | None:
+    return {"id": str(user_id), "name": name} if user_id else None
+
+
 def _warnings(unreachable, over_cap) -> list[str]:
     return (["unreachable_on_preferred_channel"] if unreachable else []) + (["over_size_cap"] if over_cap else [])
 
 
+ACCEPTED_SQL = "planning_status = 'accepted'"
+
+
 class Households:
-    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], reach: Reach | None = None):
         self._engine = engine
         self._clock = clock
+        self._reach = reach or Reach(every=True)
+
+    def within(self, reach: Reach) -> Households:
+        """This module limited to `reach`: searches, reads and shared-Contact lists see only it."""
+        return Households(self._engine, self._clock, reach)
 
     # --- writes ---------------------------------------------------------------------------------
 
@@ -410,16 +430,34 @@ class Households:
         now = self._clock()
         household_id = uuid.uuid4()
         with self._engine.begin() as conn:
+            from .planning import check_quota  # Spec 2.2: no way round Quotas (planning imports this module)
+
+            check_quota(conn, actor_id, 1)
             conn.execute(
                 sa.text(
                     "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-                    " home_lat, home_lng, created_by, created_at, updated_at)"
+                    " home_lat, home_lng, created_by, created_at, updated_at, planning_status, proposer_id, accepted_by, accepted_at)"
                     " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
-                    " :home_lat, :home_lng, :actor, :now, :now)"
+                    " :home_lat, :home_lng, :actor, :now, :now, 'accepted', :actor, :actor, :now)"
                 ),
                 {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
             )
             self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
+            # Proposed and accepted by its creator in one step (Spec 2.2, story 38): every Household has a Proposer.
+            conn.execute(
+                sa.text(
+                    "INSERT INTO proposals (id, household_id, proposer_id, proposed_at, how) VALUES (:id, :h, :actor, :now, 'direct')"
+                ),
+                {"id": uuid.uuid4(), "h": household_id, "actor": actor_id, "now": now},
+            )
+            for event in ("proposed", "accepted"):
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO planning_history (id, household_id, event, actor_id, proposers, at)"
+                        " VALUES (:id, :h, :event, :actor, ARRAY[CAST(:actor AS uuid)], :now)"
+                    ),
+                    {"id": uuid.uuid4(), "h": household_id, "event": event, "actor": actor_id, "now": now},
+                )
             self.add_guests(conn, household_id, actor_id, how, guests, now)
             for kind, value, apps in contacts:
                 contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
@@ -537,14 +575,15 @@ class Households:
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
-        history kept and readable. `Conflict("already_removed")` the second time."""
+        history kept and readable; its Guests' Health Notes are deleted (Spec 2.4).
+        `Conflict("already_removed")` the second time."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
         now = self._clock()
         with self._engine.begin() as conn:
             row = conn.execute(
-                sa.text("SELECT removed_at FROM households WHERE id = :id FOR UPDATE"), {"id": household_id}
+                sa.text(f"SELECT removed_at FROM households WHERE id = :id AND {ACCEPTED_SQL} FOR UPDATE"), {"id": household_id}
             ).one_or_none()
             if row is None:
                 raise NotFound
@@ -555,11 +594,13 @@ class Households:
                 {"id": household_id, "now": now, "actor": actor_id},
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
+            health_notes.delete_for_household(conn, household_id, actor_id, now)
         return self.get(household_id)
 
     def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Guest added by mistake: gone from the Household, its counts and searches,
-        then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's."""
+        then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's; the
+        Guest's Health Note is deleted (Spec 2.4)."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -577,6 +618,7 @@ class Households:
                 {"id": guest_id, "now": now, "actor": actor_id},
             )
             self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
+            health_notes.delete_for_guest(conn, guest_id, actor_id, now)
             owned = conn.execute(
                 sa.text(
                     "UPDATE household_contacts SET owner_guest_id = NULL, updated_at = :now"
@@ -591,10 +633,11 @@ class Households:
                 )
         return self.get(household_id)
 
-    def add_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+    def add_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, correction: bool = False) -> dict:
         """Link a phone, email or postal address. A phone or email another Household already has is
         the same Contact (its apps gain any ticked here); `Conflict("already_linked")` if this
-        Household has it. Returns the Household with `contact` (the linked one, with `shared_with`)."""
+        Household has it. Returns the Household with `contact` (the linked one, with `shared_with`).
+        `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         kind = body.get("kind")
@@ -611,12 +654,17 @@ class Households:
             self._check_owner(conn, household_id, owner)
             contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
             self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
+            if correction:
+                self._correction(conn, household_id, contact_id, kind, "added", actor_id, None, {**value, **({"apps": apps} if kind == "phone" else {})}, now)
         household = self.get(household_id)
         household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
         return household
 
-    def update_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
-        """Correct the value (relinks in this Household only), change a phone's apps, or the owner."""
+    def update_contact(
+        self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict, correction: bool = False
+    ) -> dict:
+        """Correct the value (relinks in this Household only), change a phone's apps, or the owner.
+        `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         now = self._clock()
@@ -657,6 +705,8 @@ class Households:
                     **changes,
                 }
                 self._record(conn, household_id, actor_id, how, "contact_corrected", changes, now, contact_id=new_id)
+                if correction:
+                    self._correction(conn, household_id, new_id, kind, "fixed", actor_id, *self._sides(changes), now)
             else:
                 if apps is not None and apps != list(row.apps):
                     conn.execute(sa.text("UPDATE contacts SET apps = :apps WHERE id = :id"), {"apps": apps, "id": contact_id})
@@ -668,10 +718,15 @@ class Households:
                     )
                 if changes:
                     self._record(conn, household_id, actor_id, how, "contact_changed", changes, now, contact_id=contact_id)
+                    if correction:
+                        self._correction(conn, household_id, contact_id, kind, "changed", actor_id, *self._sides(changes), now)
         return self.get(household_id)
 
-    def remove_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
-        """Unlink a Contact from this Household only; other Households keep it."""
+    def remove_contact(
+        self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict, correction: bool = False
+    ) -> dict:
+        """Unlink a Contact from this Household only; other Households keep it.
+        `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -694,7 +749,30 @@ class Households:
                 conn, household_id, actor_id, how, "contact_removed", {k: [v, None] for k, v in old.items()}, now,
                 contact_id=contact_id,
             )
+            if correction:
+                self._correction(conn, household_id, contact_id, row.kind, "removed", actor_id, old, None, now)
         return self.get(household_id)
+
+    @staticmethod
+    def _sides(changes: dict) -> tuple[dict, dict]:
+        """({field: old}, {field: new}) of a change set, leaving out the relinked Contact's id."""
+        fields = {k: v for k, v in changes.items() if k != "contact_id"}
+        return {k: v[0] for k, v in fields.items()}, {k: v[1] for k, v in fields.items()}
+
+    @staticmethod
+    def _correction(conn, household_id, contact_id, kind, action, actor_id, old: dict | None, new: dict | None, at: datetime) -> None:
+        """One row of the Contact correction record (#130): who, which Contact, the old and new value.
+        It holds the personal value itself, so it is read through the access check and never logged."""
+        conn.execute(
+            sa.text(
+                "INSERT INTO contact_corrections (id, household_id, contact_id, kind, action, actor_id, old_value, new_value, at)"
+                " VALUES (:id, :household, :contact, :kind, :action, :actor, :old, :new, :at)"
+            ).bindparams(sa.bindparam("old", type_=JSONB), sa.bindparam("new", type_=JSONB)),
+            {
+                "id": uuid.uuid4(), "household": household_id, "contact": contact_id, "kind": kind, "action": action,
+                "actor": actor_id, "old": _plain(old) if old is not None else None, "new": _plain(new) if new is not None else None, "at": at,
+            },
+        )
 
     # --- the Household Size Cap (#141) ----------------------------------------------------------
 
@@ -714,24 +792,30 @@ class Households:
         if live + count > cap:
             raise HouseholdFull(cap, live)
 
-    def add_guests(self, conn: sa.Connection, household_id, actor_id, how, guests: list[dict], now: datetime) -> list[uuid.UUID]:
+    def add_guests(
+        self, conn: sa.Connection, household_id, actor_id, how, guests: list[dict], now: datetime, proposer=None
+    ) -> list[uuid.UUID]:
         """The only way a Guest is added: `require_room` for all of them, then insert each, with its history
         entry, in the caller's transaction. Staff routes call it through `create` and `add_guest`; Bulk
         Import (Spec 2.3) and the Household Link (Spec 4.3) call it directly with `guests` already validated."""
         self.require_room(conn, household_id, len(guests))
-        return [self._insert_guest(conn, household_id, actor_id, how, guest, now) for guest in guests]
+        return [self._insert_guest(conn, household_id, actor_id, how, guest, now, proposer) for guest in guests]
 
     # --- reads ----------------------------------------------------------------------------------
 
     def get(self, household_id: uuid.UUID) -> dict | None:
+        reach_sql, reach_params = self._reach.clause("h")
         with self._engine.connect() as conn:
             row = conn.execute(
                 sa.text(
-                    "SELECT id, name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng,"
-                    " created_at, removed_at,"
-                    f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h WHERE id = :id"
+                    "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city, h.home_lat,"
+                    " h.home_lng, h.created_at, h.removed_at, h.planning_status, h.proposer_id, p.name AS proposer_name,"
+                    " h.accepted_at, h.accepted_by, a.name AS accepted_by_name,"
+                    f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h"
+                    " LEFT JOIN users p ON p.id = h.proposer_id LEFT JOIN users a ON a.id = h.accepted_by"
+                    f" WHERE h.id = :id AND {reach_sql}"
                 ),
-                {"id": household_id},
+                {"id": household_id, **reach_params},
             ).one_or_none()
             if row is None:
                 return None
@@ -745,7 +829,7 @@ class Households:
                 ),
                 {"id": household_id},
             ).all()
-            contacts = self._contacts(conn, household_id)
+            contacts = self._contacts(conn, household_id, self._reach)
             edges, reference = self._bands_and_reference(conn)
         return {
             "id": str(row.id),
@@ -757,6 +841,9 @@ class Households:
             "home_location": _stored_location(row),
             "created_at": _iso(row.created_at),
             "removed": row.removed_at is not None,
+            "planning_status": row.planning_status,
+            "proposer": _person(row.proposer_id, row.proposer_name),
+            "accepted": {"by": _person(row.accepted_by, row.accepted_by_name), "at": _iso(row.accepted_at)},
             "guests": [
                 {
                     "id": str(g.id),
@@ -800,8 +887,9 @@ class Households:
         if offset < 0:
             errors["offset"] = "invalid_offset"
         _check(errors)
-        where = ["h.removed_at IS NULL"]
-        params: dict = {"limit": limit, "offset": offset}
+        reach_sql, reach_params = self._reach.clause("h")
+        where = ["h.removed_at IS NULL", reach_sql]
+        params: dict = {"limit": limit, "offset": offset, **reach_params}
         if q and q.strip():
             params["q"] = "%" + q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             matches = [
@@ -834,6 +922,7 @@ class Households:
             rows = conn.execute(
                 sa.text(
                     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city,"
+                    " h.proposer_id, (SELECT u.name FROM users u WHERE u.id = h.proposer_id) AS proposer_name,"
                     " count(g.id) FILTER (WHERE g.side = 'bride') AS bride,"
                     " count(g.id) FILTER (WHERE g.side = 'groom') AS groom,"
                     f" bool_or({UNREACHABLE_SQL}) AS unreachable, bool_or({OVER_CAP_SQL}) AS over_cap"
@@ -851,6 +940,7 @@ class Households:
                     "preferred_language": r.preferred_language,
                     "preferred_channel": r.preferred_channel,
                     "home_city": r.home_city,
+                    "proposer": _person(r.proposer_id, r.proposer_name),
                     "guest_count": r.bride + r.groom,
                     "sides": {"bride": r.bride, "groom": r.groom},
                     "warnings": _warnings(r.unreachable, r.over_cap),
@@ -870,14 +960,15 @@ class Households:
             return []
         if value is None:
             return []
+        reach_sql, reach_params = self._reach.clause("h")
         with self._engine.connect() as conn:
             rows = conn.execute(
                 sa.text(
                     "SELECT h.id, h.name FROM contacts c JOIN household_contacts hc ON hc.contact_id = c.id AND hc.removed_at IS NULL"
                     " JOIN households h ON h.id = hc.household_id AND h.removed_at IS NULL"
-                    " WHERE c.kind = :kind AND c.value = :value ORDER BY lower(h.name), h.id"
+                    f" WHERE c.kind = :kind AND c.value = :value AND {reach_sql} ORDER BY lower(h.name), h.id"
                 ),
-                {"kind": kind, "value": value},
+                {"kind": kind, "value": value, **reach_params},
             ).all()
         return [{"id": str(r.id), "name": r.name} for r in rows]
 
@@ -886,7 +977,9 @@ class Households:
         if not (1 <= limit <= PAGE_MAX) or offset < 0:
             raise Invalid({"limit": "invalid_limit"} if not (1 <= limit <= PAGE_MAX) else {"offset": "invalid_offset"})
         with self._engine.connect() as conn:
-            if conn.execute(sa.text("SELECT 1 FROM households WHERE id = :id"), {"id": household_id}).first() is None:
+            reach_sql, reach_params = self._reach.clause("h")
+            found = conn.execute(sa.text(f"SELECT 1 FROM households h WHERE h.id = :id AND {reach_sql}"), {"id": household_id, **reach_params})
+            if found.first() is None:
                 raise NotFound
             total = conn.execute(
                 sa.text("SELECT count(*) FROM household_history WHERE household_id = :id"), {"id": household_id}
@@ -924,7 +1017,7 @@ class Households:
         row = conn.execute(
             sa.text(
                 "SELECT name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng"
-                " FROM households WHERE id = :id AND removed_at IS NULL FOR UPDATE"
+                f" FROM households WHERE id = :id AND removed_at IS NULL AND {ACCEPTED_SQL} FOR UPDATE"
             ),
             {"id": household_id},
         ).one_or_none()
@@ -933,9 +1026,10 @@ class Households:
         return row
 
     @staticmethod
-    def _contacts(conn: sa.Connection, household_id: uuid.UUID) -> list[dict]:
+    def _contacts(conn: sa.Connection, household_id: uuid.UUID, reach: Reach) -> list[dict]:
         """This Household's live Contacts (phones, emails, postal; by value), each with the other
-        live Households that share it."""
+        live Households within `reach` that share it (never a Proposed one, never one outside reach)."""
+        reach_sql, reach_params = reach.clause("h")
         rows = conn.execute(
             sa.text(
                 "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, c.country, hc.owner_guest_id"
@@ -951,9 +1045,9 @@ class Households:
                 sa.text(
                     "SELECT hc.contact_id, h.id, h.name FROM household_contacts hc JOIN households h ON h.id = hc.household_id"
                     " WHERE hc.contact_id = ANY(:ids) AND hc.household_id <> :id AND hc.removed_at IS NULL"
-                    " AND h.removed_at IS NULL ORDER BY lower(h.name), h.id"
+                    f" AND h.removed_at IS NULL AND {reach_sql} ORDER BY lower(h.name), h.id"
                 ),
-                {"ids": [r.id for r in rows], "id": household_id},
+                {"ids": [r.id for r in rows], "id": household_id, **reach_params},
             ):
                 shared.setdefault(r.contact_id, []).append({"id": str(r.id), "name": r.name})
         return [
@@ -1008,7 +1102,7 @@ class Households:
             raise Invalid({"owner_guest_id": "minor_cannot_own_contact"})
 
     @staticmethod
-    def _link(conn, household_id, actor_id, kind: str, value: dict, apps: list[str], owner, now: datetime) -> uuid.UUID:
+    def _link(conn, household_id, actor_id, kind: str, value: dict, apps: list[str], owner, now: datetime, proposer=None) -> uuid.UUID:
         """Link the Contact of this value to the Household: the existing phone or email Contact if
         there is one (gaining `apps`), else a new Contact. `Conflict("already_linked")` if linked."""
         if kind == "postal":
@@ -1045,10 +1139,10 @@ class Households:
                 raise Conflict("already_linked")
         conn.execute(
             sa.text(
-                "INSERT INTO household_contacts (id, household_id, contact_id, owner_guest_id, created_by, created_at, updated_at)"
-                " VALUES (:id, :h, :c, :owner, :actor, :now, :now)"
+                "INSERT INTO household_contacts (id, household_id, contact_id, owner_guest_id, created_by, created_at, updated_at,"
+                " added_by_proposer) VALUES (:id, :h, :c, :owner, :actor, :now, :now, :proposer)"
             ),
-            {"id": uuid.uuid4(), "h": household_id, "c": contact_id, "owner": owner, "actor": actor_id, "now": now},
+            {"id": uuid.uuid4(), "h": household_id, "c": contact_id, "owner": owner, "actor": actor_id, "now": now, "proposer": proposer},
         )
         return contact_id
 
@@ -1059,17 +1153,17 @@ class Households:
             {"id": link_id, "now": now, "actor": actor_id},
         )
 
-    def _insert_guest(self, conn, household_id, actor_id, how, guest: dict, now: datetime) -> uuid.UUID:
+    def _insert_guest(self, conn, household_id, actor_id, how, guest: dict, now: datetime, proposer=None) -> uuid.UUID:
         guest_id = uuid.uuid4()
         conn.execute(
             sa.text(
                 "INSERT INTO guests (id, household_id, name, side, diet, food_needs, access_needs, staff_note, birth_date,"
-                " stated_age, origin, added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at)"
+                " stated_age, origin, added_by, details_entered_by, details_entered_how, details_entered_at, created_at, updated_at, added_by_proposer)"
                 " VALUES (:id, :household, :name, :side, :diet, :food_needs, :access_needs, :staff_note, :birth_date,"
                 " :stated_age, 'staff',"
-                " :actor, :actor, :how, :now, :now, :now)"
+                " :actor, :actor, :how, :now, :now, :now, :proposer)"
             ),
-            {"id": guest_id, "household": household_id, "actor": actor_id, "how": how, "now": now, **guest},
+            {"id": guest_id, "household": household_id, "actor": actor_id, "how": how, "now": now, "proposer": proposer, **guest},
         )
         self._record(conn, household_id, actor_id, how, "guest_added", {k: [None, v] for k, v in guest.items()}, now, guest_id=guest_id)
         return guest_id

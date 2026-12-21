@@ -13,8 +13,15 @@ and no link, and checks that no data of the other Household comes back. It also 
 Magic Link route (listed in `route_policy.MAGIC_LINK` or taking `link_scope`) has no entry here.
 
 Adding a Magic Link route (Spec 2.1 and later): add it to `route_policy.MAGIC_LINK`, give the
-handler `Depends(link_scope)`, and add an entry below. Staff routes that reach Household data join
-this catalogue when Spec 2.1/2.2 add the staff side of the runner.
+handler `Depends(link_scope)`, and add an entry below.
+
+**Staff routes (Spec 2.2, #126).** `STAFF_CATALOGUE` has one `Entry` per route that asks a
+Household-scoped Permission (`route_policy.household_routes`: `require_household`, or a list route on
+such a Permission). `test_staff_cross_household.py` runs each as an Inviter holding the Permission
+(aimed at a Household in their Circle: the probe is live; aimed at the Known Seed Guest's Household,
+accepted under another Inviter: `ids_refusal`, and none of its data either way), a Coordinator (403)
+and nobody signed in (401). A Household-scoped route with no entry fails the build. A later spec
+adding one (sending, RSVPs, Circles) adds its entry here with `ids_refusal=OUTSIDE_REACH`.
 """
 
 from __future__ import annotations
@@ -23,8 +30,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from wedding_api.magic_links import NOT_FOUND_BODY
-from wedding_api.route_policy import MAGIC_LINK, magic_link_routes
-from wedding_api.seed_data import SeedGuest, SeedHousehold
+from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_routes
+from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
+from wedding_api.seed_data import SeedContact, SeedGuest, SeedHousehold
 
 
 @dataclass(frozen=True)
@@ -33,6 +41,7 @@ class Target:
 
     household: SeedHousehold
     guest: SeedGuest
+    contact: SeedContact | None = None  # one of its phone Contacts (staff routes about a Contact)
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,71 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
         Entry("GET", "/api/link"),
     ]
 }
+
+
+OUTSIDE_REACH = (404, HOUSEHOLD_NOT_FOUND_BODY)  # a Household outside the caller's reach, exactly like a missing one
+
+
+def _h(t: Target) -> dict:
+    return {"household_id": t.household.id}
+
+
+def _hg(t: Target) -> dict:
+    return {"household_id": t.household.id, "guest_id": t.guest.id}
+
+
+def _hc(t: Target) -> dict:
+    return {"household_id": t.household.id, "contact_id": t.contact.id}
+
+
+STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
+    entry.key: entry
+    for entry in [
+        # Takes no Household id: a list must hold only reachable Households; create makes the caller's own.
+        Entry("GET", "/api/households", lambda t: Probe(), ok_status=200),
+        Entry("POST", "/api/households", lambda t: Probe(json={"name": "Probe family", "default_side": "bride"}), ok_status=201),
+        Entry("GET", "/api/households/{household_id}", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry("PATCH", "/api/households/{household_id}", lambda t: Probe(_h(t), {"home_city": "Pune"}), ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/households/{household_id}/remove", lambda t: Probe(_h(t), {}), ids_refusal=OUTSIDE_REACH),
+        Entry("GET", "/api/households/{household_id}/history", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "POST", "/api/households/{household_id}/contacts",
+            lambda t: Probe(_h(t), {"kind": "email", "value": "probe@seed.invalid"}), ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "PATCH", "/api/households/{household_id}/contacts/{contact_id}",
+            lambda t: Probe(_hc(t), {"apps": ["signal"]}), ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "POST", "/api/households/{household_id}/contacts/{contact_id}/remove",
+            lambda t: Probe(_hc(t), {}), ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "POST", "/api/households/{household_id}/guests",
+            lambda t: Probe(_h(t), {"name": "Probe Guest"}), ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "PATCH", "/api/households/{household_id}/guests/{guest_id}",
+            lambda t: Probe(_hg(t), {"staff_note": "probe"}), ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry("POST", "/api/households/{household_id}/guests/{guest_id}/remove", lambda t: Probe(_hg(t), {}), ids_refusal=OUTSIDE_REACH),
+        # My Circle and Contact correction (Spec 2.2, #130): Fix Contacts; the list joins the same reach.
+        Entry("GET", "/api/circle", lambda t: Probe(), ok_status=200),
+        Entry("GET", "/api/circle/{household_id}", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "POST", "/api/circle/{household_id}/contacts",
+            lambda t: Probe(_h(t), {"kind": "email", "value": "circle-probe@seed.invalid"}), ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry("PATCH", "/api/circle/{household_id}/contacts/{contact_id}", lambda t: Probe(_hc(t), {"apps": ["signal"]}), ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/circle/{household_id}/contacts/{contact_id}/remove", lambda t: Probe(_hc(t), {}), ids_refusal=OUTSIDE_REACH),
+        Entry("GET", "/api/households/{household_id}/contact-corrections", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+    ]
+}
+
+
+def uncovered_staff_routes(app, catalogue: dict = STAFF_CATALOGUE) -> list[str]:
+    """Routes asking a Household-scoped Permission with no staff catalogue entry, as "METHOD path"."""
+    return sorted(f"{m} {p}" for m, p in household_routes(app) if (m, p) not in catalogue)
 
 
 def uncovered_routes(app, catalogue: dict = CATALOGUE) -> list[str]:

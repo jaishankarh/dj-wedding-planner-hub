@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiFetch } from "./api";
 import { COUNTRY_OPTIONS, countryName, DEFAULT_COUNTRY } from "./countries";
-import type { Contact, Household } from "./Households";
+import type { Contact } from "./Households";
 import { APP_LABELS, CONTACT_KIND_LABELS, formatPhone, HOW_LABELS, problemOf } from "./householdLabels";
 import { card, input, label, primary, secondary, Select } from "./householdUi";
 
@@ -12,6 +12,10 @@ import { card, input, label, primary, secondary, Select } from "./householdUi";
 const APPS = ["whatsapp", "signal", "telegram"];
 const VALUE_LABELS: Record<string, string> = { phone: "Phone number", email: "Email address" };
 const FIELD_LABELS = { address_lines: "Address", city: "City", postal_code: "Postal code", country: "Country", apps: "Messaging apps", owner_guest_id: "Whose is it?", kind: "Kind", body: "This edit" };
+
+/** What the Contacts section needs of a Household: the Household screen (Spec 2.1) and the Circle Household view (#130) both fit. */
+export type ContactsHousehold = { id: string; guests: { id: string; name: string; age_group?: string }[]; contacts: Contact[] };
+type Changed = (household: any) => void; // eslint-disable-line @typescript-eslint/no-explicit-any -- each screen takes back its own view of the Household
 
 type Draft = { value: string; apps: string[]; owner: string; address_lines: string; city: string; postal_code: string; country: string; how: string };
 const blank = (kind: string): Draft => ({
@@ -39,7 +43,7 @@ function sharedText(shared: { name: string }[]): string {
 }
 
 /** The value, apps and owner fields, shared by the add and correct forms. */
-function ContactFields({ kind, draft, set, household }: { kind: string; draft: Draft; set: (d: Draft) => void; household: Household }) {
+function ContactFields({ kind, draft, set, household }: { kind: string; draft: Draft; set: (d: Draft) => void; household: ContactsHousehold }) {
   const owners = Object.fromEntries(household.guests.filter((g) => !g.age_group || g.age_group === "adult").map((g) => [g.id, `${g.name}'s own`]));
   return (
     <>
@@ -96,7 +100,7 @@ function ContactFields({ kind, draft, set, household }: { kind: string; draft: D
   );
 }
 
-function AddContact({ household, onAdded }: { household: Household; onAdded: (h: Household, c: Contact) => void }) {
+function AddContact({ household, base, onAdded }: { household: ContactsHousehold; base: string; onAdded: (h: any, c: Contact) => void }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const [kind, setKind] = useState("phone");
   const [draft, setDraft] = useState<Draft>(blank("phone"));
   const [problem, setProblem] = useState("");
@@ -108,7 +112,7 @@ function AddContact({ household, onAdded }: { household: Household; onAdded: (h:
       kind === "postal"
         ? { kind, ...postalBody(draft), owner_guest_id: draft.owner || null, how: draft.how }
         : { kind, value: draft.value, ...(kind === "phone" ? { apps: draft.apps } : {}), owner_guest_id: draft.owner || null, how: draft.how };
-    const response = await apiFetch(`/households/${household.id}/contacts`, { method: "POST", body: JSON.stringify(body) });
+    const response = await apiFetch(`${base}/contacts`, { method: "POST", body: JSON.stringify(body) });
     if (response.ok) {
       const result = await response.json();
       setDraft(blank(kind));
@@ -127,7 +131,7 @@ function AddContact({ household, onAdded }: { household: Household; onAdded: (h:
   );
 }
 
-function ContactRow({ household, contact, onChanged }: { household: Household; contact: Contact; onChanged: (h: Household) => void }) {
+function ContactRow({ household, base, contact, onChanged }: { household: ContactsHousehold; base: string; contact: Contact; onChanged: Changed }) {
   const [mode, setMode] = useState<"view" | "correct" | "remove">("view");
   const [draft, setDraft] = useState<Draft>({
     value: contact.kind === "phone" ? formatPhone(contact.value ?? "") : (contact.value ?? ""),
@@ -144,7 +148,7 @@ function ContactRow({ household, contact, onChanged }: { household: Household; c
 
   async function send(path: string, method: string, body: object) {
     setProblem("");
-    const response = await apiFetch(`/households/${household.id}/contacts/${contact.id}${path}`, { method, body: JSON.stringify(body) });
+    const response = await apiFetch(`${base}/contacts/${contact.id}${path}`, { method, body: JSON.stringify(body) });
     if (response.ok) {
       setMode("view");
       onChanged(await response.json());
@@ -197,7 +201,8 @@ function ContactRow({ household, contact, onChanged }: { household: Household; c
 }
 
 /** The Contacts section of the Household screen. */
-export function HouseholdContacts({ household, onChanged }: { household: Household; onChanged: (h: Household) => void }) {
+export function HouseholdContacts({ household, onChanged, base }: { household: ContactsHousehold; onChanged: Changed; base?: string }) {
+  const path = base ?? `/households/${household.id}`;
   const [notice, setNotice] = useState("");
   return (
     <section aria-labelledby="contacts-heading" className="flex flex-col gap-3">
@@ -209,12 +214,12 @@ export function HouseholdContacts({ household, onChanged }: { household: Househo
       ) : (
         <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
           {household.contacts.map((c) => (
-            <ContactRow key={`${c.id}-${c.apps.join()}-${c.owner_guest_id}`} household={household} contact={c} onChanged={(h) => { setNotice(""); onChanged(h); }} />
+            <ContactRow key={`${c.id}-${c.apps.join()}-${c.owner_guest_id}`} household={household} base={path} contact={c} onChanged={(h) => { setNotice(""); onChanged(h); }} />
           ))}
         </ul>
       )}
       {notice && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{notice}</p>}
-      <AddContact household={household} onAdded={(h, c) => { setNotice(c.shared_with.length ? sharedText(c.shared_with) : ""); onChanged(h); }} />
+      <AddContact household={household} base={path} onAdded={(h, c) => { setNotice(c.shared_with.length ? sharedText(c.shared_with) : ""); onChanged(h); }} />
     </section>
   );
 }

@@ -1,7 +1,7 @@
 """The Help Number (Spec 5.1, #273).
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0022
+Revises: 0021
 
 Additive only, so the previous API version still works. `help_number` is one row (like
 `planning_settings`), inserted empty so every environment has it without seeding: the name and
@@ -12,8 +12,8 @@ text rather than numbers (the existing integer columns stay as they are).
 
 from alembic import op
 
-revision = "0017"
-down_revision = "0016"
+revision = "0022"
+down_revision = "0021"
 branch_labels = None
 depends_on = None
 

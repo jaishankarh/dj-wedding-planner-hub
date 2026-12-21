@@ -94,6 +94,26 @@ export function Home() {
       </section>
 
       <nav className="flex flex-col gap-3">
+        {access?.permissions.includes("propose_households") && (
+          <a href="/proposals" onClick={(e) => { e.preventDefault(); navigate("/proposals"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            My proposals
+          </a>
+        )}
+        {access?.permissions.includes("fix_contacts") && (
+          <a href="/circle" onClick={(e) => { e.preventDefault(); navigate("/circle"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            My Circle
+          </a>
+        )}
+        {access?.permissions.some((p) => ["accept_households", "accept_for_anyone"].includes(p)) && (
+          <a href="/acceptance-queue" onClick={(e) => { e.preventDefault(); navigate("/acceptance-queue"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Acceptance Queue
+          </a>
+        )}
+        {access?.permissions.includes("accept_households") && (
+          <a href="/quota-usage" onClick={(e) => { e.preventDefault(); navigate("/quota-usage"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Quota usage
+          </a>
+        )}
         {access?.permissions.includes("manage_households") && (
           <a href="/households" onClick={(e) => { e.preventDefault(); navigate("/households"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Households

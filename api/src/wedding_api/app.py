@@ -25,6 +25,7 @@ from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .help_number import help_number_router
+from .circle_routes import circle_router
 from .households_routes import households_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
@@ -34,8 +35,9 @@ from .overrides import overrides_router
 from .people import people_router
 from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
+from .proposals_routes import proposals_router
 from .providers.registry import build_providers
-from .route_policy import Forbidden, forbidden_response
+from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .translations import translations_router
@@ -60,6 +62,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
     api.add_exception_handler(Forbidden, forbidden_response)
+    api.add_exception_handler(OutsideReach, outside_reach_response)
     api.add_exception_handler(LinkNotFound, link_not_found_response)
 
     @api.exception_handler(RequestValidationError)
@@ -116,6 +119,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
         api.include_router(households_router(engine, clock))
+        api.include_router(circle_router(engine, clock))
+        api.include_router(proposals_router(engine, clock))
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
