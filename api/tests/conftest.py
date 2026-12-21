@@ -123,6 +123,7 @@ def app_env(monkeypatch):
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
         "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY", "PLACE_SEARCH_PROVIDER", "GOOGLE_MAPS_KEY",
         "SCHEDULER_PROVIDER", "SCHEDULE_GROUP", "SCHEDULER_ROLE_ARN", "WARM_PING_TARGET_ARN",
+        "BILL_READER_PROVIDER", "BILL_READER_PROFILE_ID",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -210,6 +211,8 @@ SCHEDULER_SETTINGS = {
     "scheduler_role_arn": "arn:aws:iam::111122223333:role/wedding-test-scheduler",
     "warm_ping_target_arn": "arn:aws:lambda:ap-south-1:111122223333:function:wedding-test-api",
 }
+# Bedrock's India inference profile (Spec 7.2, #256): staging and production need it (or `unset`) to start.
+BILL_READER_SETTINGS = {"bill_reader_profile_id": "in.anthropic.claude-test-v1:0"}
 
 
 @pytest.fixture(params=["fake", "google"])
@@ -261,3 +264,12 @@ def place_search(request, tmp_path, app_env):
     from place_search_harness import build
 
     return build(request.param, tmp_path)
+
+
+@pytest.fixture(params=["fake", "bedrock"])
+def bill_reader(request, tmp_path, monkeypatch, app_env):
+    """Each Bill Reader in turn, for the Bill Reader contract suite (Spec 7.2, #256): the fake
+    through the registry, and the Bedrock adapter on a boto3 client answered by `ModelStandIn`."""
+    from bill_reader_harness import build
+
+    return build(request.param, tmp_path, monkeypatch)

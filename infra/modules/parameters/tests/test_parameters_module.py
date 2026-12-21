@@ -96,6 +96,24 @@ class DataKeyArns(unittest.TestCase):
         self.assertEqual(parameters["health_notes_key_arn"], "${module.keys.health_notes_key_arn}")
 
 
+
+class BillReaderProfileId(unittest.TestCase):
+    """Spec 7.2 (#256): the India profile id, the placeholder `unset` until model access is enabled (#258)."""
+
+    def setUp(self):
+        self.parameters = ssm_parameters()
+
+    def test_the_profile_id_is_a_plain_string_with_the_placeholder_on_the_api_path(self):
+        profile = self.parameters["bill_reader_profile_id"]
+        self.assertEqual(unquote(profile["type"]), "String")
+        self.assertEqual(unquote(profile["value"]), "unset")
+        self.assertEqual(unquote(profile["name"]), "${local.prefix}/bill-reader-profile-id")
+
+    def test_the_value_set_by_hand_is_never_overwritten(self):
+        lifecycle = self.parameters["bill_reader_profile_id"]["lifecycle"]
+        lifecycle = lifecycle[0] if isinstance(lifecycle, list) else lifecycle
+        self.assertIn("value", str(lifecycle["ignore_changes"]))
+
 if __name__ == "__main__":
     unittest.main()
 

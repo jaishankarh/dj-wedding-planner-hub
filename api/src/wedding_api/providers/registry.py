@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`, `PLACE_SEARCH_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data, inbound, scheduler) or `google` (translation, place search). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`, `PLACE_SEARCH_PROVIDER`, `BILL_READER_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`aws` (storage, email, sealed data, inbound, scheduler), `google` (translation, place search) or `bedrock` (Bill Reader). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, InboundMail, ObjectStorage, PlaceSearch, Scheduler, SealedData, Translator
+from . import BillReader, EmailSender, InboundMail, ObjectStorage, PlaceSearch, ProviderError, Scheduler, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -131,6 +131,26 @@ def _google_place_search(settings):
     return LoggingPlaceSearch(build_google_place_search(settings.google_maps_key))  # the placeholder `unset` starts the API
 
 
+def _fake_bill_reader(settings):
+    from .bill_reader_log import LoggedBillReader
+    from .fake import FakeBillReader
+
+    return LoggedBillReader(FakeBillReader(_fake_dir(settings)))
+
+
+def _bedrock_bill_reader(settings):
+    """India profile only, no fallback (ADR-025); `unset` until model access is enabled (#258)."""
+    from .bedrock import NOT_SET_UP, NotSetUpBillReader, build_bedrock_bill_reader
+    from .bill_reader_log import LoggedBillReader
+
+    if settings.bill_reader_profile_id == NOT_SET_UP:
+        return LoggedBillReader(NotSetUpBillReader())
+    try:
+        return LoggedBillReader(build_bedrock_bill_reader(settings.bill_reader_profile_id))
+    except ProviderError as error:
+        raise ProviderConfigError(f"refusing to start: bill_reader=bedrock: {error}") from None
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -155,6 +175,11 @@ KINDS = (
         "place_search",
         {"fake": _fake_place_search, "google": _google_place_search},
         {"google": ("google_maps_key",)},  # the stack writes the placeholder `unset` until the setup is done
+    ),
+    Kind(
+        "bill_reader",
+        {"fake": _fake_bill_reader, "bedrock": _bedrock_bill_reader},
+        {"bedrock": ("bill_reader_profile_id",)},
     ),
 )
 
@@ -218,6 +243,7 @@ class Providers:
     inbound: InboundMail
     scheduler: Scheduler
     place_search: PlaceSearch
+    bill_reader: BillReader
     gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
     gmail_oauth: object | None = None  # Google's OAuth for Connect Gmail
     gmail_tokens: object | None = None  # where the refresh token lives (SSM; a file in dev)

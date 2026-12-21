@@ -214,6 +214,13 @@ FIELDS: dict[str, str] = {
     "state": "enum",  # a Reply's state: unread, read, resolved, not_a_reply
     "stored": "count",  # a Reply's attachments kept in the private bucket (Spec 5.3, #293)
     "listed": "count",  # a Reply's attachments listed by name and type only
+    # Bill Reading (Spec 7.2, #256): never what was read, only how the reading went.
+    "provider": "enum",
+    "error_kind": "enum",
+    "files": "count",
+    "pages": "count",
+    "input_tokens": "count",
+    "output_tokens": "count",
 }
 
 

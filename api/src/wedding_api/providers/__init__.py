@@ -19,6 +19,9 @@
 - `PlaceSearch`: suggestions as you type, the chosen place's details and pin, and a fresh pin for a
   Google place ID (Spec 6.1, #301). Search text and results are personal data: never logged.
 
+- `BillReader`: a bill's files (photos or PDFs) read into a `BillReading`, a draft a person
+  confirms (Spec 7.2, ADR-025). Only the files and a fixed prompt go to the model.
+
 Implementations: `fake.py` (dev and tests, local disk), `aws.py` (S3, SES, KMS) and `google.py`
 (Google Cloud Translation) and
 `google_places.py` (Google Places API (New)). The
@@ -30,8 +33,10 @@ from __future__ import annotations
 
 import re
 import secrets
-from dataclasses import dataclass
-from datetime import datetime
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Protocol
 
 BUCKETS = ("private", "public")
@@ -68,6 +73,24 @@ class GrantRefused(ProviderError):
 
 class ObjectNotFound(ProviderError):
     pass
+
+
+class BillReaderUnavailable(ProviderError):
+    """The Bill Reader couldn't be reached or refused the call (throttled, down, not set up).
+    `kind` names the error for logs (an enum, never a message); the bill waits for entry by hand."""
+
+    def __init__(self, kind: str):
+        super().__init__(f"bill reader unavailable: {kind}")
+        self.kind = kind
+
+
+class BillUnreadable(ProviderError):
+    """This bill can't be read: files outside the caps, or an answer that isn't a reading.
+    `kind` names why, for logs; trying the same files again won't help."""
+
+    def __init__(self, kind: str):
+        super().__init__(f"bill unreadable: {kind}")
+        self.kind = kind
 
 
 class SealRefused(ProviderError):
@@ -255,6 +278,73 @@ class ReceivedEmail:
 class InboundMail(Protocol):
     def fetch(self, provider_message_id: str) -> ReceivedEmail:
         """The received message with this id; `ObjectNotFound` if there is none."""
+
+
+# --- Bill Reading (Spec 7.2, #256; ADR-025) ---------------------------------------------------
+
+BILL_CONTENT_TYPES = ("application/pdf", "image/jpeg", "image/png", "image/webp")
+MAX_BILL_FILES = 10
+MAX_BILL_PAGES = 30  # an image is one page
+MAX_BILL_PDFS = 5  # Bedrock's Converse takes at most five documents per request
+EXPENSE_CATEGORIES = ("catering", "accommodation", "transport", "decor", "venue", "printing", "other")
+CONFIDENCES = ("sure", "unsure")
+# The fields a reading carries a confidence for.
+BILL_FIELDS = (
+    "vendor_name", "invoice_number", "invoice_date", "gstin",
+    "base", "extras", "tax", "total", "line_items", "suggested_category",
+)
+
+
+@dataclass(frozen=True)
+class BillLineItem:
+    """One printed line: amounts in paise; what the line itself prints, nothing inferred."""
+
+    description: str | None
+    quantity: Decimal | None
+    rate: int | None
+    amount: int | None
+    dates: tuple[date, ...] = ()
+    room_numbers: tuple[str, ...] = ()
+    vehicle_numbers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BillReading:
+    """What a Bill Reader read from one bill. A draft: nothing here counts until a person confirms it.
+
+    Amounts are in paise. `confidence` gives `sure` or `unsure` for every field in `BILL_FIELDS`
+    (a field the reader left out, or couldn't read, is `unsure`)."""
+
+    vendor_name: str | None
+    invoice_number: str | None
+    invoice_date: date | None
+    gstin: str | None
+    base: int | None
+    extras: int | None
+    tax: int | None
+    total: int | None
+    line_items: tuple[BillLineItem, ...]
+    suggested_category: str | None
+    confidence: Mapping[str, str]
+    input_tokens: int
+    output_tokens: int
+    pages: int
+    raw: Mapping = field(default_factory=dict, compare=False)  # the reader's answer, kept on the draft Expense
+
+    def unsure_fields(self) -> set[str]:
+        return {name for name in BILL_FIELDS if self.confidence.get(name) != "sure"}
+
+
+class BillReader(Protocol):
+    provider: str
+
+    def read(self, files: list[tuple[str, bytes]]) -> BillReading:
+        """Read one bill's files, each `(content_type, bytes)`, in page order.
+
+        Refuses before any call (`BillUnreadable`) files outside `BILL_CONTENT_TYPES`, whose bytes
+        don't match their type, more than `MAX_BILL_FILES` files, `MAX_BILL_PDFS` PDFs or
+        `MAX_BILL_PAGES` pages. A reader that can't be reached raises `BillReaderUnavailable`; it
+        never tries anywhere else (ADR-025). An answer that isn't a reading raises `BillUnreadable`."""
         ...
 
 

@@ -12,6 +12,7 @@ PACKAGE = Path(wedding_api.__file__).parent
 PROVIDER_SDKS = {"boto3", "botocore", "aiobotocore", "google", "googleapiclient", "anthropic", "openai", "sendgrid"}
 ALLOWED = {
     "providers/aws.py",
+    "providers/bedrock.py",  # Bill Reading on Bedrock's India profile (Spec 7.2, #256)
     "providers/google.py",  # Google Cloud Translation (Spec 4.2, #166): google-auth for the token
     "providers/google_places.py",  # Google Places (Spec 6.1, #301): plain HTTPS, no SDK; allowed so it may grow one
     "settings.py",

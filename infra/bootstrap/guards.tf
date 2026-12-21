@@ -2,12 +2,18 @@
 # it creates, so a role made by a deploy can never do more than the deploy could.
 
 locals {
-  # Services with no region (or whose API lives in us-east-1). Everything else
-  # must be called in ap-south-1.
+  # Actions the Mumbai lock leaves out: services with no region (or whose API lives in
+  # us-east-1), and model calls, which ModelCallsOnlyInIndia locks to India instead (ADR-025).
+  # Everything else must be called in ap-south-1.
   global_actions = [
     "iam:*", "sts:*", "cloudfront:*", "cloudfront-keyvaluestore:*", "route53:*", "acm:*", "wafv2:*",
     "support:*", "health:*", "budgets:*", "ce:*", "organizations:Describe*", "organizations:List*",
+    "bedrock:InvokeModel",
   ]
+
+  # Bedrock's India inference profile may run a model in Hyderabad (ADR-025).
+  india_model_actions = ["bedrock:InvokeModel"]
+  india_model_region  = "ap-south-2"
 
   bootstrap_iam_resources = [
     "arn:aws:iam::${local.account_id}:role/wedding-github-*",
@@ -34,6 +40,21 @@ data "aws_iam_policy_document" "guard_common" {
       test     = "StringNotEquals"
       variable = "aws:RequestedRegion"
       values   = [local.region]
+    }
+  }
+
+  # Bill Reading (ADR-025, Spec 7.2 #256): Bedrock's India inference profile, called in Mumbai,
+  # runs its model in Mumbai or Hyderabad, and that hop is authorized in Hyderabad. A model call is
+  # the only thing allowed there; the function roles (modules/app) name only the India profile.
+  statement {
+    sid       = "ModelCallsOnlyInIndia"
+    effect    = "Deny"
+    actions   = local.india_model_actions
+    resources = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = [local.region, local.india_model_region]
     }
   }
 

@@ -111,6 +111,8 @@ locals {
   # The Gmail account's refresh token (Spec 4.5, #188): one SecureString the Super Admin's Connect Gmail writes and
   # Disconnect deletes. Not created here (so the token never reaches code or state); only these two roles touch it.
   gmail_refresh_token_parameter = "${var.api_parameter_path}/gmail/refresh-token"
+  # Bedrock's India geographic inference profiles (ADR-025); they run in ap-south-1 and ap-south-2.
+  india_profiles = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/in.anthropic.*"
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -236,6 +238,27 @@ data "aws_iam_policy_document" "api" {
     sid       = "SendMail"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
     resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+  }
+
+  # Bill Reading (Spec 7.2, #256; ADR-025): Claude only through Bedrock's India inference profile
+  # (in.anthropic.*), called in Mumbai. The profile runs its model in Mumbai or Hyderabad, so the
+  # model ARNs in both are allowed, but only when the call came through an India profile: never a
+  # model called directly, another profile or another region. Converse is authorized as InvokeModel.
+  statement {
+    sid       = "BillReadingIndiaProfile"
+    actions   = ["bedrock:InvokeModel"]
+    resources = [local.india_profiles]
+  }
+
+  statement {
+    sid       = "BillReadingIndiaModels"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:ap-south-1::foundation-model/anthropic.*", "arn:aws:bedrock:ap-south-2::foundation-model/anthropic.*"]
+    condition {
+      test     = "StringLike"
+      variable = "bedrock:InferenceProfileArn"
+      values   = [local.india_profiles]
+    }
   }
 }
 

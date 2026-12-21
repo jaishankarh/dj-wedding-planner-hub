@@ -40,5 +40,6 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [card-qr.md](card-qr.md): the Card QR (Spec 5.1): the Help Number (setting, history, the public read and the "link not found" line) and the Card QR artwork for the printer; the `/card` page and its codes as they land.
 - [hot-periods.md](hot-periods.md): Hot Periods and warm pings (Spec 4.5): the module, the reconcile rule and *not in place*, the scheduler provider, the `/events` warm ping, the IAM.
 - [places-and-availability.md](places-and-availability.md): Places (the only writer, pin source, the Unpinned queue, merge and its reference hook, the place picker, routes) and the Availability sections that follow it (Spec 6.1).
+- [bill-reading.md](bill-reading.md): the Bill Reader provider (Spec 7.2): fake and Bedrock India adapter with no fallback, the fixed prompt and parser, file caps, IAM and the region guard, costs, the log line.
 - [translations.md](translations.md): the Catalogue, the translation store, the public bundle, `useT` and `render`, English fallback, the Guest page frame and its lint rules (Spec 4.2).
 - [ceremony-assets.md](ceremony-assets.md): Ceremony Assets (uploading a Card, Image or Video straight to the public bucket, checks, permanent addresses) and External Links (Photo Album and Live Stream per Ceremony), and the read interfaces later specs use.

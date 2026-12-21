@@ -175,6 +175,19 @@ resource "aws_ssm_parameter" "google_maps_key" {
   }
 }
 
+# Bill Reading (Spec 7.2, #256; ADR-025): Bedrock's India inference profile id (in.anthropic.…),
+# not secret. Written with the placeholder "unset" (the API starts and every bill waits for entry by
+# hand) and set by hand once Claude is enabled on the India profile (#258); never overwritten here.
+resource "aws_ssm_parameter" "bill_reader_profile_id" {
+  name  = "${local.prefix}/bill-reader-profile-id"
+  type  = "String"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -208,6 +221,7 @@ output "entered_by_hand" {
     staging_mailboxes  = "staging only: ${local.prefix}/family-mailbox and email-allow-list, and again under ${local.prefix}/ops/"
     gmail_oauth        = "optional, once the Google Cloud OAuth client exists (#194): ${local.prefix}/google-oauth-client-id and google-oauth-client-secret (SecureString), both or neither, and both again under ${local.prefix}/ops/. The refresh token is written by Connect Gmail, never by hand"
     google_maps        = "${local.prefix}/google-maps-key (SecureString: the Google Maps Platform API key, replacing the placeholder unset; the API path only)"
+    bill_reading       = "${local.prefix}/bill-reader-profile-id (replace the placeholder unset with the India inference profile id, in.anthropic.…)"
     google_translation = "${local.prefix}/google-project-id (replace the placeholder unset) and google-translation-key (SecureString: the service account's JSON key), and both again under ${local.prefix}/ops/"
   }
 }

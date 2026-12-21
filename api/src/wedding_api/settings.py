@@ -17,11 +17,11 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "inbound", "scheduler", "place_search")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "inbound", "scheduler", "place_search", "bill_reader")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
 PROVIDER_DEFAULTS = {
     "storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google", "inbound": "aws", "scheduler": "aws",
-    "place_search": "google",
+    "place_search": "google", "bill_reader": "bedrock",
 }
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
@@ -89,6 +89,9 @@ class Settings:
     # Google place search (Spec 6.1, #301): the Maps Platform API key (`/wedding/<env>/google-maps-key`,
     # the stack writes the placeholder `unset` until the setup is done).
     google_maps_key: str | None = None
+    # Bill Reading (Spec 7.2, #256): Bedrock's India inference profile id (`in.anthropic.…`), from
+    # SSM; the stack writes the placeholder `unset` until model access is enabled (#258).
+    bill_reader_profile_id: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -151,6 +154,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         google_oauth_client_secret=(env.get("GOOGLE_OAUTH_CLIENT_SECRET") or "").strip() or None,
         gmail_refresh_token_parameter=env.get("GMAIL_REFRESH_TOKEN_PARAMETER") or None,
         google_maps_key=(env.get("GOOGLE_MAPS_KEY") or "").strip() or None,
+        bill_reader_profile_id=env.get("BILL_READER_PROFILE_ID") or None,
     )
 
 
