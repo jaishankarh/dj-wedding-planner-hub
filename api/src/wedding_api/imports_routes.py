@@ -38,7 +38,8 @@ from fastapi.responses import JSONResponse, Response
 from . import logs
 from .households import Conflict, Households, Invalid
 from .import_mapper import template_csv
-from .import_sheet import MAX_BYTES, sniff_kind
+from .import_sheet import sniff_kind
+from .uploads import UploadTooLarge, declared_too_large, read_capped, too_large_response
 from .imports import PREVIEWED, Imports, InvalidFile, NotFound, NotYours
 from .route_policy import FORBIDDEN_BODY, may_enter_rsvps, parse_uuid, refuse, require
 
@@ -99,10 +100,17 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
         return answering(lambda: imports.past(actor), request, actor)
 
     @router.post("/api/imports", status_code=201)
-    def upload(request: Request, file: UploadFile = File(...), kind: str | None = Form(None), actor=require(NEEDS)):
-        data = file.file.read(MAX_BYTES + 1)  # the bytes stay in memory; the name is only read for the kind
+    async def upload(request: Request, file: UploadFile = File(...), kind: str | None = Form(None), actor=require(NEEDS)):
+        if declared_too_large(request):  # ADR-033: refuse before reading the file
+            return too_large_response()
+        try:
+            data = await read_capped(file)  # the bytes stay in memory; the name is only read for the kind
+        except UploadTooLarge:
+            return too_large_response()
         declared = kind or sniff_kind(data, file.filename)
-        result = answering(lambda: imports.upload(actor, data, declared, may_enter_rsvps(request, actor), file.filename), request, actor)
+        result = await run_in_threadpool(
+            answering, lambda: imports.upload(actor, data, declared, may_enter_rsvps(request, actor), file.filename), request, actor
+        )
         if isinstance(result, dict) and result["status"] == PREVIEWED:
             log_previewed(result, actor)
         return result
@@ -113,6 +121,8 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
         bid = parse_uuid(batch_id)
         if bid is None:
             return not_found()
+        if declared_too_large(request):
+            return too_large_response()
         may_enter = may_enter_rsvps(request, actor)
         if request.headers.get("content-type", "").startswith("multipart/form-data"):
             form = await request.form()
@@ -120,12 +130,15 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
             if not hasattr(upload_file, "read") or not isinstance(raw, str) or (sheet is not None and not isinstance(sheet, str)):
                 field = "file" if not hasattr(upload_file, "read") else ("mapping" if not isinstance(raw, str) else "sheet")
                 return JSONResponse({"error": "invalid_request", "fields": {field: "required" if field != "sheet" else "invalid"}}, status_code=422)
-            data = await upload_file.read()
+            try:
+                data = await read_capped(upload_file)
+            except UploadTooLarge:
+                return too_large_response()
             try:
                 chosen = json.loads(raw)
             except ValueError:
                 return JSONResponse({"error": "invalid_request", "fields": {"mapping": "invalid"}}, status_code=422)
-            result = await run_in_threadpool(answering, lambda: imports.map(actor, bid, data[: MAX_BYTES + 1], sheet, chosen, may_enter), request, actor)
+            result = await run_in_threadpool(answering, lambda: imports.map(actor, bid, data, sheet, chosen, may_enter), request, actor)
         else:
             try:
                 body = await request.json()

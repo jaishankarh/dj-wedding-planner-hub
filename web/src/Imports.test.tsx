@@ -86,6 +86,34 @@ describe("Imports", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(words);
   });
 
+  it("refuses a file over 4 MB in the browser, before sending anything, and points to links", async () => {
+    const calls = serve({ "/api/imports": { status: 201, body: {} } });
+    render(<App />);
+    const big = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "big.xlsx");
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), big);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("over 4 MB");
+    expect(calls.some((c) => c.url === "/api/imports" && c.init?.method === "POST")).toBe(false);
+  });
+
+  it("sends a file just under 4 MB", async () => {
+    const calls = serve({ "/api/imports": { status: 422, body: { error: "invalid_file", reason: "empty_file" } } });
+    render(<App />);
+    const ok = new File([new Uint8Array(4 * 1024 * 1024)], "ok.xlsx");
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), ok);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("empty");
+    expect(calls.some((c) => c.url === "/api/imports" && c.init?.method === "POST")).toBe(true);
+  });
+
+  it("shows the same message when the API answers 413", async () => {
+    serve({ "/api/imports": { status: 413, body: { error: "file_too_large" } } });
+    render(<App />);
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), csv);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("over 4 MB");
+  });
+
   const fields = [
     { key: "household_name", label: "Household name", required: true }, { key: "guest_name", label: "Guest name", required: true },
     { key: "side", label: "Side", required: false }, { key: "phone", label: "phone", required: false },

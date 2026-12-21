@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { TOO_LARGE_TEXT, tooLarge } from "./uploads";
 import { card, Link, primary, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 
@@ -51,7 +52,7 @@ const FILE_PROBLEMS: Record<string, string> = {
   no_rows: "That sheet has headings but no Guests.",
   too_many_rows: "That sheet has more than 5,000 rows. Split it into two.",
   too_many_columns: "That sheet has more than 60 columns.",
-  file_too_large: "That file is over 5 MB.",
+  file_too_large: TOO_LARGE_TEXT,
   unsupported_kind: "Only CSV and Excel (.xlsx) files can be imported.",
   not_a_sheet: "That file couldn't be read as a spreadsheet.",
   macro_enabled: "That workbook has macros (.xlsm). Save a copy as a plain Excel workbook (.xlsx) and upload that.",
@@ -186,6 +187,7 @@ export function Imports() {
 
   async function upload(file: File) {
     setProblem(null);
+    if (tooLarge(file)) return setProblem(TOO_LARGE_TEXT); // before anything is sent (ADR-033)
     setBusy(true);
     try {
       const response = await apiFetch("/imports", {
@@ -195,6 +197,7 @@ export function Imports() {
       });
       if (response.status === 403) return setRefused(true);
       const body = await response.json().catch(() => ({}));
+      if (response.status === 413) return setProblem(TOO_LARGE_TEXT);
       if (response.status !== 201) return setProblem(FILE_PROBLEMS[body.reason] ?? "That file couldn't be read.");
       if (body.status === "previewed") return setBatch(body.id);
       setUploaded(body);
@@ -314,6 +317,7 @@ function MappingStep({ batch, file, fields, sheet, several, onPreview, onRefused
         headers: { "Content-Type": `multipart/form-data; boundary=${BOUNDARY}` },
       });
       if (response.status === 403) return onRefused();
+      if (response.status === 413) return setProblem(TOO_LARGE_TEXT);
       const body = await response.json().catch(() => ({}));
       if (response.ok) return onPreview(batch);
       if (body.error === "invalid_file") return setProblem(FILE_PROBLEMS[body.reason] ?? "That sheet couldn't be read.");

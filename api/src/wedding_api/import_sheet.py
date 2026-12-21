@@ -9,7 +9,7 @@ a BOM, comma or semicolon separated, one unnamed sheet), `xlsx` (openpyxl, read-
 a formula gives its cached value or blank, never a calculation; Excel dates become ISO text; hidden
 sheets are listed and marked), and `xlsm` / `xls`, which are only ever refused.
 
-Refusals of the whole file: over 5 MB; `.xlsm` or a workbook carrying macros; `.xls`; a password-
+Refusals of the whole file: over 4 MB (ADR-033); `.xlsm` or a workbook carrying macros; `.xls`; a password-
 protected or encrypted file (an OLE/CFB container where a zip should be, or an encrypted zip member);
 a zip that would expand past 50 MB (checked from the zip directory before anything is opened); bytes
 that aren't a workbook. Limits per sheet: 5,000 data rows and 60 columns, a sheet over them (or with
@@ -26,7 +26,9 @@ import io
 import zipfile
 from dataclasses import dataclass, field
 
-MAX_BYTES = 5 * 1024 * 1024
+from .uploads import MAX_UPLOAD_BYTES
+
+MAX_BYTES = MAX_UPLOAD_BYTES  # the one upload cap (ADR-033)
 MAX_ROWS = 5000
 MAX_COLUMNS = 60
 MAX_UNCOMPRESSED = 50 * 1024 * 1024

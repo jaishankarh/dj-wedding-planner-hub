@@ -375,7 +375,7 @@ def test_xlsm_xls_password_protected_and_macro_files_are_refused_with_a_reason(a
 
 def test_a_zip_that_expands_past_50_mb_is_refused_before_it_is_opened(admin):
     bomb = with_extra(FAMILY, "xl/worksheets/sheet9.xml", b"0" * (51 * 1024 * 1024))
-    assert len(bomb) < 5 * 1024 * 1024
+    assert len(bomb) < 4 * 1024 * 1024
 
     refused = upload(admin, bomb)
 
@@ -397,8 +397,16 @@ def test_an_encrypted_zip_member_means_a_password_protected_file(admin):
 
 
 def test_an_over_size_workbook_is_refused(admin):
-    refused = upload(admin, b"PK\x03\x04" + b"0" * (5 * 1024 * 1024 + 1))
-    assert refused.json() == {"error": "invalid_file", "reason": "file_too_large"}
+    refused = upload(admin, b"PK\x03\x04" + b"0" * (4 * 1024 * 1024 + 1))
+    assert refused.status_code == 413
+    assert refused.json() == {"error": "file_too_large"}
+
+
+def test_the_mapping_step_refuses_an_over_size_file_too(admin):
+    batch = upload(admin, FAMILY).json()["id"]
+    refused = map_sheet(admin, batch, sheet="Groom", data=b"PK\x03\x04" + b"0" * (4 * 1024 * 1024 + 1))
+    assert refused.status_code == 413
+    assert refused.json() == {"error": "file_too_large"}
 
 
 def test_a_workbook_with_over_5000_rows_or_60_columns_is_refused(admin):

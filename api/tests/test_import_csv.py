@@ -240,7 +240,6 @@ def test_lowering_the_size_cap_after_the_preview_makes_it_stale_and_writes_nothi
         ("", "empty_file"),
         (HEADINGS + "\n", "no_rows"),
         (HEADINGS + "\n" + "A,B,groom,,\n" * 5001, "too_many_rows"),
-        ("x" * (5 * 1024 * 1024 + 1), "file_too_large"),
         (",".join(f"c{i}" for i in range(61)) + "\n", "too_many_columns"),
     ],
 )
@@ -388,3 +387,30 @@ def test_logs_carry_the_batch_the_uploader_and_counts_but_never_a_name_phone_ema
     text = "\n".join(str(line) for line in lines)
     for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["phone"], KNOWN_SEED_GUEST["email"], KNOWN_SEED_GUEST["address"], "guest list.csv", "Testwani"):
         assert secret not in text
+
+
+def test_a_file_between_4_and_5_mb_is_refused_with_413_and_nothing_is_kept(admin, dev_db):
+    over = "x" * (4 * 1024 * 1024 + 1)
+
+    refused = upload(admin, over)
+
+    assert refused.status_code == 413
+    assert refused.json() == {"error": "file_too_large"}
+    assert query(dev_db, "SELECT count(*) FROM import_batches") == [(0,)]
+
+
+def test_a_file_just_under_4_mb_is_read(admin):
+    filler = "x" * 100
+    text = SHEET + "".join(f"# {filler}\n" for _ in range((4 * 1024 * 1024 - len(SHEET) - 1000) // 104))
+    assert len(text) < 4 * 1024 * 1024
+
+    response = upload(admin, text)
+
+    assert response.status_code != 413
+    assert response.json().get("reason") != "file_too_large"
+
+
+def test_the_import_cap_is_the_shared_upload_cap():
+    from wedding_api import import_sheet, uploads
+
+    assert import_sheet.MAX_BYTES == uploads.MAX_UPLOAD_BYTES == 4 * 1024 * 1024
