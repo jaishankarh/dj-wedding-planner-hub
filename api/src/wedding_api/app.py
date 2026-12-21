@@ -26,6 +26,7 @@ from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .help_number import help_number_router
 from .circle_routes import circle_router
+from .circles_routes import circles_router
 from .households_routes import households_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
@@ -120,6 +121,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(rsvp_access_router(engine))
         api.include_router(households_router(engine, clock))
         api.include_router(circle_router(engine, clock))
+        api.include_router(circles_router(engine, clock))
         api.include_router(proposals_router(engine, clock))
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))

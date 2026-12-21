@@ -77,13 +77,13 @@ def test_a_proposal_over_quota_is_refused_for_everyone_including_the_super_admin
     fill_to(who, key, left=1)
     propose(who(key))
 
-    over = who(key).post("/api/proposals", json=family(name="Rao family", phone="98450 99999"))
+    over = who(key).post("/api/proposals", json=family(name="Pillai family", phone="98450 99999"))
 
     assert over.status_code == 409
     body = over.json()
     assert body["error"] == "over_quota" and body["quota"] == body["used"]
     assert "Quota" in body["message"] and "Super Admin" in body["message"]
-    assert not [p for p in who(key).get("/api/proposals/mine").json()["proposals"] if p["name"] == "Rao family"]
+    assert not [p for p in who(key).get("/api/proposals/mine").json()["proposals"] if p["name"] == "Pillai family"]
 
 
 def test_a_refused_proposal_leaves_nothing_behind_and_a_freed_place_can_be_used(who):

@@ -125,4 +125,27 @@ describe("A proposal", () => {
     await sent(calls, (c) => c.path === "/api/proposals/a/withdraw");
     expect(await screen.findByText(/Withdrawn/, { selector: "p" })).toBeInTheDocument();
   });
+
+  it("says it was merged and names the other proposers", async () => {
+    serve({
+      "/api/proposals/a": {
+        body: {
+          id: "a", name: "Iyer family", status: "proposed", notice: "Nothing sent.", merged: true,
+          proposers: [{ id: "u1", name: "Nikhil Fakename", you: false }, { id: "u2", name: "Shruti Pretendia", you: true }],
+          contacts: [], guests: [{ id: "g", name: "Sundar Iyer" }],
+        },
+      },
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/your proposal was merged with it. Also proposed by Nikhil Fakename\./)).toBeInTheDocument();
+  });
+
+  it("marks a merged proposal in My proposals with the other proposers' names", async () => {
+    window.history.replaceState(null, "", "/proposals");
+    serve({ "/api/proposals/mine": { body: { notice: "n", proposals: [{ id: "a", name: "Rao family", status: "proposed", merged: true, other_proposers: ["Nikhil Fakename"], changed_at: null }] } } });
+    render(<App />);
+
+    expect(await screen.findByText("Merged: also proposed by Nikhil Fakename")).toBeInTheDocument();
+  });
 });
