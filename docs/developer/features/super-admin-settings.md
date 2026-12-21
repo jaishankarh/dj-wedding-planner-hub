@@ -1,6 +1,6 @@
 # Super Admin settings
 
-**What it does:** stores, validates and serves the planning rules the Super Admin sets: the **Household Size Cap**, the **Age Group** bands and **Invitation Quotas** (with each proposing Role's **Default Quota**). It is the only place later specs read them from. **Enforcement lives with the features:** Spec 2.1 refuses a Guest beyond the Size Cap and derives Age Groups, Spec 2.2 counts Households against Quotas, Spec 2.3 rejects Bulk Import rows over Quota.
+**What it does:** stores, validates and serves the planning rules the Super Admin sets: the **Household Size Cap**, the **Age Group** bands and **Invitation Quotas** (with each proposing Role's **Default Quota**). It is the only place later specs read them from. **Enforcement lives with the features:** Spec 2.1 refuses a Guest beyond the Size Cap and derives Age Groups, Spec 2.2 counts Households against Quotas (`planning.usage`, `check_quota`), Spec 2.3 rejects Bulk Import rows over Quota.
 
 Spec 1.2 (issue #11), tickets #132 (Size Cap), #135 (Age Group bands), #137 (Quotas). Decisions: [ADR-009](../../adr/009-planning-proposals-and-quotas.md) (Quotas, Size Cap, "reductions remove nobody"), [ADR-001](../../adr/001-backend-and-rbac.md), [ADR-022](../../adr/022-assistance-requests-approval-and-super-admin-override.md), [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md) (the Size Cap counts everyone).
 
@@ -70,5 +70,5 @@ Web: `web/src/Settings.test.tsx` (screen, warning, refusal text, `NoPermission`,
 
 ## Known issues
 
-- Nothing counts used Quota yet (Spec 2.2), so a lowered Quota warns about removing nothing but can't say how many are used.
+- Usage is counted by `planning.usage` (Spec 2.2 #128, see proposals-and-circles); the Settings screen itself still doesn't show how many are used. See Quota usage on Home.
 - Nothing enforces the Size Cap or uses the bands yet: Households, Guests and their ages arrive with Spec 2.1.

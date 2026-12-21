@@ -1,7 +1,7 @@
 """Health Notes, their Consents and the Health Note view log (Spec 2.4, #147).
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0020
+Revises: 0019
 
 New tables only, so the previous API version still works. Only the Health Notes module
 (`health_notes.py`) reads or writes `health_notes` and `health_note_views` (a test checks).
@@ -24,8 +24,8 @@ New tables only, so the previous API version still works. Only the Health Notes 
 
 from alembic import op
 
-revision = "0017"
-down_revision = "0016"
+revision = "0020"
+down_revision = "0019"
 branch_labels = None
 depends_on = None
 

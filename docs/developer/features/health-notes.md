@@ -6,7 +6,7 @@ Spec 2.4 (issue #16). This page describes ticket #147, the storage (no endpoints
 
 ## How it works
 
-### Data (migration `0017`, phase `expand`, no downgrade)
+### Data (migration `0020`, phase `expand`, no downgrade)
 
 | Table | Columns | Notes |
 | :-- | :-- | :-- |
@@ -37,7 +37,7 @@ None in this ticket: there are no endpoints yet. Entering and withdrawing will n
 
 ## Tests
 
-`api/tests/test_health_notes_store.py` (module against a real PostgreSQL with the seed wedding and the fake sealer): round trip with Consent; every open writes one view and a missing note writes none; the raw table holds no marker text and no plaintext columns; sealed bytes moved to another Guest are refused; one live note per Guest, replacing marks the old Consent `replaced`; note validation; removing a Guest or a Household (through Spec 2.1's endpoints) deletes the note(s), marks the Consent `guest_removed` and keeps the view log; the database refuses a note without a Consent and unknown consent values; the module boundary and no-SDK checks. `test_migrations.py` checks `0017` is an expand that upgrades a database with Guests on it.
+`api/tests/test_health_notes_store.py` (module against a real PostgreSQL with the seed wedding and the fake sealer): round trip with Consent; every open writes one view and a missing note writes none; the raw table holds no marker text and no plaintext columns; sealed bytes moved to another Guest are refused; one live note per Guest, replacing marks the old Consent `replaced`; note validation; removing a Guest or a Household (through Spec 2.1's endpoints) deletes the note(s), marks the Consent `guest_removed` and keeps the view log; the database refuses a note without a Consent and unknown consent values; the module boundary and no-SDK checks. `test_migrations.py` checks `0020` is an expand that upgrades a database with Guests on it.
 
 ## Known issues
 

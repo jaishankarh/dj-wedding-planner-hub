@@ -4,6 +4,7 @@ and the chain upgrades cleanly from an empty database."""
 import textwrap
 
 import pytest
+import sqlalchemy as sa
 
 from wedding_api import ops
 from wedding_api.db import MIGRATIONS_DIR, script_directory
@@ -321,7 +322,7 @@ def test_the_households_revision_is_an_expand_that_upgrades_from_the_previous_re
     engine.dispose()
 
 
-def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_guests_on_it(empty_db, app_env):
+def test_the_planning_status_revision_backfills_existing_households_as_accepted_by_their_creator(empty_db, app_env):
     from alembic import command
 
     from wedding_api.db import alembic_config, create_engine
@@ -329,6 +330,77 @@ def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_gu
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
     command.upgrade(alembic_config(engine, "dev"), "0016")
+    admin = "00000000-0000-0000-0000-000000000001"
+    query(empty_db, f"INSERT INTO users (id, name, email, role) VALUES ('{admin}', 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, f"INSERT INTO households (id, name, default_side, created_by) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride', '{admin}')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT planning_status, proposer_id::text, accepted_by::text, accepted_at IS NOT NULL FROM households") == [
+        ("accepted", admin, admin, True)
+    ]
+    # The previous API version inserts without the new columns: still an accepted Household.
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES (gen_random_uuid(), 'H2', 'groom')")
+    assert query(empty_db, "SELECT count(*) FROM households WHERE planning_status = 'accepted'") == [(2,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0017")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "INSERT INTO households (id, name, default_side, planning_status) VALUES (gen_random_uuid(), 'H', 'bride', 'maybe')")
+    engine.dispose()
+
+
+def test_the_proposals_revision_backfills_a_direct_proposal_and_history_and_is_forward_only(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0017")
+    admin = "00000000-0000-0000-0000-000000000001"
+    query(empty_db, f"INSERT INTO users (id, name, email, role) VALUES ('{admin}', 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, f"INSERT INTO households (id, name, default_side, created_by) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride', '{admin}')")
+    query(empty_db, f"UPDATE households SET proposer_id = '{admin}', accepted_by = '{admin}', accepted_at = now()")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT proposer_id::text, how, withdrawn_at IS NULL FROM proposals") == [(admin, "direct", True)]
+    assert query(empty_db, "SELECT event FROM planning_history ORDER BY seq") == [("proposed",), ("accepted",)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0018")
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "INSERT INTO planning_history (id, household_id, event) SELECT gen_random_uuid(), id, 'vanished' FROM households")
+    with pytest.raises(sa.exc.IntegrityError):  # one proposal per proposer per Household
+        query(empty_db, f"INSERT INTO proposals (id, household_id, proposer_id) SELECT gen_random_uuid(), id, '{admin}' FROM households")
+    engine.dispose()
+
+
+def test_0019_adds_the_contact_correction_record_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM contact_corrections") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0019")
+    assert revision.down_revision == "0018" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # a correction needs a real Household
+        query(
+            empty_db,
+            "INSERT INTO contact_corrections (id, household_id, contact_id, kind, action, actor_id)"
+            " VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'phone', 'fixed', gen_random_uuid())",
+        )
+
+
+def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_guests_on_it(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0019")
     query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
     query(empty_db, "INSERT INTO guests (id, household_id, name, side) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', 'G', 'bride')")
 
@@ -337,6 +409,8 @@ def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_gu
     assert query(empty_db, "SELECT count(*) FROM guests") == [(1,)]
     for table in ("consents", "health_notes", "health_note_views"):
         assert query(empty_db, f"SELECT count(*) FROM {table}") == [(0,)], table
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0017")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0020")
+    assert revision.down_revision == "0019"
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

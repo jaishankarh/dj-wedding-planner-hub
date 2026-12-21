@@ -35,6 +35,9 @@ export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
+// The seeded Proposed Household waiting in `admin-1`'s Acceptance Queue (Spec 2.2, #127).
+export const PROPOSED_SEED_HOUSEHOLD_ID = "a746a524-7e06-58b3-b7a0-e43e169bd720";
+
 export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
@@ -47,6 +50,21 @@ export const routes: Record<string, Route> = {
   "my-access": { path: "/my-access", signedIn: true },
   "rsvp-access": { path: "/rsvp-access", signedIn: true },
   devices: { path: "/", signedIn: true, otherDevices: 2 },
+  "my-proposals": { path: "/proposals", signedIn: true, as: "inviter-1" },
+  "propose-household": { path: "/proposals/new", signedIn: true, as: "inviter-1" },
+  "propose-household-duplicate": {
+    path: "/proposals/new", signedIn: true, as: "inviter-2", fillFirst: [["Phone number", "91000 00001"]],
+  },
+  "quota-usage": { path: "/quota-usage", signedIn: true, as: "admin-1" },
+  "quota-usage-super-admin": { path: "/quota-usage", signedIn: true },
+  // Spec 2.2 (#130): My Circle and a Circle Household (the Known Seed Guest's is accepted under inviter-1); the Contact correction record on the Admin's Household screen.
+  "my-circle": { path: "/circle", signedIn: true, as: "inviter-1" },
+  "circle-household": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
+  "household-contact-corrections": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "acceptance-queue": { path: "/acceptance-queue", signedIn: true, as: "admin-1" },
+  "acceptance-detail": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "acceptance-reject": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Reject"] },
   households: { path: "/households", signedIn: true },
   "household-add": { path: "/households", signedIn: true, click: ["Add a Household"] },
   // The Known Seed Guest's Household (seed_data: uuid5 of "household:household-001"; ids never change).
