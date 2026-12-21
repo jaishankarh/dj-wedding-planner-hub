@@ -105,6 +105,20 @@ describe("the Ceremonies screens", () => {
     expect(screen.queryByRole("link", { name: "Add a Ceremony" })).not.toBeInTheDocument();
   });
 
+  it("shows C and how many Ceremonies still have no date, or Date to be announced while none has", async () => {
+    serve({ ...config, ...access([]), "/api/ceremonies": { body: { ...programme, ceremonies: [muhurtham, haldi, { ...haldi, id: "c3" }], undated_count: 2 } } });
+    const { unmount } = render(<App />);
+
+    expect(await screen.findByTestId("ceremonies-c")).toHaveTextContent("Sun, 14 Feb 2027");
+    expect(screen.getByTestId("ceremonies-undated")).toHaveTextContent("2 Ceremonies still have no date.");
+    unmount();
+
+    serve({ ...config, ...access([]), "/api/ceremonies": { body: { ceremonies: [haldi], first_ceremony_date: null, undated_count: 1 } } });
+    render(<App />);
+    expect(await screen.findByTestId("ceremonies-c")).toHaveTextContent("Date to be announced");
+    expect(screen.getByTestId("ceremonies-undated")).toHaveTextContent("1 Ceremony still has no date.");
+  });
+
   it("lets a Manage Setup holder add a Ceremony by name and Kind, with the city from the Kind", async () => {
     window.history.replaceState(null, "", "/ceremonies/new");
     const calls = serve({
