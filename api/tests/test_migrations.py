@@ -393,16 +393,38 @@ def test_0019_adds_the_contact_correction_record_as_an_expand_with_no_downgrade(
         )
 
 
-def test_0020_adds_household_invitations_as_an_expand_with_no_downgrade(empty_db, app_env):
+def test_0021_adds_household_invitations_as_an_expand_with_no_downgrade(empty_db, app_env):
     app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT count(*) FROM household_invitations") == [(0,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0020")
-    assert revision.down_revision == "0019" and revision.module.phase == "expand"
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0021")
+    assert revision.down_revision == "0020" and revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     with pytest.raises(sa.exc.IntegrityError):  # an Invitation needs a real Household and Ceremony
         query(
             empty_db,
             "INSERT INTO household_invitations (id, household_id, ceremony_id) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid())",
         )
+
+def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_guests_on_it(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0019")
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+    query(empty_db, "INSERT INTO guests (id, household_id, name, side) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', 'G', 'bride')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM guests") == [(1,)]
+    for table in ("consents", "health_notes", "health_note_views"):
+        assert query(empty_db, f"SELECT count(*) FROM {table}") == [(0,)], table
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0020")
+    assert revision.down_revision == "0019"
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

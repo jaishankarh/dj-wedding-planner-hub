@@ -6,7 +6,7 @@ Read first: GLOSSARY (Ceremonies & Invitations), ADR-004, ADR-009, ADR-019, ADR-
 
 ## How it works
 
-### Data (migration `0020`, phase `expand`, no downgrade)
+### Data (migration `0021`, phase `expand`, no downgrade)
 
 - `household_invitations`: id, Household, Ceremony, `how` (`app`, `bulk`, `default_invitation`, `bulk_import`: how it was made), created by and at, ended at and by. A partial unique index allows **one live row** (`ended_at IS NULL`) per Household and Ceremony. Ending sets `ended_at`/`ended_by` and keeps the row (history and Override targets refer to it); inviting again inserts a new row.
 - `invitation_exclusions` (#171): id, Household Invitation, Guest, created by and at, ended at and by. One live row per Guest and Household Invitation. Ending the Household Invitation ends its live Exclusions in the same transaction, so re-inviting starts clean; the rows stay.
@@ -102,7 +102,7 @@ The **Invitations** section on the Admin's Household screen (`Households.tsx`, b
 - Inviters (#175, same file): read a Circle Household's Invitations (no Staff Note, cost, booking or ID Proof fields), `404` outside the Circle with none of its data, the fixed `403` on every write, a reach change (granting then revoking Reach every Household) applies on the next request, a Coordinator `403`.
 - `api/tests/test_invitation_resolver.py`: table-driven truth table where the single-Guest, per-Household and per-Ceremony forms must agree: invited; not invited; Guest added later by staff; Guest added by the Household (origin `household`); removed Guest; removed Household; Proposed Household; Ceremony no longer listed; Invitation ended; excluded Guest; Guest added later despite others' Exclusions; Exclusion ended; invited alone (source `individual`); a Household-added Guest never gets an Individual Invitation; Individual then Household Invitation ended; Individual Invitation ended. Three set-ups write directly (no endpoint exists yet), each marked in the test. Also the seed's Reception and Muhurtham Invitations.
 - `api/tests/cross_household.py`: every route here in `STAFF_CATALOGUE` (the probing Inviter is granted Manage Invitations too).
-- `api/tests/test_seed.py`: seed Invitations deterministic; `test_migrations.py`: `0020` is expand, forward-only.
+- `api/tests/test_seed.py`: seed Invitations deterministic; `test_migrations.py`: `0021` is expand, forward-only.
 - `web/src/HouseholdInvitations.test.tsx` and `web/e2e/households.e2e.ts` (invite to the Haldi, end after the confirmation); screenshots `household-invitations`, `household-invitation-end`, `household-exclusions`, `household-individual-invitation`, `circle-household` (the Inviter's read-only block). The three Exclusion routes' live probe answers `409` (the probing Inviter's Household has one Guest), which proves the request got past the reach check.
 
 ## Known issues
