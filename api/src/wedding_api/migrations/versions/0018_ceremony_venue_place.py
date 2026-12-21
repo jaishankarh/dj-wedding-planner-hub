@@ -1,6 +1,6 @@
 """A Ceremony's venue Place through the Schedule Change (Spec 6.1, #308).
 
-Revision ID: 0020
+Revision ID: 0018
 Revises: 0017
 
 Additive columns only (nullable, no default needed), so the previous API version still works.
@@ -13,7 +13,7 @@ Additive columns only (nullable, no default needed), so the previous API version
 
 from alembic import op
 
-revision = "0020"
+revision = "0018"
 down_revision = "0017"
 branch_labels = None
 depends_on = None

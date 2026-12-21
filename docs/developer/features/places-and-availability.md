@@ -60,7 +60,7 @@ Search text, typed addresses and pins are personal data. The access log carries 
 
 ## Vendors and Vehicle Types (#306)
 
-Self-contained in `vendors.py` (the only writer; reads below), `vendors_routes.py` and migration `0018_vendors.py` (expand; no Guest or Household data, so no eraser for #213).
+Self-contained in `vendors.py` (the only writer; reads below), `vendors_routes.py` and migration `0019_vendors.py` (expand; no Guest or Household data, so no eraser for #213).
 
 - **Tables.** `vendors`: name, `kind` (`caterer`, `event_organizer`, `decorator`, `hotel`, `cab_agency`, `other`), `cities text[]` plus `all_cities` (true means `cities` is empty), `contact_phone`, `contact_email` (business data), `note`, `active`. `vehicle_types`: name, `seats` (check ≥ 1), `usual_price_per_trip` (whole INR, optional), `step_free`, `wheelchair_ready` (check: implies `step_free`), cities as above, `active`. Never deleted: deactivate with `active: false`.
 - **Reads for other modules** (Hotels link `vendor_id`; Travel Options link both): `vendor_get(conn, id)`, `vendor_list(conn, active=None, kind=None, city=None)`, `vehicle_type_get(conn, id, costs=False)`, `vehicle_type_list(conn, active=None, city=None, costs=False)`. A `city` filter matches `all_cities` rows too. Vehicle Type reads omit the price unless `costs=True` (the caller holds `view_costs`).
@@ -85,7 +85,7 @@ One component for every screen that needs a Place (staff screens now, link pages
 
 ## Hotels, Room Types and Room Blocks (#305)
 
-Module `api/src/wedding_api/hotels.py` (the only writer; routes in `hotels_routes.py`; migration `0019`, phase `expand`, `down_revision` `0018`; the chain is 0017 → 0020 → 0018 → 0019).
+Module `api/src/wedding_api/hotels.py` (the only writer; routes in `hotels_routes.py`; migration `0020`, phase `expand`, `down_revision` `0019`; the chain is 0017 → 0018 → 0019 → 0020).
 
 **Data:** `hotels` (`place_id` unique: one Hotel per Place, `id_required_at_check_in`, `check_in_time`, `check_out_time`, `note`, `vendor_id` an optional link to `vendors` (#306): any existing Vendor, `422 invalid_request` with `fields.vendor_id = unknown_vendor` otherwise, `null` clears it; reads carry `vendor_id` and `vendor_name`), `room_types` (`hotel_id`, `name` unique per Hotel ignoring case, `sleeps` >= 1, `max_occupancy` >= sleeps, `usual_price_per_night` and `extra_bed_price` as whole-rupee integers or null, `features text[]`, `active`; never deleted), `room_block_nights` (primary key `room_type_id, night`; `rooms_held` >= 0; `release_date` <= `night`). The checks live in the database too. No Guest or Household data, so no eraser (#213).
 

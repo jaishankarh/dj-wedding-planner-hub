@@ -368,7 +368,7 @@ def test_the_ceremony_venue_place_revision_is_an_expand_that_upgrades_from_the_p
 
     assert ops.main(["migrate"]) == 0
 
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0020")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0018")
     assert revision.module.phase == "expand" and revision.down_revision == "0017"
     assert not hasattr(revision.module, "downgrade")
     assert query(empty_db, "SELECT venue_place_id FROM ceremonies") == [(None,)]  # existing rows keep working
@@ -387,13 +387,13 @@ def test_the_vendors_revision_is_an_expand_that_upgrades_from_the_previous_revis
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0020")
+    command.upgrade(alembic_config(engine, "dev"), "0018")
 
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT count(*) FROM vendors") == [(0,)]
     assert query(empty_db, "SELECT count(*) FROM vehicle_types") == [(0,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0018")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0019")
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()
@@ -407,14 +407,14 @@ def test_the_hotels_revision_is_an_expand_that_upgrades_from_the_vendors_revisio
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0018")
+    command.upgrade(alembic_config(engine, "dev"), "0019")
 
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT count(*) FROM hotels, room_types, room_block_nights") == [(0,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0019")
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0020")
     assert revision.module.phase == "expand"
-    assert revision.module.down_revision == "0018"
+    assert revision.module.down_revision == "0019"
     assert not hasattr(revision.module, "downgrade")
     query(empty_db, "INSERT INTO places (id, name, city, unpinned_reason) VALUES ('00000000-0000-0000-0000-0000000000a1', 'P', 'Puducherry', 'never_pinned')")
     query(empty_db, "INSERT INTO hotels (id, place_id) VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1')")
