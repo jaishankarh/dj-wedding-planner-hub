@@ -45,7 +45,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 
 | Kind | Accepts | Fields today |
 | :-- | :-- | :-- |
-| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `target` (the person an Override is about) |
+| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `guest` (the Guest a Health Note event or refusal is about, Spec 2.4; never their name), `target` (the person an Override is about) |
 | `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result` |
 | `http_method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` | `method` |
 | `route` | a route template (`/api/access/people/{person_id}`) or `unmatched` | `route` |

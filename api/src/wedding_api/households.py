@@ -803,6 +803,16 @@ class Households:
 
     # --- reads ----------------------------------------------------------------------------------
 
+    def guest_household(self, guest_id: uuid.UUID) -> dict | None:
+        """The Household (as `get` gives it, within this module's reach) of a live Guest, or None for
+        an unknown or removed Guest, a removed Household or one outside reach (Spec 2.4)."""
+        with self._engine.connect() as conn:
+            hid = conn.execute(
+                sa.text("SELECT household_id FROM guests WHERE id = :g AND removed_at IS NULL"), {"g": guest_id}
+            ).scalar()
+        found = self.get(hid) if hid is not None else None
+        return found if found is not None and not found["removed"] else None
+
     def get(self, household_id: uuid.UUID) -> dict | None:
         reach_sql, reach_params = self._reach.clause("h")
         with self._engine.connect() as conn:

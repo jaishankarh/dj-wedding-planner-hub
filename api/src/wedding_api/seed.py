@@ -19,6 +19,7 @@ from .seed_data import staff_id, staff_roster
 from .seed_ceremonies import ceremonies_step
 from .help_number import help_number_step
 from .seed_grants import grants_step
+from .seed_health_notes import health_notes_step
 from .seed_households import households_step
 from .seed_circles import circles_step
 from .seed_proposals import proposals_step
@@ -35,6 +36,7 @@ class SeedContext:
     app_env: str
     mailbox: str | None  # staging only: the family mailbox every seed email is a +tag of
     size: str
+    sealed_data: object | None = None  # dev only: the fake sealer, for the seed Health Notes (Spec 2.4)
 
 
 def prepare(settings: Settings, app_env: str) -> SeedContext:
@@ -46,7 +48,12 @@ def prepare(settings: Settings, app_env: str) -> SeedContext:
             raise Refused("staging seeds only with the family mailbox configured (FAMILY_MAILBOX, a plain address)")
         if mailbox_of(mailbox) not in allowed_mailboxes(settings.email_allow_list):
             raise Refused("the family mailbox is not on the email allow-list (EMAIL_ALLOW_LIST)")
-    return SeedContext(app_env=app_env, mailbox=mailbox, size=settings.seed_size)
+    sealed = None
+    if app_env == "dev":  # staging's ops function can't use the Health Notes key (Spec 0.2 #158): no seed notes there
+        from .providers.fake import FakeSealedData
+
+        sealed = FakeSealedData(settings.fake_provider_dir)
+    return SeedContext(app_env=app_env, mailbox=mailbox, size=settings.seed_size, sealed_data=sealed)
 
 
 def staff_step(conn: sa.Connection, ctx: SeedContext) -> None:
@@ -85,6 +92,7 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     households_step,
     proposals_step,
     circles_step,
+    health_notes_step,
     help_number_step,
 ]
 
