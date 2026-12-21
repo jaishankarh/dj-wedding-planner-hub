@@ -512,11 +512,11 @@ def test_the_help_number_revision_is_an_expand_that_upgrades_from_the_previous_r
     engine.dispose()
 
 
-def test_0025_adds_invitation_previews_as_an_expand_with_no_downgrade(empty_db, app_env):
+def test_0026_adds_invitation_previews_as_an_expand_with_no_downgrade(empty_db, app_env):
     app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT count(*) FROM invitation_previews") == [(0,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0025")
-    assert revision.down_revision == "0024" and revision.module.phase == "expand"
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0026")
+    assert revision.down_revision == "0025" and revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")

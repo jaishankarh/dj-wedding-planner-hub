@@ -1,7 +1,7 @@
 """Bulk invite previews and Default Invitations (Spec 3.3, #173, #174).
 
-Revision ID: 0025
-Revises: 0024
+Revision ID: 0026
+Revises: 0025
 
 Additive only (a new table), so the previous API version still works.
 
@@ -15,8 +15,8 @@ Additive only (a new table), so the previous API version still works.
 
 from alembic import op
 
-revision = "0025"
-down_revision = "0024"
+revision = "0026"
+down_revision = "0025"
 branch_labels = None
 depends_on = None
 

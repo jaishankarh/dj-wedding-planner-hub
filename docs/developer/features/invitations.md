@@ -12,8 +12,8 @@ Read first: GLOSSARY (Ceremonies & Invitations), ADR-004, ADR-009, ADR-019, ADR-
 - `invitation_exclusions` (#171): id, Household Invitation, Guest, created by and at, ended at and by. One live row per Guest and Household Invitation. Ending the Household Invitation ends its live Exclusions in the same transaction, so re-inviting starts clean; the rows stay.
 - `individual_invitations` (#172): id, Guest, Ceremony, created by and at, ended at and by. One live row per Guest and Ceremony; ending keeps the row.
 - `invitation_reviews` (#171): Guest, Household Invitation, reviewed by and at (unique per pair): an Admin has looked at a Guest flagged "added after the Invitation".
-- `invitation_previews` (#173, migration `0025`, expand): one row per bulk preview, its id the `preview_token`: Ceremony, who made it, action (`invite`, `end`), the filters as given, the Household ids it would change, created and applied at. Ids and filter values only.
-- `default_invitations` (#174, migration `0025`): Ceremony, set by and at, cleared at and by; one live row per Ceremony. Spec 3.1's Ceremony record is not changed.
+- `invitation_previews` (#173, migration `0026`, expand): one row per bulk preview, its id the `preview_token`: Ceremony, who made it, action (`invite`, `end`), the filters as given, the Household ids it would change, created and applied at. Ids and filter values only.
+- `default_invitations` (#174, migration `0026`): Ceremony, set by and at, cleared at and by; one live row per Ceremony. Spec 3.1's Ceremony record is not changed.
 - The resolver never names Spec 3.1's tables: it joins `ceremonies.LISTED_SQL` (the Ceremonies still listed) and orders by `ceremonies.PROGRAMME_ORDER`, and reads one Ceremony through `ceremonies.ceremony()`; `test_first_ceremony.py` enforces this.
 - Ceremony ids are foreign keys to Spec 3.1's `ceremonies`; Household ids to Spec 2.1's `households`.
 
