@@ -14,6 +14,15 @@ export function isLanguage(value: unknown): value is Language {
   return typeof value === "string" && (LANGUAGES as readonly string[]).includes(value);
 }
 
+/** The language a page with no Household to go by opens in: `?lang=` in the address, else the first
+ * of the browser's languages that is one of ours, else English. */
+export function languageFromAddress(search: string = window.location.search, preferred: readonly string[] = navigator.languages ?? []): Language {
+  const asked = new URLSearchParams(search).get("lang");
+  if (isLanguage(asked)) return asked;
+  const known = preferred.map((tag) => tag.toLowerCase().split("-")[0]).find(isLanguage);
+  return known ?? "en";
+}
+
 export type Values = Record<string, string | number>;
 export type Bundle = Partial<Record<string, string>>;
 
