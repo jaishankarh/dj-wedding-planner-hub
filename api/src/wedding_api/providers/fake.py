@@ -6,6 +6,7 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     sealed-keys/<purpose>       the fake sealed data's local key per purpose (made on first use)
     outbox/<seq>-<id>.json      one file per email "sent"
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
+    inbound/<id>.eml            one raw email "received" (with <id>.json: its verdicts), Spec 5.3
     link-secret                 signs time-limited links (made on first use)
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
@@ -33,7 +34,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from . import (
     UPLOAD_FORM_SECONDS,
     ObjectInfo,
+    VERDICTS,
     ObjectNotFound,
+    ReceivedEmail,
     SealRefused,
     SentEmail,
     UploadForm,
@@ -248,6 +251,33 @@ class FakeEmailSender:
         if not self.outbox.is_dir():
             return []
         return [json.loads(p.read_text()) for p in sorted(self.outbox.glob("*.json"))]
+
+
+class FakeInbound:
+    """Received email for dev: the dev-only route `POST /api/dev/inbound` ("Receive an email" on the
+    Dev Outbox page) calls `receive`, then the Triage module `fetch`es it, as the SES job will."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self.inbox = Path(root) / "inbound"
+
+    def receive(self, raw: bytes, verdicts: dict[str, str] | None = None, message_id: str | None = None) -> str:
+        """Store one message as if the wedding domain had received it; its provider message id."""
+        given = {**{v: "pass" for v in VERDICTS}, **(verdicts or {})}
+        message_id = message_id or f"fake-in-{uuid.uuid4().hex}"
+        name = hashlib.sha256(message_id.encode()).hexdigest()[:32]
+        self.inbox.mkdir(parents=True, exist_ok=True)
+        (self.inbox / f"{name}.eml").write_bytes(raw)
+        (self.inbox / f"{name}.json").write_text(json.dumps({"id": message_id, "verdicts": given}))
+        return message_id
+
+    def fetch(self, provider_message_id: str) -> ReceivedEmail:
+        name = hashlib.sha256(provider_message_id.encode()).hexdigest()[:32]
+        meta, raw = self.inbox / f"{name}.json", self.inbox / f"{name}.eml"
+        if not meta.is_file() or not raw.is_file():
+            raise ObjectNotFound("no such received email")
+        return ReceivedEmail(provider_message_id, raw.read_bytes(), json.loads(meta.read_text())["verdicts"])
 
 
 # The target script's first letter, so dev screenshots show which strings went through the layer.

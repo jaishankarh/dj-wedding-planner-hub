@@ -64,6 +64,10 @@ A family member who accepts proposals and manages guests, Invitations and bookin
 **Inviter**:
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
 
+**Reach**:
+The Households a staff person can see and act on for a Permission: every accepted Household for a holder of Reach every Household, otherwise their Circle. Answered only by the one staff access check; a Household outside it answers "not found", exactly like one that doesn't exist. Proposed, Rejected and Withdrawn Households are in nobody's Reach.
+_Avoid_: visibility scope, my Households
+
 **Reporting Admin**:
 The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.
 _Avoid_: Manager, supervisor
@@ -71,6 +75,10 @@ _Avoid_: Manager, supervisor
 **Circle**:
 The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony), and any Declined Assistance Requests of Households they are the Proposer of. They never see bookings, costs or ID Proofs, and see other travel, stay and transfer needs only if they hold Enter RSVPs.
 _Avoid_: My guests, my list
+
+**Contact correction**:
+An Inviter's fix, addition or removal of a Contact of a Household in their Circle, with Fix Contacts. Stored with who, when, the Household, the Contact and the old and new value; Admins and the Super Admin read it on the Household; never written to logs.
+_Avoid_: Edit history, change log
 
 **Coordinator**:
 A field helper handling pickups, arrivals and check-ins at their Posts, or escorting a Travel Group. Sees the Guests due through their Posts with their Access Needs and bookings, Health Notes only with View Health Notes, and never costs or ID Proofs.
@@ -112,14 +120,25 @@ _Avoid_: access request, permission request
 The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
 
 **Proposer**:
-The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined.
+The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined. An Admin with Manage Circles (and the Super Admin) can change it, for example when an Inviter is deactivated or hands over; the new Proposer must be an active person who may propose, and their Invitation Quota is checked (`409 over_quota`). The change is in the planning history.
+
+**Own Household**:
+The one Household an Admin marks as an Inviter's own family, so it is in their Circle even though someone else proposed it. At most one is live per Inviter; marking another replaces it. Shown on My Circle as "Your own Household".
 
 **Proposed Household**:
-A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
+A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address with another live Proposed Household are merged into it, showing every proposer (names and postal addresses never merge). Exceptions: a match with an **accepted** Household is never merged (the Admin joins the proposer to it or accepts the proposal as separate), and an Admin can split a merged one back into two.
 _Avoid_: Draft guest, pending invite
 
 **Acceptance**:
 An Admin approving a Proposed Household, turning it into a Household.
+
+**Acceptance Queue**:
+The Proposed Households a person may accept or reject: with Accept Households those of the Inviters who currently report to them and their own; with Accept for Anyone (the Super Admin, or one person the Super Admin grants it to) every one. Oldest first.
+_Avoid_: inbox, approvals list
+
+**Rejection**:
+An Admin declining a Proposed Household, with an optional note its proposers see. It stops counting against any Quota; the family can be proposed again, and the next acceptor sees the earlier Rejection.
+_Avoid_: denial, refusal
 
 **Invitation Quota**:
 How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins and the Super Admin included; Coordinators have none, and 0 means may not propose. A Household counts once, against whoever it was accepted under. Each proposing Role has a **Default Quota** (20 Households at first) that its people start with; a person's own Quota, set by the Super Admin, replaces it until cleared, and survives a change between proposing Roles. Lowering a Quota removes no Household; it only stops further proposals. The **worst case** is every active proposer's Quota added up, times the Household Size Cap: the ceiling given to venues and caterers.
@@ -144,10 +163,10 @@ What sort of Ceremony it is, with a default city that only the Super Admin can c
 An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
 
 **Invitation**:
-Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). People a Household adds itself inherit its Household Invitations, never anyone's Individual Invitations.
+Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). Every Guest added to a Household later, by staff or by the Household itself, is covered by its Household Invitations at once (minus their own Exclusions), never by anyone's Individual Invitation. One Guest is invited to a Ceremony for one reason at a time: an Individual Invitation can't be made for a Guest the Household Invitation covers or who is Excluded, and an Exclusion can't be made for a Guest with an Individual Invitation. Only accepted Households can be invited, and a removed Household or Guest is never invited.
 
 **Exclusion**:
-A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi.
+A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi. It ends with its Household Invitation. A Guest added after an Invitation that has Exclusions is flagged **added after the Invitation** until an Admin has looked.
 
 **Channel**:
 A way an Invitation reaches a Household: Email, WhatsApp, Signal, Telegram, Hand Delivery or Post/Courier.
@@ -179,6 +198,10 @@ A printed card sent by post or courier to a Household's postal address, with car
 
 **Card QR**:
 The QR code printed identically on every card. It leads to a phone-number or email entry; a known Contact who confirms a One-Time Code gets the same access as their Household Link.
+
+**Help Number**:
+The name and phone number of the person a Guest calls when they can't get into their link or the Card QR; shown on the Card QR page, on "link not found" pages and in every Auto-Reply. One for the whole wedding, set by Manage Setup holders.
+_Avoid_: helpline, support number, Coordinator's number
 
 **One-Time Code**:
 A 6-digit code sent to an email address, proving the person typing it in controls that address. Valid 10 minutes, usable once, dead after 5 wrong tries, and replaced when a new one is asked for. Used for staff sign-in and, later, Contacts on the Card QR.
@@ -372,7 +395,13 @@ _Avoid_: Notification, alert, update message
 A send run, in Personal mode, through the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
 
 **Triage Inbox**:
-The queue of free-text replies to Bulk email invitations. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
+The queue of **Replies**: free-text emails sent back to the wedding's addresses in answer to Invitations, Ceremony Updates and Guest Notices. Works only when the Sending Account is the Wedding domain (ADR-029). A Reply from a Contact of exactly one accepted Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it. Read by holders of **Handle Replies**.
+
+**Reply**:
+One free-text email received at a wedding address, filed in the Triage Inbox as matched or Unmatched, and Unread, Read, Resolved or Not a reply. Staff record what it says on the Household, then mark it Resolved. _Avoid_: message, inbound, ticket.
+
+**Handle Replies**:
+The Permission to read and resolve Replies in the Triage Inbox (Admins and Coordinators by default). Opening a Reply's Household still needs that Household within your reach.
 
 **Auto-Reply**:
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.

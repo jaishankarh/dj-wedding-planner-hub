@@ -116,7 +116,83 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 ## Households
 
-The Households screens are for Admins and the Super Admin. Proposing Households and seeing the Households in your Circle come in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
+The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below), and the Households accepted under you are in **My Circle** (below), where you can fix their Contacts.
+
+## Proposing a Household
+
+**What it's for:** to put a family you want invited in front of your reporting Admin. Nobody may invite on their own: your Admin accepts or rejects each proposal, and only an accepted Household can ever be sent anything.
+
+**Who can do it:** you, an Admin and the Super Admin, with **Propose Households**. A Coordinator has no Propose button.
+
+**Steps**
+1. On Home, tap **My proposals**, then **Propose a Household**.
+2. Type the family's name and at least one Contact: a phone number (any way you'd write it: it is saved as +91… by default) or an email address. As you type, the app tells you if someone already proposed that family ("Already proposed by Ravi on 12 Jan") or it is already invited ("Already invited (accepted under Lakshmi)"). You can still save: your proposal is joined with theirs for your Admin to see.
+3. Choose the Default Side, Preferred Language and Preferred Channel, list the Guests you know of (one name per line) and add a short note for your Admin ("my college friend's family, they live in Pune", at most 500 characters).
+4. Tap **Propose Household**.
+
+**When a family is already proposed:** if the phone number or email address you typed is already on a proposal someone else made, your proposal is **merged** into theirs automatically (names and postal addresses never match). It counts against your Quota as well as theirs until your Admin accepts it; then it counts only against the person it was accepted under. In **My proposals** it shows "Merged: also proposed by …" and, when you open it, you see the other proposers' names, but only the phones, emails and Guests *you* added (a number you both typed shows for both of you). Your Admin sees everyone's. Proposing a family you already proposed yourself is refused ("already proposed"). If the number belongs to a family that is already **accepted**, your proposal is not merged: your Admin decides whether to join you to that Household or accept yours as a separate one. If joined, My proposals shows only **Accepted** and nothing counts against your Quota; you are not told which Household it was.
+
+**If it goes wrong:** "A Contact is needed" means no phone or email was typed; "can take at most N Guests" is the Household Size Cap, so split the family or list fewer names; ages need Enter RSVPs, so leave them out.
+
+## My proposals
+
+**What it's for:** to see where each family you proposed stands. Each shows **Proposed**, **Accepted**, **Rejected** or **Withdrawn** and when it last changed. The screen says it plainly: nothing has been sent to these families yet. Tell no one to expect an Invitation before the proposal is accepted.
+
+**Steps**
+- Open a proposal that is still **Proposed** to remove or add a phone, email or Guest, or tap **Withdraw this proposal** if you put the family forward by mistake.
+- A **Rejected** proposal shows your Admin's note, if they left one. You may propose the same family again later; your Admin will see the earlier Rejection.
+- An **Accepted** proposal shows only that it was accepted. It is in hand.
+
+**If it goes wrong:** "This proposal has already been decided or withdrawn" means your Admin acted first; refresh the list. A proposal you can't open is not yours or doesn't exist.
+
+## Your Invitation Quota
+
+**What it's for:** how many Households you may put forward. Your **Quota** is set by the Super Admin and counts Households, never people. **Used X of Y** counts the proposals of yours that are still **Proposed**, plus the Households accepted under you. A family you withdraw or that your Admin rejects stops counting at once, and a family accepted under someone else (or joined to one already accepted) doesn't count against you.
+
+**Who can see it:** you, at the top of **My proposals** and **Propose a Household**. Nobody sees your count except you, your Admin and the Super Admin.
+
+**Steps:** nothing to do; check "Used X of Y" before you propose. When it says no places are left, the **Propose Household** button is refused with *"This would take you over your Invitation Quota"*.
+
+**If it goes wrong:** over your Quota, withdraw a proposal you no longer need (it frees its place at once) or ask the Super Admin to raise your Quota. If the Super Admin lowers your Quota below what you've already used, your Households stay and only new proposals are blocked.
+## My Circle
+
+**What it's for:** to see the Households you can help, and why each is in your Circle. A Household is there for one or more reasons: **Accepted under you** (an Admin accepted your proposal, or made you its Proposer), **Your own Household** (an Admin marked it as your own family, even though someone else proposed it) or **Added by an Admin** (an Admin put it in your Circle, for example a nephew you want to send to).
+
+**Who can do it:** you, with **Fix Contacts** (an Inviter has it by default). Open it from **My Circle** on Home.
+
+**Steps**
+1. Tap **My Circle** on Home. Each Household shows its Side, how many Guests, and the reason it is there.
+2. Tap one to open it. You see its name, Preferred Channel and Language, the Guests' names and Sides, and its Contacts. You never see bookings, costs, ID Proofs, ages, diet or staff notes.
+3. A Household accepted, added or marked as your own a moment ago appears the next time you open My Circle. If an Admin removes one, or hands its Proposer role to someone else, it disappears just as quickly.
+
+**If it goes wrong:** *"That Household isn't in your Circle"*: it isn't accepted under you (a proposal still waiting is not in your Circle yet), or the link is wrong. *"You don't have permission to do this"*: your access changed; tap **See what you can do** on Home.
+
+## Correcting a Contact
+
+**What it's for:** to fix a phone number, email or postal address of a Household in your Circle that was mistyped or has changed, so Invitations reach the family.
+
+**Who can do it:** you, with **Fix Contacts**, for Households in your Circle only.
+
+**Steps**
+1. Open the Household from **My Circle**. Its **Contacts** are listed.
+2. Tap **Correct** on a Contact, change it and tap **Save**. It changes for this Household only; another Household that had the old number keeps it. You can also change a phone's messaging apps and whose it is.
+3. To add one, use **Add a Contact**. To stop using one, tap **Remove**, then **Yes, remove it from this Household**.
+4. Every correction is recorded: who, when, the old value and the new one. Admins and the Super Admin can read that record on the Household. It is never written to the system logs.
+
+**If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
+
+## Seeing your Circle's Invitations
+
+**What it's for:** a family calls and asks "are we invited to the Haldi?". You can answer on the spot.
+
+**Who can do it:** anyone with **Send to Circle** (Inviters by default), for the Households in your Circle only.
+
+**Steps**
+1. Open **My Circle** and tap the Household.
+2. **Invitations** lists every Ceremony (including ones still *Date to be announced*) marked **Invited** or **Not invited**, and how many of the family's Guests that covers.
+3. Under a Ceremony, **Left out** names anyone not asked to it (for example the men of a family for a women-only Haldi), and **Invited alone** names anyone asked without the rest of the family. Don't promise those people a place.
+
+**If it goes wrong:** you can't change Invitations: only an Admin can. If something is wrong, ask your Reporting Admin. A Household that isn't in your Circle won't open.
 
 ## "Something went wrong"
 
@@ -175,7 +251,7 @@ The Households screens are for Admins and the Super Admin. Proposing Households 
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.

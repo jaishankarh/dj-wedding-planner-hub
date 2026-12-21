@@ -190,6 +190,7 @@ FIELDS: dict[str, str] = {
     "person": "id",  # the User it was done to
     "id": "id",  # the row the event made or changed
     "rsvp_request": "id",
+    "household": "id",  # the Household a refusal or planning event is about (Spec 2.2)
     "kind": "enum",  # an Override kind
     "target": "id",  # the person (or item) an Override is about
     "role": "enum",
@@ -207,6 +208,11 @@ FIELDS: dict[str, str] = {
     "permission": "permission",
     "stream": "email_stream",
     "logger": "logger",
+    "reply": "id",  # a Reply in the Triage Inbox (Spec 5.3)
+    "match": "enum",  # a Reply's match: matched, unmatched_none, unmatched_several
+    "state": "enum",  # a Reply's state: unread, read, resolved, not_a_reply
+    "stored": "count",  # a Reply's attachments kept in the private bucket (Spec 5.3, #293)
+    "listed": "count",  # a Reply's attachments listed by name and type only
 }
 
 

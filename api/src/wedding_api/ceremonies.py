@@ -11,6 +11,8 @@ interface later specs use (the Household Link, Invitations, Bookings never query
     edit(conn, ceremony_id, body, by)   rename it or change its Kind (the city never moves)
     set_kind_city(conn, kind, body, by) change a Kind's default city (new Ceremonies only; #182)
     kind_history(conn)              every Kind default-city change, newest first
+    LISTED_SQL                      the Ceremonies still listed, as a subquery to join (alias it `c`; order
+                                    with PROGRAMME_ORDER): for SQL that must join, e.g. the Invitation resolver
 
 A Ceremony's **schedule** is its date, start time, venue and city. No route writes it: a create or
 edit naming any of them is `schedule_change_required`. Only a confirmed Schedule Change does
@@ -24,6 +26,12 @@ edit naming any of them is `schedule_change_required`. Only a confirmed Schedule
     PATCH /api/ceremony-kinds/{kind}        a Kind's default city (set_ceremony_kind_city: the Super Admin)
     GET   /api/ceremony-kinds/history       every such change (set_ceremony_kind_city)
 
+A Ceremony's **name** is staff-written fixed text: adding or renaming one registers it with the
+translation layer (`translations.register`, key `ceremony.<id>.name`) in the same transaction, and the
+route machine-translates it right after the commit; a provider failure leaves it pending (Guests see
+English) and never fails the save (#170). Venues and cities are names of places: never translated.
+Guest-facing reads use `name_in(conn, ceremony_id, language)`.
+
 Logs carry ids, field names and outcomes only: never names, venues or cities (ADR-021).
 """
 
@@ -36,7 +44,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import logs
+from . import logs, translations
 from .route_policy import parse_uuid, require, signed_in_user
 
 logs.register_field("code", "enum")
@@ -63,6 +71,11 @@ _SELECT = (
     " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind WHERE c.removed_at IS NULL"
 )
 PROGRAMME_ORDER = " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
+
+# The Ceremonies Spec 3.1 still lists (not removed), as a subquery another module joins where a
+# function call can't go (Spec 3.3's Invitation resolver). Columns: id, name, kind, city, date,
+# start_time, created_at. A Ceremony removed here drops out of every query joining it.
+LISTED_SQL = "SELECT id, name, kind, city, date, start_time, created_at FROM ceremonies WHERE removed_at IS NULL"
 
 
 def _time(value: time | None) -> str | None:
@@ -146,6 +159,20 @@ def apply_schedule(conn: sa.Connection, ceremony_id, schedule: dict) -> None:
     )
 
 
+def name_key(ceremony_id) -> str:
+    return translations.owner_key("ceremony", ceremony_id, "name")
+
+
+def name_in(conn: sa.Connection, ceremony_id, language: str | None) -> str:
+    """The Ceremony's name as Guests read it in `language` (correction, else machine text, else English)."""
+    return translations.text(conn, name_key(ceremony_id), language)
+
+
+def register_name(conn: sa.Connection, ceremony_id, name: str) -> str:
+    """Register a Ceremony's name for translation (in the caller's transaction); returns its key."""
+    return translations.register(conn, "ceremony", ceremony_id, "name", name)
+
+
 def first_ceremony_date(conn: sa.Connection) -> date | None:
     """C: the earliest date among Ceremonies that are dated and not removed. A Date to be announced
     Ceremony never holds C back; with none dated there is no C."""
@@ -202,6 +229,7 @@ def add(conn: sa.Connection, body, by) -> dict:
         sa.text("INSERT INTO ceremonies (id, name, kind, city, created_by) VALUES (:id, :name, :kind, :city, :by)"),
         {"id": new_id, "name": name, "kind": kind.key, "city": kind.default_city, "by": by.id},
     )
+    register_name(conn, new_id, name)
     return ceremony(conn, new_id)
 
 
@@ -221,6 +249,8 @@ def edit(conn: sa.Connection, ceremony_id, body, by) -> tuple[dict, list[str]]:
     changed = [f for f in EDITABLE_FIELDS if new[f] != getattr(current, f)]
     if changed:
         conn.execute(sa.text("UPDATE ceremonies SET name = :name, kind = :kind WHERE id = :id"), {**new, "id": current.id})
+    if "name" in changed:
+        register_name(conn, current.id, new["name"])
     result = ceremony(conn, current.id)
     default_city = conn.execute(sa.text("SELECT default_city FROM ceremony_kinds WHERE key = :k"), {"k": new["kind"]}).scalar_one()
     result["kind_city_differs"] = default_city.casefold() != result["city"].casefold()
@@ -291,6 +321,13 @@ NOT_FOUND = {"error": "not_found"}
 def ceremonies_router(engine: sa.Engine) -> APIRouter:
     router = APIRouter()
 
+    def translate_name(request: Request, ceremony_id) -> None:
+        """After the save commits: machine-translate the name if new or changed. Never fails the save."""
+        try:
+            translations.translate_owner_text(engine, request.app.state.providers.translation, name_key(ceremony_id))
+        except Exception as error:  # noqa: BLE001 - it stays pending: retried from the edit screen or the sync
+            logs.event("ceremony name not translated", level="warning", ceremony=str(ceremony_id), exc=error)
+
     @router.get("/api/ceremonies")
     def the_programme(request: Request):
         signed_in_user(request)
@@ -347,6 +384,7 @@ def ceremonies_router(engine: sa.Engine) -> APIRouter:
             logs.event("ceremony refused", code=error.code, by=actor.id)
             return _refusal(error)
         logs.event("ceremony added", ceremony=made["id"], by=actor.id)
+        translate_name(request, made["id"])
         return JSONResponse(made, status_code=201)
 
     @router.patch("/api/ceremonies/{ceremony_id}")
@@ -360,6 +398,8 @@ def ceremonies_router(engine: sa.Engine) -> APIRouter:
             return _refusal(error)
         if changed:
             logs.event("ceremony edited", ceremony=result["id"], count=len(changed), by=actor.id)
+        if "name" in changed:
+            translate_name(request, result["id"])
         return result
 
     return router

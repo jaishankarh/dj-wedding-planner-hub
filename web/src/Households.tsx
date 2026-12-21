@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
+import { ChangeProposer } from "./CirclesAdmin";
+import { ContactCorrections } from "./ContactCorrections";
+import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
@@ -45,6 +48,7 @@ export type Household = {
   contacts: Contact[];
   warnings: string[];
   removed?: boolean;
+  proposer?: { id: string; name: string } | null;
 };
 export type Contact = {
   id: string;
@@ -231,6 +235,7 @@ export function Households() {
                   <span className="text-sm text-stone-500">
                     {[h.home_city, h.preferred_channel ? CHANNEL_LABELS[h.preferred_channel] : "No Channel yet", LANGUAGE_LABELS[h.preferred_language]].filter(Boolean).join(" · ")}
                   </span>
+                  {h.proposer && <span className="text-sm text-stone-500" data-testid="household-proposer">Proposer: {h.proposer.name}</span>}
                 </Link>
               </li>
             ))}
@@ -562,6 +567,7 @@ export function HouseholdDetail({ id }: { id: string }) {
                 <Detail term="Default Side">{SIDE_LABELS[household.default_side]}</Detail>
                 <Detail term="Preferred Language">{LANGUAGE_LABELS[household.preferred_language]}</Detail>
                 <Detail term="Preferred Channel">{household.preferred_channel ? CHANNEL_LABELS[household.preferred_channel] : "Not chosen yet"}</Detail>
+                <Detail term="Proposer" testId="household-proposer">{household.proposer?.name ?? "Not recorded"}</Detail>
                 <Detail term="Home city" testId="household-city">{household.home_city ?? "Not given"}</Detail>
                 <Detail term="Home location" testId="household-location">
                   {household.home_location ? (
@@ -575,6 +581,11 @@ export function HouseholdDetail({ id }: { id: string }) {
                 </Detail>
               </dl>
               <button type="button" onClick={() => setEditing(true)} className={secondary}>Edit Household</button>
+              <ChangeProposer
+                householdId={household.id}
+                currentId={household.proposer?.id}
+                onChanged={(name, id) => setHousehold({ ...household, proposer: { id, name } })}
+              />
             </section>
           )}
 
@@ -595,6 +606,10 @@ export function HouseholdDetail({ id }: { id: string }) {
           </section>
 
           <HouseholdContacts household={household} onChanged={setHousehold} />
+
+          <HouseholdInvitations key={household.guests.length} householdId={household.id} />
+
+          <ContactCorrections key={JSON.stringify(household.contacts)} householdId={household.id} />
 
           <section aria-label="History and removal" className="flex flex-col gap-3">
             <Link to={`/households/${household.id}/history`} className={`${secondary} text-center`}>Household history</Link>

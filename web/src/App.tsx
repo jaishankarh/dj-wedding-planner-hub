@@ -1,17 +1,23 @@
 import type { ReactNode } from "react";
+import { CardQrSetup } from "./card/CardQrSetup";
 import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
+import { HelpNumberSetup } from "./HelpNumberSetup";
 import { Home } from "./Home";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
+import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
+import { CircleHousehold, MyCircle } from "./Circle";
 import { IdProofs } from "./IdProofs";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
 import { People } from "./People";
+import { QuotaUsage } from "./Quotas";
+import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { Settings } from "./Settings";
@@ -20,11 +26,12 @@ import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { ErrorBoundary } from "./SomethingWentWrong";
 import { Translations } from "./Translations";
+import { TriageInbox, TriageReply } from "./Triage";
 import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
 // screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
-// `/ceremonies[/new|/<id>[/propose]]`, `/schedule-changes[/<id>]` and `/households[/<id>[/history]]` name their screen by the first segment.
+// `/ceremonies[/new|/<id>[/propose]]`, `/schedule-changes[/<id>]`, `/households[/<id>[/history]]` and `/triage[/<id>]` name their screen by the first segment.
 const SCREENS: Record<string, () => ReactNode> = {
   "link-household": () => <LinkLanding />, // the Magic Link landings, `/h#<token>` and `/g#<token>`
   "link-guest": () => <LinkLanding />,
@@ -36,8 +43,11 @@ const SCREENS: Record<string, () => ReactNode> = {
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   overrides: () => <Overrides />,
+  "quota-usage": () => <QuotaUsage />,
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
+  "help-number": () => <HelpNumberSetup />,
+  "card-qr": () => <CardQrSetup />,
   translations: () => <Translations />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
@@ -50,6 +60,31 @@ function HouseholdsScreen({ path }: { path: string }) {
   return <HouseholdDetail key={path} id={path.slice("/households/".length)} />;
 }
 
+/** `/proposals` (My proposals), `/proposals/new` and `/proposals/<id>` (Propose Households). */
+function ProposalsScreen({ path }: { path: string }) {
+  if (path === "/proposals") return <MyProposals />;
+  if (path === "/proposals/new") return <ProposeHousehold />;
+  return <ProposalDetail key={path} id={path.slice("/proposals/".length)} />;
+}
+
+/** `/acceptance-queue` and `/acceptance-queue/<id>` (Accept Households or Accept for Anyone). */
+function AcceptanceScreen({ path }: { path: string }) {
+  if (path === "/acceptance-queue") return <AcceptanceQueue />;
+  return <AcceptanceDetail key={path} id={path.slice("/acceptance-queue/".length)} />;
+}
+
+/** `/circle` (My Circle) and `/circle/<id>` (a Circle Household, Fix Contacts). */
+function CircleScreen({ path }: { path: string }) {
+  if (path === "/circle") return <MyCircle />;
+  return <CircleHousehold key={path} id={path.slice("/circle/".length)} />;
+}
+
+/** `/triage` (the Triage Inbox) and `/triage/<id>` (one Reply), Handle Replies. */
+function TriageScreen({ path }: { path: string }) {
+  if (path === "/triage") return <TriageInbox />;
+  return <TriageReply key={path} id={path.slice("/triage/".length)} />;
+}
+
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
@@ -58,6 +93,10 @@ export function App() {
     name === "ceremonies" ? () => <Ceremonies path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
+    : name === "proposals" ? () => <ProposalsScreen path={path} />
+    : name === "circle" ? () => <CircleScreen path={path} />
+    : name === "acceptance-queue" ? () => <AcceptanceScreen path={path} />
+    : name === "triage" ? () => <TriageScreen path={path} />
     : SCREENS[name] ?? (() => <Home />);
   return (
     <>

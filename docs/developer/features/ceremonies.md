@@ -24,7 +24,11 @@ Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a 
 | `kinds(conn)`, `city_suggestions(conn)` | both Kinds; the Kinds' default cities then every city in use, one spelling per city (case-insensitive). |
 | `set_kind_city(conn, kind, body, by)`, `kind_history(conn)` | change a Kind's default city (trimmed, 1–60; writes one history row when it changes; **no existing Ceremony moves**, only new ones take it); the history newest first. |
 | `apply_schedule(conn, id, schedule)`, `locked_schedule(conn, id)` | internal, for the Schedule Change module only: write a whole schedule; read it with the row locked. No route calls `apply_schedule`. |
-| `add(conn, body, by)`, `edit(conn, id, body, by)` | the only Ceremony writes here; raise `CeremonyError(code, status)` and change nothing. |
+| `LISTED_SQL`, `PROGRAMME_ORDER` | the Ceremonies still listed as a subquery to join (alias it `c`; columns `id, name, kind, city, date, start_time, created_at`) and the programme order, for SQL that must join where a call can't go (Spec 3.3's Invitation resolver). A Ceremony removed here drops out of every query joining it. |
+| `add(conn, body, by)`, `edit(conn, id, body, by)` | the only Ceremony writes here; raise `CeremonyError(code, status)` and change nothing. Adding, or a rename, registers the name for translation in the same transaction. |
+| `name_in(conn, id, language)`, `name_key(id)`, `register_name(conn, id, name)` | a Ceremony's **name as Guests read it** in a language (Translation Correction, else machine text, else English), its translation key `ceremony.<id>.name`, and its registration (Spec 4.2, #170). |
+
+**Names translated on save (#170).** A Ceremony's name is staff-written fixed text: `POST /api/ceremonies` and a rename through `PATCH` register it with the translation layer and, right after the commit, machine-translate it into Kannada, Tamil and Hindi (the same name again, or a Kind change, sends nothing). A translator failure never fails the save: the name stays pending, Guests see English, and **Translate again** on the translation edit screen or the next deploy's `translate-catalogue` fills it. Names appear on `/translations` under **Show: Ceremony names**. Venues and cities are never translated. See [translations](translations.md#translatable-text-fixed-text-staff-write-170).
 
 Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("HH:MM"), venue, dated, has_proposed_change}`.
 
@@ -71,7 +75,7 @@ Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("H
 
 ### Seed
 
-`seed_ceremonies.py` (dev and staging only; production gets the two Kinds and no Ceremonies): Haldi, Mehendi & Sangeet, Muhurtham (Marriage), Reception and Beach Party (Reception & Party), Mehendi & Sangeet (13 Feb 2027, 6 pm, so C is 13 Feb), Muhurtham (14 Feb, 7:30 am) and Reception (16 Feb, 7 pm) dated with invented venues, Haldi and Beach Party Date to be announced, added by `admin-2`, plus one Proposed change waiting (the Haldi's first date, by `admin-1`), ids `uuid5(SEED_NAMESPACE, "ceremony:<key>")`. A rename in the app survives a re-seed.
+`seed_ceremonies.py` (dev and staging only; production gets the two Kinds and no Ceremonies): Haldi, Mehendi & Sangeet, Muhurtham (Marriage), Reception and Beach Party (Reception & Party), Mehendi & Sangeet (13 Feb 2027, 6 pm, so C is 13 Feb), Muhurtham (14 Feb, 7:30 am) and Reception (16 Feb, 7 pm) dated with invented venues, Haldi and Beach Party Date to be announced, added by `admin-2`, plus one Proposed change waiting (the Haldi's first date, by `admin-1`), ids `uuid5(SEED_NAMESPACE, "ceremony:<key>")`. A rename in the app survives a re-seed. Each seed name is registered for translation (the session's `translate-catalogue` translates them).
 
 ### Web
 

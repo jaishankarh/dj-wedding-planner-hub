@@ -8,6 +8,9 @@
   each with its own key, the context bound to the sealed bytes (Spec 0.2, #158).
 - `Translator`: short English texts into Kannada, Tamil or Hindi, placeholders kept (Spec 4.2).
   Only the translation store (`translations.py`) calls it, and only with fixed text, never Guest data.
+- `InboundMail`: one email received at a wedding address, as `ReceivedEmail` (provider message id,
+  raw MIME bytes, the provider's verdicts), for the Triage module (Spec 5.3). Domain code never
+  parses a provider's events.
 
 Implementations: `fake.py` (dev and tests, local disk), `aws.py` (S3, SES, KMS) and `google.py`
 (Google Cloud Translation). The
@@ -168,6 +171,24 @@ class Translator(Protocol):
 
         At most `MAX_TRANSLATION_BATCH` texts; `target_language` is one of `TRANSLATION_TARGETS`.
         Anything else, an unreachable service or a rate limit raises `ProviderError`."""
+        ...
+
+
+VERDICTS = ("spam", "virus", "spf", "dkim", "dmarc")  # each "pass", "fail" or "gray" (unknown)
+
+
+@dataclass(frozen=True)
+class ReceivedEmail:
+    """One received message: what the Triage module files (Spec 5.3, #287)."""
+
+    provider_message_id: str
+    raw: bytes
+    verdicts: dict[str, str]  # VERDICTS -> "pass" | "fail" | "gray"
+
+
+class InboundMail(Protocol):
+    def fetch(self, provider_message_id: str) -> ReceivedEmail:
+        """The received message with this id; `ObjectNotFound` if there is none."""
         ...
 
 

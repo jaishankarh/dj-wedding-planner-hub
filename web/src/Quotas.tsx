@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { NoPermission } from "./NoPermission";
+import { navigate } from "./router";
 
 // Invitation Quotas on the Settings screen (Super Admin) and My Quota on My access (proposers).
 // A Quota counts Households. A person's own Quota replaces their Role's Default Quota; Coordinators
@@ -179,5 +181,89 @@ export function MyQuota() {
         <span className="text-stone-600"> ({mine.source === "own" ? "set for you by the Super Admin" : "your Role's Default Quota"}).</span>
       </p>
     </section>
+  );
+}
+
+export type QuotaUse = { quota: number; used: number; proposed: number; accepted: number };
+
+/** "Used X of Y" for a proposer, on Propose and My proposals (the API's `quota` from `/proposals/mine`). */
+export function QuotaLine({ quota }: { quota: QuotaUse | null | undefined }) {
+  if (!quota) return null;
+  const full = quota.used >= quota.quota;
+  return (
+    <p
+      data-testid="quota-used"
+      className={`rounded-xl border px-4 py-3 text-base shadow-sm ${full ? "border-amber-300 bg-amber-50 text-amber-950" : "border-stone-200 bg-white text-stone-900"}`}
+    >
+      <span className="font-semibold">Used {quota.used} of {quota.quota}</span> Households
+      <span className="block text-sm text-stone-600">
+        {quota.proposed} Proposed, {quota.accepted} Accepted.{" "}
+        {full ? "No places left: ask the Super Admin to raise your Quota." : `${quota.quota - quota.used} left.`}
+      </span>
+    </p>
+  );
+}
+
+type UsageRow = { id: string; name: string; role: string; active: boolean; quota: number; source: string; proposed: number; accepted: number; used: number };
+type Usage = {
+  scope: "mine" | "everyone";
+  people: UsageRow[];
+  totals: { quota: number; proposed: number; accepted: number; used: number };
+  worst_case?: { quotas: number; size_cap: number; guests: number };
+};
+
+/** `/quota-usage`: Admins see themselves and the Inviters who report to them; the Super Admin everyone, with the totals and the worst-case headcount. */
+export function QuotaUsage() {
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    let live = true;
+    apiFetch("/quota-usage")
+      .then(async (r) => {
+        if (!live) return;
+        if (r.status === 403) return setRefused(true);
+        if (r.ok) setUsage(await r.json());
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-4 py-8">
+      <header>
+        <a href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }} className="text-sm text-rose-700">← Home</a>
+        <h1 className="mt-1 text-2xl font-semibold text-stone-900">Quota usage</h1>
+        <p className="mt-1 text-sm text-stone-500">
+          Households, not people. Proposed plus Accepted under each person counts against their Quota.
+        </p>
+      </header>
+      {refused ? <NoPermission /> : !usage ? null : (
+        <>
+          {usage.worst_case && (
+            <p data-testid="worst-case" className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-900 shadow-sm">
+              Worst-case headcount: <span className="font-semibold">{usage.worst_case.guests} Guests</span>
+              <span className="block text-sm text-stone-600">
+                {usage.worst_case.quotas} Households (every Quota added up) × Household Size Cap {usage.worst_case.size_cap}.
+              </span>
+            </p>
+          )}
+          <ul aria-label="Quota usage" className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
+            {usage.people.map((p) => (
+              <li key={p.id} data-testid="usage-row" className="flex flex-col gap-1 px-4 py-3">
+                <span className="flex items-start justify-between gap-2">
+                  <span className="text-base font-medium text-stone-900">{p.name}{!p.active && " (deactivated)"}</span>
+                  <span className={`shrink-0 text-base font-semibold ${p.used >= p.quota ? "text-amber-800" : "text-stone-900"}`}>{p.used} of {p.quota}</span>
+                </span>
+                <span className="text-sm text-stone-500">{ROLE_NAMES[p.role] ?? p.role} · {p.proposed} Proposed · {p.accepted} Accepted</span>
+              </li>
+            ))}
+          </ul>
+          {usage.people.length === 0 && <p className="text-base text-stone-600">Nobody to show.</p>}
+          <p data-testid="usage-totals" className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-700">
+            Total: {usage.totals.used} of {usage.totals.quota} Households ({usage.totals.proposed} Proposed, {usage.totals.accepted} Accepted).
+          </p>
+        </>
+      )}
+    </main>
   );
 }

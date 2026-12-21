@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { GuestFrame } from "./GuestFrame";
-import { formatDate, formatNumber, isLanguage, LANGUAGE_NAMES, LANGUAGES, type Language } from "./i18n";
+import { formatDate, formatNumber, LANGUAGE_NAMES, LANGUAGES, languageFromAddress } from "./i18n";
 import { useLanguage, useT } from "./useT";
 
 // A dev-only screen (`/dev/guest-text?lang=kn`) that shows a few catalogue strings through the
@@ -48,11 +48,6 @@ function Sample() {
   );
 }
 
-function languageFromAddress(): Language {
-  const asked = new URLSearchParams(window.location.search).get("lang");
-  return isLanguage(asked) ? asked : "en";
-}
-
 export function GuestTextPreview() {
   const [environment, setEnvironment] = useState<string | null>(null);
   useEffect(() => {
@@ -64,7 +59,7 @@ export function GuestTextPreview() {
   if (environment === null) return null;
   if (environment !== "dev") return <NotAvailable />;
   return (
-    <GuestFrame language={languageFromAddress()}>
+    <GuestFrame language={languageFromAddress(window.location.search, [])}>
       <Sample />
     </GuestFrame>
   );

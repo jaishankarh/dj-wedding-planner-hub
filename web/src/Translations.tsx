@@ -30,9 +30,21 @@ const STATE_STYLES: Record<string, string> = {
 };
 
 type LangView = { text: string | null; state: string; machine_text: string | null; corrected_by: string | null; corrected_at: string | null; hash: string };
-type Str = { key: string; english: string; note: string; legal: boolean; origin: string; placeholders: string[]; languages: Record<Lang, LangView> };
+type Str = { key: string; english: string; note: string; legal: boolean; origin: string; owner_id?: string | null; placeholders: string[]; languages: Record<Lang, LangView> };
 type Listing = { strings: Str[]; total: number; page: number; per_page: number; can_edit_legal: boolean };
 type Change = { language: Lang; action: string; old: string | null; new: string | null; by: string; at: string };
+
+// Where a string comes from: the Catalogue (fixed Guest page text) or text staff write (#170).
+const ORIGINS = [
+  ["catalogue", "Guest page text"],
+  ["ceremony", "Ceremony names"],
+] as const;
+const ORIGIN_TAGS: Record<string, string> = { ceremony: "Ceremony name" };
+
+function initialOrigin(): string {
+  const value = new URLSearchParams(window.location.search).get("origin") ?? "";
+  return ORIGINS.some(([v]) => v === value) ? value : "";
+}
 
 const ROLE_OPTIONS = [
   ["admin", "Admin"],
@@ -54,6 +66,7 @@ export function Translations() {
   const [language, setLanguage] = useState("");
   const [state, setState] = useState("");
   const [q, setQ] = useState("");
+  const [origin, setOrigin] = useState(initialOrigin);
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,6 +75,7 @@ export function Translations() {
     if (language) params.set("language", language);
     if (state) params.set("state", state);
     if (q.trim()) params.set("q", q.trim());
+    if (origin) params.set("origin", origin);
     params.set("per_page", "200");
     (async () => {
       const response = await apiFetch(`/staff/translations?${params}`);
@@ -72,7 +86,7 @@ export function Translations() {
     return () => {
       live = false;
     };
-  }, [language, state, q]);
+  }, [language, state, q, origin]);
 
   if (denied) return <main className="mx-auto max-w-md px-5 py-8"><NoPermission /></main>;
   const current = listing?.strings.find((s) => s.key === open);
@@ -107,6 +121,13 @@ export function Translations() {
               </select>
             </label>
             <label className="col-span-2 flex flex-col gap-1 text-sm font-medium text-stone-700">
+              Show
+              <select value={origin} onChange={(e) => setOrigin(e.target.value)} className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base">
+                <option value="">All text</option>
+                {ORIGINS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="col-span-2 flex flex-col gap-1 text-sm font-medium text-stone-700">
               Search
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="English or translated words" className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base" />
             </label>
@@ -119,6 +140,7 @@ export function Translations() {
                 <button type="button" onClick={() => setOpen(s.key)} className="w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-left shadow-sm">
                   <span className="block text-xs text-stone-500">{s.note}</span>
                   <span className="mt-1 block text-base font-medium text-stone-900">{s.english}</span>
+                  {ORIGIN_TAGS[s.origin] && <span className="mr-1 mt-1 inline-block rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-800">{ORIGIN_TAGS[s.origin]}</span>}
                   {s.legal && <span className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-800">Legal wording</span>}
                   <span className="mt-2 flex flex-col gap-1">
                     {LANGS.filter((l) => !language || l === language).map((l) => (
