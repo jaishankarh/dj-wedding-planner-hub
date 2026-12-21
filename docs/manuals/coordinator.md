@@ -98,6 +98,21 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 The Households screens are for Admins and the Super Admin. You'll see the Guests you look after through your Posts in a later update (Spec 8.1). If a family's details need fixing now, tell your Admin.
 
+## Showing a Health Note
+
+**What it's for:** a Health Note tells you a Guest is Diabetic, has High BP or another condition, so you can look out for them if a pickup runs late or a meal is delayed.
+
+**Who can do it:** only people the Super Admin has given **View Health Notes** (and, for now, Reach every Household). Without it you see no sign that a Guest has a note.
+
+**Steps**
+
+1. Before a Ceremony day, open **Health Notes** from the home screen: the list of everyone with a note, with Guest, Household, conditions and note, who agreed and when, and who entered it on the Guest's behalf.
+2. Where you can open a Household's page, each Guest also has a **Show Health Note** button that shows just that Guest's note (or says there is none). Your day view for your Posts will show them too, later.
+
+**Every view is recorded**: each tap, and each note in the list, with your name and the time. The Super Admin reads that record. Open notes only when you need them, and never copy one into a message, a spreadsheet or a WhatsApp group.
+
+**If it goes wrong:** "You don't have permission" means you don't hold View Health Notes (or it was taken back); ask the Super Admin.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

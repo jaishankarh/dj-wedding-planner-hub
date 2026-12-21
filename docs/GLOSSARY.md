@@ -25,7 +25,11 @@ Per Guest, any of: No sugar, Low salt, Satvik (no onion or garlic), Vegan. Reach
 Per Guest, any of: Wheelchair, Can't manage stairs, Needs help walking. Steers rooms and cabs and shows on Coordinators' pickup lists.
 
 **Health Note**:
-An optional, consented note that a Guest is Diabetic, has High BP or another condition. Seen only by holders of View Health Notes, withdrawable at any time, and purged with ID Proofs after the wedding. Never part of a Headcount.
+An optional, consented note that a Guest is Diabetic, has High BP or another condition. Entered by the Guest, or on their behalf by an Enter RSVPs holder after reading them the Health Note consent. Seen only by holders of View Health Notes, each look recorded as a Health Note view; withdrawable at any time, and purged with ID Proofs after the wedding. Never part of a Headcount.
+
+**Health Note view**:
+One staff person's look at one Guest's Health Note, on the Guest's page or in the Health Notes list, recorded with who and when and readable by the Super Admin.
+_Avoid_: audit entry, access event.
 
 **Contact**:
 One way to reach a Household: a phone number (WhatsApp, Signal or Telegram), an email address or a postal address. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
