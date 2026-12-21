@@ -643,6 +643,30 @@ class DomainPermissions(unittest.TestCase):
             self.assertFalse(role.can("kms:DescribeKey", key.replace("us-east-1", "eu-west-1"), eu))
             self.assertFalse(role.can("kms:Decrypt", key, us))
 
+    def test_staging_certificate_request_may_grant_acm_use_of_its_key_in_us_east_1_only(self):
+        """Deploy to staging run 50872958511: RequestCertificate then asks kms:CreateGrant on the aws/acm key,
+        so ACM can use it for the certificate. Only for an AWS service, only through ACM, only in us-east-1."""
+        s = self.staging
+        key = f"arn:aws:kms:us-east-1:{ACCOUNT_ID}:key/150c47a1"
+        via_acm = {"aws:RequestedRegion": "us-east-1", "kms:ViaService": "acm.us-east-1.amazonaws.com",
+                   "kms:GrantIsForAWSResource": "true"}
+        self.assertTrue(s.can("kms:CreateGrant", key, via_acm))
+        # A person's own grant, a call that is not through ACM, or any other service is refused.
+        self.assertFalse(s.can("kms:CreateGrant", key, {**via_acm, "kms:GrantIsForAWSResource": "false"}))
+        self.assertFalse(s.can("kms:CreateGrant", key, {k: v for k, v in via_acm.items() if k != "kms:GrantIsForAWSResource"}))
+        self.assertFalse(s.can("kms:CreateGrant", key, {k: v for k, v in via_acm.items() if k != "kms:ViaService"}))
+        self.assertFalse(s.can("kms:CreateGrant", key, {**via_acm, "kms:ViaService": "s3.us-east-1.amazonaws.com"}))
+        # Not in another region, and not on an untagged key in Mumbai.
+        eu = {**via_acm, "aws:RequestedRegion": "eu-west-1", "kms:ViaService": "acm.eu-west-1.amazonaws.com"}
+        self.assertFalse(s.can("kms:CreateGrant", key.replace("us-east-1", "eu-west-1"), eu))
+        mumbai = {**via_acm, "aws:RequestedRegion": "ap-south-1", "kms:ViaService": "acm.ap-south-1.amazonaws.com"}
+        self.assertFalse(s.can("kms:CreateGrant", arn("kms", "key/untagged"), mumbai))
+        # Still nothing else on that key, and the plan role cannot grant at all.
+        for action in ("kms:Decrypt", "kms:PutKeyPolicy", "kms:RetireGrant"):
+            self.assertFalse(s.can(action, key, via_acm), action)
+        self.assertFalse(self.plan.can("kms:CreateGrant", key, via_acm))
+        self.assertFalse(s.can("kms:CreateGrant", key, {**via_acm, **tagged("production")}))
+
     def test_staging_may_save_and_delete_logs_insights_queries(self):
         """The same run: the alarms module's saved queries failed with PutQueryDefinition, whose only
         resource is the empty log-group/log-stream ARN. Allowed by that one ARN, nothing wider."""

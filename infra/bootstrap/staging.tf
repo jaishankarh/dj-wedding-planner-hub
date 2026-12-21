@@ -99,6 +99,25 @@ data "aws_iam_policy_document" "staging_permissions" {
     resources = ["${local.staging_arn.logs}:log-stream:"]
   }
 
+  # ACM takes a grant on AWS's own aws/acm key (AWS-managed, untagged) when it issues a CloudFront
+  # certificate: allowed in us-east-1 only, only through ACM and only for an AWS service's use.
+  statement {
+    sid       = "AcmKeyGrant"
+    effect    = "Allow"
+    actions   = ["kms:CreateGrant"]
+    resources = ["arn:aws:kms:us-east-1:${local.account_id}:key/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["acm.us-east-1.amazonaws.com"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "kms:GrantIsForAWSResource"
+      values   = ["true"]
+    }
+  }
+
   statement {
     sid       = "StagingKeyAliases"
     effect    = "Allow"
