@@ -134,6 +134,8 @@ export const routes: Record<string, Route> = {
     thenClick: ["Save Kannada"],
   },
   "translations-super-admin": { path: "/translations", signedIn: true },
+  // #170: Ceremony names, translated when an Admin saves them.
+  "translations-ceremony-names": { path: "/translations?origin=ceremony", signedIn: true, as: "admin-1" },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

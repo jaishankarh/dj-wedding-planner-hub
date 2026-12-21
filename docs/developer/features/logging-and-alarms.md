@@ -58,6 +58,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `enum` (registered by `client_errors.py`, `ceremonies.py`, `schedule_changes.py`) | as `enum` | `kind`, `app`, `screen`, `code` (a refusal's code) |
 | `id` (registered by `ceremonies.py`, `schedule_changes.py`) | as `id` | `ceremony`, `change` |
 | `count` (registered by `schedule_changes.py`) | as `count` | `reach` (Households a confirmed change reached) |
+| `enum`, `id`, `count` (registered by `translations.py`) | as their kind | `key`, `language`, `owner_kind` (enum); `owner_id` (id: the Ceremony or other owner of staff-written text); `texts`, `translated`, `keys`, `unchanged`, `pending`, `failed`, `retired`, `unretired`, `flagged`, `owner_texts`, `owner_translated`, `owner_pending`, `owner_failed` (count) |
 | `reported_message` | any string: the net, then the first 1,000 characters. **Client error reports only** (free text; ADR-021 amendment 2026-12-20) | `message` |
 | `reported_path` | any string: cut at the first `?` or `#`, the net, then 300 characters. Client error reports only | `path` |
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |

@@ -144,7 +144,8 @@ def test_the_list_shows_each_string_with_its_note_placeholders_english_and_three
         "text": "[ಕ] Namaste, {guest_name}!", "state": "machine", "machine_text": "[ಕ] Namaste, {guest_name}!",
         "corrected_by": None, "corrected_at": None, "hash": greeting["languages"]["kn"]["hash"],
     }
-    assert listing["total"] == len(translations.catalogue()) and listing["can_edit_legal"] is False
+    # Every catalogue string, then the seed Ceremonies' names (staff-written text, #170).
+    assert listing["total"] == len(translations.catalogue()) + 5 and listing["can_edit_legal"] is False
 
 
 def test_the_list_filters_by_language_and_state_and_searches_english_and_translations(admin):
@@ -169,7 +170,7 @@ def test_the_list_pages(admin):
     first = admin.get("/api/staff/translations?per_page=5&page=1").json()
     second = admin.get("/api/staff/translations?per_page=5&page=2").json()
 
-    assert len(first["strings"]) == 5 and first["total"] == len(translations.catalogue())
+    assert len(first["strings"]) == 5 and first["total"] == len(translations.catalogue()) + 5  # and the seed Ceremony names
     assert {r["key"] for r in first["strings"]}.isdisjoint({r["key"] for r in second["strings"]})
 
 

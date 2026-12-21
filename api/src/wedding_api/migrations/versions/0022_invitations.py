@@ -1,7 +1,7 @@
 """Invitations (Spec 3.3, #169): who is asked to which Ceremony.
 
-Revision ID: 0021
-Revises: 0020
+Revision ID: 0022
+Revises: 0021
 
 Additive only (new tables), so the previous API version still works.
 
@@ -22,8 +22,8 @@ decides who is invited.
 
 from alembic import op
 
-revision = "0021"
-down_revision = "0020"
+revision = "0022"
+down_revision = "0021"
 branch_labels = None
 depends_on = None
 

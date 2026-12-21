@@ -19,6 +19,17 @@ The store's interface (everything else is private to this module):
     sync_catalogue(engine, translator)   the catalogue sync (`wedding-ops translate-catalogue`, a deploy step)
     list_strings / correct / revert / retry / history / content_hash   the translation edit screen (#167)
 
+**Translatable text** (#170) is fixed text staff write (Ceremony names now; the Privacy Notice's
+families' names, message templates and update text later). Its owner calls, never the provider:
+
+    register(conn, owner_kind, owner_id, field, english)   in the owner's transaction; returns the key
+                                                           `<owner_kind>.<owner_id>.<field>`
+    translate_owner_text(engine, translator, key)          right after that transaction commits
+    remove(conn, owner_kind, owner_id)                     retire it (kept for the previous Release)
+    translate_owner_texts(engine, translator)              every pending one (the catalogue sync runs it)
+
+Owner text is read only through `text()` / `render()` by link-scoped responses: never in the bundle.
+
 Fallback is per string: an unknown language, a missing translation, a machine text made from older
 English, or a translation whose placeholders differ from the English all give the English. Logs
 carry keys, languages and counts only, never text or values (ADR-021).
@@ -41,6 +52,7 @@ import functools
 import hashlib
 import json
 import re
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,7 +65,9 @@ from . import logs
 from .providers import MAX_TRANSLATION_BATCH, ProviderError
 
 # Fields of the translation events: Catalogue keys, languages and counts only, never text (ADR-021).
-for _name, _kind in (("key", "enum"), ("language", "enum"), ("code", "enum"), ("texts", "count"), ("translated", "count"),
+for _name, _kind in (("owner_kind", "enum"), ("owner_id", "id"), ("owner_texts", "count"),
+                     ("owner_translated", "count"), ("owner_pending", "count"), ("owner_failed", "count"),
+                     ("key", "enum"), ("language", "enum"), ("code", "enum"), ("texts", "count"), ("translated", "count"),
                      ("keys", "count"), ("unchanged", "count"), ("pending", "count"), ("failed", "count"),
                      ("retired", "count"), ("unretired", "count"), ("flagged", "count")):
     logs.register_field(_name, _kind)
@@ -388,6 +402,124 @@ def sync_catalogue(engine: sa.Engine, translator, entries: dict[str, Entry] | No
     return report
 
 
+# ---- Translatable text: fixed text staff write (#170) -------------------------------------------
+
+_OWNER_PART = re.compile(r"^[a-z][a-z0-9_]*$")
+OWNER_NOTES = {
+    ("ceremony", "name"): "Name of a Ceremony, written by an Admin; shown to Guests on their links and in messages",
+}
+
+
+def owner_key(owner_kind: str, owner_id, field: str) -> str:
+    """The generated key of one piece of owner text, e.g. `ceremony.<id>.name`. Refuses bad parts."""
+    if not isinstance(owner_kind, str) or not _OWNER_PART.match(owner_kind) or owner_kind == "catalogue":
+        raise ValueError("owner kind must be lowercase letters, digits and underscores")
+    if not isinstance(field, str) or not _OWNER_PART.match(field):
+        raise ValueError("field must be lowercase letters, digits and underscores")
+    return f"{owner_kind}.{uuid.UUID(str(owner_id))}.{field}"
+
+
+def register(conn: sa.Connection, owner_kind: str, owner_id, field: str, english: str, note: str | None = None) -> str:
+    """Store (or update) the English of a piece of owner text, in the owner's transaction.
+
+    New or changed English is translated by `translate_owner_text` once the transaction commits; the
+    same English again changes nothing. A correction is kept, flagged `english_changed` if the English
+    changed. A retired one comes back. Never calls the provider."""
+    key = owner_key(owner_kind, owner_id, field)
+    if not isinstance(english, str) or not english.strip():
+        raise ValueError("owner text must not be empty")
+    note = note if note is not None else OWNER_NOTES.get((owner_kind, field), "")
+    old = conn.execute(
+        sa.text("SELECT english, note, retired_at FROM translation_sources WHERE key = :key FOR UPDATE"), {"key": key}
+    ).one_or_none()
+    params = {"key": key, "english": english, "note": note, "placeholders": list(placeholders(english)),
+              "origin": owner_kind, "owner_id": uuid.UUID(str(owner_id))}
+    if old is None:
+        conn.execute(
+            sa.text(
+                "INSERT INTO translation_sources (key, english, note, placeholders, origin, owner_id)"
+                " VALUES (:key, :english, :note, :placeholders, :origin, :owner_id)"
+            ),
+            params,
+        )
+    elif (old.english, old.note, old.retired_at) != (english, note, None):
+        conn.execute(
+            sa.text(
+                "UPDATE translation_sources SET english = :english, note = :note, placeholders = :placeholders,"
+                " retired_at = NULL, updated_at = now() WHERE key = :key"
+            ),
+            params,
+        )
+        if old.english != english:
+            conn.execute(
+                sa.text(
+                    "UPDATE translations SET english_changed = true, updated_at = now()"
+                    " WHERE key = :key AND corrected_text IS NOT NULL"
+                ),
+                {"key": key},
+            )
+    return key
+
+
+def remove(conn: sa.Connection, owner_kind: str, owner_id) -> int:
+    """Retire every piece of an owner's text: off the edit screen, but kept for `text()`."""
+    return conn.execute(
+        sa.text(
+            "UPDATE translation_sources SET retired_at = now(), updated_at = now()"
+            " WHERE origin = :origin AND owner_id = :owner_id AND retired_at IS NULL"
+        ),
+        {"origin": owner_kind, "owner_id": uuid.UUID(str(owner_id))},
+    ).rowcount
+
+
+def _owner_work(conn: sa.Connection, keys: list[str] | None = None) -> list[tuple[str, str, str, str, str]]:
+    """(key, origin, owner_id, English, language) of owner text not yet translated from its current
+    English: no row, older English, or pending. A `failed` one waits for a retry or new English."""
+    sql = (
+        "SELECT s.key, s.origin, s.owner_id, s.english, l.language, t.source_hash, t.state"
+        " FROM translation_sources s CROSS JOIN unnest(CAST(:languages AS text[])) AS l(language)"
+        " LEFT JOIN translations t ON t.key = s.key AND t.language = l.language"
+        " WHERE s.origin <> 'catalogue' AND s.retired_at IS NULL"
+    )
+    params: dict = {"languages": list(TRANSLATED)}
+    if keys is not None:
+        sql += " AND s.key = ANY(:keys)"
+        params["keys"] = keys
+    work = []
+    for row in conn.execute(sa.text(sql + " ORDER BY s.key, l.language"), params):
+        if row.state is None or row.state == "pending" or row.source_hash != source_hash(row.english):
+            work.append((row.key, row.origin, str(row.owner_id), row.english, row.language))
+    return work
+
+
+def _translate_owner(engine: sa.Engine, translator, work) -> dict[str, int]:
+    counts = {"owner_translated": 0, "owner_pending": 0, "owner_failed": 0}
+    for key, origin, owner_id, english, language in work:
+        result = machine_translate(engine, translator, {language: [(key, english)]})
+        outcome = next((name for name in ("translated", "pending", "failed") if result[name]), "pending")
+        counts[f"owner_{outcome}"] += 1
+        logs.event("owner text translated", owner_kind=origin, owner_id=owner_id, language=language, outcome=outcome)
+    return counts
+
+
+def translate_owner_text(engine: sa.Engine, translator, key: str) -> dict[str, int]:
+    """Machine-translate one piece of owner text where its English is new or changed. Call it after the
+    owner's transaction commits; a provider failure leaves it pending (served in English), never raises."""
+    with engine.connect() as conn:
+        work = _owner_work(conn, [key])
+    return _translate_owner(engine, translator, work)
+
+
+def translate_owner_texts(engine: sa.Engine, translator) -> dict[str, int]:
+    """Every piece of owner text waiting for translation (the catalogue sync's second half). Idempotent."""
+    with engine.connect() as conn:
+        work = _owner_work(conn)
+        total = conn.execute(
+            sa.text("SELECT count(*) FROM translation_sources WHERE origin <> 'catalogue' AND retired_at IS NULL")
+        ).scalar_one()
+    return {"owner_texts": total, **_translate_owner(engine, translator, work)}
+
+
 # ---- The translation edit screen (#167) ----------------------------------------------------------
 
 STATES = ("machine", "corrected", "missing", "english_changed", "pending", "failed")
@@ -404,16 +536,17 @@ class EditError(Exception):
 def _sources(conn: sa.Connection) -> dict[str, dict]:
     """Every editable string: this Release's catalogue, then registered staff-written text not retired."""
     found = {
-        key: {"key": key, "english": e.english, "note": e.note, "legal": e.legal, "origin": "catalogue"}
+        key: {"key": key, "english": e.english, "note": e.note, "legal": e.legal, "origin": "catalogue", "owner_id": None}
         for key, e in catalogue().items()
     }
     for row in conn.execute(
         sa.text(
-            "SELECT key, english, note, legal, origin FROM translation_sources"
+            "SELECT key, english, note, legal, origin, owner_id FROM translation_sources"
             " WHERE origin <> 'catalogue' AND retired_at IS NULL ORDER BY key"
         )
     ):
-        found.setdefault(row.key, {"key": row.key, "english": row.english, "note": row.note, "legal": row.legal, "origin": row.origin})
+        found.setdefault(row.key, {"key": row.key, "english": row.english, "note": row.note, "legal": row.legal,
+                                   "origin": row.origin, "owner_id": str(row.owner_id) if row.owner_id else None})
     return found
 
 

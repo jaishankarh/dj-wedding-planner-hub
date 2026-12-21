@@ -393,13 +393,13 @@ def test_0019_adds_the_contact_correction_record_as_an_expand_with_no_downgrade(
         )
 
 
-def test_0021_adds_household_invitations_as_an_expand_with_no_downgrade(empty_db, app_env):
+def test_0022_adds_household_invitations_as_an_expand_with_no_downgrade(empty_db, app_env):
     app_env(app_env="dev", **roles_env(empty_db))
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT count(*) FROM household_invitations") == [(0,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0021")
-    assert revision.down_revision == "0020" and revision.module.phase == "expand"
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0022")
+    assert revision.down_revision == "0021" and revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     with pytest.raises(sa.exc.IntegrityError):  # an Invitation needs a real Household and Ceremony
         query(
@@ -427,4 +427,32 @@ def test_the_health_notes_revision_is_an_expand_that_upgrades_a_database_with_gu
     assert revision.down_revision == "0019"
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_ceremony_name_sources_revision_registers_existing_ceremonies_for_translation(empty_db, app_env):
+    """#170: Ceremonies made before names were translated on save get a translation source (so the
+    next catalogue sync translates them); a removed one doesn't, and running again adds nothing."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    revision = next(s for s in script_directory().walk_revisions() if s.path.endswith("_ceremony_name_sources.py"))
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), revision.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES ('00000000-0000-0000-0000-000000000001', 'A', 'a@seed.invalid', 'admin')")
+    insert = (
+        "INSERT INTO ceremonies (id, name, kind, city, created_by{removed}) VALUES"
+        " ('{id}', '{name}', 'marriage', 'Bengaluru', '00000000-0000-0000-0000-000000000001'{removed_value})"
+    )
+    query(empty_db, insert.format(id="00000000-0000-0000-0000-0000000000c1", name="Haldi", removed="", removed_value=""))
+    query(empty_db, insert.format(id="00000000-0000-0000-0000-0000000000c2", name="Gone", removed=", removed_at, removed_by", removed_value=", now(), '00000000-0000-0000-0000-000000000001'"))
+
+    assert ops.main(["migrate"]) == 0
+
+    assert revision.module.phase == "expand" and not hasattr(revision.module, "downgrade")
+    assert query(empty_db, "SELECT key, english, origin, owner_id::text FROM translation_sources WHERE origin = 'ceremony'") == [
+        ("ceremony.00000000-0000-0000-0000-0000000000c1.name", "Haldi", "ceremony", "00000000-0000-0000-0000-0000000000c1"),
+    ]
     engine.dispose()
