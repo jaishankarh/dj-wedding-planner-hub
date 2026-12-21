@@ -2,6 +2,8 @@
 PostgreSQL with the seed wedding: Update and Skip with field-level old -> new, ambiguous matches,
 blank never erases, nothing deleted, a stale preview refused, Past imports, and access."""
 
+import json
+
 import pytest
 import sqlalchemy as sa
 
@@ -209,7 +211,10 @@ def test_a_change_made_in_the_app_between_preview_and_apply_is_refused_as_stale_
     assert households(admin, "Brand New") == []
     assert admin.get(f"/api/imports/{batch['id']}").json()["status"] == "previewed"
     # Re-previewing (running the mapping again) recomputes it, and then Apply goes through.
-    again = admin.post(f"/api/imports/{batch['id']}/mapping", json={"sheet": None, "mapping": _template_mapping()})
+    again = admin.post(
+        f"/api/imports/{batch['id']}/mapping", data={"mapping": json.dumps(_template_mapping())},
+        files={"file": ("sheet.csv", edited.encode(), "text/csv")},
+    )
     assert again.status_code == 200, again.text
     assert admin.post(f"/api/imports/{batch['id']}/apply").status_code == 200
     assert len(households(admin, "Brand New")) == 1
@@ -325,3 +330,82 @@ def test_re_previewing_is_the_uploaders_alone_and_refused_once_applied(admin, ma
     assert boss.post(f"/api/imports/{batch}/mapping", json={"repeat": True}).status_code == 403
     admin.post(f"/api/imports/{batch}/apply")
     assert admin.post(f"/api/imports/{batch}/mapping", json={"repeat": True}).status_code == 409
+
+
+# --- review fixes: the batch reference, the fingerprint's reach, minors, same name ------------------------------
+
+
+def test_every_history_entry_apply_writes_names_the_batch_and_how_family_list(admin):
+    batch = upload(admin).json()["id"]
+    assert admin.post(f"/api/imports/{batch}/apply").status_code == 200
+
+    entries = admin.get(f"/api/households/{household(admin, 'Rao family')['id']}/history").json()["entries"]
+
+    assert {e["action"] for e in entries} >= {"household_created", "guest_added", "contact_added"}
+    assert all(e["how"] == "family_list" and e["changes"]["import_batch_id"] == {"old": None, "new": batch} for e in entries)
+
+    # An Update batch marks only its own entries; the app's later edit carries no batch.
+    second = upload(admin, SHEET.replace("98450 12345", "98450 55555")).json()["id"]
+    admin.post(f"/api/imports/{second}/apply")
+    rao = household(admin, "Rao family")
+    admin.patch(f"/api/households/{rao['id']}", json={"preferred_channel": "email"})
+    newest = admin.get(f"/api/households/{rao['id']}/history").json()["entries"]
+    assert "import_batch_id" not in newest[0]["changes"]  # the app's edit
+    assert [e["changes"]["import_batch_id"]["new"] for e in newest[1:] if e["action"] == "contact_added"][0] == second
+
+
+def test_a_contact_edited_in_place_after_the_preview_makes_it_stale(admin, dev_db):
+    apply_sheet(admin)
+    batch = upload(admin, SHEET.replace("98450 12345", "98450 55555")).json()
+    engine = sa.create_engine(dev_db)  # the admin URL: a DB-level edit, as nothing in the app edits a Contact in place
+    with engine.begin() as conn:
+        conn.execute(sa.text("UPDATE contacts SET apps = ARRAY['signal'] WHERE value = '+919845012345'"))
+    engine.dispose()
+
+    refused = admin.post(f"/api/imports/{batch['id']}/apply")
+
+    assert (refused.status_code, refused.json()) == (409, {"error": "stale_preview"})
+
+
+def test_another_household_taking_a_phone_the_sheet_uses_after_the_preview_makes_it_stale(admin):
+    apply_sheet(admin)
+    batch = upload(admin, SHEET + "Menon family,Ravi Menon,groom,97410 11111,,,\n").json()
+    assert batch["summary"]["households"]["create"] == 1
+    outsider = next(h for h in households(admin) if h["name"] not in ("Rao family Mysuru", "Iyer household", "Menon family"))  # not in the sheet
+    assert admin.post(f"/api/households/{outsider['id']}/contacts", json={"kind": "phone", "value": "97410 11111"}).status_code == 201
+
+    assert admin.post(f"/api/imports/{batch['id']}/apply").json() == {"error": "stale_preview"}
+
+
+def test_a_same_named_household_sharing_no_contact_is_a_create_with_a_same_name_warning(admin):
+    apply_sheet(admin)
+    batch = upload(admin, "Household name,Guest name,Side,phone\nRao family Mysuru,Kavya Rao,bride,90000 11111\n").json()
+
+    shown = rows(admin, batch["id"])["Rao family Mysuru"]
+
+    assert shown["action"] == "create"
+    assert [(w["code"], w["field"]) for w in shown["warnings"]] == [("same_name_exists", "household_name")]
+    # A group that matches (shares a Contact) has no such warning, and a new name has none.
+    other = rows(admin, upload(admin).json()["id"])
+    assert all(h["warnings"] == [] for h in other.values())
+
+
+def test_a_reupload_making_a_guest_who_owns_a_contact_a_minor_is_a_row_error_not_a_failed_apply(make_client):
+    admin = make_client()
+    sign_in_as(admin, "super-admin")  # ages need Enter RSVPs
+    apply_sheet(admin)
+    rao = household(admin, "Rao family")
+    suresh = next(g for g in rao["guests"] if g["name"] == "Suresh Rao")
+    phone = next(c for c in rao["contacts"] if c["kind"] == "phone")
+    assert admin.patch(f"/api/households/{rao['id']}/guests/{suresh['id']}", json={"stated_age": 40}).status_code == 200
+    assert admin.patch(f"/api/households/{rao['id']}/contacts/{phone['id']}", json={"owner_guest_id": suresh["id"]}).status_code == 200
+    head = "Household name,Guest name,Side,phone,email,preferred language,diet,age\n"
+    sheet = head + "Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,veg,9\n"
+
+    batch = upload(admin, sheet).json()
+
+    assert batch["summary"]["households"]["error"] == 1
+    errors = rows(admin, batch["id"])["Rao family Mysuru"]["errors"]
+    assert [(e["field"], e["code"]) for e in errors] == [("age", "minor_cannot_own_contact")]
+    assert admin.post(f"/api/imports/{batch['id']}/apply").status_code == 200  # the errored Household is skipped, nothing fails
+    assert next(g for g in household(admin, "Rao family")["guests"] if g["name"] == "Suresh Rao")["stated_age"] == 40

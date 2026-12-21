@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -57,6 +58,7 @@ from .home_location import InvalidLocation, parse_home_location
 SIDES = ("bride", "groom")
 LANGUAGES = ("en", "kn", "ta", "hi")
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post")
+SOURCE_KEY = "history_source"  # `conn.info` key: the Import Batch whose Apply is writing
 HOWS = ("app", "phone", "in_person", "family_list")  # how details were given; "app" = typed in by staff
 NAME_MAX = 200
 CITY_MAX = 100
@@ -1102,8 +1104,22 @@ class Households:
         return guest_id
 
     @staticmethod
+    @contextmanager
+    def history_source(conn: sa.Connection, batch_id: uuid.UUID):
+        """Within the block, every history entry written on `conn` also records `import_batch_id` (Bulk Import's
+        Apply: "came from Import Batch N"). The marker lives on the connection and is always removed."""
+        conn.info[SOURCE_KEY] = str(batch_id)
+        try:
+            yield
+        finally:
+            conn.info.pop(SOURCE_KEY, None)
+
+    @staticmethod
     def _record(conn, household_id, actor_id, how, action, changes: dict, at: datetime, guest_id=None, contact_id=None) -> None:
         """One Household history entry. `changes` is {field: [old, new]}, stored as {field: {old, new}}."""
+        stored = {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}
+        if SOURCE_KEY in conn.info:
+            stored["import_batch_id"] = {"old": None, "new": conn.info[SOURCE_KEY]}
         conn.execute(
             sa.text(
                 "INSERT INTO household_history (id, household_id, guest_id, contact_id, actor_id, how, action, changes, at)"
@@ -1112,6 +1128,6 @@ class Households:
             {
                 "id": uuid.uuid4(), "household": household_id, "guest": guest_id, "contact": contact_id,
                 "actor": actor_id, "how": how, "action": action,
-                "changes": {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}, "at": at,
+                "changes": stored, "at": at,
             },
         )

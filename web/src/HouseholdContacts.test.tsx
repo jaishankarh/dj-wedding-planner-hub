@@ -178,7 +178,7 @@ describe("The Household history screen", () => {
           total: 2,
           entries: [
             { id: "e2", at: "2027-01-04T10:30:00+00:00", action: "contact_corrected", how: "phone", actor: { id: "u1", name: "Arvind Seedwell" }, guest_id: null, contact_id: "c3", changes: { contact_id: { old: "c1", new: "c3" }, value: { old: "+919845012345", new: "+919845012346" } } },
-            { id: "e1", at: "2026-06-01T09:00:00+00:00", action: "household_created", how: "family_list", actor: null, guest_id: null, contact_id: null, changes: { name: { old: null, new: "Rao family, Mysuru" } } },
+            { id: "e1", at: "2026-06-01T09:00:00+00:00", action: "household_created", how: "family_list", actor: null, guest_id: null, contact_id: null, changes: { name: { old: null, new: "Rao family, Mysuru" }, import_batch_id: { old: null, new: "7c9e6679-7425-40de-944b-e07fc1f90ae7" } } },
           ],
         },
       },
@@ -192,6 +192,7 @@ describe("The Household history screen", () => {
     expect(entries[0]).not.toHaveTextContent("c1");
     expect(entries[1]).toHaveTextContent("Household added");
     expect(entries[1]).toHaveTextContent("Seed data · From the family's list");
+    expect(entries[1]).toHaveTextContent("Import Batch: 7c9e6679"); // which Bulk Import wrote it
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("History");
   });
 });

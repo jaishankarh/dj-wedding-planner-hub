@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -126,7 +126,20 @@ describe("Imports", () => {
 
     expect(await screen.findByTestId("summary")).toHaveTextContent("1 to create");
     const sent = calls.find((c) => c.url === "/api/imports/b1/mapping")!;
-    expect(JSON.parse(String(sent.init?.body))).toEqual({ sheet: "Groom", mapping: { household_name: 0, guest_name: 1 } });
+    // The mapping step sends the file again, with the sheet and the mapping as text parts (the API keeps no cells).
+    const body = new TextDecoder().decode(sent.init?.body as Uint8Array);
+    expect(body).toContain('name="file"; filename="family.xlsx"');
+    expect(body).toMatch(/name="sheet"\r\n\r\nGroom\r\n/);
+    expect(JSON.parse(/name="mapping"\r\n\r\n(.*)\r\n/.exec(body)![1])).toEqual({ household_name: 0, guest_name: 1 });
+  });
+
+  it("names every field in sentence case, whatever casing the API's label has", async () => {
+    serve({ "/api/imports": { status: 201, body: { id: "b1", status: "uploaded", fields, sheets: [sheetOf("", { household_name: 0 })] } } });
+    render(<App />);
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), xlsx);
+
+    const options = within(await screen.findByLabelText("Meaning of Family")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Ignore this column", "Household name (needed)", "Guest name (needed)", "Side", "Phone"]);
   });
 
   it("goes straight to the mapping for a one-sheet file and says what the API refused", async () => {
@@ -174,7 +187,7 @@ describe("Imports", () => {
         { name: "Shared family", action: "create", default_side: "bride", preferred_channel: "whatsapp", preferred_language: "kn",
           guests: [{ name: "Kid", side: "bride", row: 2, diet: "veg", food_needs: ["no_sugar"], access_needs: ["wheelchair"], birth_date: null, stated_age: 7, age_group: "child" }],
           contacts: [{ kind: "phone", value: "+919845012345", row: 2, field: "phone" }, { kind: "postal", value: "12 Temple Rd, Mysuru, 570002", row: 2, field: "address" }],
-          warnings: [{ row: 2, field: "phone", code: "shared_contact" }], errors: [] },
+          warnings: [{ row: 2, field: "phone", code: "shared_contact" }, { row: 2, field: "household_name", code: "same_name_exists" }], errors: [] },
       ],
     };
     const calls = serve({
@@ -190,6 +203,7 @@ describe("Imports", () => {
     expect(bad).toHaveTextContent("Row 5: Preferred language differs from an earlier row of this Household");
     expect(bad).toHaveTextContent("Row 5: Birth date is in the future");
     expect(shared).toHaveTextContent("Row 2: Phone is also used by another Household in this file");
+    expect(shared).toHaveTextContent("A Household with this name already exists but shares no phone or email");
     expect(shared).toHaveTextContent("Kid · child · veg · no sugar · wheelchair");
     expect(shared).toHaveTextContent("12 Temple Rd, Mysuru, 570002");
     expect(shared).toHaveTextContent("WhatsApp · Kannada");

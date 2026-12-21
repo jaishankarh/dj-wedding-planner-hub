@@ -3,7 +3,8 @@
     imports = Imports(engine, households, clock)
     imports.upload(actor, data, kind)           -> batch record: `uploaded` with its sheets and fields (a one-sheet
                                                    file in the template's headings is `previewed` at once)
-    imports.map(actor, batch_id, sheet, mapping) -> batch record, `previewed` (the mapping step; repeatable)
+    imports.map(actor, batch_id, data, sheet, mapping) -> batch record, `previewed` (the mapping step: the file is
+                                                   sent again; repeatable)
     imports.repreview(actor, batch_id)          -> batch record, previewed again with the same sheet and mapping
     imports.record(actor, batch_id)             -> batch record
     imports.past(actor)                         -> {imports: [...]} Past imports: own batches (all for the Super Admin)
@@ -14,18 +15,23 @@
 The pipeline is sheet reader -> column mapper -> normalizer -> (matcher) -> planner -> applier, each in
 its own module (`import_sheet`, `import_mapper`, `import_normalise`, `import_match`, `import_plan`);
 this module stores the planned Households while the batch is `previewed` and applies them. The
-uploaded bytes are parsed in memory and never stored; the parsed sheets (plain strings) are kept in
-`import_batch_sheets` only so the mapping can be chosen or changed. Sheets and preview rows are deleted on apply, cancel and
-expiry (24 hours, done lazily at the start of every call). Apply writes through the Households
-service on one connection, so it is one transaction: all or nothing.
+uploaded bytes are parsed in memory and never stored. An upload keeps only each sheet's metadata (name,
+hidden, problem, headings, row count: no cell) and the file's SHA-256; the mapping step takes the file
+again, checks it is the same file and keeps only the mapped columns' values (`import_batches.mapped`),
+so an unmapped column (a Health column, say) is never stored (ADR-023). Mapped values and preview rows
+are deleted on apply, cancel and expiry (24 hours, swept at the start of every call and by the
+`expire-imports` ops command). Apply writes through the Households service on one connection, so it is one
+transaction: all or nothing, and every history row it writes carries the batch id (`import_batch_id`).
 
-Access: the uploader reads and applies their own batch; the Super Admin may read anyone's but applies
+Access: the uploader reads and applies their own batch; the Super Admin (`_sees_all`, the one place this
+module looks at a Role: Super Admin Override is not a Permission) may read anyone's but applies
 or cancels only their own (`NotYours`, the fixed 403); another person's batch is `NotFound` (404), so ids
 confirm nothing. Nothing here logs; the route layer logs ids and counts only (ADR-021).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Callable
@@ -39,11 +45,11 @@ from .households import WEDDING_TZ, Conflict, Households, Invalid, NeedsEnterRsv
 from .import_mapper import (
     InvalidMapping,
     ImportField,
-    apply_mapping,
     check_mapping,
     field_list,
     headings_key,
     headings_to_mapping,
+    is_health_heading,
     is_template,
     mapping_to_headings,
     suggest_mapping,
@@ -54,9 +60,14 @@ from .import_plan import ACTIONS, plan, reconcile, summarise
 from .import_sheet import Sheet, SheetRefused, read_workbook
 from .permissions import SUPER_ADMIN
 
+# Batch statuses: the only spellings used in Python (the SQL check constraint lists the same five).
+UPLOADED, PREVIEWED, APPLIED, CANCELLED, EXPIRED = "uploaded", "previewed", "applied", "cancelled", "expired"
+OPEN = (UPLOADED, PREVIEWED)  # not applied, cancelled or expired yet: still holds content, still expires
+
 EXPIRY = timedelta(hours=24)
 PAGE_SIZE = 50
-HOW = "family_list"
+HOW_FAMILY_LIST = "family_list"  # Spec 2.1's `how` for details that came from a family list
+SAMPLE_ROWS = 3
 FILE_NAME_MAX = 120
 PAST_MAX = 200
 
@@ -92,6 +103,11 @@ class StalePreview(Conflict):
         super().__init__("stale_preview")
 
 
+def _sees_all(actor) -> bool:
+    """Whether the caller may read every uploader's batches (the Super Admin)."""
+    return actor.role == SUPER_ADMIN
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
@@ -103,6 +119,21 @@ def _record(row) -> dict:
     }
 
 
+def _mapped(sheet: Sheet, mapping: dict[ImportField, int]) -> dict:
+    """The sheet's rows cut down to the mapped columns: `{numbers, rows: [{field key: cell}]}`. Nothing else
+    of the file is kept."""
+    return {
+        "numbers": sheet.row_numbers,
+        "rows": [{f.value: cells[i] for f, i in mapping.items()} for cells in sheet.rows],
+    }
+
+
+def _sample(sheet: Sheet) -> list[list[str]]:
+    """The first rows for the mapping screen, with the cells of any health-headed column blanked."""
+    hidden = [is_health_heading(h) for h in sheet.headings]
+    return [["" if hidden[i] else cell for i, cell in enumerate(cells)] for cells in sheet.rows[:SAMPLE_ROWS]]
+
+
 class Imports:
     def __init__(self, engine: sa.Engine, households: Households, clock: Callable[[], datetime]):
         self._engine = engine
@@ -112,8 +143,10 @@ class Imports:
     # --- writes ---------------------------------------------------------------------------------
 
     def upload(self, actor, data: bytes, kind: str, may_enter_ages: bool = True, file_name: str | None = None) -> dict:
-        """Read the file and keep its sheets (as plain strings) for the mapping step. A one-sheet file in the
-        template's own headings goes straight to the preview; anything else waits for `map`."""
+        """Read the file and keep each sheet's metadata (no cell) and the file's SHA-256. A one-sheet file in the
+        template's own headings goes straight to the preview; anything else waits for `map`, which takes the
+        file again. The response carries a three-row sample per sheet (health columns blank), read from memory
+        and not kept."""
         try:
             sheets = read_workbook(data, kind).sheets
         except SheetRefused as exc:
@@ -124,35 +157,48 @@ class Imports:
         with self._engine.begin() as conn:
             conn.execute(
                 sa.text(
-                    "INSERT INTO import_batches (id, uploaded_by, file_kind, file_name, status, summary, created_at, expires_at)"
-                    " VALUES (:id, :by, :kind, :file_name, 'uploaded', CAST('{}' AS jsonb), :now, :expires)"
+                    "INSERT INTO import_batches (id, uploaded_by, file_kind, file_name, file_sha256, status, summary, created_at, expires_at)"
+                    " VALUES (:id, :by, :kind, :file_name, :sha, :status, CAST('{}' AS jsonb), :now, :expires)"
                 ),
-                {"id": batch_id, "by": actor.id, "kind": kind, "file_name": (file_name or "").strip()[:FILE_NAME_MAX] or None, "now": now, "expires": now + EXPIRY},
+                {
+                    "id": batch_id, "by": actor.id, "kind": kind, "file_name": (file_name or "").strip()[:FILE_NAME_MAX] or None,
+                    "sha": hashlib.sha256(data).hexdigest(), "status": UPLOADED, "now": now, "expires": now + EXPIRY,
+                },
             )
             for seq, sheet in enumerate(sheets):
-                conn.execute(
+                conn.execute(  # `cells` stays `[]`: no cell of the file is stored here
                     sa.text(
                         "INSERT INTO import_batch_sheets (batch_id, seq, name, hidden, problem, headings, row_numbers, cells)"
-                        " VALUES (:batch, :seq, :name, :hidden, :problem, CAST(:headings AS jsonb), CAST(:numbers AS jsonb), CAST(:cells AS jsonb))"
+                        " VALUES (:batch, :seq, :name, :hidden, :problem, CAST(:headings AS jsonb), CAST(:numbers AS jsonb), CAST('[]' AS jsonb))"
                     ),
                     {
                         "batch": batch_id, "seq": seq, "name": sheet.name, "hidden": sheet.hidden, "problem": sheet.problem,
-                        "headings": json.dumps(sheet.headings), "numbers": json.dumps(sheet.row_numbers), "cells": json.dumps(sheet.rows),
+                        "headings": json.dumps(sheet.headings), "numbers": json.dumps(sheet.row_numbers),
                     },
                 )
             if len(sheets) == 1 and not sheets[0].problem and is_template(sheets[0].headings):
-                self._preview_sheet(conn, batch_id, sheets[0], suggest_mapping(sheets[0].headings), now, may_enter_ages)
-        return self.record(actor, batch_id)
+                mapping = suggest_mapping(sheets[0].headings)
+                self._preview(conn, batch_id, _mapped(sheets[0], mapping), now, may_enter_ages)
+                self._remember(conn, batch_id, sheets[0], mapping)
+        return self.record(actor, batch_id, samples={s.name: _sample(s) for s in sheets})
 
-    def map(self, actor, batch_id: uuid.UUID, sheet_name: str | None, raw_mapping: object, may_enter_ages: bool = True) -> dict:
-        """The mapping step: the chosen sheet and `{field: column}` become the preview (replacing an earlier one)."""
+    def map(
+        self, actor, batch_id: uuid.UUID, data: bytes, sheet_name: str | None, raw_mapping: object, may_enter_ages: bool = True,
+    ) -> dict:
+        """The mapping step: the file again (it must be the one uploaded), the chosen sheet and `{field: column}`
+        become the preview (replacing an earlier one). Only the mapped columns' values are kept."""
         now = self._clock()
         self._sweep()
         with self._engine.begin() as conn:
             row = self._load(conn, actor, batch_id, write=True, lock=True)
-            if row.status not in ("uploaded", "previewed"):
+            if row.status not in OPEN:
                 raise NotPreviewed(row.status)
-            sheets = self._sheets(conn, batch_id)
+            if row.file_sha256 is None or hashlib.sha256(data).hexdigest() != row.file_sha256:
+                raise InvalidFile("different_file")
+            try:
+                sheets = read_workbook(data, row.file_kind).sheets
+            except SheetRefused as exc:
+                raise InvalidFile(exc.reason) from None
             if sheet_name is None:
                 if len(sheets) > 1:
                     raise Invalid({"sheet": "required"})
@@ -167,7 +213,8 @@ class Imports:
                 mapping = check_mapping(raw_mapping, len(chosen.headings))
             except InvalidMapping as exc:
                 raise Invalid(exc.fields) from None
-            self._preview_sheet(conn, batch_id, chosen, mapping, now, may_enter_ages)
+            self._preview(conn, batch_id, _mapped(chosen, mapping), now, may_enter_ages)
+            self._remember(conn, batch_id, chosen, mapping)
             conn.execute(
                 sa.text(
                     "INSERT INTO import_mappings (uploaded_by, headings_key, mapping, updated_at)"
@@ -179,24 +226,23 @@ class Imports:
         return self.record(actor, batch_id)
 
     def repreview(self, actor, batch_id: uuid.UUID, may_enter_ages: bool = True) -> dict:
-        """Run the preview again with the sheet and mapping the batch already has (after `stale_preview`)."""
+        """Run the preview again from the mapped values the batch already holds (after `stale_preview`)."""
         now = self._clock()
         self._sweep()
         with self._engine.begin() as conn:
             row = self._load(conn, actor, batch_id, write=True, lock=True)
             self._need_previewed(row)
-            sheet = next((s for s in self._sheets(conn, batch_id) if s.name == row.sheet_name), None)
-            if sheet is None or row.mapping is None:
+            if row.mapped is None:
                 raise NotPreviewed(row.status)
-            self._preview_sheet(conn, batch_id, sheet, headings_to_mapping(row.mapping, sheet.headings), now, may_enter_ages)
+            self._preview(conn, batch_id, row.mapped, now, may_enter_ages)
         return self.record(actor, batch_id)
 
-    def _preview_sheet(self, conn: sa.Connection, batch_id: uuid.UUID, sheet: Sheet, mapping: dict[ImportField, int], now: datetime, may_enter_ages: bool = True) -> None:
-        """Normalize and plan the chosen sheet through the mapping and store the preview rows, replacing any earlier."""
+    def _preview(self, conn: sa.Connection, batch_id: uuid.UUID, mapped: dict, now: datetime, may_enter_ages: bool = True) -> None:
+        """Normalize and plan the mapped rows and store the preview rows, replacing any earlier."""
         today = now.astimezone(WEDDING_TZ).date()
         rows = [
-            (number, normalise_row(apply_mapping(cells, mapping), today, may_enter_ages))
-            for number, cells in zip(sheet.row_numbers, sheet.rows, strict=True)
+            (number, normalise_row({f: cells.get(f.value, "") for f in ImportField}, today, may_enter_ages))
+            for number, cells in zip(mapped["numbers"], mapped["rows"], strict=True)
         ]
         size_cap, edges, reference = planning_settings.size_cap(conn), planning_settings.bands(conn), first_ceremony_date(conn, today)
         planned = plan(rows, size_cap, edges, reference)
@@ -212,24 +258,32 @@ class Imports:
             )
         conn.execute(
             sa.text(
-                "UPDATE import_batches SET status = 'previewed', summary = CAST(:summary AS jsonb), sheet_name = :sheet,"
-                " mapping = CAST(:mapping AS jsonb), fingerprint = :fingerprint WHERE id = :id"
+                "UPDATE import_batches SET status = :status, summary = CAST(:summary AS jsonb), mapped = CAST(:mapped AS jsonb),"
+                " fingerprint = :fingerprint WHERE id = :id"
             ),
             {
-                "id": batch_id, "summary": json.dumps(summarise(planned)), "sheet": sheet.name,
-                "mapping": json.dumps(mapping_to_headings(mapping, sheet.headings)), "fingerprint": snapshot(conn, [h["key"] for h in planned]),
+                "id": batch_id, "status": PREVIEWED, "summary": json.dumps(summarise(planned)), "mapped": json.dumps(mapped),
+                "fingerprint": snapshot(conn, planned),
             },
+        )
+
+    @staticmethod
+    def _remember(conn: sa.Connection, batch_id: uuid.UUID, sheet: Sheet, mapping: dict[ImportField, int]) -> None:
+        """Which sheet and which columns (by heading text) the preview used."""
+        conn.execute(
+            sa.text("UPDATE import_batches SET sheet_name = :sheet, mapping = CAST(:mapping AS jsonb) WHERE id = :id"),
+            {"id": batch_id, "sheet": sheet.name, "mapping": json.dumps(mapping_to_headings(mapping, sheet.headings))},
         )
 
     def cancel(self, actor, batch_id: uuid.UUID) -> dict:
         self._sweep()
         with self._engine.begin() as conn:
             row = self._load(conn, actor, batch_id, write=True)
-            if row.status != "uploaded":
+            if row.status != UPLOADED:
                 self._need_previewed(row)
             self._delete_content(conn, batch_id)
-            conn.execute(sa.text("UPDATE import_batches SET status = 'cancelled' WHERE id = :id"), {"id": batch_id})
-        return {"id": str(batch_id), "status": "cancelled"}
+            conn.execute(sa.text("UPDATE import_batches SET status = :status WHERE id = :id"), {"id": batch_id, "status": CANCELLED})
+        return {"id": str(batch_id), "status": CANCELLED}
 
     def apply(self, actor, batch_id: uuid.UUID, may_enter_ages: bool = True) -> dict:
         """Write the Create and Update Households through the Households service on one connection (one
@@ -243,45 +297,46 @@ class Imports:
             payloads = conn.execute(
                 sa.text("SELECT payload FROM import_batch_rows WHERE batch_id = :id ORDER BY seq"), {"id": batch_id}
             ).scalars().all()
-            if row.fingerprint is None or snapshot(conn, [h["key"] for h in payloads], lock=True) != row.fingerprint:
+            if row.fingerprint is None or snapshot(conn, payloads, lock=True) != row.fingerprint:
                 raise StalePreview
             counts = {"households_created": 0, "households_updated": 0, "guests_created": 0, "guests_updated": 0}
             try:
-                for household in payloads:
-                    if household["action"] == "create":
-                        self._households.create_on(conn, actor.id, self._body(household), enter_rsvps=may_enter_ages)
-                        counts["households_created"] += 1
-                        counts["guests_created"] += len(household["guests"])
-                    elif household["action"] == "update":
-                        self._update(conn, actor, household, may_enter_ages, counts)
+                with self._households.history_source(conn, batch_id):  # every history row below says which batch it came from
+                    for household in payloads:
+                        if household["action"] == "create":
+                            self._households.create_on(conn, actor.id, self._body(household), enter_rsvps=may_enter_ages)
+                            counts["households_created"] += 1
+                            counts["guests_created"] += len(household["guests"])
+                        elif household["action"] == "update":
+                            self._update(conn, actor, household, may_enter_ages, counts)
             except (Invalid, Conflict, NeedsEnterRsvps, HouseholdNotFound):
                 raise ApplyFailed from None  # leaving the block rolls everything back
             self._delete_content(conn, batch_id)
             conn.execute(
                 sa.text(
-                    "UPDATE import_batches SET status = 'applied', applied_at = :now,"
+                    "UPDATE import_batches SET status = :status, applied_at = :now,"
                     " summary = summary || CAST(:applied AS jsonb) WHERE id = :id"
                 ),
-                {"id": batch_id, "now": now, "applied": json.dumps({"applied": counts})},
+                {"id": batch_id, "status": APPLIED, "now": now, "applied": json.dumps({"applied": counts})},
             )
-        return {"id": str(batch_id), "status": "applied", **counts}
+        return {"id": str(batch_id), "status": APPLIED, **counts}
 
     def _update(self, conn: sa.Connection, actor, household: dict, enter_rsvps: bool, counts: dict) -> None:
         """One matched Household: its changed fields, new Contacts and Guests, each through the Households service."""
         target, changes = uuid.UUID(household["match"]["id"]), household["changes"]
         if changes["household"]:
-            self._households.update_on(conn, actor.id, target, {"how": HOW, **{k: v[1] for k, v in changes["household"].items()}})
+            self._households.update_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **{k: v[1] for k, v in changes["household"].items()}})
         for contact in changes["contacts"]:
             body = {k: v for k, v in contact.items() if k in ("kind", "value", "address_lines", "city", "postal_code", "country")}
-            self._households.add_contact_on(conn, actor.id, target, {"how": HOW, **body})
+            self._households.add_contact_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **body})
         for guest in changes["guests"]:
             values = {k: v[1] for k, v in guest["changes"].items()}
             if guest["action"] == "create":
-                self._households.add_guest_on(conn, actor.id, target, {"how": HOW, **values}, enter_rsvps)
+                self._households.add_guest_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **values}, enter_rsvps)
                 counts["guests_created"] += 1
             else:
                 values = {k: v for k, v in values.items() if not (k == "stated_age" and v is None)}  # a birth date clears the age itself
-                self._households.update_guest_on(conn, actor.id, target, uuid.UUID(guest["id"]), {"how": HOW, **values}, enter_rsvps)
+                self._households.update_guest_on(conn, actor.id, target, uuid.UUID(guest["id"]), {"how": HOW_FAMILY_LIST, **values}, enter_rsvps)
                 counts["guests_updated"] += 1
         counts["households_updated"] += 1
 
@@ -293,7 +348,7 @@ class Imports:
             "default_side": household["default_side"],
             "preferred_channel": household["preferred_channel"],
             "preferred_language": household["preferred_language"],
-            "how": HOW,
+            "how": HOW_FAMILY_LIST,
             "guests": [
                 {k: g[k] for k in ("name", "side", "diet", "food_needs", "access_needs", "birth_date", "stated_age")}
                 for g in household["guests"]
@@ -306,21 +361,22 @@ class Imports:
 
     # --- reads ----------------------------------------------------------------------------------
 
-    def record(self, actor, batch_id: uuid.UUID) -> dict:
+    def record(self, actor, batch_id: uuid.UUID, samples: dict[str, list[list[str]]] | None = None) -> dict:
+        """The batch record. `samples` ({sheet name: rows}) is only passed by `upload`: the cells are not kept."""
         self._sweep()
         with self._engine.begin() as conn:
             row = self._load(conn, actor, batch_id)
             record = _record(row)
-            if row.status == "uploaded":
+            if row.status == UPLOADED:
                 record["fields"] = field_list()
-                record["sheets"] = self._sheets_view(conn, actor, batch_id)
+                record["sheets"] = self._sheets_view(conn, actor, batch_id, samples or {})
             return record
 
     def past(self, actor) -> dict:
         """Past imports: the caller's own batches, newest first (all of them for the Super Admin). Counts and
         who, when and the file name only; never a row's content."""
         self._sweep()
-        where = "" if actor.role == SUPER_ADMIN else "WHERE b.uploaded_by = :by"
+        where = "" if _sees_all(actor) else "WHERE b.uploaded_by = :by"
         with self._engine.begin() as conn:
             found = conn.execute(
                 sa.text(
@@ -370,37 +426,46 @@ class Imports:
     def _sweep(self) -> None:
         """Previews not applied within 24 hours expire and their rows are deleted. Runs at the start of every
         call, in its own transaction so that a refusal later in the call doesn't undo it."""
+        self.expire()
+
+    def expire(self) -> dict:
+        """The sweep on its own (the `expire-imports` ops command): how many batches expired just now."""
         now = self._clock()
         with self._engine.begin() as conn:
-            self._expire(conn, now)
+            return {"expired": self._expire(conn, now)}
 
     @staticmethod
-    def _expire(conn: sa.Connection, now: datetime) -> None:
-        stale = "(SELECT id FROM import_batches WHERE status IN ('uploaded', 'previewed') AND expires_at <= :now)"
-        conn.execute(sa.text(f"DELETE FROM import_batch_rows WHERE batch_id IN {stale}"), {"now": now})
-        conn.execute(sa.text(f"DELETE FROM import_batch_sheets WHERE batch_id IN {stale}"), {"now": now})
-        conn.execute(
-            sa.text("UPDATE import_batches SET status = 'expired' WHERE status IN ('uploaded', 'previewed') AND expires_at <= :now"),
-            {"now": now},
-        )
+    def _expire(conn: sa.Connection, now: datetime) -> int:
+        stale = "(SELECT id FROM import_batches WHERE status = ANY(:open) AND expires_at <= :now)"
+        params = {"open": list(OPEN), "now": now}
+        conn.execute(sa.text(f"DELETE FROM import_batch_rows WHERE batch_id IN {stale}"), params)
+        conn.execute(sa.text(f"DELETE FROM import_batch_sheets WHERE batch_id IN {stale}"), params)
+        return conn.execute(
+            sa.text(
+                "UPDATE import_batches SET status = :expired, mapped = NULL WHERE status = ANY(:open) AND expires_at <= :now"
+            ),
+            {**params, "expired": EXPIRED},
+        ).rowcount
 
     @staticmethod
     def _delete_content(conn: sa.Connection, batch_id: uuid.UUID) -> None:
-        """The preview rows and the uploaded sheets: gone on apply, cancel and expiry."""
+        """The preview rows, the sheet metadata and the mapped values: gone on apply, cancel and expiry."""
         conn.execute(sa.text("DELETE FROM import_batch_rows WHERE batch_id = :id"), {"id": batch_id})
         conn.execute(sa.text("DELETE FROM import_batch_sheets WHERE batch_id = :id"), {"id": batch_id})
+        conn.execute(sa.text("UPDATE import_batches SET mapped = NULL WHERE id = :id"), {"id": batch_id})
 
     @staticmethod
     def _sheets(conn: sa.Connection, batch_id: uuid.UUID) -> list[Sheet]:
+        """Each sheet's metadata only (`rows` is empty: no cell is stored)."""
         found = conn.execute(
-            sa.text("SELECT name, hidden, problem, headings, row_numbers, cells FROM import_batch_sheets WHERE batch_id = :id ORDER BY seq"),
+            sa.text("SELECT name, hidden, problem, headings, row_numbers FROM import_batch_sheets WHERE batch_id = :id ORDER BY seq"),
             {"id": batch_id},
         ).all()
-        return [Sheet(name=r.name, hidden=r.hidden, problem=r.problem, headings=r.headings, row_numbers=r.row_numbers, rows=r.cells) for r in found]
+        return [Sheet(name=r.name, hidden=r.hidden, problem=r.problem, headings=r.headings, row_numbers=r.row_numbers, rows=[]) for r in found]
 
-    def _sheets_view(self, conn: sa.Connection, actor, batch_id: uuid.UUID) -> list[dict]:
-        """What the sheet-choice and mapping screens need: headings, counts, a three-row sample, the suggested
-        mapping (the uploader's remembered one for these exact headings, else from the synonyms)."""
+    def _sheets_view(self, conn: sa.Connection, actor, batch_id: uuid.UUID, samples: dict[str, list[list[str]]]) -> list[dict]:
+        """What the sheet-choice and mapping screens need: headings, counts, the sample (only just after the upload),
+        the suggested mapping (the uploader's remembered one for these exact headings, else from the synonyms)."""
         saved = {
             r.headings_key: r.mapping
             for r in conn.execute(sa.text("SELECT headings_key, mapping FROM import_mappings WHERE uploaded_by = :by"), {"by": actor.id})
@@ -412,7 +477,7 @@ class Imports:
             out.append(
                 {
                     "name": sheet.name, "hidden": sheet.hidden, "problem": sheet.problem, "headings": sheet.headings,
-                    "rows": len(sheet.rows), "sample": sheet.rows[:3], "from_saved": bool(remembered),
+                    "rows": len(sheet.row_numbers), "sample": samples.get(sheet.name, []), "from_saved": bool(remembered),
                     "suggested": {f.value: i for f, i in mapping.items()},
                 }
             )
@@ -422,7 +487,8 @@ class Imports:
     def _load(conn: sa.Connection, actor, batch_id: uuid.UUID, write: bool = False, lock: bool = False):
         row = conn.execute(
             sa.text(
-                "SELECT id, uploaded_by, file_kind, status, summary, created_at, applied_at, fingerprint, sheet_name, mapping FROM import_batches WHERE id = :id"
+                "SELECT id, uploaded_by, file_kind, file_sha256, status, summary, created_at, applied_at, fingerprint, sheet_name, mapping, mapped"
+                " FROM import_batches WHERE id = :id"
                 + (" FOR UPDATE" if lock else "")
             ),
             {"id": batch_id},
@@ -430,7 +496,7 @@ class Imports:
         if row is None:
             raise NotFound
         if row.uploaded_by != actor.id:
-            if actor.role != SUPER_ADMIN:
+            if not _sees_all(actor):
                 raise NotFound
             if write:
                 raise NotYours
@@ -438,5 +504,5 @@ class Imports:
 
     @staticmethod
     def _need_previewed(row) -> None:
-        if row.status != "previewed":
+        if row.status != PREVIEWED:
             raise NotPreviewed(row.status)

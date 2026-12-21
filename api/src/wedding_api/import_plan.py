@@ -175,6 +175,10 @@ def reconcile(
         found = matches.get(household["key"])
         if found is None:
             continue
+        if found.get("same_name"):
+            if household["action"] == "create":
+                household["warnings"].append({"row": household["row"], "field": "household_name", "code": "same_name_exists"})
+            continue
         if "ambiguous" in found:
             household["errors"].append({"row": household["row"], "field": "household", "code": "ambiguous_match", "matches": found["ambiguous"]})
             household["errors"].sort(key=lambda e: (e["row"], e["field"]))
@@ -202,6 +206,7 @@ def _match(household: dict, existing: dict, size_cap: int, edges, reference, may
             diff = _guest_changes(guest, found[0])
             if diff:
                 household["errors"].extend(_needs_rsvps(guest, found[0], diff, edges, reference, may_enter_rsvps))
+                household["errors"].extend(_minor_owner(guest, found[0], diff, edges, reference))
                 changes["guests"].append({"action": "update", "id": found[0]["id"], "name": found[0]["name"], "row": guest["row"], "changes": diff})
         else:
             creating += 1
@@ -256,3 +261,15 @@ def _needs_rsvps(guest: dict, existing: dict, diff: dict, edges, reference, may_
     if was != "adult" and any(k in MINOR_DETAILS for k in diff):
         return [_error(guest["row"], next(k for k in MINOR_DETAILS if k in diff), "needs_enter_rsvps")]
     return []
+
+
+def _minor_owner(guest: dict, existing: dict, diff: dict, edges, reference) -> list[dict]:
+    """Spec 2.1: a minor never owns a Contact. A re-upload that would make an owning Guest a minor is a row
+    Error here, so Apply never has to refuse the whole batch (same code as editing the Guest in the app)."""
+    if edges is None or not existing.get("owns_contact") or not ("birth_date" in diff or "stated_age" in diff):
+        return []
+    birth = date.fromisoformat(diff["birth_date"][1]) if "birth_date" in diff else (date.fromisoformat(existing["birth_date"]) if existing["birth_date"] else None)
+    age = diff["stated_age"][1] if "stated_age" in diff else existing["stated_age"]
+    if age_group(edges, birth, age, reference) == "adult":
+        return []
+    return [_error(guest["row"], "birth_date" if "birth_date" in diff else "age", "minor_cannot_own_contact")]

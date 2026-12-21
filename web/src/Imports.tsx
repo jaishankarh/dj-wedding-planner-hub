@@ -58,6 +58,7 @@ const FILE_PROBLEMS: Record<string, string> = {
   old_excel_format: "That is an old Excel file (.xls). Open it and save it as .xlsx or CSV, then upload that.",
   password_protected: "That file is password-protected or encrypted. Remove the password, save it again and upload that.",
   file_expands_too_much: "That file is far bigger than it looks once opened, so it was refused.",
+  different_file: "That isn't the file you uploaded a moment ago. Start again and choose the file once more.",
 };
 const MAPPING_PROBLEMS: Record<string, string> = {
   not_mapped: "needs a column", column_used_twice: "is on a column already used", invalid_column: "isn't a column of this sheet",
@@ -69,6 +70,8 @@ const FIELD_LABELS: Record<string, string> = {
   preferred_channel: "Preferred channel", preferred_language: "Preferred language", diet: "Diet", food_needs: "Food needs",
   access_needs: "Access needs", birth_date: "Birth date", age: "Age", guests: "Guests",
 };
+/** One casing for a field everywhere: the API's labels are the template's headings ("phone"), these are sentence case. */
+const fieldLabel = (f: { key: string; label: string }) => FIELD_LABELS[f.key] ?? f.label;
 const CODE_LABELS: Record<string, string> = {
   required: "is missing", too_long: "is too long", invalid_side: "isn't bride or groom", invalid_phone: "isn't a valid phone number",
   invalid_email: "isn't a valid email address", duplicate_guest: "repeats a Guest already in this Household",
@@ -80,6 +83,8 @@ const CODE_LABELS: Record<string, string> = {
   needs_enter_rsvps: "can only be imported by someone with the Enter RSVPs Permission",
   invalid_pin: "isn't a 6-digit PIN code", invalid_postal_code: "isn't a postal code", invalid_country: "isn't a country code like IN",
   shared_contact: "is also used by another Household in this file",
+  same_name_exists: "A Household with this name already exists but shares no phone or email with this one. If it is the same family, this will be a duplicate: fix the Contacts in the app first.",
+  minor_cannot_own_contact: "would make a Guest who owns a Contact a minor. Change who owns the Contact in the app first.",
   ambiguous_guest: "is the name of more than one Guest already in the matching Household",
 };
 const CHOICE_CODES = new Set(["invalid_channel", "invalid_language", "invalid_diet", "invalid_food_needs", "invalid_access_needs"]);
@@ -91,10 +96,12 @@ const ACTION_LABELS: Record<string, string> = { create: "Create", update: "Updat
 const FILTERS = ["", "error", "create", "update", "skip"] as const;
 const BOUNDARY = "----guestlist7e1c0b";
 
-/** The multipart body as bytes (an Excel file isn't text), so the API wrapper can hash it as it does every write. */
-function multipart(file: Uint8Array, name: string): Uint8Array<ArrayBuffer> {
+/** The multipart body as bytes (an Excel file isn't text), so the API wrapper can hash it as it does every write.
+ * `fields` are plain text parts before the file (the mapping step sends the sheet and the mapping with it). */
+function multipart(file: Uint8Array, name: string, fields: Record<string, string> = {}): Uint8Array<ArrayBuffer> {
   const safe = name.replace(/[^A-Za-z0-9._-]/g, "_");
-  const head = new TextEncoder().encode(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${safe}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
+  const text = Object.entries(fields).map(([key, value]) => `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`).join("");
+  const head = new TextEncoder().encode(`${text}--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${safe}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
   const tail = new TextEncoder().encode(`\r\n--${BOUNDARY}--\r\n`);
   const body = new Uint8Array(head.length + file.length + tail.length);
   body.set(head, 0);
@@ -114,6 +121,7 @@ const words = (value: string) => value.replace(/_/g, " ");
 
 function describe(e: Problem): string {
   if (e.code === "ambiguous_match") return `Row ${e.row}: matches more than one Household already in the app (${(e.matches ?? []).map((m) => m.name).join("; ")}). Nothing is guessed: fix one of them in the app first.`;
+  if (e.code === "same_name_exists") return CODE_LABELS.same_name_exists;
   const field = FIELD_LABELS[e.field] ?? e.field;
   const what = CHOICE_CODES.has(e.code) && e.allowed?.length ? `isn't one of: ${e.allowed.map(words).join(", ")}` : (CODE_LABELS[e.code] ?? "is not valid");
   return `Row ${e.row}: ${field} ${what}`;
@@ -171,6 +179,7 @@ export function Imports() {
   const [busy, setBusy] = useState(false);
   const [batch, setBatch] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
+  const [file, setFile] = useState<File | null>(null); // kept in the browser: the mapping step sends it again (the API stores no cells)
   const [sheet, setSheet] = useState<SheetInfo | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [past, setPast] = useState(false);
@@ -189,6 +198,7 @@ export function Imports() {
       if (response.status !== 201) return setProblem(FILE_PROBLEMS[body.reason] ?? "That file couldn't be read.");
       if (body.status === "previewed") return setBatch(body.id);
       setUploaded(body);
+      setFile(file);
       const usable = (body.sheets as SheetInfo[]).filter((s) => !s.problem);
       setSheet(body.sheets.length === 1 && usable.length === 1 ? usable[0] : null);
     } finally {
@@ -199,6 +209,7 @@ export function Imports() {
   async function startAgain() {
     const id = uploaded?.id;
     setUploaded(null);
+    setFile(null);
     setSheet(null);
     if (id) await apiFetch(`/imports/${id}/cancel`, { method: "POST", body: "{}" }).catch(() => undefined);
   }
@@ -221,9 +232,9 @@ export function Imports() {
         </section>
       ) : batch ? (
         <PreviewScreen id={batch} onDone={setDone} onRefused={() => setRefused(true)} onCancelled={() => { setBatch(null); setUploaded(null); setSheet(null); setDone("Import cancelled. Nothing was saved."); }} />
-      ) : uploaded && sheet ? (
+      ) : uploaded && sheet && file ? (
         <MappingStep
-          batch={uploaded.id} fields={uploaded.fields} sheet={sheet} several={uploaded.sheets.length > 1}
+          batch={uploaded.id} file={file} fields={uploaded.fields} sheet={sheet} several={uploaded.sheets.length > 1}
           onPreview={setBatch} onRefused={() => setRefused(true)} onBack={() => (uploaded.sheets.length > 1 ? setSheet(null) : void startAgain())}
         />
       ) : uploaded ? (
@@ -270,8 +281,8 @@ function SheetChoice({ sheets, onChoose, onBack }: { sheets: SheetInfo[]; onChoo
   );
 }
 
-function MappingStep({ batch, fields, sheet, several, onPreview, onRefused, onBack }: {
-  batch: string; fields: FieldSpec[]; sheet: SheetInfo; several: boolean;
+function MappingStep({ batch, file, fields, sheet, several, onPreview, onRefused, onBack }: {
+  batch: string; file: File; fields: FieldSpec[]; sheet: SheetInfo; several: boolean;
   onPreview: (id: string) => void; onRefused: () => void; onBack: () => void;
 }) {
   // column index -> field key ("" = ignore), from the API's suggestion (the person's remembered one, else the headings' synonyms)
@@ -297,7 +308,11 @@ function MappingStep({ batch, fields, sheet, several, onPreview, onRefused, onBa
     setProblem(null);
     try {
       const mapping = Object.fromEntries(Object.entries(choice).map(([column, key]) => [key, Number(column)]));
-      const response = await apiFetch(`/imports/${batch}/mapping`, { method: "POST", body: JSON.stringify({ sheet: sheet.name, mapping }) });
+      const response = await apiFetch(`/imports/${batch}/mapping`, {
+        method: "POST",
+        body: multipart(new Uint8Array(await file.arrayBuffer()), file.name, { sheet: sheet.name, mapping: JSON.stringify(mapping) }),
+        headers: { "Content-Type": `multipart/form-data; boundary=${BOUNDARY}` },
+      });
       if (response.status === 403) return onRefused();
       const body = await response.json().catch(() => ({}));
       if (response.ok) return onPreview(batch);
@@ -329,14 +344,14 @@ function MappingStep({ batch, fields, sheet, several, onPreview, onRefused, onBa
                 <span><strong className="text-base font-medium text-stone-900">{name}</strong>{example ? <span className="text-stone-500"> · e.g. {example}</span> : null}</span>
                 <select aria-label={`Meaning of ${name}`} value={choice[index] ?? ""} onChange={(e) => pick(index, e.target.value)} className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base text-stone-900">
                   <option value="">Ignore this column</option>
-                  {fields.map((f) => <option key={f.key} value={f.key}>{f.label}{f.required ? " (needed)" : ""}</option>)}
+                  {fields.map((f) => <option key={f.key} value={f.key}>{fieldLabel(f)}{f.required ? " (needed)" : ""}</option>)}
                 </select>
               </label>
             </li>
           );
         })}
       </ul>
-      {missing.length > 0 && <p role="status" className="text-sm text-amber-800">Still needed: {missing.map((f) => f.label).join(" and ")}.</p>}
+      {missing.length > 0 && <p role="status" className="text-sm text-amber-800">Still needed: {missing.map(fieldLabel).join(" and ")}.</p>}
       {problem && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{problem}</p>}
       <div className="flex gap-3">
         <button type="button" disabled={busy} onClick={onBack} className={`${secondary} flex-1`}>{several ? "Other sheet" : "Other file"}</button>

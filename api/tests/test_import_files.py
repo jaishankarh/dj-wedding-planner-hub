@@ -58,17 +58,25 @@ def workbook(sheets, hidden=(), cached=None):
     return data
 
 
+SENT: dict[str, bytes] = {}  # batch id -> the bytes uploaded for it: the mapping step sends the file again
+
+
 def upload(person, data, name="family.xlsx", kind=None):
     if isinstance(data, str):
         data = data.encode()
-    return person.post("/api/imports", files={"file": (name, data, XLSX)}, data={"kind": kind} if kind else {})
+    response = person.post("/api/imports", files={"file": (name, data, XLSX)}, data={"kind": kind} if kind else {})
+    if response.status_code == 201:
+        SENT[response.json()["id"]] = data
+    return response
 
 
-def map_sheet(person, batch, mapping=None, sheet=None):
-    body = {"mapping": MAPPING if mapping is None else mapping}
+def map_sheet(person, batch, mapping=None, sheet=None, data=None):
+    form = {"mapping": json.dumps(MAPPING if mapping is None else mapping)}
     if sheet is not None:
-        body["sheet"] = sheet
-    return person.post(f"/api/imports/{batch}/mapping", json=body)
+        form["sheet"] = sheet
+    return person.post(
+        f"/api/imports/{batch}/mapping", data=form, files={"file": ("family.xlsx", SENT[batch] if data is None else data, XLSX)}
+    )
 
 
 def households(person, q):
@@ -183,8 +191,43 @@ def test_the_admin_can_correct_the_mapping_or_ignore_a_column_and_unmapped_colum
     page = admin.get(f"/api/imports/{batch}/preview").json()
     assert sorted(h["name"] for h in page["households"]) == ["Gopal Iyer", "Padma Rao", "Suresh Rao"]
     assert all(h["contacts"] == [] for h in page["households"])
-    stored = json.dumps(query(dev_db, "SELECT payload FROM import_batch_rows"), default=str)
-    assert "98450" not in stored and "Diabetic" not in stored
+    # A DB-level check: nothing of an unmapped column (phones here, the Health column) is in any import table.
+    for table in ("import_batches", "import_batch_rows", "import_batch_sheets", "import_mappings"):
+        stored = json.dumps(query(dev_db, f"SELECT t.* FROM {table} t"), default=str)
+        assert "98450" not in stored and "Diabetic" not in stored and "insulin" not in stored and "Asthma" not in stored, table
+
+
+def test_uploading_stores_only_sheet_metadata_never_a_cell_and_never_a_health_sample(admin, dev_db):
+    body = upload(admin, FAMILY).json()
+
+    stored = json.dumps(query(dev_db, "SELECT t.* FROM import_batch_sheets t"), default=str)
+    for value in ("Suresh", "Padma", "98450", "Diabetic", "Asthma", "Gopal", "Latha"):
+        assert value not in stored
+    assert query(dev_db, "SELECT count(*) FROM import_batch_sheets WHERE cells <> CAST('[]' AS jsonb)") == [(0,)]
+    sample = body["sheets"][0]["sample"]
+    assert sample[0][1] == "Suresh Rao" and all(row[5] == "" for row in sample)  # the Health column's sample is blank
+    assert "Diabetic" not in json.dumps(body)
+    # The record read later carries no sample at all (the cells are not kept).
+    assert all(s["sample"] == [] for s in admin.get(f"/api/imports/{body['id']}").json()["sheets"])
+
+
+def test_the_mapping_step_refuses_a_different_file_than_the_one_uploaded(admin, dev_db):
+    batch = upload(admin, FAMILY).json()["id"]
+    other = workbook({"Groom": [HEADINGS, ["Someone Else family", "Someone Else", "", "", "bride", ""]]})
+
+    refused = map_sheet(admin, batch, sheet="Groom", data=other)
+
+    assert (refused.status_code, refused.json()) == (422, {"error": "invalid_file", "reason": "different_file"})
+    assert admin.get(f"/api/imports/{batch}").json()["status"] == "uploaded"
+    assert map_sheet(admin, batch, sheet="Groom").status_code == 200
+
+
+def test_the_mapping_step_needs_the_file(admin):
+    batch = upload(admin, FAMILY).json()["id"]
+
+    refused = admin.post(f"/api/imports/{batch}/mapping", data={"mapping": json.dumps(MAPPING), "sheet": "Groom"})
+
+    assert refused.status_code == 422
 
 
 def test_household_name_and_guest_name_must_be_mapped(admin):
@@ -300,6 +343,7 @@ def test_raw_sheets_are_deleted_on_apply_cancel_and_expiry_and_hold_nothing_afte
 
     assert admin.get(f"/api/imports/{left}").json()["status"] == "expired"
     assert query(dev_db, "SELECT count(*) FROM import_batch_sheets") == [(0,)]
+    assert query(dev_db, "SELECT count(*) FROM import_batches WHERE mapped IS NOT NULL") == [(0,)]
 
 
 # --- refused files -----------------------------------------------------------------------------
@@ -438,3 +482,9 @@ def test_logs_carry_no_file_name_heading_or_cell_value(admin):
     text = "\n".join(str(line) for line in lines).lower()
     for secret in ("secret-family-list", "health", "suresh", "98450", "groom", "mobile"):
         assert secret not in text
+
+
+def test_the_workbook_reader_runs_with_defusedxml_so_an_xml_bomb_or_external_entity_is_refused():
+    import openpyxl.xml
+
+    assert openpyxl.xml.DEFUSEDXML is True

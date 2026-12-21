@@ -110,6 +110,12 @@ def refuse(request: Request, user, permission: str) -> JSONResponse:
     return JSONResponse(FORBIDDEN_BODY, status_code=403)
 
 
+def may_enter_rsvps(request: Request, actor) -> bool:
+    """Whether the caller holds Enter RSVPs (the one access check): ages and a minor's details need it (Spec 2.1).
+    Shared by the Households and Bulk Import routes."""
+    return request.app.state.access.may(actor, "enter_rsvps")
+
+
 def parse_uuid(value) -> uuid.UUID | None:
     """The UUID in a path or body value, or None if it isn't one."""
     try:

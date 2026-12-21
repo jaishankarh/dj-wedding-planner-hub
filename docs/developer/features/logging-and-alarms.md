@@ -114,7 +114,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `quota set` / `quota cleared` | info | `person`, `by` | `planning_settings.py` |
 | `override set` / `override changed` / `override lifted` | info | `kind`, `target`, `by` | `overrides.py` |
 | `override refused` | info | `kind`, `target`, `by` | `override_lock.py` |
-| `import previewed` | info | `batch`, `by`, `kind` (`csv`), `households`, `guests`, `errors` (counts only: never the file name, headings or any cell) | `imports_routes.py` |
+| `import previewed` | info | `batch`, `by`, `kind` (`csv` or `xlsx`), `households`, `guests`, `errors` (counts only: never the file name, headings or any cell) | `imports_routes.py` |
 | `import applied` | info | `batch`, `by`, `households`, `guests` | `imports_routes.py` |
 | `import cancelled` | info | `batch`, `by` | `imports_routes.py` |
 | `ceremony added` / `ceremony edited` | info | `ceremony`, `by` (+ `count` of fields changed, on edit) | `ceremonies.py` |

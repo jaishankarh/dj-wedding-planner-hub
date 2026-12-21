@@ -106,6 +106,11 @@ for _field in ImportField:
         _BY_SYNONYM.setdefault(_normal(_word), _field)
 
 
+def is_health_heading(heading: str) -> bool:
+    """True for a heading about health: never suggested a field, and its cells are never echoed back as a sample."""
+    return bool(_HEALTH.search(_normal(heading)))
+
+
 def field_list() -> list[dict]:
     """What the mapping screen offers: key, label, required."""
     return [{"key": f.value, "label": LABELS.get(f, f.value), "required": f in REQUIRED} for f in ImportField]
@@ -120,7 +125,7 @@ def suggest_mapping(headings: list[str]) -> dict[ImportField, int]:
     found: dict[ImportField, int] = {}
     for index, heading in enumerate(headings):
         words = _normal(heading)
-        if not words or _HEALTH.search(words):
+        if not words or is_health_heading(heading):
             continue
         field = _BY_SYNONYM.get(words)
         if field is not None and field not in found:
