@@ -61,6 +61,7 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/dev/public/{key:path}"),  # the fake's public asset addresses
         ("GET", "/api/dev/outbox.json"),
         ("GET", "/api/dev/outbox"),
+        ("POST", "/api/dev/inbound"),  # the fake's "Receive an email" (Spec 5.3): files a Reply as SES would
     }
 )
 # Routes reached with a Magic Link (Spec 0.2, #155). Each must take `magic_links.link_scope` and

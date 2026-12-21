@@ -298,6 +298,21 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *A Tech Deputy still sees only the manuals right after you grant View Developer Docs*: their docs pass renews every 15 minutes; they reload the docs link and it opens. After a revocation the developer pages stay open for up to 15 minutes more.
 
 
+## Handle Replies and the Triage Inbox
+
+**What it's for:** relatives' email answers to Invitations, Ceremony Updates and Guest Notices are filed as **Replies** in the **Triage Inbox** (see the Admin manual for the steps). **Handle Replies** lets someone read and resolve them.
+
+**Who can do it:** Admins and Coordinators hold Handle Replies by default; you can grant it to an Inviter under **People → Access**. Opening a Reply's Household still needs that Household within the person's reach, so a Coordinator sees whose Reply it is but can't open the Household.
+
+**Good to know**
+
+- Replies may hold health details ("Amma needs a wheelchair"). They never go into a log, to any AI or to a Vendor.
+- The Triage Inbox works only when the Sending Account is the Wedding domain. Receiving on the wedding domain comes in a later update; in the dev app, the Dev Outbox page has a **Receive an email** form to try it.
+
+**If something goes wrong**
+
+- *Coordinators shouldn't read Replies in your wedding*: say so on issue #120; the default is that they do.
+
 ## Admins and View ID Proofs
 
 **What it's for:** View ID Proofs is the one Permission an Admin may give and take away, for all hotels or chosen hotels, so you don't have to be asked each time. An Admin sees only the staff directory and who holds View ID Proofs (never costs, Approve Travel & Stay, Health Notes or anyone's other grants), can't give it to themselves, and can revoke any View ID Proofs grant, including one you made.

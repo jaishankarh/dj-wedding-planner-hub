@@ -395,7 +395,13 @@ _Avoid_: Notification, alert, update message
 A send run, in Personal mode, through the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
 
 **Triage Inbox**:
-The queue of free-text replies to Bulk email invitations. A reply from a Contact of exactly one Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it.
+The queue of **Replies**: free-text emails sent back to the wedding's addresses in answer to Invitations, Ceremony Updates and Guest Notices. Works only when the Sending Account is the Wedding domain (ADR-029). A Reply from a Contact of exactly one accepted Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it. Read by holders of **Handle Replies**.
+
+**Reply**:
+One free-text email received at a wedding address, filed in the Triage Inbox as matched or Unmatched, and Unread, Read, Resolved or Not a reply. Staff record what it says on the Household, then mark it Resolved. _Avoid_: message, inbound, ticket.
+
+**Handle Replies**:
+The Permission to read and resolve Replies in the Triage Inbox (Admins and Coordinators by default). Opening a Reply's Household still needs that Household within your reach.
 
 **Auto-Reply**:
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
