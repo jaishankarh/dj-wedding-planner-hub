@@ -94,7 +94,7 @@ def test_a_workbook_with_two_sheets_lists_them_and_the_chosen_sheet_is_previewed
 
     assert mapped.status_code == 200, mapped.text
     assert mapped.json()["status"] == "previewed"
-    assert mapped.json()["summary"] == {"households": {"create": 1, "update": 0, "skip": 0, "error": 0}, "guests": 1}
+    assert mapped.json()["summary"] == {"households": {"create": 1, "update": 0, "skip": 0, "error": 0}, "guests": 1, "guest_actions": {"create": 1, "update": 0, "skip": 0}}
     shown = admin.get(f"/api/imports/{body['id']}/preview").json()
     assert [h["name"] for h in shown["households"]] == ["Nair family"]
 

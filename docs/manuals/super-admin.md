@@ -496,12 +496,47 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - A Household over the **Household Size Cap** is an error too ("has more Guests than the Household Size Cap allows").
 - "Nothing was saved because a Household couldn't be added": something changed since the preview (for example the Size Cap was lowered). Upload the file again.
 - "This preview has expired or was already used": upload the file again.
-- Uploading the same sheet twice creates the Households twice for now: re-uploads that update instead come later. Check **Households** before importing a list you may have loaded already.
+- Uploading the same sheet twice is safe: the second preview shows every Household as **Skip** (see *Re-uploading an updated sheet*).
+- "The guest list changed after this preview was made": press **Preview again**, check the new preview and then Apply.
 - A file is refused with its reason: "has macros" (save as `.xlsx`), "old Excel file" (save as `.xlsx`), "password-protected or encrypted" (remove the password and save again), "far bigger than it looks once opened" (a corrupt or hostile file), "more than 5,000 rows" or "more than 60 columns" (split the sheet), "over 5 MB".
 - "Still needed: Household name and Guest name": point a column at each before the preview can be shown.
 - Health notes in a family sheet are never read: there is no health field to map to, a column headed "Health" or "Medical" is never guessed (leave it on Ignore), and every column left on Ignore is dropped and never stored. The file itself is never kept, and the preview holds only what is shown on screen.
 
 Imported Households show in each one's **Household history** as "From the family's list".
+
+### Re-uploading an updated sheet
+
+**What it's for:** the family keeps one master sheet and fixes it as things change (a new phone number, a newborn, a changed Diet). Upload the whole sheet again; the app finds the Households already in the app and **updates** them. It never makes copies and never deletes anyone.
+
+**Who can do it:** the same people as importing (**Import Households**).
+
+**How a row is matched**
+
+- A group of rows (the rows with one Household name) is the Household already in the app when it has the **same name** (capitals and extra spaces don't matter) **and at least one Contact in common** (the same phone number, email address or postal address). A sheet cannot rename a Household: rename it in the app first. The same name with no Contact in common is a different family, so it is a new Household.
+- Inside that Household a row is the same Guest when the **name** is the same (capitals and extra spaces ignored). A name that isn't there yet is a **new Guest**.
+
+**What you see in the preview**
+
+- **Skip**: the Household is already in the app exactly like this. Nothing will change.
+- **Update**: the card lists each change as **old → new**: a Household field (Side, Preferred Channel, Preferred Language), each new phone, email or address, each changed Guest field (Side, Diet, Food Needs, Access Needs, birth date or age), and each new Guest ("New Guest: …"). Look for a wrong column here before you press Apply.
+- **Error**: a group that matches **more than one** Household in the app is an Error that names them (the app never guesses which one you meant; fix or merge one of them in the app, then upload again).
+
+**What never happens**
+
+- A **blank cell never erases**: an empty Diet, phone or Preferred Language leaves what the app has. To clear something, change it in the app.
+- Nothing is **deleted**: a Household, Guest or Contact missing from the sheet stays as it is, and an old phone number you replaced in the sheet stays on the Household next to the new one (remove it in the app if it is wrong).
+- A birth date in the sheet replaces what the app has; an age never replaces a birth date the app already has.
+- A Household that would pass the **Household Size Cap** with the sheet's new Guests is an Error.
+
+**If the preview goes stale:** when someone changes one of the matched Households in the app (or adds a Household with the same name) after you made the preview, **Apply** refuses with "The guest list changed after this preview was made, so nothing was saved" and shows **Preview again**. Press it: the same sheet is checked again against the guest list as it is now. Nothing is saved until you press Apply on the new preview.
+
+Updates show in each Household's **Household history** as "From the family's list" with the old and new values.
+
+### Past imports
+
+**What it's for:** to see what was loaded, when and by whom.
+
+**Steps:** on **Import a guest list** tap **Past imports** (it is also on the "Done" screen). Each entry shows the file name, its status (Waiting, Applied, Cancelled, Expired), who uploaded it, when, and the counts (to create, to update, unchanged, with errors; after Apply, how many Households were created and updated and how many Guests written). You see every Admin's imports and your own (you can read, but not apply or cancel, another person's). The list holds counts only: no Guest, phone or email.
 
 ### What the preview's errors mean
 
@@ -517,6 +552,8 @@ Each error names the **row** in your sheet and the **column**. Fix that cell and
 | *Age isn't an age in whole years* | A number from 0 to 120. |
 | *Age is given together with a birth date* | One or the other, on the same row. |
 | *can only be imported by someone with the Enter RSVPs Permission* | Birth dates and ages need Enter RSVPs. Remove those cells, or ask the Super Admin. |
+| *matches more than one Household already in the app* | Two Households in the app have this name and share a Contact with the group, so the app won't guess. Fix or merge one of them in the app, then upload again. |
+| *is the name of more than one Guest already in the matching Household* | Two Guests of the Household in the app have the same name. Rename one in the app, then upload again. |
 | *Postal code isn't a 6-digit PIN code* / *Address, City is missing* / *Country isn't a country code like IN* | A postal address needs an address, a city and a PIN (India, the default) or a country code (`IN`, `GB`, `US`). All blank means no address. |
 | *Side isn't bride or groom* / *Side is missing* | Every Household needs a Side on at least one row. |
 | *Guest name repeats a Guest already in this Household* | The same Guest twice in one Household. Delete one row. |

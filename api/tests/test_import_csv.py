@@ -49,7 +49,7 @@ def test_an_admin_uploads_the_template_csv_and_sees_every_household_as_create_wi
     assert uploaded.status_code == 201, uploaded.text
     body = uploaded.json()
     assert body["status"] == "previewed"
-    assert body["summary"] == {"households": {"create": 2, "update": 0, "skip": 0, "error": 0}, "guests": 4}
+    assert body["summary"] == {"households": {"create": 2, "update": 0, "skip": 0, "error": 0}, "guests": 4, "guest_actions": {"create": 4, "update": 0, "skip": 0}}
     shown = preview(admin, body["id"])
     assert shown.status_code == 200
     page = shown.json()
@@ -72,7 +72,7 @@ def test_apply_creates_the_households_readable_through_the_households_endpoints(
     applied = admin.post(f"/api/imports/{batch}/apply")
 
     assert applied.status_code == 200, applied.text
-    assert applied.json() == {"id": batch, "status": "applied", "households_created": 2, "guests_created": 4}
+    assert applied.json() == {"id": batch, "status": "applied", "households_created": 2, "households_updated": 0, "guests_created": 4, "guests_updated": 0}
     listing = households(admin, "Rao family")
     assert [h["name"] for h in listing] == ["Rao family Mysuru"]
     rao = admin.get(f"/api/households/{listing[0]['id']}").json()
@@ -167,7 +167,7 @@ def test_error_rows_are_listed_first_with_row_numbers_and_codes_and_are_never_ap
     )
     uploaded = upload(admin, sheet).json()
 
-    assert uploaded["summary"] == {"households": {"create": 1, "update": 0, "skip": 0, "error": 5}, "guests": 1}
+    assert uploaded["summary"] == {"households": {"create": 1, "update": 0, "skip": 0, "error": 5}, "guests": 1, "guest_actions": {"create": 1, "update": 0, "skip": 0}}
     page = preview(admin, uploaded["id"]).json()
     assert [h["action"] for h in page["households"]] == ["error"] * 5 + ["create"]
     errors = {h["name"]: h["errors"] for h in page["households"] if h["action"] == "error"}
@@ -200,16 +200,37 @@ def test_a_household_over_the_size_cap_is_an_error_row_not_a_failed_apply(admin,
     assert error == [{"row": 2, "field": "guests", "code": "household_full"}]
 
 
-def test_apply_is_all_or_nothing_when_a_household_cannot_be_written(admin, dev_db):
+def test_apply_is_all_or_nothing_when_a_household_cannot_be_written(admin, monkeypatch):
+    from wedding_api.households import Households, Invalid
+
     batch = upload(admin).json()["id"]
-    query(dev_db, "UPDATE planning_settings SET household_size_cap = 2")  # Rao family has three Guests: the first write is fine, the next fails
+    real, calls = Households.create_on, []
+
+    def second_one_fails(self, conn, actor_id, body, enter_rsvps=False):
+        calls.append(body["name"])
+        if len(calls) == 2:
+            raise Invalid({"name": "required"})
+        return real(self, conn, actor_id, body, enter_rsvps)
+
+    monkeypatch.setattr(Households, "create_on", second_one_fails)
 
     applied = admin.post(f"/api/imports/{batch}/apply")
 
+    assert len(calls) == 2  # the first was written inside the transaction, then the second refused
     assert applied.status_code == 409
     assert applied.json() == {"error": "apply_failed"}
     assert households(admin, "Rao family") == [] and households(admin, "Iyer") == []
     assert admin.get(f"/api/imports/{batch}").json()["status"] == "previewed"
+
+
+def test_lowering_the_size_cap_after_the_preview_makes_it_stale_and_writes_nothing(admin, dev_db):
+    batch = upload(admin).json()["id"]
+    query(dev_db, "UPDATE planning_settings SET household_size_cap = 2")
+
+    applied = admin.post(f"/api/imports/{batch}/apply")
+
+    assert (applied.status_code, applied.json()) == (409, {"error": "stale_preview"})
+    assert households(admin, "Rao family") == [] and households(admin, "Iyer") == []
 
 
 @pytest.mark.parametrize(

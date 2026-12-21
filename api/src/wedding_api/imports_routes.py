@@ -1,14 +1,18 @@
 """Import endpoints (Spec 2.3, #142). Every route needs `import_households`.
 
     GET  /api/imports/template.csv                    the headings, no data
+    GET  /api/imports                                 Past imports: your batches (all for the Super Admin), newest first, with
+                                                      who, when, file name, counts and status; never a row's content
     POST /api/imports                                 multipart `file` (and optional `kind`): reads it; `uploaded` with its
                                                       sheets, suggested mappings and the field list (a one-sheet file in the
                                                       template's headings is `previewed` at once)
     POST /api/imports/{id}/mapping                    JSON {sheet, mapping: {field: column index}}: the preview (repeatable
-                                                      until applied); 422 names the fields that are not mapped or wrong
+                                                      until applied); 422 names the fields that are not mapped or wrong.
+                                                      {"repeat": true} runs the preview again with the same sheet and mapping
     GET  /api/imports/{id}                            the batch record (counts only)
     GET  /api/imports/{id}/preview?action=&page=      the Households of the preview, errors first
-    POST /api/imports/{id}/apply                      create the Create Households, all or nothing
+    POST /api/imports/{id}/apply                      write the Create and Update Households, all or nothing; a preview the guest
+                                                      list has outgrown is `409 {"error": "stale_preview"}` and writes nothing
     POST /api/imports/{id}/cancel                     discard the preview
 
 A
@@ -72,11 +76,15 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
             headers={"Content-Disposition": 'attachment; filename="guest-list-template.csv"'},
         )
 
+    @router.get("/api/imports")
+    def past(request: Request, actor=require(NEEDS)):
+        return run(lambda: imports.past(actor), request, actor)
+
     @router.post("/api/imports", status_code=201)
     def upload(request: Request, file: UploadFile = File(...), kind: str | None = Form(None), actor=require(NEEDS)):
         data = file.file.read(MAX_BYTES + 1)  # the bytes stay in memory; the name is only read for the kind
         declared = kind or sniff_kind(data, file.filename)
-        result = run(lambda: imports.upload(actor, data, declared, _may_enter(request, actor)), request, actor)
+        result = run(lambda: imports.upload(actor, data, declared, _may_enter(request, actor), file.filename), request, actor)
         if isinstance(result, dict) and result["status"] == "previewed":
             log_previewed(result, actor)
         return result
@@ -93,6 +101,11 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
         bid = parse_uuid(batch_id)
         if bid is None:
             return JSONResponse({"error": "not_found"}, status_code=404)
+        if body.get("repeat") is True:  # the same sheet and mapping again, to refresh a stale preview
+            result = run(lambda: imports.repreview(actor, bid, _may_enter(request, actor)), request, actor)
+            if isinstance(result, dict):
+                log_previewed(result, actor)
+            return result
         sheet = body.get("sheet")
         if sheet is not None and not isinstance(sheet, str):
             return JSONResponse({"error": "invalid_request", "fields": {"sheet": "invalid"}}, status_code=422)
@@ -120,7 +133,10 @@ def imports_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRoute
             return JSONResponse({"error": "not_found"}, status_code=404)
         result = run(lambda: imports.apply(actor, bid, _may_enter(request, actor)), request, actor)
         if isinstance(result, dict):
-            logs.event("import applied", batch=bid, by=actor.id, households=result["households_created"], guests=result["guests_created"])
+            logs.event(
+                "import applied", batch=bid, by=actor.id,
+                households=result["households_created"] + result["households_updated"], guests=result["guests_created"] + result["guests_updated"],
+            )
         return result
 
     @router.post("/api/imports/{batch_id}/cancel")

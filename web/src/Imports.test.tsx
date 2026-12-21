@@ -197,4 +197,91 @@ describe("Imports", () => {
     await userEvent.click(screen.getByRole("button", { name: "Update (0)" }));
     expect(calls.some((c) => c.url.includes("action=update"))).toBe(true);
   });
+
+  it("shows an Update as old → new per field and a Skip as unchanged, with the counts", async () => {
+    const mixed = {
+      id: "b2", total: 2, page: 1, page_size: 50,
+      summary: { households: { create: 0, update: 1, skip: 1, error: 0 }, guests: 3, guest_actions: { create: 1, update: 1, skip: 1 } },
+      households: [
+        {
+          name: "Rao family Mysuru", action: "update", default_side: "bride", guests: [], contacts: [], errors: [],
+          match: { id: "h1", name: "Rao family Mysuru" },
+          changes: {
+            household: { preferred_language: ["en", "kn"] },
+            contacts: [{ kind: "phone", value: "+919845055555" }],
+            guests: [
+              { action: "update", name: "Padma Rao", row: 3, changes: { diet: ["non_veg", "jain"] } },
+              { action: "create", name: "Kavya Rao", row: 4, changes: {} },
+            ],
+          },
+        },
+        { name: "Iyer household", action: "skip", default_side: "groom", guests: [{ name: "Gopal Iyer", side: "groom", row: 5 }], contacts: [], errors: [] },
+      ],
+    };
+    serve({
+      "/api/imports": { status: 201, body: { id: "b2", status: "previewed", summary: mixed.summary } },
+      "/api/imports/b2/preview": { body: mixed },
+    });
+    render(<App />);
+
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), csv);
+
+    expect(await screen.findByTestId("summary")).toHaveTextContent("0 to create (3 Guests) · 1 to update · 1 unchanged");
+    const [update, skip] = screen.getAllByTestId("planned");
+    expect(update).toHaveTextContent("Preferred language: English → Kannada");
+    expect(update).toHaveTextContent("New phone: +919845055555");
+    expect(update).toHaveTextContent("Padma Rao");
+    expect(update).toHaveTextContent("Diet: non veg → jain");
+    expect(update).toHaveTextContent("New Guest: Kavya Rao");
+    expect(skip).toHaveTextContent("nothing to change");
+    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
+  });
+
+  it("offers to preview again when Apply says the preview is stale, and writes nothing", async () => {
+    let again = false;
+    const calls = serve({
+      "/api/imports": { status: 201, body: { id: "b1", status: "previewed", summary } },
+      "/api/imports/b1/preview": { body: preview },
+      "/api/imports/b1/apply": { status: 409, body: { error: "stale_preview" } },
+      "/api/imports/b1/mapping": () => { again = true; return { body: { id: "b1", status: "previewed", summary } }; },
+    });
+    render(<App />);
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), csv);
+    await userEvent.click(await screen.findByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("nothing was saved");
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Preview again" }));
+
+    expect(await screen.findByRole("button", { name: "Apply" })).toBeEnabled();
+    expect(again).toBe(true);
+    const sent = calls.find((c) => c.url === "/api/imports/b1/mapping")!;
+    expect(JSON.parse(String(sent.init?.body))).toEqual({ repeat: true });
+  });
+
+  it("lists Past imports with who, when, file name and counts", async () => {
+    serve({
+      "/api/imports": (init) =>
+        init?.method === "POST" ? { status: 201, body: {} } : {
+          body: {
+            imports: [
+              {
+                id: "p1", status: "applied", file_kind: "csv", file_name: "master-list.csv", uploaded_by: { id: "u1", name: "Lakshmi Testrao" },
+                created_at: "2026-12-20T05:30:00+00:00", applied_at: "2026-12-20T05:31:00+00:00",
+                summary: { households: { create: 2, update: 1, skip: 0, error: 0 }, guests: 5, applied: { households_created: 2, households_updated: 1, guests_created: 4, guests_updated: 1 } },
+              },
+            ],
+          },
+        },
+    });
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Past imports" }));
+
+    const row = await screen.findByTestId("past-import");
+    expect(row).toHaveTextContent("master-list.csv");
+    expect(row).toHaveTextContent("Applied");
+    expect(row).toHaveTextContent("Lakshmi Testrao");
+    expect(row).toHaveTextContent("2 created · 1 updated · 5 Guests written");
+  });
 });

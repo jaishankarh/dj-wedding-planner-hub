@@ -63,3 +63,27 @@ test("an Admin uploads an Excel workbook, chooses a sheet, matches the columns a
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("status")).toContainText("Nothing was saved");
 });
+
+test("uploading the same sheet again shows every Household as unchanged, and an edited phone as one Update", async ({ page }) => {
+  const name = `Reupfam ${Date.now()}`;
+  const sheet = (phone: string) => ["Household name,Guest name,Side,phone,email", `${name},Asha Again,bride,${phone},asha.again@example.test`].join("\n");
+  const file = (phone: string) => ({ name: "again.csv", mimeType: "text/csv", buffer: Buffer.from(sheet(phone)) });
+  await signIn(page, "/imports");
+  await page.getByLabel("Guest list (CSV or Excel file)").setInputFiles(file("98450 12345"));
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("status")).toContainText("1 Households and 1 Guests were added.");
+
+  await page.goto("/imports");
+  await page.getByLabel("Guest list (CSV or Excel file)").setInputFiles(file("98450 12345"));
+  await expect(page.getByTestId("summary")).toContainText("1 unchanged");
+  await expect(page.getByTestId("planned")).toContainText("nothing to change");
+
+  await page.goto("/imports");
+  await page.getByLabel("Guest list (CSV or Excel file)").setInputFiles(file("98450 55555"));
+  await expect(page.getByTestId("summary")).toContainText("1 to update");
+  await expect(page.getByTestId("diff")).toContainText("New phone: +919845055555");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("status")).toContainText("1 Households were updated");
+  await page.getByRole("button", { name: "Past imports" }).click();
+  await expect(page.getByTestId("past-import").first()).toContainText("again.csv");
+});

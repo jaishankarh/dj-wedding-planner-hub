@@ -46,6 +46,14 @@ export const IMPORT_SHEET = [
   "Menon family,Latha Menon,groom,+91 98450 12345,,,,,,,,,,,,",
 ].join("\n");
 
+// Spec 2.3 (#145): a re-upload of the seed Household "Testwani family, Bengaluru" (matched by its name and phone):
+// a changed language and Guest detail, a second phone, and a new Guest, so the preview shows an Update with old -> new.
+export const IMPORT_UPDATE_SHEET = [
+  "Household name,Guest name,Side,phone,phone 2,preferred language,diet",
+  '"Testwani family, Bengaluru",Priya Testwani,groom,90000 00001,98450 77777,Kannada,jain',
+  '"Testwani family, Bengaluru",Ravi Testwani,groom,,,,veg',
+].join("\n");
+
 export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
@@ -84,6 +92,12 @@ export const routes: Record<string, Route> = {
   "import-mapping": {
     path: "/imports", signedIn: true,
     upload: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice", then: ["Groom's side"] },
+  },
+  // Spec 2.3 (#145): an Update with old -> new, and the Past imports list (reached by cancelling a preview, which keeps nothing).
+  "import-update": { path: "/imports", signedIn: true, upload: { label: "Guest list (CSV or Excel file)", name: "updated-list.csv", text: IMPORT_UPDATE_SHEET } },
+  "import-past": {
+    path: "/imports", signedIn: true,
+    upload: { label: "Guest list (CSV or Excel file)", name: "master-list.csv", text: IMPORT_SHEET, then: ["Cancel", "Past imports"] },
   },
   "import-admin": { path: "/households", signedIn: true, as: "admin-1" },
   "something-went-wrong": { path: "/status", fail: true },

@@ -7,14 +7,22 @@ import { NoPermission } from "./NoPermission";
 // say which column means what, read the dry-run preview, then Apply or Cancel. Staff screen, English
 // only, laid out for a 390 px phone. Needs Import Households; the API decides and this screen shows its
 // answers. The file is sent once as bytes; the API parses it in memory and never stores it. Columns set
-// to Ignore are dropped and never stored. Later tickets add Update/Skip and the remaining fields.
+// to Ignore are dropped and never stored. A Household already in the app is an Update (old → new per field)
+// or a Skip (#145); a preview the guest list has outgrown is refused by Apply and offered again; Past imports
+// lists earlier batches.
 
 type Counts = { create: number; update: number; skip: number; error: number };
-type Summary = { households: Counts; guests: number };
-type Problem = { row: number; field: string; code: string; allowed?: string[] };
+type Summary = { households: Counts; guests: number; guest_actions?: { create: number; update: number; skip: number } };
+type Problem = { row: number; field: string; code: string; allowed?: string[]; matches?: { id: string; name: string }[] };
 type PlannedGuest = {
   name: string; side: string; row: number; diet?: string | null; food_needs?: string[]; access_needs?: string[];
   birth_date?: string | null; stated_age?: number | null; age_group?: string | null;
+};
+type Diff = Record<string, [unknown, unknown]>;
+type Changes = {
+  household: Diff;
+  contacts: { kind: string; value: string }[];
+  guests: { action: "create" | "update"; name: string; row: number; changes: Diff }[];
 };
 type PlannedHousehold = {
   name: string;
@@ -26,6 +34,8 @@ type PlannedHousehold = {
   contacts: { kind: string; value: string; row: number; field?: string }[];
   errors: Problem[];
   warnings?: Problem[];
+  match?: { id: string; name: string };
+  changes?: Changes;
 };
 type Preview = { id: string; summary: Summary; page: number; page_size: number; total: number; households: PlannedHousehold[] };
 type FieldSpec = { key: string; label: string; required: boolean };
@@ -70,6 +80,7 @@ const CODE_LABELS: Record<string, string> = {
   needs_enter_rsvps: "can only be imported by someone with the Enter RSVPs Permission",
   invalid_pin: "isn't a 6-digit PIN code", invalid_postal_code: "isn't a postal code", invalid_country: "isn't a country code like IN",
   shared_contact: "is also used by another Household in this file",
+  ambiguous_guest: "is the name of more than one Guest already in the matching Household",
 };
 const CHOICE_CODES = new Set(["invalid_channel", "invalid_language", "invalid_diet", "invalid_food_needs", "invalid_access_needs"]);
 const CHANNEL_LABELS: Record<string, string> = {
@@ -102,6 +113,7 @@ function columnLetter(index: number): string {
 const words = (value: string) => value.replace(/_/g, " ");
 
 function describe(e: Problem): string {
+  if (e.code === "ambiguous_match") return `Row ${e.row}: matches more than one Household already in the app (${(e.matches ?? []).map((m) => m.name).join("; ")}). Nothing is guessed: fix one of them in the app first.`;
   const field = FIELD_LABELS[e.field] ?? e.field;
   const what = CHOICE_CODES.has(e.code) && e.allowed?.length ? `isn't one of: ${e.allowed.map(words).join(", ")}` : (CODE_LABELS[e.code] ?? "is not valid");
   return `Row ${e.row}: ${field} ${what}`;
@@ -109,6 +121,48 @@ function describe(e: Problem): string {
 
 function guestLine(g: PlannedGuest): string {
   return [g.name, g.age_group, g.diet ? words(g.diet) : null, ...(g.food_needs ?? []).map(words), ...(g.access_needs ?? []).map(words)].filter(Boolean).join(" · ");
+}
+
+const CHANGE_LABELS: Record<string, string> = { ...FIELD_LABELS, default_side: "Side", food_needs: "Food needs", access_needs: "Access needs", stated_age: "Age" };
+
+/** A changed value as a person reads it: lists joined, snake_case as words, nothing as "(blank)". */
+function shown(field: string, value: unknown): string {
+  if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) return "(blank)";
+  if (Array.isArray(value)) return value.map((v) => words(String(v))).join(", ");
+  if (field === "preferred_channel") return CHANNEL_LABELS[String(value)] ?? words(String(value));
+  if (field === "preferred_language") return LANGUAGE_LABELS[String(value)] ?? String(value);
+  return words(String(value));
+}
+
+function DiffList({ diff }: { diff: Diff }) {
+  return (
+    <>
+      {Object.entries(diff).map(([field, [was, now]]) => (
+        <li key={field}>
+          {CHANGE_LABELS[field] ?? words(field)}: <span className="text-stone-500">{shown(field, was)}</span> → <strong className="font-medium text-stone-900">{shown(field, now)}</strong>
+        </li>
+      ))}
+    </>
+  );
+}
+
+function UpdateDiff({ changes }: { changes: Changes }) {
+  return (
+    <ul data-testid="diff" className="flex flex-col gap-1 text-sm text-stone-700">
+      <DiffList diff={changes.household} />
+      {changes.contacts.map((c, n) => <li key={`c${n}`}>New {c.kind === "postal" ? "address" : c.kind}: <strong className="font-medium text-stone-900">{c.value}</strong></li>)}
+      {changes.guests.map((g, n) =>
+        g.action === "create" ? (
+          <li key={`g${n}`}>New Guest: <strong className="font-medium text-stone-900">{g.name}</strong> <span className="text-stone-500">(row {g.row})</span></li>
+        ) : (
+          <li key={`g${n}`}>
+            <span className="font-medium text-stone-900">{g.name}</span>
+            <ul className="ml-3 flex flex-col gap-0.5"><DiffList diff={g.changes} /></ul>
+          </li>
+        ),
+      )}
+    </ul>
+  );
 }
 
 export function Imports() {
@@ -119,6 +173,7 @@ export function Imports() {
   const [uploaded, setUploaded] = useState<Uploaded | null>(null);
   const [sheet, setSheet] = useState<SheetInfo | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
 
   async function upload(file: File) {
     setProblem(null);
@@ -156,10 +211,13 @@ export function Imports() {
       </header>
       {refused ? (
         <NoPermission />
+      ) : past ? (
+        <PastImports onBack={() => setPast(false)} onRefused={() => setRefused(true)} />
       ) : done ? (
         <section className={card}>
           <p role="status" className="text-base text-stone-800">{done}</p>
           <Link to="/households" className={`${primary} text-center`}>See the Households</Link>
+          <button type="button" onClick={() => setPast(true)} className={secondary}>Past imports</button>
         </section>
       ) : batch ? (
         <PreviewScreen id={batch} onDone={setDone} onRefused={() => setRefused(true)} onCancelled={() => { setBatch(null); setUploaded(null); setSheet(null); setDone("Import cancelled. Nothing was saved."); }} />
@@ -175,7 +233,9 @@ export function Imports() {
           <p className="text-sm text-stone-600">
             One row per Guest. Rows with the same Household name become one Household. Nothing is saved until you press Apply.
           </p>
+          <p className="text-sm text-stone-600">Uploading an updated sheet again changes the Households already in the app; it never makes copies and never deletes anyone.</p>
           <a href="/api/imports/template.csv" download className={`${secondary} text-center`}>Download the template</a>
+          <button type="button" onClick={() => setPast(true)} className={secondary}>Past imports</button>
           <label className="flex flex-col gap-1 text-sm text-stone-600">
             Guest list (CSV or Excel file)
             <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} className="w-full text-base text-stone-900" />
@@ -292,6 +352,7 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
   const [preview, setPreview] = useState<Preview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({ page: String(page) });
@@ -314,8 +375,30 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
       const body = await response.json().catch(() => ({}));
       if (response.status === 403) return onRefused();
       if (response.ok && verb === "cancel") return onCancelled();
-      if (response.ok) return onDone(`Done. ${body.households_created} Households and ${body.guests_created} Guests were added.`);
+      if (response.ok) return onDone(applied(body));
+      if (body.error === "stale_preview") {
+        setStale(true);
+        return setProblem("The guest list changed after this preview was made, so nothing was saved. Preview the sheet again to see what would happen now.");
+      }
       setProblem(body.error === "apply_failed" ? "Nothing was saved because a Household couldn't be added. Upload the file again." : "This preview has expired or was already used. Upload the file again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function again() {
+    setBusy(true);
+    try {
+      const response = await apiFetch(`/imports/${id}/mapping`, { method: "POST", body: JSON.stringify({ repeat: true }) });
+      if (response.status === 403) return onRefused();
+      if (response.ok) {
+        setStale(false);
+        setProblem(null);
+        setPage(1);
+        await load();
+        return;
+      }
+      setProblem("This upload has expired or was already used. Upload the file again.");
     } finally {
       setBusy(false);
     }
@@ -323,14 +406,21 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
 
   if (!preview) return problem ? <p role="alert" className="text-base text-stone-800">{problem}</p> : <p className="text-base text-stone-500">Reading the preview…</p>;
   const { households: counts, guests } = preview.summary;
+  const writes = counts.create + counts.update;
   const pages = Math.max(1, Math.ceil(preview.total / preview.page_size));
   return (
     <>
       <section aria-label="Summary" className={card}>
         <h2 className="text-lg font-semibold text-stone-900">Preview</h2>
         <p data-testid="summary" className="text-base text-stone-800">
-          {counts.create} to create ({guests} Guests){counts.error > 0 && <> · <strong>{counts.error} with errors</strong>, left out</>}
+          {counts.create} to create ({guests} Guests){counts.update > 0 && <> · {counts.update} to update</>}{counts.skip > 0 && <> · {counts.skip} unchanged</>}
+          {counts.error > 0 && <> · <strong>{counts.error} with errors</strong>, left out</>}
         </p>
+        {preview.summary.guest_actions && counts.update + counts.skip > 0 && (
+          <p className="text-sm text-stone-600">
+            Guests: {preview.summary.guest_actions.create} new, {preview.summary.guest_actions.update} changed, {preview.summary.guest_actions.skip} unchanged.
+          </p>
+        )}
         <div role="group" aria-label="Show" className="flex gap-2">
           {FILTERS.map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setPage(1); }} className={`${secondary} flex-1 !px-2 !py-2 text-sm ${filter === f ? "!border-rose-700 !text-rose-700" : ""}`}>
@@ -345,14 +435,16 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
           <li key={`${h.name}-${i}`} data-testid="planned" className={card}>
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-base font-semibold text-stone-900">{h.name || "(no Household name)"}</h3>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${h.action === "error" ? "bg-red-100 text-red-800" : "bg-emerald-100 text-emerald-800"}`}>{ACTION_LABELS[h.action]}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${h.action === "error" ? "bg-red-100 text-red-800" : h.action === "skip" ? "bg-stone-200 text-stone-700" : h.action === "update" ? "bg-sky-100 text-sky-800" : "bg-emerald-100 text-emerald-800"}`}>{ACTION_LABELS[h.action]}</span>
             </div>
             {h.errors.length > 0 && (
               <ul className="flex flex-col gap-1 text-sm text-red-800">
                 {h.errors.map((e, n) => <li key={n}>{describe(e)}</li>)}
               </ul>
             )}
-            {h.action !== "error" && (
+            {h.action === "update" && h.changes && <UpdateDiff changes={h.changes} />}
+            {h.action === "skip" && <p className="text-sm text-stone-600">Already in the app exactly like this: nothing to change.</p>}
+            {(h.action === "create" || h.action === "skip") && (
               <>
                 <p className="text-sm text-stone-600">{h.guests.length === 1 ? "1 Guest" : `${h.guests.length} Guests`}</p>
                 <ul className="flex flex-col gap-0.5 text-sm text-stone-600">
@@ -383,8 +475,73 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
       {problem && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{problem}</p>}
       <div className="sticky bottom-0 flex gap-3 bg-stone-50 py-3">
         <button type="button" disabled={busy} onClick={() => void finish("cancel")} className={`${secondary} flex-1`}>Cancel</button>
-        <button type="button" disabled={busy || counts.create === 0} onClick={() => void finish("apply")} className={`${primary} flex-1`}>Apply</button>
+        {stale ? (
+          <button type="button" disabled={busy} onClick={() => void again()} className={`${primary} flex-1`}>Preview again</button>
+        ) : (
+          <button type="button" disabled={busy || writes === 0} onClick={() => void finish("apply")} className={`${primary} flex-1`}>Apply</button>
+        )}
       </div>
     </>
+  );
+}
+
+function applied(body: { households_created: number; households_updated?: number; guests_created: number; guests_updated?: number }): string {
+  const parts = [`${body.households_created} Households and ${body.guests_created} Guests were added`];
+  if (body.households_updated) parts.push(`${body.households_updated} Households were updated`);
+  if (body.guests_updated) parts.push(`${body.guests_updated} Guests were changed`);
+  return `Done. ${parts.join(". ")}.`;
+}
+
+type Past = {
+  id: string; status: string; file_name: string | null; file_kind: string; uploaded_by: { id: string; name: string };
+  created_at: string; applied_at: string | null; summary: Summary & { applied?: Record<string, number> };
+};
+const STATUS_LABELS: Record<string, string> = { uploaded: "Not previewed", previewed: "Waiting", applied: "Applied", cancelled: "Cancelled", expired: "Expired" };
+
+function countsLine(b: Past): string {
+  const a = b.summary.applied;
+  if (b.status === "applied" && a) return `${a.households_created} created · ${a.households_updated} updated · ${a.guests_created + a.guests_updated} Guests written`;
+  const h = b.summary.households;
+  if (!h) return "No preview was made";
+  return `${h.create} to create · ${h.update} to update · ${h.skip} unchanged · ${h.error} with errors`;
+}
+
+function PastImports({ onBack, onRefused }: { onBack: () => void; onRefused: () => void }) {
+  const [list, setList] = useState<Past[] | null>(null);
+  const [problem, setProblem] = useState(false);
+  useEffect(() => {
+    let live = true;
+    apiFetch("/imports")
+      .then(async (response) => {
+        if (response.status === 403) return onRefused();
+        if (!response.ok) return live && setProblem(true);
+        const body = await response.json();
+        if (live) setList(body.imports);
+      })
+      .catch(() => live && setProblem(true));
+    return () => { live = false; };
+  }, [onRefused]);
+  return (
+    <section aria-label="Past imports" data-testid="past-imports" className={card}>
+      <h2 className="text-lg font-semibold text-stone-900">Past imports</h2>
+      {problem ? <p role="alert" className="text-sm text-red-800">The list couldn't be loaded. Try again in a moment.</p>
+        : !list ? <p className="text-sm text-stone-500">Loading…</p>
+        : list.length === 0 ? <p className="text-sm text-stone-600">Nothing has been imported yet.</p>
+        : (
+          <ul className="flex flex-col gap-3">
+            {list.map((b) => (
+              <li key={b.id} data-testid="past-import" className="flex flex-col gap-0.5 border-t border-stone-200 pt-3 first:border-t-0 first:pt-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="break-all text-base font-medium text-stone-900">{b.file_name ?? "(no file name)"}</span>
+                  <span className="shrink-0 rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-700">{STATUS_LABELS[b.status] ?? b.status}</span>
+                </div>
+                <span className="text-sm text-stone-600">{b.uploaded_by.name} · {new Date(b.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}</span>
+                <span className="text-sm text-stone-600">{countsLine(b)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      <button type="button" onClick={onBack} className={secondary}>Back</button>
+    </section>
   );
 }

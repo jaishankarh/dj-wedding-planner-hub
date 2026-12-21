@@ -456,6 +456,12 @@ class Households:
         )
 
     def update(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+        with self._engine.begin() as conn:
+            self.update_on(conn, actor_id, household_id, body)
+        return self.get(household_id)
+
+    def update_on(self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> None:
+        """`update` on the caller's connection and transaction (Bulk Import, Spec 2.3, writes through it)."""
         errors: dict[str, str] = {}
         values = _household_values(body, errors, partial=True)
         how = _how(body, errors)
@@ -463,37 +469,48 @@ class Households:
             errors["body"] = "nothing_to_change"
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            row = self._lock_household(conn, household_id)
-            current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
-            current["home_location"] = _stored_location(row)
-            changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
-            if changes:
-                new = {k: v[1] for k, v in changes.items()}
-                if "home_location" in new:
-                    new.update(_location_params(new.pop("home_location")))
-                sets = ", ".join(f"{k} = :{k}" for k in new)
-                conn.execute(
-                    sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"),
-                    {"id": household_id, "now": now, **new},
-                )
-                self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
-        return self.get(household_id)
+        row = self._lock_household(conn, household_id)
+        current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
+        current["home_location"] = _stored_location(row)
+        changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
+        if changes:
+            new = {k: v[1] for k, v in changes.items()}
+            if "home_location" in new:
+                new.update(_location_params(new.pop("home_location")))
+            sets = ", ".join(f"{k} = :{k}" for k in new)
+            conn.execute(
+                sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"),
+                {"id": household_id, "now": now, **new},
+            )
+            self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
 
     def add_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
+        with self._engine.begin() as conn:
+            self.add_guest_on(conn, actor_id, household_id, body, enter_rsvps)
+        return self.get(household_id)
+
+    def add_guest_on(self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> uuid.UUID:
+        """`add_guest` on the caller's connection and transaction; returns the new Guest's id."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
-        with self._engine.begin() as conn:
-            row = self._lock_household(conn, household_id)
-            guest = _guest_values(body, errors, "", row.default_side, False, self._today())
-            _check(errors)
-            _needs_enter_rsvps([guest], enter_rsvps)
-            self.add_guests(conn, household_id, actor_id, how, [guest], self._clock())
-        return self.get(household_id)
+        row = self._lock_household(conn, household_id)
+        guest = _guest_values(body, errors, "", row.default_side, False, self._today())
+        _check(errors)
+        _needs_enter_rsvps([guest], enter_rsvps)
+        return self.add_guests(conn, household_id, actor_id, how, [guest], self._clock())[0]
 
     def update_guest(
         self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict, enter_rsvps: bool = False
     ) -> dict:
+        with self._engine.begin() as conn:
+            self.update_guest_on(conn, actor_id, household_id, guest_id, body, enter_rsvps)
+        return self.get(household_id)
+
+    def update_guest_on(
+        self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict,
+        enter_rsvps: bool = False,
+    ) -> None:
+        """`update_guest` on the caller's connection and transaction."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         values = _guest_values(body, errors, "", None, True, self._today())
@@ -501,46 +518,44 @@ class Households:
             errors["body"] = "nothing_to_change"
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            self._lock_household(conn, household_id)
-            row = conn.execute(
+        self._lock_household(conn, household_id)
+        row = conn.execute(
+            sa.text(
+                f"SELECT {', '.join(GUEST_FIELDS)} FROM guests"
+                " WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"
+            ),
+            {"g": guest_id, "h": household_id},
+        ).one_or_none()
+        if row is None:
+            raise NotFound
+        changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
+        if changes and not enter_rsvps:
+            edges, reference = self._bands_and_reference(conn)
+            was = age_group(edges, row.birth_date, row.stated_age, reference)
+            if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
+                raise NeedsEnterRsvps
+        if any(k in AGE_FIELDS for k in changes):
+            edges, reference = self._bands_and_reference(conn)
+            now_group = age_group(
+                edges, values.get("birth_date", row.birth_date), values.get("stated_age", row.stated_age), reference
+            )
+            owns = conn.execute(
+                sa.text("SELECT 1 FROM household_contacts WHERE owner_guest_id = :g AND removed_at IS NULL LIMIT 1"),
+                {"g": guest_id},
+            ).first()
+            if now_group != "adult" and owns:
+                key = "birth_date" if values.get("birth_date") is not None else "stated_age"
+                raise Invalid({key: "minor_cannot_own_contact"})
+        if changes:
+            sets = ", ".join(f"{k} = :{k}" for k in changes)
+            conn.execute(
                 sa.text(
-                    f"SELECT {', '.join(GUEST_FIELDS)} FROM guests"
-                    " WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"
+                    f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
+                    " details_entered_at = :now, updated_at = :now WHERE id = :id"
                 ),
-                {"g": guest_id, "h": household_id},
-            ).one_or_none()
-            if row is None:
-                raise NotFound
-            changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
-            if changes and not enter_rsvps:
-                edges, reference = self._bands_and_reference(conn)
-                was = age_group(edges, row.birth_date, row.stated_age, reference)
-                if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
-                    raise NeedsEnterRsvps
-            if any(k in AGE_FIELDS for k in changes):
-                edges, reference = self._bands_and_reference(conn)
-                now_group = age_group(
-                    edges, values.get("birth_date", row.birth_date), values.get("stated_age", row.stated_age), reference
-                )
-                owns = conn.execute(
-                    sa.text("SELECT 1 FROM household_contacts WHERE owner_guest_id = :g AND removed_at IS NULL LIMIT 1"),
-                    {"g": guest_id},
-                ).first()
-                if now_group != "adult" and owns:
-                    key = "birth_date" if values.get("birth_date") is not None else "stated_age"
-                    raise Invalid({key: "minor_cannot_own_contact"})
-            if changes:
-                sets = ", ".join(f"{k} = :{k}" for k in changes)
-                conn.execute(
-                    sa.text(
-                        f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
-                        " details_entered_at = :now, updated_at = :now WHERE id = :id"
-                    ),
-                    {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
-                )
-                self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
-        return self.get(household_id)
+                {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
+            )
+            self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
@@ -602,6 +617,14 @@ class Households:
         """Link a phone, email or postal address. A phone or email another Household already has is
         the same Contact (its apps gain any ticked here); `Conflict("already_linked")` if this
         Household has it. Returns the Household with `contact` (the linked one, with `shared_with`)."""
+        with self._engine.begin() as conn:
+            contact_id = self.add_contact_on(conn, actor_id, household_id, body)
+        household = self.get(household_id)
+        household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
+        return household
+
+    def add_contact_on(self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> uuid.UUID:
+        """`add_contact` on the caller's connection and transaction; returns the linked Contact's id."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         kind = body.get("kind")
@@ -613,14 +636,11 @@ class Households:
         owner = _owner(body, errors)
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            self._lock_household(conn, household_id)
-            self._check_owner(conn, household_id, owner)
-            contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
-            self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
-        household = self.get(household_id)
-        household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
-        return household
+        self._lock_household(conn, household_id)
+        self._check_owner(conn, household_id, owner)
+        contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
+        self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
+        return contact_id
 
     def update_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
         """Correct the value (relinks in this Household only), change a phone's apps, or the owner."""
