@@ -34,6 +34,16 @@ export function timeText(hhmm: string): string {
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
 
+/** C, the first Ceremony, as staff screens show it: its day, or Date to be announced while no Ceremony has a date. */
+export function firstCeremonyText(p: Pick<Programme, "first_ceremony_date">): string {
+  return p.first_ceremony_date ? dayText(p.first_ceremony_date) : TBA_DATE;
+}
+
+/** How many Ceremonies are still Date to be announced. */
+export function undatedText(count: number): string {
+  return count === 0 ? "Every Ceremony has a date." : count === 1 ? "1 Ceremony still has no date." : `${count} Ceremonies still have no date.`;
+}
+
 export function whenText(c: { date: string | null; start_time: string | null }): string {
   if (!c.date) return TBA_DATE;
   return c.start_time ? `${dayText(c.date)} · ${timeText(c.start_time)}` : dayText(c.date);
