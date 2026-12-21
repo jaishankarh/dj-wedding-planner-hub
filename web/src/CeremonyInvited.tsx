@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { dayText, TBA_DATE } from "./ceremonyText";
 import { problemOf, SIDE_LABELS } from "./householdLabels";
@@ -41,18 +41,31 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
   const [busy, setBusy] = useState(false);
   const [turningOn, setTurningOn] = useState(false);
 
-  const load = useCallback(async (offset = 0) => {
-    const response = await apiFetch(`/ceremonies/${ceremonyId}/invited?limit=${PAGE}&offset=${offset}`);
-    if (response.status === 403) return setState("refused");
-    if (!response.ok) return setState("missing");
-    const body: Invited = await response.json();
-    setData((before) => (offset === 0 || !before ? body : { ...body, households: [...before.households, ...body.households] }));
-    setState("ready");
-  }, [ceremonyId]);
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
-    load().catch(() => undefined);
-  }, [load]);
+    let live = true;
+    (async () => {
+      const response = await apiFetch(`/ceremonies/${ceremonyId}/invited?limit=${PAGE}&offset=0`);
+      if (!live) return;
+      if (response.status === 403) return setState("refused");
+      if (!response.ok) return setState("missing");
+      setData(await response.json());
+      setState("ready");
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ceremonyId, reloads]);
+
+  const reload = () => setReloads((n) => n + 1);
+
+  async function more(offset: number) {
+    const response = await apiFetch(`/ceremonies/${ceremonyId}/invited?limit=${PAGE}&offset=${offset}`);
+    if (!response.ok) return;
+    const body: Invited = await response.json();
+    setData((before) => (before ? { ...body, households: [...before.households, ...body.households] } : body));
+  }
 
   async function ask() {
     setBusy(true);
@@ -80,7 +93,7 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
       setPreview(body.preview);
     }
     setMessage({ kind: "status", text: on ? "Default Invitation is on: every Household accepted from now on is invited." : "Default Invitation is off. Nobody was uninvited." });
-    await load();
+    reload();
   }
 
   async function go() {
@@ -92,7 +105,7 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
       const done = await response.json();
       setPreview(null);
       setMessage({ kind: "status", text: `${done.action === "invite" ? "Invited" : "Uninvited"} ${plural(done.applied, "Household")}.` });
-      await load();
+      reload();
     } else if (response.status === 409) {
       setPreview(null);
       setMessage({ kind: "alert", text: "Something changed since the preview, so nothing was done. Preview again." });
@@ -203,7 +216,7 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
               </ul>
             )}
             {data.households.length < data.total && (
-              <button type="button" onClick={() => load(data.households.length)} className={secondary}>Show more</button>
+              <button type="button" onClick={() => more(data.households.length)} className={secondary}>Show more</button>
             )}
           </section>
         </>
