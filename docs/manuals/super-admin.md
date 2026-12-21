@@ -587,8 +587,8 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 
 - *"You didn't give Google permission"*: you tapped Cancel on Google's page; nothing changed. Connect again.
 - *"That connection attempt expired or wasn't started here"*: start **Connect Gmail** again (each attempt works once, for ten minutes).
-- *"Gmail can't be connected here yet"*: the builder still has to set up the Google sign-in for this stack ([getting started](../developer/getting-started.md#gmail-oauth-client)).
-- *"Google refused the grant"* on the Gmail account: Google no longer lets the app send. Waiting emails are kept; sign-in codes go from the Wedding domain meanwhile. Type the address and tap **Reconnect Gmail**; if it keeps happening, see "Gmail grant refused" in the [Runbook](../RUNBOOK.md#gmail-grant-refused).
+- *"Gmail can't be connected here yet"*: the builder still has to set up the Google sign-in for this stack (developer getting-started, "Gmail OAuth client").
+- *"Google refused the grant"* on the Gmail account: Google no longer lets the app send. Waiting emails are kept; sign-in codes go from the Wedding domain meanwhile. Type the address and tap **Reconnect Gmail**; if it keeps happening, see the RUNBOOK ("Gmail grant refused").
 
 ### The daily budget and the email queue
 
