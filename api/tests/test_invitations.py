@@ -1,0 +1,171 @@
+"""Household Invitations (Spec 3.3, #169): an Admin invites a whole accepted Household to a
+Ceremony and ends it again, each change one Household history entry. Through the HTTP API against
+a real PostgreSQL with the seed wedding; state is set up through the endpoints or the seed."""
+
+import logging
+
+import pytest
+
+from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401 (fixtures)
+from wedding_api.seed_ceremonies import ceremony_id
+from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, staff_id
+
+CAST = build_cast("standard")
+KNOWN = CAST.households[0]
+HALDI = str(ceremony_id("haldi"))  # Date to be announced, nobody invited in the seed
+RECEPTION = str(ceremony_id("reception"))  # every seed Household is invited
+MUHURTHAM = str(ceremony_id("muhurtham"))
+FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
+NOT_FOUND = {"error": "not_found"}
+
+
+@pytest.fixture
+def admin(client):
+    sign_in_as(client, "admin-1")
+    return client
+
+
+def invitations(person, household_id=KNOWN.id):
+    response = person.get(f"/api/households/{household_id}/invitations")
+    assert response.status_code == 200, response.text
+    return {c["ceremony"]["id"]: c for c in response.json()["ceremonies"]}
+
+
+def history(person, household_id=KNOWN.id):
+    return person.get(f"/api/households/{household_id}/history").json()["entries"]
+
+
+def test_the_household_shows_every_ceremony_with_whether_it_is_invited_and_who_in_it_is(admin):
+    shown = invitations(admin)
+
+    assert set(shown) == {str(ceremony_id(k)) for k in ("haldi", "mehendi", "muhurtham", "reception", "beach-party")}
+    assert shown[RECEPTION]["invited"] is True
+    assert shown[RECEPTION]["invitation"]["how"] == "app"
+    assert {g["id"] for g in shown[RECEPTION]["guests"] if g["invited"]} == {str(g.id) for g in KNOWN.guests}
+    assert all(g["source"] == "household" for g in shown[RECEPTION]["guests"])
+    assert shown[HALDI]["invited"] is False and shown[HALDI]["invitation"] is None
+    assert not any(g["invited"] for g in shown[HALDI]["guests"])
+    assert shown[HALDI]["ceremony"]["date"] is None  # Date to be announced is listed too
+
+
+def test_an_admin_invites_a_household_to_a_date_to_be_announced_ceremony_and_it_is_one_history_entry(admin):
+    before = len(history(admin))
+
+    response = admin.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": HALDI, "how": "phone"})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["already_invited"] is False
+    assert invitations(admin)[HALDI]["invited"] is True
+    entries = history(admin)
+    assert len(entries) == before + 1
+    entry = entries[0]
+    assert entry["action"] == "invitation_added" and entry["how"] == "phone"
+    assert entry["actor"]["id"] == str(staff_id("admin-1"))
+    assert entry["changes"]["ceremony_id"]["new"] == HALDI
+    assert entry["changes"]["ceremony"]["new"] == "Haldi"
+
+
+def test_inviting_twice_says_already_invited_and_writes_nothing(admin):
+    before = len(history(admin))
+
+    response = admin.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": RECEPTION})
+
+    assert response.status_code == 200
+    assert response.json()["already_invited"] is True
+    assert len(history(admin)) == before
+
+
+def test_ending_an_invitation_keeps_the_record_and_inviting_again_starts_a_new_one(admin):
+    ended = admin.post(f"/api/households/{KNOWN.id}/invitations/{RECEPTION}/end", json={})
+
+    assert ended.status_code == 200, ended.text
+    assert invitations(admin)[RECEPTION]["invited"] is False
+    assert history(admin)[0]["action"] == "invitation_ended"
+    assert history(admin)[0]["changes"]["ceremony_id"]["old"] == RECEPTION
+
+    again = admin.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": RECEPTION})
+    assert again.status_code == 201
+    assert invitations(admin)[RECEPTION]["invited"] is True
+
+
+def test_ending_an_invitation_that_is_not_live_is_refused_and_writes_nothing(admin):
+    before = len(history(admin))
+
+    response = admin.post(f"/api/households/{KNOWN.id}/invitations/{HALDI}/end", json={})
+
+    assert (response.status_code, response.json()) == (409, {"error": "not_invited"})
+    assert len(history(admin)) == before
+
+
+@pytest.mark.parametrize("ceremony", ["7b0f3a8e-1111-4c4c-9a9a-000000000000", "not-a-uuid"])
+def test_an_unknown_ceremony_is_not_found(admin, ceremony):
+    invite = admin.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": ceremony})
+    end = admin.post(f"/api/households/{KNOWN.id}/invitations/{ceremony}/end", json={})
+
+    assert (invite.status_code, invite.json()) == (404, NOT_FOUND)
+    assert (end.status_code, end.json()) == (404, NOT_FOUND)
+
+
+def test_a_bad_body_is_refused_per_field(admin):
+    response = admin.post(f"/api/households/{KNOWN.id}/invitations", json={"how": "by_pigeon"})
+
+    assert response.status_code == 422
+    assert response.json()["fields"] == {"ceremony_id": "required", "how": "invalid_how"}
+
+
+def test_a_removed_household_is_not_invitable(admin):
+    made = admin.post("/api/households", json={"name": "Brief family", "default_side": "bride", "guests": [{"name": "Brief One"}]}).json()
+    assert admin.post(f"/api/households/{made['id']}/remove", json={}).status_code == 200
+
+    response = admin.post(f"/api/households/{made['id']}/invitations", json={"ceremony_id": HALDI})
+
+    assert (response.status_code, response.json()) == (404, NOT_FOUND)
+
+
+def test_a_proposed_household_is_outside_reach_so_not_found(make_client):
+    inviter = make_client()
+    sign_in_as(inviter, "inviter-1")
+    proposed = inviter.post("/api/proposals", json={
+        "name": "Hopeful family", "default_side": "groom", "preferred_channel": "whatsapp",
+        "contacts": [{"kind": "phone", "value": "98450 55555"}], "guests": [{"name": "Hope One"}],
+    })
+    assert proposed.status_code == 201, proposed.text
+    boss = make_client()
+    sign_in_as(boss, "super-admin")
+
+    response = boss.post(f"/api/households/{proposed.json()['id']}/invitations", json={"ceremony_id": HALDI})
+
+    assert (response.status_code, response.json()) == (404, NOT_FOUND)
+
+
+def test_an_inviter_without_manage_invitations_gets_the_fixed_forbidden(make_client):
+    inviter = make_client()
+    sign_in_as(inviter, "inviter-1")
+
+    response = inviter.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": HALDI})
+
+    assert (response.status_code, response.json()) == (403, FORBIDDEN)
+
+
+def test_a_guest_added_later_is_invited_at_once(admin):
+    added = admin.post(f"/api/households/{KNOWN.id}/guests", json={"name": "New Baby Testwani"})
+    assert added.status_code == 201
+    new_id = next(g["id"] for g in added.json()["guests"] if g["name"] == "New Baby Testwani")
+
+    guest = next(g for g in invitations(admin)[RECEPTION]["guests"] if g["id"] == new_id)
+
+    assert guest == {"id": new_id, "name": "New Baby Testwani", "invited": True, "source": "household"}
+
+
+def test_no_guest_name_phone_or_email_reaches_a_log_line(admin, caplog):
+    caplog.set_level(logging.DEBUG)
+    admin.get(f"/api/households/{KNOWN.id}/invitations")
+    admin.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": HALDI})
+    admin.post(f"/api/households/{KNOWN.id}/invitations", json={"ceremony_id": HALDI})
+    admin.post(f"/api/households/{KNOWN.id}/invitations/{HALDI}/end", json={})
+    admin.post(f"/api/households/{KNOWN.id}/invitations/{HALDI}/end", json={})
+
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "invitation" in text  # the probe is live
+    for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["phone"], KNOWN_SEED_GUEST["email"], "Haldi"):
+        assert secret not in text

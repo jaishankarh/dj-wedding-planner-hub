@@ -391,3 +391,18 @@ def test_0019_adds_the_contact_correction_record_as_an_expand_with_no_downgrade(
             "INSERT INTO contact_corrections (id, household_id, contact_id, kind, action, actor_id)"
             " VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'phone', 'fixed', gen_random_uuid())",
         )
+
+
+def test_0020_adds_household_invitations_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM household_invitations") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0020")
+    assert revision.down_revision == "0019" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # an Invitation needs a real Household and Ceremony
+        query(
+            empty_db,
+            "INSERT INTO household_invitations (id, household_id, ceremony_id) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid())",
+        )

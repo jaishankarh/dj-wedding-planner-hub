@@ -1,0 +1,99 @@
+import { useEffect, useState } from "react";
+import { apiFetch } from "./api";
+import { dayText, TBA_DATE } from "./ceremonyText";
+import { problemOf } from "./householdLabels";
+import { primary, secondary } from "./ui";
+
+// The Invitations section on the Admin's Household screen (Spec 3.3, #169): every Ceremony with
+// whether this Household is invited, one tap to invite it, a confirmation before ending. Who in the
+// Household is invited comes from the API's Invitation resolver, never worked out here. Staff
+// screen, English only.
+
+type Guest = { id: string; name: string; invited: boolean; source: "household" | null };
+type Row = {
+  ceremony: { id: string; name: string; date: string | null };
+  invited: boolean;
+  invitation: { how: string; at: string; by: { id: string; name: string } | null } | null;
+  guests: Guest[];
+};
+
+function guestsText(row: Row): string {
+  const invited = row.guests.filter((g) => g.invited).length;
+  if (row.guests.length === 0) return "No Guests listed yet";
+  if (invited === row.guests.length) return invited === 1 ? "The 1 Guest" : `All ${invited} Guests`;
+  return `${invited} of ${row.guests.length} Guests`;
+}
+
+export function HouseholdInvitations({ householdId }: { householdId: string }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [ending, setEnding] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const response = await apiFetch(`/households/${householdId}/invitations`);
+      if (live && response.ok) setRows((await response.json()).ceremonies);
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [householdId]);
+
+  async function change(path: string, body: unknown) {
+    setBusy(true);
+    setProblem("");
+    const response = await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+    setBusy(false);
+    if (response.ok) {
+      setRows((await response.json()).ceremonies);
+      setEnding(null);
+    } else setProblem(await problemOf(response));
+  }
+
+  if (rows === null) return null;
+  return (
+    <section aria-labelledby="invitations-heading" className="flex flex-col gap-3">
+      <h2 id="invitations-heading" className="text-lg font-semibold text-stone-900">
+        Invitations <span className="text-sm font-normal text-stone-500">{rows.filter((r) => r.invited).length} of {rows.length}</span>
+      </h2>
+      {rows.length === 0 ? (
+        <p className="text-base text-stone-600">No Ceremonies yet. Add them in Setup.</p>
+      ) : (
+        <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
+          {rows.map((row) => (
+            <li key={row.ceremony.id} data-testid={`invitation-${row.ceremony.id}`} className="flex flex-col gap-2 px-4 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="break-words text-base font-medium text-stone-900">{row.ceremony.name}</p>
+                  <p className="text-sm text-stone-500">{row.ceremony.date ? dayText(row.ceremony.date) : TBA_DATE}</p>
+                </div>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-sm font-medium ${row.invited ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>
+                  {row.invited ? "Invited" : "Not invited"}
+                </span>
+              </div>
+              {row.invited && <p className="text-sm text-stone-700">{guestsText(row)}{row.invitation?.by ? ` · by ${row.invitation.by.name}` : ""}</p>}
+              {ending === row.ceremony.id ? (
+                <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
+                  <p className="text-sm text-stone-800">End this Household's Invitation to {row.ceremony.name}? It may already have been sent to them. The change is kept in the history.</p>
+                  <button type="button" disabled={busy} onClick={() => change(`/households/${householdId}/invitations/${row.ceremony.id}/end`, { how: "app" })} className={primary}>Yes, end it</button>
+                  <button type="button" onClick={() => setEnding(null)} className={secondary}>Keep the Invitation</button>
+                </div>
+              ) : row.invited ? (
+                <button type="button" aria-label={`End the Invitation to ${row.ceremony.name}`} onClick={() => setEnding(row.ceremony.id)} className="self-start text-sm font-medium text-rose-700">
+                  End Invitation
+                </button>
+              ) : (
+                <button type="button" aria-label={`Invite to ${row.ceremony.name}`} disabled={busy} onClick={() => change(`/households/${householdId}/invitations`, { ceremony_id: row.ceremony.id, how: "app" })} className={`${secondary} self-start py-2`}>
+                  Invite
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
+    </section>
+  );
+}

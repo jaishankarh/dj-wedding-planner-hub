@@ -98,7 +98,10 @@ register(
     "manage_households", "Households", "Create and edit Households and Guests (those within your reach).",
     default_roles=("admin",), household_scoped=True,
 )
-register("manage_invitations", "Invitations", "Prepare and send Invitations.", default_roles=("admin",))
+register(
+    "manage_invitations", "Invitations", "Invite Households and Guests to Ceremonies and send Invitations (those within your reach).",
+    default_roles=("admin",), household_scoped=True,
+)
 register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
 register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
 register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter", "admin"))

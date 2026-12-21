@@ -79,6 +79,11 @@ export const routes: Record<string, Route> = {
   "household-full": {
     path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
   },
+  // Spec 3.3 (#169): the Invitations section on the Household screen, and ending one (the Known Seed Guest's is invited to the Reception).
+  "household-invitations": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "household-invitation-end": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["End the Invitation to Reception"],
+  },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

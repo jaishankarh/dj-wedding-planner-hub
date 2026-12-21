@@ -47,6 +47,8 @@ export const ACTION_LABELS: Record<string, string> = {
   contact_corrected: "Contact corrected",
   contact_changed: "Contact changed",
   contact_removed: "Contact removed",
+  invitation_added: "Invited to a Ceremony",
+  invitation_ended: "Invitation ended",
 };
 
 /** Google Maps at a pin, opened from a Household's Home location. No Google call is made by the app. */
@@ -102,6 +104,7 @@ const CONFLICTS: Record<string, string> = {
   already_linked: "This Household already has that Contact.",
   already_removed: "This Household was already removed.",
   not_proposed: "This proposal has already been decided or withdrawn.",
+  not_invited: "This Household isn't invited to that Ceremony any more.",
 };
 
 /** The Size Cap refusal (409 household_full) with the real numbers: at the cap, over it after the cap was lowered, or a new Household with too many. */

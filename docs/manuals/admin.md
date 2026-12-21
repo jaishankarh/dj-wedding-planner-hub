@@ -311,6 +311,30 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If it goes wrong:** *"No Inviter has corrected a Contact of this Household"* just means nothing has been changed through a Circle. A Household you can't open is outside your reach. The record is only ever shown here, never in logs.
 
+## Invitations: who is asked to which Ceremony
+
+**What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.
+
+**Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin), for a Household in your reach. Only accepted Households can be invited.
+
+### Inviting a Household to a Ceremony
+
+1. Open the Household. The **Invitations** section lists every Ceremony, including ones still *Date to be announced*, each marked **Invited** or **Not invited**.
+2. Tap **Invite** under a Ceremony. It now says **Invited** and how many of the Household's Guests that covers ("All 4 Guests"), and who invited them.
+3. Tapping **Invite** on one already invited changes nothing.
+
+### Ending an Invitation
+
+1. Under an invited Ceremony, tap **End Invitation**.
+2. The app asks you to confirm and reminds you the Invitation **may already have been sent** to the family. Tap **Yes, end it**, or **Keep the Invitation**.
+3. The Household is no longer invited. You can invite it again later; both changes stay in the history.
+
+### People added later
+
+A Guest added to an invited Household, by you or (later) by the family through its link, is invited to that Household's Ceremonies straight away. There is nothing to remember. A removed Guest or Household is never counted as invited.
+
+**If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

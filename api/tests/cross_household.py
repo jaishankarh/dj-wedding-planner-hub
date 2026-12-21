@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from wedding_api.magic_links import NOT_FOUND_BODY
 from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_routes
 from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
+from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_data import SeedContact, SeedGuest, SeedHousehold
 
 
@@ -85,6 +86,10 @@ def _hg(t: Target) -> dict:
     return {"household_id": t.household.id, "guest_id": t.guest.id}
 
 
+def _hcer(t: Target, ceremony: str) -> dict:
+    return {"household_id": t.household.id, "ceremony_id": str(ceremony_id(ceremony))}
+
+
 def _hc(t: Target) -> dict:
     return {"household_id": t.household.id, "contact_id": t.contact.id}
 
@@ -130,6 +135,16 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
         Entry("PATCH", "/api/circle/{household_id}/contacts/{contact_id}", lambda t: Probe(_hc(t), {"apps": ["signal"]}), ids_refusal=OUTSIDE_REACH),
         Entry("POST", "/api/circle/{household_id}/contacts/{contact_id}/remove", lambda t: Probe(_hc(t), {}), ids_refusal=OUTSIDE_REACH),
         Entry("GET", "/api/households/{household_id}/contact-corrections", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        # Invitations (Spec 3.3): Manage Invitations. Every seed Household is invited to the Reception, none to the Haldi.
+        Entry("GET", "/api/households/{household_id}/invitations", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "POST", "/api/households/{household_id}/invitations",
+            lambda t: Probe(_h(t), {"ceremony_id": str(ceremony_id("haldi"))}), ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "POST", "/api/households/{household_id}/invitations/{ceremony_id}/end",
+            lambda t: Probe(_hcer(t, "reception"), {}), ids_refusal=OUTSIDE_REACH,
+        ),
     ]
 }
 

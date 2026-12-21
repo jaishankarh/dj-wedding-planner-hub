@@ -173,3 +173,23 @@ test("an Admin pins a Household's Home location from a Maps link and adds a post
   await expect(page.getByTestId("history-entry").first()).toContainText("Home location: 51.5072, -0.1276 → —");
   await expect(page.getByTestId("history-entry").nth(1)).toContainText("Country: United Kingdom");
 });
+
+test("an Admin invites a Household to a Date to be announced Ceremony and ends it after confirming", async ({ page }) => {
+  await signIn(page, "/households");
+  const made = await page.request.post("/api/households", {
+    data: { name: `Invite family ${Date.now()}`, default_side: "bride", guests: [{ name: "Asha Invite" }, { name: "Ravi Invite" }] },
+  });
+  expect(made.status()).toBe(201);
+  await page.goto(`/households/${(await made.json()).id}`);
+
+  const haldi = page.getByTestId(/^invitation-/).filter({ hasText: "Haldi" });
+  await expect(haldi).toContainText("Date to be announced");
+  await expect(haldi).toContainText("Not invited");
+  await page.getByRole("button", { name: "Invite to Haldi" }).click();
+  await expect(haldi).toContainText("All 2 Guests");
+
+  await page.getByRole("button", { name: "End the Invitation to Haldi" }).click();
+  await expect(page.getByText(/may already have been sent/)).toBeVisible();
+  await page.getByRole("button", { name: "Yes, end it" }).click();
+  await expect(haldi).toContainText("Not invited");
+});
