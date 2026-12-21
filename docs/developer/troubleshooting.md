@@ -275,3 +275,11 @@ Other failures:
 **Fixed (2026-12-20):** tests wait for the request (`await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`) and for a changed field to show its new value before saving, and `web/src/test-setup.ts` raises the async wait to 5 s. Write new tests the same way: never read `calls` straight after a click.
 
 **Fixed again (#141):** `Settings.test.tsx`, `IdProofs.test.tsx`, `Overrides.test.tsx`, `RsvpAccess.test.tsx` and `GuestAges.test.tsx` still did `calls.find(…)` straight after a click ("reads the sent request before the handler ran"); each now wraps it in `await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`.
+
+## The dev stack won't start after merging main: `column … already exists`, or `skipped-unknown-revision`
+
+**Symptom:** `scripts/dev/run.sh` (and so the Playwright run in `scripts/dev/test-all.sh`) exits with `DuplicateColumn: column "…" of relation "…" already exists`, or `session-start.sh` prints `"result": "skipped-unknown-revision"`.
+
+**Why:** a branch's migrations were **re-parented** onto main's newer head (renumbered, as AGENTS.md asks before the final push), but the session's dev database `wedding_dev` had already run them under their old numbers. Its recorded revision now names a different migration, so the next one re-adds a column it already has. Only local dev databases see this: the API tests make a fresh database per test, CI and staging start from a fresh or reset database, and production only ever runs migrations from `main`.
+
+**Fix:** recreate the dev database (seed data only): `source scripts/dev/common.sh && dropdb -h 127.0.0.1 -p "$WEDDING_PG_PORT" -U postgres --force wedding_dev && scripts/dev/session-start.sh`. Seen with Spec 2.3's imports migrations (re-parented twice, now `0022`–`0025`).
