@@ -26,28 +26,12 @@ from fastapi.responses import JSONResponse
 from . import logs, places
 from .providers import PLACE_SESSION, PlaceNotFound, PlaceSearchUnavailable, ProviderError
 from .route_policy import parse_uuid, require, require_any
+from .setup_routes import CITY_MAX, FLAGS, SETUP_PERMISSIONS, bad_flag, read_json, refusal
 
 logs.register_field("code", "enum")
 logs.register_field("place", "id")
 
 QUERY_MAX = 100
-CITY_MAX = 100
-
-
-def _refusal(error: places.PlaceError) -> JSONResponse:
-    body: dict = {"error": error.code}
-    if error.fields:
-        body["fields"] = error.fields
-    body.update(error.details)
-    return JSONResponse(body, status_code=error.status)
-
-
-async def _json(request: Request):
-    try:
-        return await request.json()
-    except ValueError:
-        return None
-
 
 def _session_ok(value) -> bool:
     return isinstance(value, str) and PLACE_SESSION.fullmatch(value) is not None
@@ -60,7 +44,7 @@ def _unavailable(error: PlaceSearchUnavailable) -> JSONResponse:
 
 def places_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
-    staff = ("manage_setup", "manage_bookings")
+    staff = SETUP_PERMISSIONS
 
     def details_of(request: Request, body: dict):
         """The provider's details for a `{place_ref, session}` body, or a JSONResponse refusal."""
@@ -91,7 +75,7 @@ def places_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter
 
     @router.post("/api/places")
     async def create(request: Request, actor=require_any(*staff)):
-        body = await _json(request)
+        body = await read_json(request)
         if not isinstance(body, dict):
             return JSONResponse({"error": "invalid_request"}, status_code=422)
         try:
@@ -106,17 +90,16 @@ def places_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter
                     place, created = places.create_typed(conn, body, actor), True
         except places.PlaceError as error:
             logs.event("place refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("place added" if created else "place reused", place=place["id"], by=actor.id)
         return JSONResponse(place, status_code=201 if created else 200)
 
     @router.get("/api/places")
     def listing(city: str | None = None, unpinned: str | None = None, actor=require_any(*staff)):
-        flags = {"true": True, "false": False, None: None}
-        if unpinned not in flags:
-            return JSONResponse({"error": "invalid_request", "fields": {"unpinned": "invalid_unpinned"}}, status_code=422)
+        if bad := bad_flag("unpinned", unpinned):
+            return bad
         with engine.connect() as conn:
-            return {"places": places.list_places(conn, city, flags[unpinned])}
+            return {"places": places.list_places(conn, city, FLAGS[unpinned])}
 
     @router.get("/api/places/{place_id}")
     def one(place_id: str, actor=require_any(*staff)):
@@ -126,20 +109,20 @@ def places_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter
 
     @router.patch("/api/places/{place_id}")
     async def change(place_id: str, request: Request, actor=require_any(*staff)):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 place, changed = places.edit(conn, parse_uuid(place_id), body)
         except places.PlaceError as error:
             logs.event("place refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         if changed:
             logs.event("place edited", place=place["id"], count=len(changed), by=actor.id)
         return place
 
     @router.post("/api/places/{place_id}/pin")
     async def set_pin(place_id: str, request: Request, actor=require_any(*staff)):
-        body = await _json(request)
+        body = await read_json(request)
         if not isinstance(body, dict) or (("pin" in body) == ("place_ref" in body)):
             return JSONResponse({"error": "invalid_request"}, status_code=422)
         details = None
@@ -152,13 +135,13 @@ def places_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter
                 place = places.pin(conn, parse_uuid(place_id), body.get("pin"), details)
         except places.PlaceError as error:
             logs.event("place refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("place pinned", place=place["id"], result=place["pin_source"], by=actor.id)
         return place
 
     @router.post("/api/places/{place_id}/merge")
     async def merge(place_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         into = parse_uuid(body.get("into")) if isinstance(body, dict) else None
         if not isinstance(body, dict) or set(body) != {"into"}:
             return JSONResponse({"error": "invalid_request"}, status_code=422)
@@ -167,7 +150,7 @@ def places_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter
                 place = places.merge(conn, parse_uuid(place_id), into, actor)
         except places.PlaceError as error:
             logs.event("place refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("places merged", place=place["id"], by=actor.id)
         return place
 

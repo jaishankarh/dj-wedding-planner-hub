@@ -450,7 +450,7 @@ def test_schedule_change_logs_carry_ids_and_codes_never_reasons_or_venues(admin,
 from wedding_api import places  # noqa: E402
 from wedding_api.seed_places import place_id  # noqa: E402
 
-HALL = str(place_id("testwani-family-home"))  # a shared, pinned seed Place
+HALL = str(place_id("puducherry-ocean-hall"))  # a shared, pinned seed Place of kind venue
 
 
 def make_place(db, **fields):
@@ -509,6 +509,26 @@ def test_an_unknown_merged_or_household_place_is_422_with_a_code(admin, dev_db):
     refused = propose(admin, venue_place_id=private)
     assert refused.status_code == 422 and refused.json() == {"error": "venue_place_not_shared"}
     assert query(dev_db, "SELECT count(*) FROM schedule_changes WHERE ceremony_id = '%s' AND status = 'proposed'" % BEACH) == [(0,)]
+
+
+def test_a_venue_place_must_be_of_kind_venue_or_hotel(admin, boss, dev_db):
+    hotel = make_place(dev_db, kind="hotel")
+    confirm(boss, propose(admin, venue_place_id=hotel).json()["id"])
+    assert detail(boss)["venue_place"]["id"] == hotel
+    for kind in ("station", "home", "other"):
+        wrong = make_place(dev_db, kind=kind)
+        refused = propose(admin, venue_place_id=wrong)
+        assert refused.status_code == 422 and refused.json() == {"error": "venue_place_wrong_kind"}
+
+
+def test_a_place_retyped_after_proposing_is_refused_at_confirmation(admin, boss, dev_db):
+    spare = make_place(dev_db)
+    change = propose(admin, venue_place_id=spare).json()
+    query(dev_db, f"UPDATE places SET kind = 'other' WHERE id = '{spare}'")
+
+    refused = boss.post(f"/api/schedule-changes/{change['id']}/confirm", json={"reach_seen": 0})
+
+    assert refused.status_code == 422 and refused.json() == {"error": "venue_place_wrong_kind"}
 
 
 def test_proposing_a_venue_place_still_needs_the_permission_and_confirming_stays_the_super_admins(make_client, admin):

@@ -25,38 +25,19 @@ from fastapi.responses import JSONResponse
 
 from . import hotels, logs
 from .route_policy import parse_uuid, require, require_any
+from .setup_routes import CITY_MAX, SETUP_PERMISSIONS, may_view_costs, read_json, refusal
 
 logs.register_field("hotel", "id")
 logs.register_field("room_type", "id")
 
-CITY_MAX = 100
-
-
-def _refusal(error: hotels.HotelError) -> JSONResponse:
-    body: dict = {"error": error.code}
-    if error.fields:
-        body["fields"] = error.fields
-    body.update(error.details)
-    return JSONResponse(body, status_code=error.status)
-
-
-async def _json(request: Request):
-    try:
-        return await request.json()
-    except ValueError:
-        return None
-
 
 def hotels_router(engine: sa.Engine) -> APIRouter:
     router = APIRouter()
-    reads = ("manage_setup", "manage_bookings")
-
-    def costs(request: Request, actor) -> bool:
-        return request.app.state.access.may(actor, "view_costs")
+    reads = SETUP_PERMISSIONS
 
     def refused(error: hotels.HotelError, actor) -> JSONResponse:
         logs.event("hotel refused", code=error.code, by=actor.id)
-        return _refusal(error)
+        return refusal(error)
 
     @router.get("/api/hotels")
     def listing(city: str | None = None, actor=require_any(*reads)):
@@ -67,7 +48,7 @@ def hotels_router(engine: sa.Engine) -> APIRouter:
 
     @router.post("/api/hotels")
     async def create(request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 hotel = hotels.create_hotel(conn, body, actor)
@@ -79,12 +60,12 @@ def hotels_router(engine: sa.Engine) -> APIRouter:
     @router.get("/api/hotels/{hotel_id}")
     def one(hotel_id: str, request: Request, actor=require_any(*reads)):
         with engine.connect() as conn:
-            hotel = hotels.get_hotel(conn, parse_uuid(hotel_id), costs(request, actor))
+            hotel = hotels.get_hotel(conn, parse_uuid(hotel_id), may_view_costs(request, actor))
         return hotel if hotel else JSONResponse({"error": "not_found"}, status_code=404)
 
     @router.patch("/api/hotels/{hotel_id}")
     async def change(hotel_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 hotel, changed = hotels.edit_hotel(conn, parse_uuid(hotel_id), body)
@@ -98,25 +79,25 @@ def hotels_router(engine: sa.Engine) -> APIRouter:
         with engine.connect() as conn:
             if hotels.get_hotel(conn, parse_uuid(hotel_id)) is None:
                 return JSONResponse({"error": "not_found"}, status_code=404)
-            return {"room_types": hotels.list_room_types(conn, parse_uuid(hotel_id), costs(request, actor))}
+            return {"room_types": hotels.list_room_types(conn, parse_uuid(hotel_id), may_view_costs(request, actor))}
 
     @router.post("/api/hotels/{hotel_id}/room-types")
     async def add_room_type(hotel_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
-                room = hotels.create_room_type(conn, parse_uuid(hotel_id), body, costs(request, actor))
+                room = hotels.create_room_type(conn, parse_uuid(hotel_id), body, may_view_costs(request, actor))
         except hotels.HotelError as error:
             return refused(error, actor)
-        logs.event("room type added", hotel=hotel_id, room_type=room["id"], by=actor.id)
+        logs.event("room type added", hotel=parse_uuid(hotel_id), room_type=room["id"], by=actor.id)
         return JSONResponse(room, status_code=201)
 
     @router.patch("/api/room-types/{room_type_id}")
     async def change_room_type(room_type_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
-                room, changed = hotels.edit_room_type(conn, parse_uuid(room_type_id), body, costs(request, actor))
+                room, changed = hotels.edit_room_type(conn, parse_uuid(room_type_id), body, may_view_costs(request, actor))
         except hotels.HotelError as error:
             return refused(error, actor)
         logs.event("room type edited", room_type=room["id"], count=len(changed), by=actor.id)
@@ -131,24 +112,24 @@ def hotels_router(engine: sa.Engine) -> APIRouter:
 
     @router.post("/api/room-types/{room_type_id}/blocks")
     async def block_run(room_type_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 run = hotels.set_block_run(conn, parse_uuid(room_type_id), body)
         except hotels.HotelError as error:
             return refused(error, actor)
-        logs.event("room block set", room_type=room_type_id, count=len(run), by=actor.id)
+        logs.event("room block set", room_type=parse_uuid(room_type_id), count=len(run), by=actor.id)
         return JSONResponse({"blocks": run}, status_code=201)
 
     @router.patch("/api/room-types/{room_type_id}/blocks/{night}")
     async def block_night(room_type_id: str, night: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 block = hotels.edit_block_night(conn, parse_uuid(room_type_id), night, body)
         except hotels.HotelError as error:
             return refused(error, actor)
-        logs.event("room block night edited", room_type=room_type_id, by=actor.id)
+        logs.event("room block night edited", room_type=parse_uuid(room_type_id), by=actor.id)
         return block
 
     return router

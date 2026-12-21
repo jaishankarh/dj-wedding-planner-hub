@@ -19,56 +19,38 @@ from fastapi.responses import JSONResponse
 
 from . import logs, vendors
 from .route_policy import parse_uuid, require, require_any
+from .setup_routes import FLAGS, SETUP_PERMISSIONS, bad_flag, may_view_costs, read_json, refusal
 
 logs.register_field("code", "enum")
 logs.register_field("vendor", "id")
 logs.register_field("vehicle_type", "id")
 
 
-def _refusal(error: vendors.VendorError) -> JSONResponse:
-    body: dict = {"error": error.code}
-    if error.fields:
-        body["fields"] = error.fields
-    return JSONResponse(body, status_code=error.status)
-
-
-async def _json(request: Request):
-    try:
-        return await request.json()
-    except ValueError:
-        return None
-
-
-_FLAGS = {"true": True, "false": False, None: None}
 _NOT_FOUND = JSONResponse({"error": "not_found"}, status_code=404)
 
 
 def vendors_router(engine: sa.Engine) -> APIRouter:
     router = APIRouter()
-    staff = ("manage_setup", "manage_bookings")
-
-    def costs_for(request: Request, actor) -> bool:
-        return bool(request.app.state.access.may(actor, "view_costs"))
-
-    def bad_flag(active):
-        return JSONResponse({"error": "invalid_request", "fields": {"active": "invalid_active"}}, status_code=422) if active not in _FLAGS else None
+    staff = SETUP_PERMISSIONS
 
     @router.get("/api/vendors")
     def list_vendors(active: str | None = None, kind: str | None = None, city: str | None = None, actor=require_any(*staff)):
-        if bad_flag(active) or (kind is not None and kind not in vendors.VENDOR_KINDS):
+        if bad := bad_flag("active", active):
+            return bad
+        if kind is not None and kind not in vendors.VENDOR_KINDS:
             return JSONResponse({"error": "invalid_request"}, status_code=422)
         with engine.connect() as conn:
-            return {"vendors": vendors.vendor_list(conn, _FLAGS[active], kind, city)}
+            return {"vendors": vendors.vendor_list(conn, FLAGS[active], kind, city)}
 
     @router.post("/api/vendors")
     async def add_vendor(request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 vendor = vendors.vendor_create(conn, body, actor)
         except vendors.VendorError as error:
             logs.event("vendor refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("vendor added", vendor=vendor["id"], by=actor.id)
         return JSONResponse(vendor, status_code=201)
 
@@ -80,50 +62,50 @@ def vendors_router(engine: sa.Engine) -> APIRouter:
 
     @router.patch("/api/vendors/{vendor_id}")
     async def change_vendor(vendor_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
                 vendor = vendors.vendor_edit(conn, parse_uuid(vendor_id), body)
         except vendors.VendorError as error:
             logs.event("vendor refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("vendor edited", vendor=vendor["id"], count=len(body), by=actor.id)
         return vendor
 
     @router.get("/api/vehicle-types")
     def list_vehicle_types(request: Request, active: str | None = None, city: str | None = None, actor=require_any(*staff)):
-        if bad_flag(active):
-            return bad_flag(active)
+        if bad := bad_flag("active", active):
+            return bad
         with engine.connect() as conn:
-            return {"vehicle_types": vendors.vehicle_type_list(conn, _FLAGS[active], city, costs_for(request, actor))}
+            return {"vehicle_types": vendors.vehicle_type_list(conn, FLAGS[active], city, may_view_costs(request, actor))}
 
     @router.post("/api/vehicle-types")
     async def add_vehicle_type(request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
-                row = vendors.vehicle_type_create(conn, body, actor, costs_for(request, actor))
+                row = vendors.vehicle_type_create(conn, body, actor, may_view_costs(request, actor))
         except vendors.VendorError as error:
             logs.event("vehicle type refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("vehicle type added", vehicle_type=row["id"], by=actor.id)
         return JSONResponse(row, status_code=201)
 
     @router.get("/api/vehicle-types/{vehicle_type_id}")
     def one_vehicle_type(vehicle_type_id: str, request: Request, actor=require_any(*staff)):
         with engine.connect() as conn:
-            row = vendors.vehicle_type_get(conn, parse_uuid(vehicle_type_id), costs_for(request, actor))
+            row = vendors.vehicle_type_get(conn, parse_uuid(vehicle_type_id), may_view_costs(request, actor))
         return row if row else _NOT_FOUND
 
     @router.patch("/api/vehicle-types/{vehicle_type_id}")
     async def change_vehicle_type(vehicle_type_id: str, request: Request, actor=require("manage_setup")):
-        body = await _json(request)
+        body = await read_json(request)
         try:
             with engine.begin() as conn:
-                row = vendors.vehicle_type_edit(conn, parse_uuid(vehicle_type_id), body, costs_for(request, actor))
+                row = vendors.vehicle_type_edit(conn, parse_uuid(vehicle_type_id), body, may_view_costs(request, actor))
         except vendors.VendorError as error:
             logs.event("vehicle type refused", code=error.code, by=actor.id)
-            return _refusal(error)
+            return refusal(error)
         logs.event("vehicle type edited", vehicle_type=row["id"], count=len(body), by=actor.id)
         return row
 

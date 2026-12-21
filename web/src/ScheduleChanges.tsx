@@ -39,6 +39,7 @@ const PROBLEMS: Record<string, string> = {
   unknown_venue_place: "That Place isn't there any more. Choose another.",
   venue_place_merged: "That Place was merged into another. Choose the Place it became.",
   venue_place_not_shared: "Only the wedding's shared Places can be a venue.",
+  venue_place_wrong_kind: "Only a Place of kind venue or hotel can be a venue.",
   invalid_city: "A city must be 1 to 60 characters.",
   nothing_changes: "Nothing has changed. Change the date, time, venue or city first.",
   reason_required: "Say briefly why (for the Super Admin).",

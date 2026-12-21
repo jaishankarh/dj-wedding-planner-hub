@@ -119,3 +119,5 @@ Errors: `422 max_below_sleeps`, `422 block_release_after_night` (a run's release
 
 - The release-compat smoke GETs every parameterless route bare, so `GET /api/places/search` answers `200` with no suggestions rather than `422` when `q` is missing.
 - Merging keeps the target's own pin; it does not copy a pin from the duplicate to an Unpinned target.
+- Future work (Spec 6.1 #309, link actor): `places.created_by` references `users`, so a Place created by a Household through its Magic Link (which has no `users` row) will need a column change (a nullable `created_by` plus a link-actor column, or a different reference) in a new expand migration.
+- The three setup route modules (`places_routes.py`, `vendors_routes.py`, `hotels_routes.py`) share `setup_routes.py` (`read_json`, `refusal`, `FLAGS`/`bad_flag`, `CITY_MAX`, `SETUP_PERMISSIONS`, `may_view_costs`); a change to one of those applies to all three.

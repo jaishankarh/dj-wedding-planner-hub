@@ -144,8 +144,11 @@ def _city(value) -> str:
     return value.strip()
 
 
+VENUE_PLACE_KINDS = ("venue", "hotel")  # weddings are held at hotels too
+
+
 def _venue_place(conn: sa.Connection, value) -> str | None:
-    """A venue Place: null clears it; otherwise a live `shared` Place (never merged, never a Household's)."""
+    """A venue Place: null clears it; otherwise a live `shared` Place of kind venue or hotel (never merged, never a Household's)."""
     if value is None:
         return None
     try:
@@ -159,6 +162,8 @@ def _venue_place(conn: sa.Connection, value) -> str | None:
         raise CeremonyError("venue_place_merged", 422)
     if place["scope"] != "shared":
         raise CeremonyError("venue_place_not_shared", 422)
+    if place["kind"] not in VENUE_PLACE_KINDS:
+        raise CeremonyError("venue_place_wrong_kind", 422)
     return str(place_id)
 
 
