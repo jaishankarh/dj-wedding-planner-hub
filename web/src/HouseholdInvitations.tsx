@@ -6,10 +6,11 @@ import { primary, secondary } from "./ui";
 
 // The Invitations section on the Admin's Household screen (Spec 3.3, #169): every Ceremony with
 // whether this Household is invited, one tap to invite it, a confirmation before ending. Who in the
-// Household is invited comes from the API's Invitation resolver, never worked out here. Staff
-// screen, English only.
+// Household is invited comes from the API's Invitation resolver, never worked out here. Under an
+// invited Ceremony, a tick per Guest leaves them out (an Exclusion, #171), and a Guest added after an
+// Invitation with Exclusions is flagged until an Admin has looked. Staff screen, English only.
 
-type Guest = { id: string; name: string; invited: boolean; source: "household" | null };
+type Guest = { id: string; name: string; invited: boolean; source: "household" | null; excluded: boolean; added_after_invitation: boolean };
 type Row = {
   ceremony: { id: string; name: string; date: string | null };
   invited: boolean;
@@ -74,9 +75,47 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
                 </span>
               </div>
               {row.invited && <p className="text-sm text-stone-700">{guestsText(row)}{row.invitation?.by ? ` · by ${row.invitation.by.name}` : ""}</p>}
+              {row.invited && row.guests.length > 1 && (
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="text-sm text-stone-500">Leave out (Exclusions)</legend>
+                  {row.guests.map((g) => (
+                    <div key={g.id} className="flex flex-col">
+                      <label className="flex items-center gap-2 text-base text-stone-800">
+                        <input
+                          type="checkbox"
+                          className="h-5 w-5"
+                          checked={g.excluded}
+                          disabled={busy}
+                          aria-label={`Leave ${g.name} out of ${row.ceremony.name}`}
+                          onChange={() =>
+                            g.excluded
+                              ? change(`/households/${householdId}/invitations/${row.ceremony.id}/exclusions/${g.id}/end`, { how: "app" })
+                              : change(`/households/${householdId}/invitations/${row.ceremony.id}/exclusions`, { guest_id: g.id, how: "app" })
+                          }
+                        />
+                        <span className={g.excluded ? "text-stone-500 line-through" : ""}>{g.name}</span>
+                      </label>
+                      {g.added_after_invitation && (
+                        <p data-testid="added-after" className="ml-7 flex flex-wrap items-center gap-2 text-sm text-amber-800">
+                          Added after the Invitation
+                          <button
+                            type="button"
+                            disabled={busy}
+                            aria-label={`Mark ${g.name} as looked at for ${row.ceremony.name}`}
+                            onClick={() => change(`/households/${householdId}/guests/${g.id}/invitation-review`, { ceremony_id: row.ceremony.id, how: "app" })}
+                            className="font-medium text-rose-700"
+                          >
+                            Looked at it
+                          </button>
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </fieldset>
+              )}
               {ending === row.ceremony.id ? (
                 <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
-                  <p className="text-sm text-stone-800">End this Household's Invitation to {row.ceremony.name}? It may already have been sent to them. The change is kept in the history.</p>
+                  <p className="text-sm text-stone-800">End this Household's Invitation to {row.ceremony.name}? It may already have been sent to them. Its Exclusions end too. The change is kept in the history.</p>
                   <button type="button" disabled={busy} onClick={() => change(`/households/${householdId}/invitations/${row.ceremony.id}/end`, { how: "app" })} className={primary}>Yes, end it</button>
                   <button type="button" onClick={() => setEnding(null)} className={secondary}>Keep the Invitation</button>
                 </div>

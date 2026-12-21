@@ -4,7 +4,12 @@ like a missing id (`require_household`), and every call goes through `Invitation
 
     GET   /api/households/{household_id}/invitations                    every Ceremony: invited?, per Guest
     POST  /api/households/{household_id}/invitations                    {"ceremony_id", "how"?}: 201, or 200 already_invited
-    POST  /api/households/{household_id}/invitations/{ceremony_id}/end  end it (409 not_invited)
+    POST  /api/households/{household_id}/invitations/{ceremony_id}/end  end it and its Exclusions (409 not_invited)
+    POST  /api/households/{household_id}/invitations/{ceremony_id}/exclusions   {"guest_id"}: 201, or 200 already_excluded
+          (409 not_invited, all_excluded)
+    POST  /api/households/{household_id}/invitations/{ceremony_id}/exclusions/{guest_id}/end   (409 not_excluded)
+    POST  /api/households/{household_id}/guests/{guest_id}/invitation-review   {"ceremony_id"}: clears "added after
+          the Invitation" (409 not_flagged)
 
 The Invitations module (`invitations.py`) does the work. Errors: `404 not_found` (a Household
 outside reach, removed or Proposed; an unknown Ceremony), `409 {"error": code}`, `422 {"error":
@@ -81,6 +86,41 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         result = run(scoped(request, actor).end, actor.id, hid, cid, _body(raw or {}))
         if isinstance(result, dict):
             logs.event("invitation ended", household=hid, ceremony=cid, outcome="ended", by=actor.id)
+        return result
+
+    @router.post("/api/households/{household_id}/invitations/{ceremony_id}/exclusions")
+    def exclude(request: Request, household_id: str, ceremony_id: str, raw=Body(None), actor=require_household(NEEDS)):
+        hid, cid = parse_uuid(household_id), parse_uuid(ceremony_id)
+        if hid is None or cid is None:
+            return _not_found()
+        result = run(scoped(request, actor).exclude, actor.id, hid, cid, _body(raw))
+        if isinstance(result, JSONResponse):
+            return result
+        view, created = result
+        logs.event(
+            "exclusion added", household=hid, ceremony=cid, id=parse_uuid(_body(raw).get("guest_id")),
+            outcome="created" if created else "already_excluded", by=actor.id,
+        )
+        return JSONResponse({**view, "already_excluded": not created}, status_code=201 if created else 200)
+
+    @router.post("/api/households/{household_id}/invitations/{ceremony_id}/exclusions/{guest_id}/end")
+    def end_exclusion(request: Request, household_id: str, ceremony_id: str, guest_id: str, raw=Body(None), actor=require_household(NEEDS)):
+        hid, cid, gid = parse_uuid(household_id), parse_uuid(ceremony_id), parse_uuid(guest_id)
+        if hid is None or cid is None or gid is None:
+            return _not_found()
+        result = run(scoped(request, actor).end_exclusion, actor.id, hid, cid, gid, _body(raw or {}))
+        if isinstance(result, dict):
+            logs.event("exclusion ended", household=hid, ceremony=cid, id=gid, outcome="ended", by=actor.id)
+        return result
+
+    @router.post("/api/households/{household_id}/guests/{guest_id}/invitation-review")
+    def review(request: Request, household_id: str, guest_id: str, raw=Body(None), actor=require_household(NEEDS)):
+        hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
+        if hid is None or gid is None:
+            return _not_found()
+        result = run(scoped(request, actor).review, actor.id, hid, gid, _body(raw))
+        if isinstance(result, dict):
+            logs.event("invitation reviewed", household=hid, ceremony=parse_uuid(_body(raw).get("ceremony_id")), id=gid, outcome="reviewed", by=actor.id)
         return result
 
     return router

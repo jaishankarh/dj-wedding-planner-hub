@@ -4,7 +4,10 @@ and the **Invitation resolver**, the one answer every later feature asks.
     invitations = Invitations(engine, clock).within(reach)
     invitations.view(household_id)                          -> every Ceremony, invited or not, per Guest
     invitations.invite(actor_id, household_id, body)        -> (view, created: bool)
-    invitations.end(actor_id, household_id, ceremony_id, body) -> view
+    invitations.end(actor_id, household_id, ceremony_id, body) -> view (its Exclusions end too)
+    invitations.exclude(actor_id, household_id, ceremony_id, body)   -> (view, created: bool)  (#171)
+    invitations.end_exclusion(actor_id, household_id, ceremony_id, guest_id, body) -> view
+    invitations.review(actor_id, household_id, guest_id, body)        -> view: clears "added after the Invitation"
 
 The resolver (read-only, in-process, on the caller's connection; nothing is cached):
 
@@ -16,17 +19,26 @@ The resolver (read-only, in-process, on the caller's connection; nothing is cach
 `invited_guests` and `invited_households` are queries to join (never lists to filter afterwards):
 join `households h ON h.id = x.household_id` and the caller's `Reach.clause("h")` for reach.
 
-**The rule** (#169; Exclusions and Individual Invitations extend it in #171 and #172): a Guest is
-invited to a Ceremony when their Household holds a live Household Invitation to it. Only accepted,
+**The rule** (#169, #171; Individual Invitations extend it in #172): a Guest is invited to a
+Ceremony when their Household holds a live Household Invitation to it **and** they have no live
+Exclusion from that Invitation. Only accepted,
 not-removed Households, not-removed Guests and Ceremonies Spec 3.1 still lists count. A Guest added
 later, by staff or by the Household itself (origin `household`, Spec 4.3), is therefore invited at
 once: there is no inheritance step. `source` is `household`.
 
+**Exclusions** (#171): an Exclusion needs a live Household Invitation (`not_invited`), may not leave
+the Household with no invited Guest (`all_excluded`: end the Household Invitation instead), and
+ends with its Household Invitation, so re-inviting starts clean. **Added after the Invitation** is
+worked out on read: a live Guest created after a live Household Invitation that has at least one live
+Exclusion, not excluded themselves and not yet reviewed (`invitation_reviews`).
+
 Writes run in one transaction with one Household history entry each (`invitation_added`,
-`invitation_ended`, with the Ceremony's id and name). Errors are the Households module's:
-`NotFound` (a Household outside reach, removed or not accepted; an unknown or removed Ceremony),
-`Invalid` (per field, no submitted value), `Conflict` (`not_invited`). Nothing here logs: the route
-layer logs ids only (ADR-021).
+`invitation_ended` (with `exclusions_ended`), `exclusion_added`, `exclusion_ended`,
+`invitation_reviewed`; the Ceremony's id and name, and the Guest's id in its column). Errors are the
+Households module's: `NotFound` (a Household outside reach, removed or not accepted; an unknown or
+removed Ceremony; a Guest not live in this Household), `Invalid` (per field, no submitted value),
+`Conflict` (`not_invited`, `all_excluded`, `not_excluded`, `not_flagged`). Nothing here logs: the
+route layer logs ids only (ADR-021).
 """
 
 from __future__ import annotations
@@ -57,6 +69,23 @@ HOUSEHOLD_LEVEL_SQL = (
 INVITED_SQL = (
     "SELECT g.id AS guest_id, g.household_id, hl.ceremony_id, 'household' AS source"
     f" FROM ({HOUSEHOLD_LEVEL_SQL}) hl"
+    " JOIN guests g ON g.household_id = hl.household_id AND g.removed_at IS NULL"
+    " WHERE NOT EXISTS (SELECT 1 FROM invitation_exclusions x"
+    " WHERE x.household_invitation_id = hl.invitation_id AND x.guest_id = g.id AND x.ended_at IS NULL)"
+)
+
+# Per live Guest of a Household with a counted Household Invitation: excluded? added after the Invitation?
+FLAGS_SQL = (
+    "SELECT hl.ceremony_id, g.id AS guest_id,"
+    " EXISTS (SELECT 1 FROM invitation_exclusions x WHERE x.household_invitation_id = hl.invitation_id"
+    " AND x.guest_id = g.id AND x.ended_at IS NULL) AS excluded,"
+    " (g.created_at > hi.created_at"
+    " AND EXISTS (SELECT 1 FROM invitation_exclusions ax WHERE ax.household_invitation_id = hl.invitation_id AND ax.ended_at IS NULL)"
+    " AND NOT EXISTS (SELECT 1 FROM invitation_exclusions gx WHERE gx.household_invitation_id = hl.invitation_id"
+    " AND gx.guest_id = g.id AND gx.ended_at IS NULL)"
+    " AND NOT EXISTS (SELECT 1 FROM invitation_reviews r WHERE r.household_invitation_id = hl.invitation_id AND r.guest_id = g.id))"
+    " AS added_after_invitation"
+    f" FROM ({HOUSEHOLD_LEVEL_SQL}) hl JOIN household_invitations hi ON hi.id = hl.invitation_id"
     " JOIN guests g ON g.household_id = hl.household_id AND g.removed_at IS NULL"
 )
 
@@ -119,6 +148,10 @@ def household_invitations(conn: sa.Connection, household_id: uuid.UUID) -> list[
         (r.guest_id, r.ceremony_id): r.source
         for r in conn.execute(sa.text(f"SELECT i.guest_id, i.ceremony_id, i.source FROM ({INVITED_SQL}) i WHERE i.household_id = :h"), {"h": household_id})
     }
+    flags = {
+        (r.guest_id, r.ceremony_id): r
+        for r in conn.execute(sa.text(f"SELECT f.* FROM ({FLAGS_SQL}) f JOIN guests fg ON fg.id = f.guest_id WHERE fg.household_id = :h"), {"h": household_id})
+    }
     out = []
     for c in ceremonies:
         inv = live.get(c.id)
@@ -136,7 +169,11 @@ def household_invitations(conn: sa.Connection, household_id: uuid.UUID) -> list[
                     "by": {"id": str(inv.created_by), "name": inv.by_name} if inv.created_by else None,
                 },
                 "guests": [
-                    {"id": g.id, "name": g.name, "invited": (g.id, c.id) in invited, "source": invited.get((g.id, c.id))}
+                    {
+                        "id": g.id, "name": g.name, "invited": (g.id, c.id) in invited, "source": invited.get((g.id, c.id)),
+                        "excluded": bool(flags.get((g.id, c.id)) and flags[(g.id, c.id)].excluded),
+                        "added_after_invitation": bool(flags.get((g.id, c.id)) and flags[(g.id, c.id)].added_after_invitation),
+                    }
                     for g in guests
                 ],
             }
@@ -172,20 +209,7 @@ class Invitations:
 
     def invite(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
         """Invite the whole Household to a Ceremony. Already live: nothing is written, `created` False."""
-        errors: dict[str, str] = {}
-        raw = body.get("ceremony_id")
-        if raw is None:
-            errors["ceremony_id"] = "required"
-        elif not isinstance(raw, str):
-            errors["ceremony_id"] = "invalid_ceremony_id"
-        how = body.get("how", "app")
-        if how not in HOWS:
-            errors["how"] = "invalid_how"
-        if errors:
-            raise Invalid(errors)
-        ceremony_id = _parse_uuid(raw)
-        if ceremony_id is None:
-            raise NotFound
+        ceremony_id, how = self._id_field(body, "ceremony_id"), body.get("how", "app")
         now = self._clock()
         with self._engine.begin() as conn:
             self._find(conn, household_id, lock=True)
@@ -209,10 +233,8 @@ class Invitations:
             return self._shape(conn, household_id), exists is None
 
     def end(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
-        """End the live Household Invitation to this Ceremony (`Conflict("not_invited")` if none)."""
-        how = body.get("how", "app")
-        if how not in HOWS:
-            raise Invalid({"how": "invalid_how"})
+        """End the live Household Invitation to this Ceremony and its Exclusions (`Conflict("not_invited")` if none)."""
+        how = self._how(body)
         now = self._clock()
         with self._engine.begin() as conn:
             self._find(conn, household_id, lock=True)
@@ -226,13 +248,151 @@ class Invitations:
             ).first()
             if ended is None:
                 raise Conflict("not_invited")
+            exclusions = conn.execute(
+                sa.text(
+                    "UPDATE invitation_exclusions SET ended_at = :now, ended_by = :actor"
+                    " WHERE household_invitation_id = :i AND ended_at IS NULL"
+                ),
+                {"i": ended.id, "now": now, "actor": actor_id},
+            ).rowcount
+            changes = {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}
+            if exclusions:
+                changes["exclusions_ended"] = [None, exclusions]
+            Households._record(conn, household_id, actor_id, how, "invitation_ended", changes, now)
+            return self._shape(conn, household_id)
+
+    def exclude(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
+        """Leave one Guest out of the Household Invitation to this Ceremony. Already excluded: nothing written."""
+        how, guest_id = self._how(body), self._id_field(body, "guest_id")
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._find(conn, household_id, lock=True)
+            name = self._ceremony_name(conn, ceremony_id)
+            self._guest(conn, household_id, guest_id)
+            invitation = self._live_invitation(conn, household_id, ceremony_id)
+            if invitation is None:
+                raise Conflict("not_invited")
+            live = conn.execute(
+                sa.text("SELECT 1 FROM invitation_exclusions WHERE household_invitation_id = :i AND guest_id = :g AND ended_at IS NULL"),
+                {"i": invitation, "g": guest_id},
+            ).first()
+            if live is not None:
+                return self._shape(conn, household_id), False
+            others = conn.execute(
+                sa.text(
+                    "SELECT count(*) FROM guests g WHERE g.household_id = :h AND g.removed_at IS NULL AND g.id <> :g"
+                    " AND NOT EXISTS (SELECT 1 FROM invitation_exclusions x WHERE x.household_invitation_id = :i"
+                    " AND x.guest_id = g.id AND x.ended_at IS NULL)"
+                ),
+                {"h": household_id, "g": guest_id, "i": invitation},
+            ).scalar_one()
+            if others == 0:
+                raise Conflict("all_excluded")
+            conn.execute(
+                sa.text(
+                    "INSERT INTO invitation_exclusions (id, household_invitation_id, guest_id, created_by, created_at)"
+                    " VALUES (:id, :i, :g, :actor, :now)"
+                ),
+                {"id": uuid.uuid4(), "i": invitation, "g": guest_id, "actor": actor_id, "now": now},
+            )
             Households._record(
-                conn, household_id, actor_id, how, "invitation_ended",
-                {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}, now,
+                conn, household_id, actor_id, how, "exclusion_added",
+                {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name], "excluded": [False, True]}, now, guest_id=guest_id,
+            )
+            return self._shape(conn, household_id), True
+
+    def end_exclusion(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
+        """End one Guest's live Exclusion from this Ceremony (`Conflict("not_excluded")` if none)."""
+        how = self._how(body)
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._find(conn, household_id, lock=True)
+            name = self._ceremony_name(conn, ceremony_id)
+            self._guest(conn, household_id, guest_id)
+            ended = conn.execute(
+                sa.text(
+                    "UPDATE invitation_exclusions x SET ended_at = :now, ended_by = :actor FROM household_invitations hi"
+                    " WHERE hi.id = x.household_invitation_id AND hi.household_id = :h AND hi.ceremony_id = :c"
+                    " AND hi.ended_at IS NULL AND x.guest_id = :g AND x.ended_at IS NULL RETURNING x.id"
+                ),
+                {"h": household_id, "c": ceremony_id, "g": guest_id, "now": now, "actor": actor_id},
+            ).first()
+            if ended is None:
+                raise Conflict("not_excluded")
+            Households._record(
+                conn, household_id, actor_id, how, "exclusion_ended",
+                {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None], "excluded": [True, False]}, now, guest_id=guest_id,
+            )
+            return self._shape(conn, household_id)
+
+    def review(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
+        """Clear "added after the Invitation" for this Guest and Ceremony (`Conflict("not_flagged")` if not shown)."""
+        how, ceremony_id = self._how(body), self._id_field(body, "ceremony_id")
+        now = self._clock()
+        with self._engine.begin() as conn:
+            self._find(conn, household_id, lock=True)
+            name = self._ceremony_name(conn, ceremony_id)
+            self._guest(conn, household_id, guest_id)
+            flagged = conn.execute(
+                sa.text(f"SELECT f.added_after_invitation FROM ({FLAGS_SQL}) f WHERE f.guest_id = :g AND f.ceremony_id = :c"),
+                {"g": guest_id, "c": ceremony_id},
+            ).scalar()
+            if not flagged:
+                raise Conflict("not_flagged")
+            conn.execute(
+                sa.text(
+                    "INSERT INTO invitation_reviews (id, household_invitation_id, guest_id, reviewed_by, reviewed_at)"
+                    " VALUES (:id, :i, :g, :actor, :now)"
+                ),
+                {"id": uuid.uuid4(), "i": self._live_invitation(conn, household_id, ceremony_id), "g": guest_id, "actor": actor_id, "now": now},
+            )
+            Households._record(
+                conn, household_id, actor_id, how, "invitation_reviewed",
+                {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name]}, now, guest_id=guest_id,
             )
             return self._shape(conn, household_id)
 
     # --- internals -------------------------------------------------------------------------------
+
+    @staticmethod
+    def _how(body: dict) -> str:
+        how = body.get("how", "app")
+        if how not in HOWS:
+            raise Invalid({"how": "invalid_how"})
+        return how
+
+    @staticmethod
+    def _id_field(body: dict, field: str) -> uuid.UUID:
+        """A required id in the body: 422 when missing or not a string (with `how`'s code too), 404 when not a UUID."""
+        errors: dict[str, str] = {}
+        raw = body.get(field)
+        if raw is None:
+            errors[field] = "required"
+        elif not isinstance(raw, str):
+            errors[field] = f"invalid_{field}"
+        if body.get("how", "app") not in HOWS:
+            errors["how"] = "invalid_how"
+        if errors:
+            raise Invalid(errors)
+        parsed = _parse_uuid(raw)
+        if parsed is None:
+            raise NotFound
+        return parsed
+
+    @staticmethod
+    def _guest(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID) -> None:
+        found = conn.execute(
+            sa.text("SELECT 1 FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"), {"g": guest_id, "h": household_id}
+        ).first()
+        if found is None:
+            raise NotFound
+
+    @staticmethod
+    def _live_invitation(conn: sa.Connection, household_id: uuid.UUID, ceremony_id: uuid.UUID) -> uuid.UUID | None:
+        return conn.execute(
+            sa.text("SELECT id FROM household_invitations WHERE household_id = :h AND ceremony_id = :c AND ended_at IS NULL"),
+            {"h": household_id, "c": ceremony_id},
+        ).scalar()
 
     def _find(self, conn: sa.Connection, household_id: uuid.UUID, lock: bool = False) -> None:
         """The Household, within reach (accepted) and, for a write, not removed and locked; else NotFound."""

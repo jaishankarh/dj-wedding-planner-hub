@@ -137,6 +137,31 @@ def invitation_ended(admin, engine):
     return gid, hid, HALDI
 
 
+def excluded_guest(admin, engine):
+    hid, gid = new_household(admin)
+    admin.post(f"/api/households/{hid}/guests", json={"name": "Stays One"})
+    invite(admin, hid)
+    r = admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions", json={"guest_id": str(gid)})
+    assert r.status_code == 201, r.text
+    return gid, hid, HALDI
+
+
+def added_later_despite_others_exclusions(admin, engine):
+    hid, first = new_household(admin)
+    admin.post(f"/api/households/{hid}/guests", json={"name": "Stays One"})
+    invite(admin, hid)
+    assert admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions", json={"guest_id": str(first)}).status_code == 201
+    r = admin.post(f"/api/households/{hid}/guests", json={"name": "Later One"})
+    gid = next(g["id"] for g in r.json()["guests"] if g["name"] == "Later One")
+    return uuid.UUID(gid), hid, HALDI
+
+
+def exclusion_ended(admin, engine):
+    gid, hid, ceremony = excluded_guest(admin, engine)
+    assert admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions/{gid}/end", json={}).status_code == 200
+    return gid, hid, ceremony
+
+
 # (set up, is the Guest invited, is their Household invited)
 CASES = [
     (household_invited, True, True),
@@ -148,6 +173,9 @@ CASES = [
     (proposed_household, False, False),
     (ceremony_no_longer_listed, False, False),
     (invitation_ended, False, False),
+    (excluded_guest, False, True),
+    (added_later_despite_others_exclusions, True, True),
+    (exclusion_ended, True, True),
 ]
 
 

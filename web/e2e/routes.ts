@@ -84,6 +84,8 @@ export const routes: Record<string, Route> = {
   "household-invitation-end": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["End the Invitation to Reception"],
   },
+  // #171: a seed Household with an Exclusion from the Muhurtham (seed_invitations.EXCLUDED_HOUSEHOLD).
+  "household-exclusions": { path: "/households/6f20ba7d-91c7-55ea-a77a-d6e0d5b61d8c", signedIn: true, as: "admin-1" },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

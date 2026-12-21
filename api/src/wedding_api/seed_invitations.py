@@ -1,7 +1,8 @@
 """Seed step: Household Invitations for the seed wedding (Spec 3.3, #169).
 
 Every Seed Cast Household is invited to the Reception; every other one (the Known Seed Guest's
-first) to the Muhurtham. Made by the seeded Admin `admin-1` in the app, each with its
+first) to the Muhurtham. One Exclusion (#171): the last Guest of the seventh Household (four Guests)
+left out of its Muhurtham Invitation. Made by the seeded Admin `admin-1` in the app, each with its
 `invitation_added` Household history entry. Ids and times are fixed (UUIDv5, a fixed past instant),
 so a second run adds nothing (`ON CONFLICT DO NOTHING`) and an Invitation ended in the app stays
 ended. Dev and staging only. Writes the tables directly, like every seed step; the app's writes go
@@ -33,13 +34,25 @@ def seed_invitations(cast) -> list[tuple[str, uuid.UUID, str]]:
     return out
 
 
+EXCLUDED_HOUSEHOLD = 6  # index in the cast: four Guests, invited to the Muhurtham
+
+
+def seed_exclusion(cast) -> tuple[str, uuid.UUID, uuid.UUID, str] | None:
+    """(Household key, Household id, Guest id, Ceremony key) of the seeded Exclusion, if the cast is big enough."""
+    if len(cast.households) <= EXCLUDED_HOUSEHOLD or len(cast.households[EXCLUDED_HOUSEHOLD].guests) < 2:
+        return None
+    household = cast.households[EXCLUDED_HOUSEHOLD]
+    return household.key, household.id, household.guests[-1].id, "muhurtham"
+
+
 def invitations_step(conn: sa.Connection, ctx) -> None:
     by = staff_id(BY)
     if conn.execute(sa.text("SELECT 1 FROM users WHERE id = :id"), {"id": by}).first() is None:
         return
     names = dict(conn.execute(sa.text("SELECT id, name FROM ceremonies")).all())
     rows, history = [], []
-    for key, household_id, ceremony in seed_invitations(build_cast(ctx.size, ctx.mailbox)):
+    cast = build_cast(ctx.size, ctx.mailbox)
+    for key, household_id, ceremony in seed_invitations(cast):
         cid = ceremony_id(ceremony)
         if cid not in names:
             continue
@@ -68,4 +81,31 @@ def invitations_step(conn: sa.Connection, ctx) -> None:
             " WHERE EXISTS (SELECT 1 FROM households WHERE id = :h) ON CONFLICT DO NOTHING"
         ),
         history,
+    )
+
+    excluded = seed_exclusion(cast)
+    if excluded is None or ceremony_id(excluded[3]) not in names:
+        return
+    key, household_id, guest_id, ceremony = excluded
+    cid = ceremony_id(ceremony)
+    params = {
+        "id": uuid.uuid5(SEED_NAMESPACE, f"exclusion:{key}:{ceremony}"), "i": uuid.uuid5(SEED_NAMESPACE, f"invitation:{key}:{ceremony}"),
+        "g": guest_id, "h": household_id, "by": by, "at": INVITED_AT, "history": uuid.uuid5(SEED_NAMESPACE, f"history:{key}:excluded:{ceremony}"),
+        "changes": json.dumps({"ceremony_id": {"old": None, "new": str(cid)}, "ceremony": {"old": None, "new": names[cid]}, "excluded": {"old": False, "new": True}}),
+    }
+    conn.execute(
+        sa.text(
+            "INSERT INTO invitation_exclusions (id, household_invitation_id, guest_id, created_by, created_at)"
+            " SELECT :id, :i, :g, :by, :at WHERE EXISTS (SELECT 1 FROM household_invitations WHERE id = :i)"
+            " AND EXISTS (SELECT 1 FROM guests WHERE id = :g) ON CONFLICT DO NOTHING"
+        ),
+        params,
+    )
+    conn.execute(
+        sa.text(
+            "INSERT INTO household_history (id, household_id, guest_id, actor_id, how, action, changes, at)"
+            " SELECT :history, :h, :g, :by, 'family_list', 'exclusion_added', CAST(:changes AS jsonb), :at"
+            " WHERE EXISTS (SELECT 1 FROM invitation_exclusions WHERE id = :id) ON CONFLICT DO NOTHING"
+        ),
+        params,
     )

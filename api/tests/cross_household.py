@@ -145,6 +145,20 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             "POST", "/api/households/{household_id}/invitations/{ceremony_id}/end",
             lambda t: Probe(_hcer(t, "reception"), {}), ids_refusal=OUTSIDE_REACH,
         ),
+        # The probing Inviter's Household has one Guest, so these answer 409 (all_excluded, not_excluded,
+        # not_flagged): past the reach check, about that Household (the probe is live).
+        Entry(
+            "POST", "/api/households/{household_id}/invitations/{ceremony_id}/exclusions",
+            lambda t: Probe(_hcer(t, "reception"), {"guest_id": str(t.guest.id)}), ok_status=409, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "POST", "/api/households/{household_id}/invitations/{ceremony_id}/exclusions/{guest_id}/end",
+            lambda t: Probe({**_hcer(t, "reception"), "guest_id": t.guest.id}, {}), ok_status=409, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "POST", "/api/households/{household_id}/guests/{guest_id}/invitation-review",
+            lambda t: Probe(_hg(t), {"ceremony_id": str(ceremony_id("reception"))}), ok_status=409, ids_refusal=OUTSIDE_REACH,
+        ),
     ]
 }
 

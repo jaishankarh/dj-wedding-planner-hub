@@ -9,6 +9,10 @@ Additive only (new tables), so the previous API version still works.
   the app, by a bulk invite, by a Default Invitation or by a Bulk Import. At most one live row per
   Household and Ceremony; ending one sets `ended_at` and `ended_by` and keeps the row, so the
   history and Override targets can refer to it and inviting again makes a new row.
+- `invitation_exclusions` (#171): one Guest left out of one Household Invitation. At most one live
+  row per Guest and Household Invitation; ending the Household Invitation ends its Exclusions.
+- `invitation_reviews` (#171): an Admin has looked at a Guest added after a Household Invitation
+  with Exclusions ("added after the Invitation" is worked out on read; this row clears it).
 
 The Invitations module (`invitations.py`) is the only writer, and its resolver the only reader that
 decides who is invited.
@@ -41,5 +45,27 @@ def upgrade(app_env: str) -> None:
         CREATE UNIQUE INDEX household_invitations_one_live ON household_invitations (household_id, ceremony_id)
             WHERE ended_at IS NULL;
         CREATE INDEX household_invitations_ceremony ON household_invitations (ceremony_id) WHERE ended_at IS NULL;
+
+        CREATE TABLE invitation_exclusions (
+            id uuid PRIMARY KEY,
+            household_invitation_id uuid NOT NULL REFERENCES household_invitations (id),
+            guest_id uuid NOT NULL REFERENCES guests (id),
+            created_by uuid REFERENCES users (id),
+            created_at timestamptz NOT NULL DEFAULT now(),
+            ended_at timestamptz,
+            ended_by uuid REFERENCES users (id),
+            CHECK (ended_by IS NULL OR ended_at IS NOT NULL)
+        );
+        CREATE UNIQUE INDEX invitation_exclusions_one_live ON invitation_exclusions (household_invitation_id, guest_id)
+            WHERE ended_at IS NULL;
+
+        CREATE TABLE invitation_reviews (
+            id uuid PRIMARY KEY,
+            household_invitation_id uuid NOT NULL REFERENCES household_invitations (id),
+            guest_id uuid NOT NULL REFERENCES guests (id),
+            reviewed_by uuid REFERENCES users (id),
+            reviewed_at timestamptz NOT NULL DEFAULT now(),
+            UNIQUE (household_invitation_id, guest_id)
+        );
         """
     )

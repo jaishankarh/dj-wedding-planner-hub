@@ -154,7 +154,9 @@ def test_a_guest_added_later_is_invited_at_once(admin):
 
     guest = next(g for g in invitations(admin)[RECEPTION]["guests"] if g["id"] == new_id)
 
-    assert guest == {"id": new_id, "name": "New Baby Testwani", "invited": True, "source": "household"}
+    assert guest == {
+        "id": new_id, "name": "New Baby Testwani", "invited": True, "source": "household", "excluded": False, "added_after_invitation": False,
+    }
 
 
 def test_no_guest_name_phone_or_email_reaches_a_log_line(admin, caplog):
@@ -168,4 +170,161 @@ def test_no_guest_name_phone_or_email_reaches_a_log_line(admin, caplog):
     text = "\n".join(r.getMessage() for r in caplog.records)
     assert "invitation" in text  # the probe is live
     for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["phone"], KNOWN_SEED_GUEST["email"], "Haldi"):
+        assert secret not in text
+
+
+# --- Exclusions and "added after the Invitation" (#171) -------------------------------------
+
+
+def family(admin, clock, names=("Asha Rao", "Ravi Rao", "Mohan Rao"), ceremony=HALDI):
+    made = admin.post("/api/households", json={"name": "Rao family", "default_side": "bride", "guests": [{"name": n} for n in names]})
+    assert made.status_code == 201, made.text
+    household = made.json()
+    clock.advance(minutes=1)
+    assert admin.post(f"/api/households/{household['id']}/invitations", json={"ceremony_id": ceremony}).status_code == 201
+    clock.advance(minutes=1)
+    return household["id"], {g["name"]: g["id"] for g in household["guests"]}
+
+
+def guest_row(admin, household_id, ceremony, guest_id):
+    return next(g for g in invitations(admin, household_id)[ceremony]["guests"] if g["id"] == guest_id)
+
+
+def exclude(admin, household_id, guest_id, ceremony=HALDI):
+    return admin.post(f"/api/households/{household_id}/invitations/{ceremony}/exclusions", json={"guest_id": guest_id})
+
+
+def test_an_excluded_guest_is_not_invited_and_the_rest_are(admin, clock):
+    hid, guests = family(admin, clock)
+    before = len(history(admin, hid))
+
+    response = exclude(admin, hid, guests["Ravi Rao"])
+
+    assert response.status_code == 201, response.text
+    assert guest_row(admin, hid, HALDI, guests["Ravi Rao"])["invited"] is False
+    assert guest_row(admin, hid, HALDI, guests["Ravi Rao"])["excluded"] is True
+    assert guest_row(admin, hid, HALDI, guests["Asha Rao"])["invited"] is True
+    entries = history(admin, hid)
+    assert len(entries) == before + 1
+    assert entries[0]["action"] == "exclusion_added" and entries[0]["guest_id"] == guests["Ravi Rao"]
+    assert entries[0]["changes"]["ceremony"]["new"] == "Haldi"
+
+
+def test_excluding_twice_changes_nothing(admin, clock):
+    hid, guests = family(admin, clock)
+    exclude(admin, hid, guests["Ravi Rao"])
+    before = len(history(admin, hid))
+
+    again = exclude(admin, hid, guests["Ravi Rao"])
+
+    assert again.status_code == 200 and again.json()["already_excluded"] is True
+    assert len(history(admin, hid)) == before
+
+
+def test_an_exclusion_needs_a_household_invitation(admin, clock):
+    hid, guests = family(admin, clock)
+
+    response = exclude(admin, hid, guests["Ravi Rao"], ceremony=MUHURTHAM)
+
+    assert (response.status_code, response.json()) == (409, {"error": "not_invited"})
+
+
+def test_excluding_every_guest_is_refused_with_a_hint_to_end_the_invitation(admin, clock):
+    hid, guests = family(admin, clock)
+    exclude(admin, hid, guests["Ravi Rao"])
+    exclude(admin, hid, guests["Mohan Rao"])
+    before = len(history(admin, hid))
+
+    response = exclude(admin, hid, guests["Asha Rao"])
+
+    assert (response.status_code, response.json()) == (409, {"error": "all_excluded"})
+    assert len(history(admin, hid)) == before
+
+
+def test_a_guest_of_another_household_is_not_found(admin, clock):
+    hid, _ = family(admin, clock)
+
+    response = exclude(admin, hid, str(KNOWN.guests[0].id))
+    ended = admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions/{KNOWN.guests[0].id}/end", json={})
+
+    assert (response.status_code, response.json()) == (404, NOT_FOUND)
+    assert (ended.status_code, ended.json()) == (404, NOT_FOUND)
+
+
+def test_ending_an_exclusion_invites_the_guest_again(admin, clock):
+    hid, guests = family(admin, clock)
+    exclude(admin, hid, guests["Ravi Rao"])
+
+    ended = admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions/{guests['Ravi Rao']}/end", json={})
+
+    assert ended.status_code == 200, ended.text
+    assert guest_row(admin, hid, HALDI, guests["Ravi Rao"])["invited"] is True
+    assert history(admin, hid)[0]["action"] == "exclusion_ended"
+    again = admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions/{guests['Ravi Rao']}/end", json={})
+    assert (again.status_code, again.json()) == (409, {"error": "not_excluded"})
+
+
+def test_ending_the_household_invitation_ends_its_exclusions_so_reinviting_starts_clean(admin, clock):
+    hid, guests = family(admin, clock)
+    exclude(admin, hid, guests["Ravi Rao"])
+
+    assert admin.post(f"/api/households/{hid}/invitations/{HALDI}/end", json={}).status_code == 200
+    assert history(admin, hid)[0]["changes"]["exclusions_ended"]["new"] == 1
+    assert admin.post(f"/api/households/{hid}/invitations", json={"ceremony_id": HALDI}).status_code == 201
+
+    assert guest_row(admin, hid, HALDI, guests["Ravi Rao"])["excluded"] is False
+    assert guest_row(admin, hid, HALDI, guests["Ravi Rao"])["invited"] is True
+    assert any(e["action"] == "exclusion_added" for e in history(admin, hid))  # the history keeps the old one
+
+
+def test_a_guest_added_after_an_invitation_with_exclusions_is_invited_and_flagged_until_reviewed(admin, clock):
+    hid, guests = family(admin, clock)
+    exclude(admin, hid, guests["Ravi Rao"])
+    clock.advance(minutes=1)
+    added = admin.post(f"/api/households/{hid}/guests", json={"name": "Kiran Rao"})
+    kiran = next(g["id"] for g in added.json()["guests"] if g["name"] == "Kiran Rao")
+
+    row = guest_row(admin, hid, HALDI, kiran)
+    assert row["invited"] is True and row["added_after_invitation"] is True
+    assert guest_row(admin, hid, HALDI, guests["Asha Rao"])["added_after_invitation"] is False
+
+    reviewed = admin.post(f"/api/households/{hid}/guests/{kiran}/invitation-review", json={"ceremony_id": HALDI})
+
+    assert reviewed.status_code == 200, reviewed.text
+    assert guest_row(admin, hid, HALDI, kiran)["added_after_invitation"] is False
+    assert history(admin, hid)[0]["action"] == "invitation_reviewed"
+    again = admin.post(f"/api/households/{hid}/guests/{kiran}/invitation-review", json={"ceremony_id": HALDI})
+    assert (again.status_code, again.json()) == (409, {"error": "not_flagged"})
+
+
+def test_a_guest_added_after_an_invitation_without_exclusions_is_not_flagged(admin, clock):
+    hid, _ = family(admin, clock)
+    clock.advance(minutes=1)
+    added = admin.post(f"/api/households/{hid}/guests", json={"name": "Kiran Rao"})
+    kiran = next(g["id"] for g in added.json()["guests"] if g["name"] == "Kiran Rao")
+
+    assert guest_row(admin, hid, HALDI, kiran)["added_after_invitation"] is False
+
+
+def test_the_seed_has_an_exclusion(admin):
+    seeded = [
+        (hid, c)
+        for hid in [h.id for h in CAST.households[:10]]
+        for c in invitations(admin, hid).values()
+        if any(g["excluded"] for g in c["guests"])
+    ]
+    assert len(seeded) == 1
+
+
+def test_no_guest_name_reaches_a_log_line_through_the_exclusion_routes(admin, clock, caplog):
+    hid, guests = family(admin, clock, names=(KNOWN_SEED_GUEST["name"] + " Two", "Other Rao"))
+    caplog.set_level(logging.DEBUG)
+    exclude(admin, hid, guests["Other Rao"])
+    exclude(admin, hid, guests[KNOWN_SEED_GUEST["name"] + " Two"])  # all_excluded
+    admin.post(f"/api/households/{hid}/invitations/{HALDI}/exclusions/{guests['Other Rao']}/end", json={})
+    admin.post(f"/api/households/{hid}/guests/{guests['Other Rao']}/invitation-review", json={"ceremony_id": HALDI})
+
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "exclusion" in text
+    for secret in (KNOWN_SEED_GUEST["name"], "Other Rao", "Haldi"):
         assert secret not in text

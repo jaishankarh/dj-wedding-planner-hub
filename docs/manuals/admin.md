@@ -329,11 +329,23 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 2. The app asks you to confirm and reminds you the Invitation **may already have been sent** to the family. Tap **Yes, end it**, or **Keep the Invitation**.
 3. The Household is no longer invited. You can invite it again later; both changes stay in the history.
 
+### Leaving someone out (Exclusions)
+
+**What it's for:** the men of a family are not asked to a women-only Haldi, but the rest of the Household is.
+
+1. Under a Ceremony the Household is invited to, **Leave out (Exclusions)** lists its Guests with a tick each.
+2. Tick a Guest to leave them out of that Ceremony. Their name is struck through and the count changes ("3 of 4 Guests").
+3. Untick to undo it. Both are in the history ("Left out of a Ceremony", "Exclusion ended").
+
+You can only leave someone out of a Ceremony the Household is invited to. Leaving **everyone** out is refused: end the Household's Invitation instead, so the record says what you meant. Ending a Household's Invitation also ends its Exclusions, so inviting it again starts with nobody left out (the old ones stay in the history).
+
 ### People added later
 
 A Guest added to an invited Household, by you or (later) by the family through its link, is invited to that Household's Ceremonies straight away. There is nothing to remember. A removed Guest or Household is never counted as invited.
 
-**If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen.
+If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
+
+**If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
 ## "Something went wrong"
 

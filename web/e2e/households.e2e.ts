@@ -188,6 +188,12 @@ test("an Admin invites a Household to a Date to be announced Ceremony and ends i
   await page.getByRole("button", { name: "Invite to Haldi" }).click();
   await expect(haldi).toContainText("All 2 Guests");
 
+  await page.getByRole("checkbox", { name: "Leave Ravi Invite out of Haldi" }).click();
+  await expect(page.getByRole("checkbox", { name: "Leave Ravi Invite out of Haldi" })).toBeChecked();
+  await expect(haldi).toContainText("1 of 2 Guests");
+  await page.getByRole("checkbox", { name: "Leave Asha Invite out of Haldi" }).click();
+  await expect(page.getByRole("alert")).toContainText("End the Household's Invitation instead");
+
   await page.getByRole("button", { name: "End the Invitation to Haldi" }).click();
   await expect(page.getByText(/may already have been sent/)).toBeVisible();
   await page.getByRole("button", { name: "Yes, end it" }).click();
