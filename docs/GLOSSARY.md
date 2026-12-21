@@ -64,6 +64,10 @@ A family member who accepts proposals and manages guests, Invitations and bookin
 **Inviter**:
 A family member who proposes the Households they want invited and, once accepted, sends those Invitations personally. Reports to exactly one Admin. Sees only their Circle.
 
+**Reach**:
+The Households a staff person can see and act on for a Permission: every accepted Household for a holder of Reach every Household, otherwise their Circle. Answered only by the one staff access check; a Household outside it answers "not found", exactly like one that doesn't exist. Proposed, Rejected and Withdrawn Households are in nobody's Reach.
+_Avoid_: visibility scope, my Households
+
 **Reporting Admin**:
 The one active Admin an Inviter reports to. Set when the Inviter is added and changed by the Super Admin; an Admin who still has active Inviters can't lose the Admin Role or be deactivated until they are reassigned. Other Roles have none.
 _Avoid_: Manager, supervisor
@@ -71,6 +75,10 @@ _Avoid_: Manager, supervisor
 **Circle**:
 The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony), and any Declined Assistance Requests of Households they are the Proposer of. They never see bookings, costs or ID Proofs, and see other travel, stay and transfer needs only if they hold Enter RSVPs.
 _Avoid_: My guests, my list
+
+**Contact correction**:
+An Inviter's fix, addition or removal of a Contact of a Household in their Circle, with Fix Contacts. Stored with who, when, the Household, the Contact and the old and new value; Admins and the Super Admin read it on the Household; never written to logs.
+_Avoid_: Edit history, change log
 
 **Coordinator**:
 A field helper handling pickups, arrivals and check-ins at their Posts, or escorting a Travel Group. Sees the Guests due through their Posts with their Access Needs and bookings, Health Notes only with View Health Notes, and never costs or ID Proofs.
@@ -120,6 +128,14 @@ _Avoid_: Draft guest, pending invite
 
 **Acceptance**:
 An Admin approving a Proposed Household, turning it into a Household.
+
+**Acceptance Queue**:
+The Proposed Households a person may accept or reject: with Accept Households those of the Inviters who currently report to them and their own; with Accept for Anyone (the Super Admin, or one person the Super Admin grants it to) every one. Oldest first.
+_Avoid_: inbox, approvals list
+
+**Rejection**:
+An Admin declining a Proposed Household, with an optional note its proposers see. It stops counting against any Quota; the family can be proposed again, and the next acceptor sees the earlier Rejection.
+_Avoid_: denial, refusal
 
 **Invitation Quota**:
 How many Households (not people) one proposer may put forward, set by the Super Admin. Every proposer has one, Admins and the Super Admin included; Coordinators have none, and 0 means may not propose. A Household counts once, against whoever it was accepted under. Each proposing Role has a **Default Quota** (20 Households at first) that its people start with; a person's own Quota, set by the Super Admin, replaces it until cleared, and survives a change between proposing Roles. Lowering a Quota removes no Household; it only stops further proposals. The **worst case** is every active proposer's Quota added up, times the Household Size Cap: the ceiling given to venues and caterers.

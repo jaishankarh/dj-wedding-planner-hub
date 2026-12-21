@@ -220,6 +220,20 @@ class HouseholdDetails:
     preferred_channel: str
 
 
+# Who the Seed Wedding's Households are accepted under (Spec 2.2, #126): several staff, so reach and
+# Circles can be tried. Never reorder: the Known Seed Guest's Household is `inviter-1`'s.
+_PROPOSER_CYCLE = ("admin-1", "inviter-2", "admin-2", "inviter-1", "inviter-3", "super-admin", "inviter-2")
+
+
+def household_proposers(cast: Cast) -> dict[str, str]:
+    """Household key -> the roster key of its Proposer. Pure: the first (the Known Seed Guest's) is
+    `inviter-1`'s; the rest cycle through Admins, Inviters and the Super Admin."""
+    out = {}
+    for n, household in enumerate(cast.households):
+        out[household.key] = "inviter-1" if n == 0 else _PROPOSER_CYCLE[(n - 1) % len(_PROPOSER_CYCLE)]
+    return out
+
+
 def household_details(cast: Cast) -> dict[str, HouseholdDetails]:
     """Spec 2.1's details for each seeded Household, by key, from `DETAILS_RANDOM_SEED`.
     Pure and deterministic; the Known Seed Guest's Household is fixed (email, English)."""

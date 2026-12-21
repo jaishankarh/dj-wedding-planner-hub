@@ -38,6 +38,13 @@ describe("Households", () => {
     expect(screen.getByText("1 Household")).toBeInTheDocument();
   });
 
+  it("shows the Proposer each Household is accepted under (Spec 2.2)", async () => {
+    serve({ "/api/households": { body: { households: [{ ...row, proposer: { id: "u1", name: "Nikhil Fakename" } }], total: 1 } } });
+    render(<App />);
+
+    expect(await screen.findByTestId("household-proposer")).toHaveTextContent("Proposer: Nikhil Fakename");
+  });
+
   it("says why an add was refused, field by field, in plain words", async () => {
     serve({
       "/api/households": (init) =>

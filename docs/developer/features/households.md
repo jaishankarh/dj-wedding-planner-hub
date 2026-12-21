@@ -47,7 +47,7 @@ Answers: `404 {"error": "not_found"}` for an unknown or malformed id, a removed 
 
 ## Permissions and access checks
 
-Every route uses `require("manage_households")` (Admin Role default; the Super Admin holds it). Inviters and Coordinators get the fixed `403`, signed-out callers a bare `401`. No new Permission. The Household id is in every path so that Spec 2.2's #126 can add Household reach (`404` outside reach) as one check on it. Birth date, age and minors' details also need `enter_rsvps` (#140, below).
+Every route needs `manage_households` (Admin Role default; the Super Admin holds it). Inviters and Coordinators get the fixed `403`, signed-out callers a bare `401`. Since Spec 2.2's #126 it is **Household-scoped**: each `{household_id}` route uses `require_household`, so a Household outside the caller's reach answers `404` like a missing one, and the list, reads and "shared with" lists go through `households.within(reach)`. Only **accepted** Households exist for these routes; Proposed, Rejected and Withdrawn ones are not found. Creating a Household here records the creator as its proposer and Proposer, accepted in one step. See [proposals-and-circles.md](proposals-and-circles.md#household-reach-126). Birth date, age and minors' details also need `enter_rsvps` (#140, below).
 
 ## Tests
 
