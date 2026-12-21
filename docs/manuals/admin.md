@@ -149,6 +149,19 @@ An accepted Household appears at once in Households and in its Proposer's Circle
 
 **If it goes wrong:** "This proposal has already been decided or withdrawn" means the proposer withdrew it or someone else decided it first. A proposal that isn't there is one you may not decide (another Admin's Inviter) or that doesn't exist.
 
+### Merged proposals, splitting and joining
+
+**What it's for:** two people often propose the same family. A proposal whose phone number or email address equals a Contact of a live Proposed Household is merged into it (the oldest, if several match; those are marked "This matched several Proposed Households"). Names and postal addresses never merge.
+
+**Who can do it:** the holder of **Accept Households** for the proposers concerned (the Super Admin, with Accept for Anyone, for anyone). A merged proposal whose proposers report to different Admins is in each Admin's queue; each can accept it only under one of their own proposers.
+
+**Steps**
+- Open the proposal: it lists every proposer with their note, and each Contact and Guest shows who added it. Under **Accept under**, pick one of *your* proposers.
+- **Split**: if it is really two families sharing a Contact (a son handling his parents' family and his own), tick the proposer(s) to move under **Split this proposal** and tap **Split**. They go, with the Contacts and Guests they added, to a new Proposed Household in the queue; a Contact both typed stays with both. You can only move proposers you may accept for, and at least one proposer stays.
+- **Join**: a proposal sharing a phone or email with an **accepted** Household is never merged. It is marked "Shares a Contact with an accepted Household" and names it. Tap **Join to …** to record the proposer on that Household (they see only "Accepted" in My proposals; nothing counts against their Quota), or simply **Accept** it as a separate Household. If another Admin's proposer is also on it, you can't join: split first ("split_first").
+
+Merge, split and join are in the proposal's history. **If it goes wrong:** "not_a_proposer" means a proposer you may not accept for was chosen; a missing proposal is one outside your queue.
+
 ### Quota usage
 
 **What it's for:** to see who is near their limit. **Quota usage** lists you and the Inviters who report to you now, each with their Invitation **Quota**, how many Households are **Proposed** and how many **Accepted** under them (Households, not people).

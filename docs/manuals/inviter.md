@@ -130,6 +130,8 @@ The Households list is for Admins and the Super Admin. You put families forward 
 3. Choose the Default Side, Preferred Language and Preferred Channel, list the Guests you know of (one name per line) and add a short note for your Admin ("my college friend's family, they live in Pune", at most 500 characters).
 4. Tap **Propose Household**.
 
+**When a family is already proposed:** if the phone number or email address you typed is already on a proposal someone else made, your proposal is **merged** into theirs automatically (names and postal addresses never match). It counts against your Quota as well as theirs until your Admin accepts it; then it counts only against the person it was accepted under. In **My proposals** it shows "Merged: also proposed by …" and, when you open it, you see the other proposers' names, but only the phones, emails and Guests *you* added (a number you both typed shows for both of you). Your Admin sees everyone's. Proposing a family you already proposed yourself is refused ("already proposed"). If the number belongs to a family that is already **accepted**, your proposal is not merged: your Admin decides whether to join you to that Household or accept yours as a separate one. If joined, My proposals shows only **Accepted** and nothing counts against your Quota; you are not told which Household it was.
+
 **If it goes wrong:** "A Contact is needed" means no phone or email was typed; "can take at most N Guests" is the Household Size Cap, so split the family or list fewer names; ages need Enter RSVPs, so leave them out.
 
 ## My proposals

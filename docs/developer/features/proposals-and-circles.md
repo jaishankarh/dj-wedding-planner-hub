@@ -138,7 +138,6 @@ Spec 2.1's `households.create` (an Admin's Add a Household) also writes a `direc
 
 ### Known issues
 
-- A merged proposal (two proposers) can't be created yet: #129 adds merge on propose; the data model and views already carry several proposers.
 - The acceptor's screen can't edit before deciding yet (the API can).
 
 ## Invitation Quotas (#128)
@@ -216,3 +215,33 @@ All use `require_household`: outside reach, a Proposed Household and a missing i
 
 - The record shows an Inviter's corrections only; an Admin's own Contact edit is in the Household history.
 - Two proposers on one Household (merge, #129) is simulated in tests by inserting the second `proposals` row.
+
+
+## Merge, split and join (#129)
+
+Migration: none (the `0018` tables already carry `how` merged/joined, the per-proposer `added_by_proposer` columns and the planning events).
+
+### Rules
+
+- **Merge** (`Planning.propose_detailed`, inside the same transaction and after the Quota check, which applies to the merging proposer): the normalised phone/email values of the new Contacts are matched (`_live_matches`) against live Contacts of `proposed` Households that still have a live proposer. Match → the proposer gets a `proposals` row `how='merged'` on the **oldest** match (a withdrawn row of theirs is revived) with their note, unmatched Contacts and Guests (a name equal ignoring case isn't added twice; Size Cap applies), and a `merged` history row. Several matches: the history note is `SEVERAL_NOTE`, which is the "several matches" flag (`flags.several_matches`). Names and postal addresses are never matched. A proposer already live on a match gets `409 already_proposed`.
+- **A matched Contact is shared, not copied:** the Contact stays one link added by the first proposer; the merger is recorded in `household_history` (`action='contact_shared'`, `actor_id`=merger). Proposers see Contacts where `added_by_proposer` is them *or* they appear in a `contact_shared` row; the acceptor sees `added_by` and `also_given_by`.
+- **Per-proposer views:** `view_own` returns `merged`, `proposers: [{id, name, you}]` (names only, never notes) and only their own Contacts and Guests; My proposals adds `merged` and `other_proposers` (names). The acceptor's `detail` adds `flags`, `shares_with_accepted` and per-proposer `may_accept_for` (the "Accept under" choices). Queue items carry `flags`. Reach is unchanged: a merged Household is in every relevant Admin's queue, and Accept checks the chosen Proposer against the acceptor.
+- **Split** (`POST /api/acceptance-queue/{id}/split {proposer_ids}`, `201 {id}`): the chosen proposers must be live and ones the acceptor may accept for (`422 proposer_ids: not_a_proposer`), and not all of them (`all_proposers`). A new `proposed` Household is created from the old one's fields; their proposals, Contact links and Guests move (by `added_by_proposer`); `_share_after_split` keeps a shared Contact on every side that still has a party to it. `split` history on both.
+- **Join** (`POST /api/acceptance-queue/{id}/join {household_id}`): the target must be one of the accepted Households sharing a phone/email (`flags.shares_accepted_household`, `shares_with_accepted`, acceptor only); every live proposer must be one the acceptor may accept for (else `409 split_first`). Each is recorded on the accepted Household as a `proposals` row `how='joined'`; the Proposed Household is closed as `withdrawn` **leaving its proposers' rows live**, which is how a join reads: `_status` shows the proposer only "Accepted" with their own household name. `joined` history on both. Quota counts only live proposals on `proposed` Households and accepted Households' Proposers, so a joined proposer counts nothing. `proposer_reach` and `accept_reach` ignore `joined` rows, so the proposer can never open the accepted Household and an Admin can't reach it through the queue. "Accept as separate" is the ordinary Accept.
+- The "never merged with an accepted Household" case also shows when a proposal merges into a Proposed one: the flag is computed live from the Household's Contacts.
+
+Routes are in `PROPOSAL_CATALOGUE` (`needs="merged"` / `"flagged"` set up the probe). Logs: `household merged`, `household split` (`household`, `new_household`, `by`), `household joined` (`household`, `joined_to`, `by`): ids only.
+
+### Seed
+
+`p-rao` ("Rao family"): proposed by `inviter-1`, merged by `inviter-3` (an email and a Guest), so it is in both Admins' queues.
+
+### Tests
+
+`api/tests/test_merge_split_join.py` (merge on phone/email in any format, never names or postal addresses, Guests, Quota counting for each proposer until accepted then only the Proposer, several matches, visibility, queues of both Admins, split, join, access and logs); `PROPOSAL_CATALOGUE` entries; web: `AcceptanceQueue.test.tsx`, `Proposals.test.tsx`.
+
+### Known issues
+
+- A Contact one proposer shares with another is shown as theirs, but removing it is only for whoever added it.
+- Join needs all of a Household's proposers to be ones you may accept for; otherwise split first.
+- There is no seeded Proposed Household flagged against an accepted one; to try Join on staging, propose a phone from an accepted seed Household (e.g. the Known Seed Guest's) as another Inviter.

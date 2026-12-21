@@ -414,7 +414,7 @@ def test_the_seed_has_proposed_households_in_each_admins_queue_and_one_rejected(
     two = [q["name"] for q in who("admin-2").get("/api/acceptance-queue").json()["queue"]]
     rejected = [p for p in mine(who("inviter-1"))["proposals"] if p["status"] == "rejected"]
 
-    assert one == ["Iyer family", "Nair family", "Menon family"]
-    assert two == ["Hegde family", "Sharma family"]
+    assert one == ["Iyer family", "Nair family", "Menon family", "Rao family"]
+    assert two == ["Hegde family", "Sharma family", "Rao family"]  # the merged one is in both queues
     assert [(p["name"], p["rejection_note"]) for p in rejected] == [("Bhat family", "Let's keep this one for the second list.")]
-    assert len(who("super-admin").get("/api/acceptance-queue").json()["queue"]) == 5
+    assert len(who("super-admin").get("/api/acceptance-queue").json()["queue"]) == 6

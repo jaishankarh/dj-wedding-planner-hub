@@ -123,7 +123,7 @@ The Permission to approve or decline Assistance Requests, granted and revoked on
 The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined.
 
 **Proposed Household**:
-A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address are merged, showing every proposer.
+A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address with another live Proposed Household are merged into it, showing every proposer (names and postal addresses never merge). Exceptions: a match with an **accepted** Household is never merged (the Admin joins the proposer to it or accepts the proposal as separate), and an Admin can split a merged one back into two.
 _Avoid_: Draft guest, pending invite
 
 **Acceptance**:

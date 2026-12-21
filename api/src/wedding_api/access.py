@@ -107,7 +107,7 @@ class ProposerReach:
         if self.user is None:
             return "FALSE", {}
         return (
-            f"EXISTS (SELECT 1 FROM proposals rp WHERE rp.household_id = {alias}.id AND rp.proposer_id = :proposer_user)",
+            f"EXISTS (SELECT 1 FROM proposals rp WHERE rp.household_id = {alias}.id AND rp.proposer_id = :proposer_user AND rp.how <> 'joined')",
             {"proposer_user": self.user},
         )
 
@@ -130,7 +130,7 @@ class AcceptReach:
         if self.nothing:
             return "FALSE", {}
         proposed = "TRUE" if decided else f"{alias}.planning_status = 'proposed'"
-        live = "" if decided else " AND ap.withdrawn_at IS NULL"
+        live = " AND ap.how <> 'joined'" + ("" if decided else " AND ap.withdrawn_at IS NULL")
         if self.every:
             return f"({proposed} AND EXISTS (SELECT 1 FROM proposals ap WHERE ap.household_id = {alias}.id{live}))", {}
         return (
