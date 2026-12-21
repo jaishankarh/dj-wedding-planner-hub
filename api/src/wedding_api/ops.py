@@ -207,12 +207,15 @@ def issue_link(engine: sa.Engine, app_env: str, settings: Settings | None = None
     kind = "guest" if guest_id else "household"
     return {"command": "issue-link", "result": "issued", "kind": kind, "link": f"{origin}/{kind[0]}#{token}"}
 def translate_catalogue(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
-    """The catalogue sync, with the configured translator (the fake in dev, Google elsewhere)."""
+    """The catalogue sync, then any staff-written text still pending, with the configured translator
+    (the fake in dev, Google elsewhere)."""
     from . import translations
     from .providers.registry import build_translator
 
-    report = translations.sync_catalogue(engine, build_translator(settings or load_settings()))
-    return {"command": "translate-catalogue", "result": "synced", **report}
+    translator = build_translator(settings or load_settings())
+    report = translations.sync_catalogue(engine, translator)
+    owner = translations.translate_owner_texts(engine, translator)  # staff-written text left pending (#170)
+    return {"command": "translate-catalogue", "result": "synced", **report, **owner}
 
 
 def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:

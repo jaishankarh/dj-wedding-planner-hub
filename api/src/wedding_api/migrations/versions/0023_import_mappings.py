@@ -1,7 +1,7 @@
 """Excel files, the mapping step and remembered mappings (Spec 2.3, #144).
 
-Revision ID: 0021
-Revises: 0020
+Revision ID: 0023
+Revises: 0022
 
 Only additions and a widened check, so the previous API version still works (an expand).
 
@@ -16,8 +16,8 @@ Only additions and a widened check, so the previous API version still works (an 
 
 from alembic import op
 
-revision = "0021"
-down_revision = "0020"
+revision = "0023"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 

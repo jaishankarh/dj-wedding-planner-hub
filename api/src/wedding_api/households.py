@@ -57,7 +57,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import planning_settings
+from . import health_notes, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
@@ -599,7 +599,8 @@ class Households:
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
-        history kept and readable. `Conflict("already_removed")` the second time."""
+        history kept and readable; its Guests' Health Notes are deleted (Spec 2.4).
+        `Conflict("already_removed")` the second time."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -617,11 +618,13 @@ class Households:
                 {"id": household_id, "now": now, "actor": actor_id},
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
+            health_notes.delete_for_household(conn, household_id, actor_id, now)
         return self.get(household_id)
 
     def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Guest added by mistake: gone from the Household, its counts and searches,
-        then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's."""
+        then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's; the
+        Guest's Health Note is deleted (Spec 2.4)."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -639,6 +642,7 @@ class Households:
                 {"id": guest_id, "now": now, "actor": actor_id},
             )
             self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
+            health_notes.delete_for_guest(conn, guest_id, actor_id, now)
             owned = conn.execute(
                 sa.text(
                     "UPDATE household_contacts SET owner_guest_id = NULL, updated_at = :now"
