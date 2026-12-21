@@ -43,6 +43,18 @@ def test_an_invoice_is_stored_privately_under_an_unguessable_key_with_a_safe_nam
         storage.stat("public", stored.key)
 
 
+def test_a_file_whose_name_starts_with_an_underscore_can_be_read_back(provider_harness):
+    storage = provider_harness.storage
+    stored = store(storage, "invoices/", PDF, name="_scan.pdf")
+
+    url = read_link(storage, stored.key)
+
+    assert provider_harness.fetch(url) == (200, PDF)
+    from test_storage_contract import link_lifetime
+
+    assert 295 <= link_lifetime(url) <= 300
+
+
 def test_two_uploads_of_the_same_file_get_different_keys(storage):
     assert store(storage, "bills/", JPEG, name="bill.jpg", content_type="image/jpeg").key != store(
         storage, "bills/", JPEG, name="bill.jpg", content_type="image/jpeg"
