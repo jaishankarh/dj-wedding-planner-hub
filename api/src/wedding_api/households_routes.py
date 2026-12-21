@@ -35,7 +35,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
 from .households import Conflict, Households, Invalid, NeedsEnterRsvps, NotFound
-from .route_policy import FORBIDDEN_BODY, parse_uuid, refuse, require, require_household
+from .route_policy import FORBIDDEN_BODY, may_enter_rsvps, parse_uuid, refuse, require, require_household
 
 log = logging.getLogger("wedding_api.households")
 
@@ -59,11 +59,6 @@ def _scoped(request: Request, households: Households, actor) -> Households:
     return households.within(request.app.state.access.reach(actor, NEEDS))
 
 
-def _may_enter(request: Request, actor) -> bool:
-    """Whether the caller holds Enter RSVPs (the one access check): needed for ages and a minor's details."""
-    return request.app.state.access.may(actor, "enter_rsvps")
-
-
 def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
     households = Households(engine, clock)
@@ -85,7 +80,7 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
 
     @router.post("/api/households", status_code=201)
     def create(request: Request, raw=Body(None), actor=require(NEEDS)):
-        result = run(_scoped(request, households, actor).create, actor.id, _body(raw), _may_enter(request, actor), request=request, actor=actor)
+        result = run(_scoped(request, households, actor).create, actor.id, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor)
         if isinstance(result, dict):
             log.info("household created id=%s guests=%d by=%s", result["id"], len(result["guests"]), actor.id)
         return result
@@ -173,7 +168,7 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(_scoped(request, households, actor).add_guest, actor.id, hid, _body(raw), _may_enter(request, actor), request=request, actor=actor)
+        result = run(_scoped(request, households, actor).add_guest, actor.id, hid, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor)
         if isinstance(result, dict):
             log.info("guest added household=%s by=%s", hid, actor.id)
         return result
@@ -184,7 +179,7 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         if hid is None or gid is None:
             return _not_found()
         result = run(
-            _scoped(request, households, actor).update_guest, actor.id, hid, gid, _body(raw), _may_enter(request, actor), request=request, actor=actor
+            _scoped(request, households, actor).update_guest, actor.id, hid, gid, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor
         )
         if isinstance(result, dict):
             log.info("guest changed household=%s guest=%s by=%s", hid, gid, actor.id)

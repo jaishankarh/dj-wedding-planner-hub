@@ -14,6 +14,7 @@ import { HouseholdDetail, Households } from "./Households";
 import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
 import { CircleHousehold, MyCircle } from "./Circle";
 import { IdProofs } from "./IdProofs";
+import { Imports } from "./Imports";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
@@ -51,6 +52,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "settings-email": () => <SendingAccountSettings />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
+  imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   "help-number": () => <HelpNumberSetup />,

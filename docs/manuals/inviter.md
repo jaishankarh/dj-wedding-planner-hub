@@ -229,6 +229,10 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 
 **If it goes wrong:** you can't change Invitations: only an Admin can. If something is wrong, ask your Reporting Admin. A Household that isn't in your Circle won't open.
 
+## Imported Households
+
+An Admin may load a family's guest list from a spreadsheet (see the Admin manual, "Importing a guest list"). You have no Import screen and the app refuses imports from you. For now each imported Household is proposed and accepted by the Admin who uploaded it, so it is in that Admin's Quota and not in your Circle or your proposals. A later version adds a proposer column so a sheet can name you, and those Households will appear among your proposals as if you had proposed them.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

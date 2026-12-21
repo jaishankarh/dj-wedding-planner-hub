@@ -109,6 +109,9 @@ register(
     default_roles=("admin",), household_scoped=True,
 )
 register(
+    "import_households", "Households", "Load Households and Guests from a spreadsheet.", default_roles=("admin",),
+)
+register(
     "manage_invitations", "Invitations", "Invite Households and Guests to Ceremonies and send Invitations (those within your reach).",
     default_roles=("admin",), household_scoped=True,
 )

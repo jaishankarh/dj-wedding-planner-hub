@@ -12,6 +12,7 @@
   "/h": "link-household",
   "/g": "link-guest",
   "/households": "households",
+  "/imports": "imports",
   "/setup": "setup",
   "/places": "places",
   "/hotels": "hotels",

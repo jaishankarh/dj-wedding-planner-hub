@@ -283,6 +283,7 @@ Other failures:
 **Cause:** every browser upload goes through the API and is capped at 4 MB (`uploads.MAX_UPLOAD_BYTES`, ADR-033): Lambda's request limit is 6 MB after base64 encoding, so a bigger file can't pass. It is not a bug.
 
 **Fix:** make the file smaller, or add a video or an album as an External Link (Photo Album or Live Stream). If bigger files are really needed, see ADR-033's next step (the bucket host in `connect-src`).
+
 ## A Hot Period says "Schedule not in place"
 
 **Symptom:** a Hot Period is saved but shows *Schedule not in place* with **Retry**, and a `hot period schedule failed` warning (`code scheduler_refused`) is in the API's log.
@@ -290,3 +291,11 @@ Other failures:
 **Cause:** the scheduler call failed after the row was saved. In dev the cause is the fake scheduler set to `failing`. In staging or production it is almost always IAM: the API role lacks `scheduler:CreateSchedule`/`UpdateSchedule`/`DeleteSchedule` on `schedule/<group>/hot-period-*` or `iam:PassRole` for the scheduler role, or the three SSM parameters (`schedule-group`, `scheduler-role-arn`, `warm-ping-target-arn`) hold the wrong values (the API refuses to start without them, so a wrong value shows as this).
 
 **Fix:** correct it in `infra/modules/app` (never in the console), deploy, then press **Retry**. Steps: [RUNBOOK → Check a Hot Period's warm pings](../RUNBOOK.md#check-a-hot-periods-warm-pings). Design: [hot-periods.md](features/hot-periods.md).
+
+## The dev stack won't start after merging main: `column … already exists`, or `skipped-unknown-revision`
+
+**Symptom:** `scripts/dev/run.sh` (and so the Playwright run in `scripts/dev/test-all.sh`) exits with `DuplicateColumn: column "…" of relation "…" already exists`, or `session-start.sh` prints `"result": "skipped-unknown-revision"`.
+
+**Why:** a branch's migrations were **re-parented** onto main's newer head (renumbered, as AGENTS.md asks before the final push), but the session's dev database `wedding_dev` had already run them under their old numbers. Its recorded revision now names a different migration, so the next one re-adds a column it already has. Only local dev databases see this: the API tests make a fresh database per test, CI and staging start from a fresh or reset database, and production only ever runs migrations from `main`.
+
+**Fix:** recreate the dev database (seed data only): `source scripts/dev/common.sh && dropdb -h 127.0.0.1 -p "$WEDDING_PG_PORT" -U postgres --force wedding_dev && scripts/dev/session-start.sh`. Seen with Spec 2.3's imports migrations (re-parented twice, now `0039`–`0042`).

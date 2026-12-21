@@ -273,3 +273,22 @@ def test_the_ops_function_does_not_offer_issue_link(app_env):
     app_env(app_env="dev", database_url="postgresql://postgres@127.0.0.1:1/x")
     with pytest.raises(ops_lambda.OpsFailed, match="unknown-command"):
         ops_lambda.handler({"command": "issue-link", "household": "household-001"})
+
+
+def test_expire_imports_sweeps_old_previews_on_its_own_and_reports_a_count_only(dev_db, capsys):
+    assert run(capsys, "seed")[0] == 0
+    user = query(dev_db, "SELECT id FROM users LIMIT 1")[0][0]
+    for name, expires in (("old", "now() - interval '1 hour'"), ("fresh", "now() + interval '1 hour'")):
+        query(
+            dev_db,
+            "INSERT INTO import_batches (id, uploaded_by, file_kind, status, summary, mapped, created_at, expires_at)"
+            f" VALUES (gen_random_uuid(), '{user}', 'csv', 'previewed', '{{}}', '{{\"numbers\": [2], \"rows\": [{{\"guest_name\": \"{name}\"}}]}}', now(), {expires})",
+        )
+    query(dev_db, "INSERT INTO import_batch_rows (batch_id, seq, action, payload) SELECT id, 0, 'create', '{}' FROM import_batches")
+
+    code, report = run(capsys, "expire-imports")
+
+    assert (code, report) == (0, {"command": "expire-imports", "result": "swept", "expired": 1})
+    assert query(dev_db, "SELECT status, mapped IS NULL FROM import_batches ORDER BY status") == [("expired", True), ("previewed", False)]
+    assert query(dev_db, "SELECT count(*) FROM import_batch_rows") == [(1,)]
+    assert run(capsys, "expire-imports")[1]["expired"] == 0  # safe to run again

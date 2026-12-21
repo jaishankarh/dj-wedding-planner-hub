@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import type { Route } from "./routes";
 
@@ -56,7 +58,7 @@ const ANDROID_PHONE =
  * error, as the route says.
  */
 export async function openRoute(page: Page, browser: Browser, route: Route) {
-  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false, upload, gmail } =
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false, upload, pickFile, gmail } =
     typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
   for (let n = 0; n < otherDevices; n++) {
     const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
@@ -80,6 +82,12 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
   for (const [field, value] of select) await page.getByLabel(field).first().selectOption(value);
   for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
   for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();
+  if (pickFile) {
+    const buffer = pickFile.file ? readFileSync(join(process.cwd(), "e2e", "fixtures", pickFile.file)) : Buffer.from(pickFile.text ?? "");
+    await page.getByLabel(pickFile.label).setInputFiles({ name: pickFile.name, mimeType: pickFile.file ? "application/octet-stream" : "text/csv", buffer });
+    await expect(page.getByTestId(pickFile.expect ?? "summary")).toBeVisible();
+    for (const text of pickFile.then ?? []) await page.getByRole("button", { name: text }).first().click();
+  }
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
   if (fail) {
     await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));

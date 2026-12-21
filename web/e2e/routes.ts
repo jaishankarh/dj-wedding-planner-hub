@@ -22,6 +22,7 @@ export type Route =
       link?: { household: string; guest?: string };
       fail?: boolean;
       upload?: { name: string; mimeType: string; text: string };
+      pickFile?: { label: string; name: string; text?: string; file?: string; expect?: string; then?: string[] };
       gmail?: "not_connected" | "connected" | "grant_refused";
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
@@ -30,6 +31,8 @@ export type Route =
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `gmail` first puts Settings → Email's Gmail account in that state through the real Connect flow against the fake Google (signedIn only).
+// `pickFile` picks a file in the file field with that label, after `click` and before the screenshot: a text file (name, `text`) or a
+// fixture under e2e/fixtures (`file`), then waits for the test id `expect` (default `summary`) and presses the buttons in `then` (Import, #142, #144).
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
 // `upload` picks a file in the screen's file input (before the `click`s), e.g. to show a refused upload.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
@@ -40,6 +43,22 @@ export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 export const SECOND_SEED_HOUSEHOLD_ID = "de628070-bbd6-582f-b48e-1b0761e05905";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
+
+export const IMPORT_SHEET = [
+  "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age",
+  'Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,12 Temple Rd,Mysuru,570002,WhatsApp,Kannada,veg,"no sugar, low salt",,,',
+  "Rao family Mysuru,Padma Rao,bride,,,09845012345,,,,,,vegetarian,,wheelchair,,",
+  "Iyer household,Gopal Iyer,groom,12345,,,,,,pigeon,,carnivore,,,31/02/2010,",
+  "Menon family,Latha Menon,groom,+91 98450 12345,,,,,,,,,,,,",
+].join("\n");
+
+// Spec 2.3 (#145): a re-upload of the seed Household "Testwani family, Bengaluru" (matched by its name and phone):
+// a changed language and Guest detail, a second phone, and a new Guest, so the preview shows an Update with old -> new.
+export const IMPORT_UPDATE_SHEET = [
+  "Household name,Guest name,Side,phone,phone 2,preferred language,diet",
+  '"Testwani family, Bengaluru",Priya Testwani,groom,90000 00001,98450 77777,Kannada,jain',
+  '"Testwani family, Bengaluru",Ravi Testwani,groom,,,,veg',
+].join("\n");
 
 // The seeded Proposed Household waiting in `admin-1`'s Acceptance Queue (Spec 2.2, #127).
 export const PROPOSED_SEED_HOUSEHOLD_ID = "a746a524-7e06-58b3-b7a0-e43e169bd720";
@@ -123,6 +142,22 @@ export const routes: Record<string, Route> = {
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
   },
+  // Spec 2.3 (#142): Import a guest list; the preview of a small sheet with one Household in error.
+  import: { path: "/imports", signedIn: true },
+  "import-preview": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "guest-list.csv", text: IMPORT_SHEET } },
+  // Spec 2.3 (#144): an Excel workbook with three sheets (one hidden), then its mapping with a Health column left on Ignore.
+  "import-sheets": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice" } },
+  "import-mapping": {
+    path: "/imports", signedIn: true,
+    pickFile: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice", then: ["Groom's side"] },
+  },
+  // Spec 2.3 (#145): an Update with old -> new, and the Past imports list (reached by cancelling a preview, which keeps nothing).
+  "import-update": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "updated-list.csv", text: IMPORT_UPDATE_SHEET } },
+  "import-past": {
+    path: "/imports", signedIn: true,
+    pickFile: { label: "Guest list (CSV or Excel file)", name: "master-list.csv", text: IMPORT_SHEET, then: ["Cancel", "Past imports"] },
+  },
+  "import-admin": { path: "/households", signedIn: true, as: "admin-1" },
   "something-went-wrong": { path: "/status", fail: true },
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h", link: { household: "household-001" } },

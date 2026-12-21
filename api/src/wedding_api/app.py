@@ -34,6 +34,7 @@ from .events import events_router
 from .hot_periods import hot_periods_router
 from .households_routes import households_router
 from .invitations_routes import invitations_router
+from .imports_routes import imports_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
@@ -146,6 +147,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(circle_router(engine, clock))
         api.include_router(circles_router(engine, clock))
         api.include_router(proposals_router(engine, clock))
+        api.include_router(imports_router(engine, clock))
         api.include_router(settings_router(engine))
         api.include_router(sending_account_router(engine, sending, settings))
         api.include_router(email_queue_router(engine, sending))

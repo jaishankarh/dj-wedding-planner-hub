@@ -21,6 +21,8 @@ the API function doesn't).
     wedding-ops send-queue       one pass of the Email Queue worker (Spec 4.5): hands waiting emails
                                  over, oldest first, within the daily budget on Gmail; idempotent;
                                  reports counts only; the ops function runs it every 5 minutes
+    wedding-ops expire-imports   the Bulk Import expiry sweep on its own (the API also sweeps at the start of
+                                 every import call); reports a count only
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
@@ -249,6 +251,14 @@ def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None
     settings = settings or load_settings()
     sending = SendingAccount(engine, build_email_senders(settings), app_origin=settings.app_origin)
     return email_queue.run_once(sending)
+def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    """Bulk Import's expiry sweep (Spec 2.3): previews not applied within 24 hours lose their rows. The API
+    already does this at the start of every import call; this is the same sweep run on its own."""
+    from .households import Households
+    from .imports import Imports
+
+    clock = lambda: datetime.now(UTC)  # noqa: E731
+    return {"command": "expire-imports", "result": "swept", **Imports(engine, Households(engine, clock), clock).expire()}
 
 
 COMMANDS = {
@@ -261,6 +271,7 @@ COMMANDS = {
     "translate-catalogue": translate_catalogue,
     "purge-health-notes": purge_health_notes,
     "send-queue": send_queue,
+    "expire-imports": expire_imports,
 }
 CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 

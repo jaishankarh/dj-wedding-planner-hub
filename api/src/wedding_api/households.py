@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -65,6 +66,7 @@ from .home_location import InvalidLocation, parse_home_location
 SIDES = ("bride", "groom")
 LANGUAGES = ("en", "kn", "ta", "hi")
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post")
+SOURCE_KEY = "history_source"  # `conn.info` key: the Import Batch whose Apply is writing
 HOWS = ("app", "phone", "in_person", "family_list")  # how details were given; "app" = typed in by staff
 NAME_MAX = 200
 CITY_MAX = 100
@@ -409,6 +411,14 @@ class Households:
         return self._clock().astimezone(WEDDING_TZ).date()
 
     def create(self, actor_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
+        with self._engine.begin() as conn:
+            household_id = self.create_on(conn, actor_id, body, enter_rsvps)
+        return self.get(household_id)
+
+    def create_on(self, conn: sa.Connection, actor_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> uuid.UUID:
+        """`create` on the caller's connection and transaction, returning the new id. Bulk Import (Spec 2.3)
+        writes a whole batch this way so that it is one transaction; a refusal (`Invalid`, `HouseholdFull`)
+        raises and leaves the caller to roll back."""
         errors: dict[str, str] = {}
         values = _household_values(body, errors, partial=False)
         how = _how(body, errors)
@@ -429,43 +439,42 @@ class Households:
         _needs_enter_rsvps(guests, enter_rsvps)
         now = self._clock()
         household_id = uuid.uuid4()
-        with self._engine.begin() as conn:
-            from .planning import check_quota  # Spec 2.2: no way round Quotas (planning imports this module)
+        from .planning import check_quota  # Spec 2.2: no way round Quotas (planning imports this module)
 
-            check_quota(conn, actor_id, 1)
+        check_quota(conn, actor_id, 1)
+        conn.execute(
+            sa.text(
+                "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
+                " home_lat, home_lng, created_by, created_at, updated_at, planning_status, proposer_id, accepted_by, accepted_at)"
+                " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
+                " :home_lat, :home_lng, :actor, :now, :now, 'accepted', :actor, :actor, :now)"
+            ),
+            {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
+        )
+        self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
+        # Proposed and accepted by its creator in one step (Spec 2.2, story 38): every Household has a Proposer.
+        conn.execute(
+            sa.text(
+                "INSERT INTO proposals (id, household_id, proposer_id, proposed_at, how) VALUES (:id, :h, :actor, :now, 'direct')"
+            ),
+            {"id": uuid.uuid4(), "h": household_id, "actor": actor_id, "now": now},
+        )
+        for event in ("proposed", "accepted"):
             conn.execute(
                 sa.text(
-                    "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-                    " home_lat, home_lng, created_by, created_at, updated_at, planning_status, proposer_id, accepted_by, accepted_at)"
-                    " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
-                    " :home_lat, :home_lng, :actor, :now, :now, 'accepted', :actor, :actor, :now)"
+                    "INSERT INTO planning_history (id, household_id, event, actor_id, proposers, at)"
+                    " VALUES (:id, :h, :event, :actor, ARRAY[CAST(:actor AS uuid)], :now)"
                 ),
-                {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
+                {"id": uuid.uuid4(), "h": household_id, "event": event, "actor": actor_id, "now": now},
             )
-            self._record(conn, household_id, actor_id, how, "household_created", {k: [None, v] for k, v in values.items()}, now)
-            # Proposed and accepted by its creator in one step (Spec 2.2, story 38): every Household has a Proposer.
-            conn.execute(
-                sa.text(
-                    "INSERT INTO proposals (id, household_id, proposer_id, proposed_at, how) VALUES (:id, :h, :actor, :now, 'direct')"
-                ),
-                {"id": uuid.uuid4(), "h": household_id, "actor": actor_id, "now": now},
-            )
-            for event in ("proposed", "accepted"):
-                conn.execute(
-                    sa.text(
-                        "INSERT INTO planning_history (id, household_id, event, actor_id, proposers, at)"
-                        " VALUES (:id, :h, :event, :actor, ARRAY[CAST(:actor AS uuid)], :now)"
-                    ),
-                    {"id": uuid.uuid4(), "h": household_id, "event": event, "actor": actor_id, "now": now},
-                )
-            self.add_guests(conn, household_id, actor_id, how, guests, now)
-            for kind, value, apps in contacts:
-                contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
-                self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, None, now, contact_id)
-            from . import invitations  # Spec 3.3 builds on this module; imported here, not at the top
+        self.add_guests(conn, household_id, actor_id, how, guests, now)
+        for kind, value, apps in contacts:
+            contact_id = self._link(conn, household_id, actor_id, kind, value, apps, None, now)
+            self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, None, now, contact_id)
+        from . import invitations  # Spec 3.3 builds on this module; imported here, not at the top
 
-            invitations.apply_default_invitations(conn, household_id, actor_id, now)  # accepted in one step: its Default Invitations (#174)
-        return self.get(household_id)
+        invitations.apply_default_invitations(conn, household_id, actor_id, now)  # accepted in one step: its Default Invitations (#174)
+        return household_id
 
     @staticmethod
     def _new_contact(raw, errors: dict, prefix: str) -> tuple:
@@ -490,6 +499,12 @@ class Households:
         )
 
     def update(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+        with self._engine.begin() as conn:
+            self.update_on(conn, actor_id, household_id, body)
+        return self.get(household_id)
+
+    def update_on(self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> None:
+        """`update` on the caller's connection and transaction (Bulk Import, Spec 2.3, writes through it)."""
         errors: dict[str, str] = {}
         values = _household_values(body, errors, partial=True)
         how = _how(body, errors)
@@ -497,37 +512,48 @@ class Households:
             errors["body"] = "nothing_to_change"
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            row = self._lock_household(conn, household_id)
-            current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
-            current["home_location"] = _stored_location(row)
-            changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
-            if changes:
-                new = {k: v[1] for k, v in changes.items()}
-                if "home_location" in new:
-                    new.update(_location_params(new.pop("home_location")))
-                sets = ", ".join(f"{k} = :{k}" for k in new)
-                conn.execute(
-                    sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"),
-                    {"id": household_id, "now": now, **new},
-                )
-                self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
-        return self.get(household_id)
+        row = self._lock_household(conn, household_id)
+        current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
+        current["home_location"] = _stored_location(row)
+        changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
+        if changes:
+            new = {k: v[1] for k, v in changes.items()}
+            if "home_location" in new:
+                new.update(_location_params(new.pop("home_location")))
+            sets = ", ".join(f"{k} = :{k}" for k in new)
+            conn.execute(
+                sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"),
+                {"id": household_id, "now": now, **new},
+            )
+            self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
 
     def add_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
+        with self._engine.begin() as conn:
+            self.add_guest_on(conn, actor_id, household_id, body, enter_rsvps)
+        return self.get(household_id)
+
+    def add_guest_on(self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> uuid.UUID:
+        """`add_guest` on the caller's connection and transaction; returns the new Guest's id."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
-        with self._engine.begin() as conn:
-            row = self._lock_household(conn, household_id)
-            guest = _guest_values(body, errors, "", row.default_side, False, self._today())
-            _check(errors)
-            _needs_enter_rsvps([guest], enter_rsvps)
-            self.add_guests(conn, household_id, actor_id, how, [guest], self._clock())
-        return self.get(household_id)
+        row = self._lock_household(conn, household_id)
+        guest = _guest_values(body, errors, "", row.default_side, False, self._today())
+        _check(errors)
+        _needs_enter_rsvps([guest], enter_rsvps)
+        return self.add_guests(conn, household_id, actor_id, how, [guest], self._clock())[0]
 
     def update_guest(
         self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict, enter_rsvps: bool = False
     ) -> dict:
+        with self._engine.begin() as conn:
+            self.update_guest_on(conn, actor_id, household_id, guest_id, body, enter_rsvps)
+        return self.get(household_id)
+
+    def update_guest_on(
+        self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict,
+        enter_rsvps: bool = False,
+    ) -> None:
+        """`update_guest` on the caller's connection and transaction."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         values = _guest_values(body, errors, "", None, True, self._today())
@@ -535,46 +561,44 @@ class Households:
             errors["body"] = "nothing_to_change"
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            self._lock_household(conn, household_id)
-            row = conn.execute(
+        self._lock_household(conn, household_id)
+        row = conn.execute(
+            sa.text(
+                f"SELECT {', '.join(GUEST_FIELDS)} FROM guests"
+                " WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"
+            ),
+            {"g": guest_id, "h": household_id},
+        ).one_or_none()
+        if row is None:
+            raise NotFound
+        changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
+        if changes and not enter_rsvps:
+            edges, reference = self._bands_and_reference(conn)
+            was = age_group(edges, row.birth_date, row.stated_age, reference)
+            if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
+                raise NeedsEnterRsvps
+        if any(k in AGE_FIELDS for k in changes):
+            edges, reference = self._bands_and_reference(conn)
+            now_group = age_group(
+                edges, values.get("birth_date", row.birth_date), values.get("stated_age", row.stated_age), reference
+            )
+            owns = conn.execute(
+                sa.text("SELECT 1 FROM household_contacts WHERE owner_guest_id = :g AND removed_at IS NULL LIMIT 1"),
+                {"g": guest_id},
+            ).first()
+            if now_group != "adult" and owns:
+                key = "birth_date" if values.get("birth_date") is not None else "stated_age"
+                raise Invalid({key: "minor_cannot_own_contact"})
+        if changes:
+            sets = ", ".join(f"{k} = :{k}" for k in changes)
+            conn.execute(
                 sa.text(
-                    f"SELECT {', '.join(GUEST_FIELDS)} FROM guests"
-                    " WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"
+                    f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
+                    " details_entered_at = :now, updated_at = :now WHERE id = :id"
                 ),
-                {"g": guest_id, "h": household_id},
-            ).one_or_none()
-            if row is None:
-                raise NotFound
-            changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
-            if changes and not enter_rsvps:
-                edges, reference = self._bands_and_reference(conn)
-                was = age_group(edges, row.birth_date, row.stated_age, reference)
-                if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
-                    raise NeedsEnterRsvps
-            if any(k in AGE_FIELDS for k in changes):
-                edges, reference = self._bands_and_reference(conn)
-                now_group = age_group(
-                    edges, values.get("birth_date", row.birth_date), values.get("stated_age", row.stated_age), reference
-                )
-                owns = conn.execute(
-                    sa.text("SELECT 1 FROM household_contacts WHERE owner_guest_id = :g AND removed_at IS NULL LIMIT 1"),
-                    {"g": guest_id},
-                ).first()
-                if now_group != "adult" and owns:
-                    key = "birth_date" if values.get("birth_date") is not None else "stated_age"
-                    raise Invalid({key: "minor_cannot_own_contact"})
-            if changes:
-                sets = ", ".join(f"{k} = :{k}" for k in changes)
-                conn.execute(
-                    sa.text(
-                        f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
-                        " details_entered_at = :now, updated_at = :now WHERE id = :id"
-                    ),
-                    {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
-                )
-                self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
-        return self.get(household_id)
+                {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
+            )
+            self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
@@ -641,6 +665,16 @@ class Households:
         the same Contact (its apps gain any ticked here); `Conflict("already_linked")` if this
         Household has it. Returns the Household with `contact` (the linked one, with `shared_with`).
         `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
+        with self._engine.begin() as conn:
+            contact_id = self.add_contact_on(conn, actor_id, household_id, body, correction)
+        household = self.get(household_id)
+        household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
+        return household
+
+    def add_contact_on(
+        self, conn: sa.Connection, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, correction: bool = False
+    ) -> uuid.UUID:
+        """`add_contact` on the caller's connection and transaction; returns the linked Contact's id."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         kind = body.get("kind")
@@ -652,16 +686,13 @@ class Households:
         owner = _owner(body, errors)
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            self._lock_household(conn, household_id)
-            self._check_owner(conn, household_id, owner)
-            contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
-            self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
-            if correction:
-                self._correction(conn, household_id, contact_id, kind, "added", actor_id, None, {**value, **({"apps": apps} if kind == "phone" else {})}, now)
-        household = self.get(household_id)
-        household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
-        return household
+        self._lock_household(conn, household_id)
+        self._check_owner(conn, household_id, owner)
+        contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
+        self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
+        if correction:
+            self._correction(conn, household_id, contact_id, kind, "added", actor_id, None, {**value, **({"apps": apps} if kind == "phone" else {})}, now)
+        return contact_id
 
     def update_contact(
         self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict, correction: bool = False
@@ -1187,8 +1218,22 @@ class Households:
         return guest_id
 
     @staticmethod
+    @contextmanager
+    def history_source(conn: sa.Connection, batch_id: uuid.UUID):
+        """Within the block, every history entry written on `conn` also records `import_batch_id` (Bulk Import's
+        Apply: "came from Import Batch N"). The marker lives on the connection and is always removed."""
+        conn.info[SOURCE_KEY] = str(batch_id)
+        try:
+            yield
+        finally:
+            conn.info.pop(SOURCE_KEY, None)
+
+    @staticmethod
     def _record(conn, household_id, actor_id, how, action, changes: dict, at: datetime, guest_id=None, contact_id=None) -> None:
         """One Household history entry. `changes` is {field: [old, new]}, stored as {field: {old, new}}."""
+        stored = {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}
+        if SOURCE_KEY in conn.info:
+            stored["import_batch_id"] = {"old": None, "new": conn.info[SOURCE_KEY]}
         conn.execute(
             sa.text(
                 "INSERT INTO household_history (id, household_id, guest_id, contact_id, actor_id, how, action, changes, at)"
@@ -1197,6 +1242,6 @@ class Households:
             {
                 "id": uuid.uuid4(), "household": household_id, "guest": guest_id, "contact": contact_id,
                 "actor": actor_id, "how": how, "action": action,
-                "changes": {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}, "at": at,
+                "changes": stored, "at": at,
             },
         )

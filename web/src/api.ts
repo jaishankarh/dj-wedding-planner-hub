@@ -14,13 +14,13 @@ export function signInPathFor(here: string): string {
   return here === "/" ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(here)}`;
 }
 
-/** Options for an API call. Bodies are text (JSON), so the wrapper can hash them. */
-export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string; form?: FormData; headers?: Record<string, string> };
+/** Options for an API call. Bodies are text (JSON), bytes (a file upload) or a form (multipart, encoded by the wrapper), so the wrapper can hash them. */
+export type ApiInit = Omit<RequestInit, "body" | "headers"> & { body?: string | Uint8Array<ArrayBuffer>; form?: FormData; headers?: Record<string, string> };
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const OWN_HEADERS = new Set(["x-amz-content-sha256", "x-request-id"]);
 
-async function sha256Hex(data: string | ArrayBuffer): Promise<string> {
+async function sha256Hex(data: string | ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -87,7 +87,7 @@ export function newRequestId(): string {
 async function send(path: string, init: ApiInit, reportFor?: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {};
-  let body: string | ArrayBuffer | undefined = init.body;
+  let body: string | ArrayBuffer | Uint8Array<ArrayBuffer> | undefined = init.body;
   if (init.form) {
     // A file upload (ADR-033): encode the form to bytes first, so the hash CloudFront needs is of the exact bytes sent.
     const encoded = await encodeMultipart(init.form);
