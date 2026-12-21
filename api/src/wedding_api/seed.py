@@ -18,9 +18,14 @@ from .providers.registry import ProviderConfigError, build_providers
 from .providers.staging_guard import allowed_mailboxes, mailbox_of
 from .seed_data import staff_id, staff_roster
 from .seed_ceremonies import assets_step, ceremonies_step
+from .help_number import help_number_step
 from .seed_grants import grants_step
 from .seed_households import households_step
+from .seed_circles import circles_step
+from .seed_invitations import invitations_step
+from .seed_proposals import proposals_step
 from .seed_quotas import quotas_step
+from .seed_replies import replies_step
 from .settings import Settings
 
 
@@ -86,6 +91,11 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     quotas_step,
     ceremonies_step,
     households_step,
+    proposals_step,
+    circles_step,
+    invitations_step,
+    help_number_step,
+    replies_step,
     assets_step,
 ]
 

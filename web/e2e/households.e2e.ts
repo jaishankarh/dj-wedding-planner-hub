@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, signInAsSeed } from "./helpers";
 
 test("the Super Admin finds a seeded Household by a Guest's name and filters the list", async ({ page }) => {
   await signIn(page);
@@ -172,4 +172,45 @@ test("an Admin pins a Household's Home location from a Maps link and adds a post
   await page.getByRole("link", { name: "Household history" }).click();
   await expect(page.getByTestId("history-entry").first()).toContainText("Home location: 51.5072, -0.1276 → —");
   await expect(page.getByTestId("history-entry").nth(1)).toContainText("Country: United Kingdom");
+});
+
+test("an Admin invites a Household to a Date to be announced Ceremony and ends it after confirming", async ({ page }) => {
+  await signIn(page, "/households");
+  const made = await page.request.post("/api/households", {
+    data: { name: `Invite family ${Date.now()}`, default_side: "bride", guests: [{ name: "Asha Invite" }, { name: "Ravi Invite" }] },
+  });
+  expect(made.status()).toBe(201);
+  await page.goto(`/households/${(await made.json()).id}`);
+
+  const haldi = page.getByTestId(/^invitation-/).filter({ hasText: "Haldi" });
+  await expect(haldi).toContainText("Date to be announced");
+  await expect(haldi).toContainText("Not invited");
+  await page.getByRole("button", { name: "Invite to Haldi" }).click();
+  await expect(haldi).toContainText("All 2 Guests");
+
+  await page.getByRole("checkbox", { name: "Leave Ravi Invite out of Haldi" }).click();
+  await expect(page.getByRole("checkbox", { name: "Leave Ravi Invite out of Haldi" })).toBeChecked();
+  await expect(haldi).toContainText("1 of 2 Guests");
+  await page.getByRole("checkbox", { name: "Leave Asha Invite out of Haldi" }).click();
+  await expect(page.getByRole("alert")).toContainText("End the Household's Invitation instead");
+
+  await page.getByRole("button", { name: "End the Invitation to Haldi" }).click();
+  await expect(page.getByText(/may already have been sent/)).toBeVisible();
+  await page.getByRole("button", { name: "Yes, end it" }).click();
+  await expect(haldi).toContainText("Not invited");
+
+  // #172: one Guest invited alone to a Ceremony the Household isn't invited to.
+  const party = page.getByTestId(/^invitation-/).filter({ hasText: "Beach Party" });
+  await party.getByText("Invite someone alone").click();
+  await page.getByRole("button", { name: "Invite Asha Invite alone to Beach Party" }).click();
+  await expect(party).toContainText("1 Guest invited alone");
+});
+
+test("an Inviter sees their Circle Household's Invitations with nothing to change", async ({ page }) => {
+  await signInAsSeed(page, "inviter-1", "/circle/6a25e01d-5aec-539a-ab8f-5f5eb1379dea"); // the Known Seed Guest's Household
+
+  const reception = page.getByTestId(/^invitation-/).filter({ hasText: "Reception" });
+  await expect(reception).toContainText("Invited");
+  await expect(page.getByText(/Only an Admin can change who is invited/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Invite/ })).toHaveCount(0);
 });

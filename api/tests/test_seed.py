@@ -211,7 +211,8 @@ def test_staging_seeds_the_roster_with_plus_tag_emails_of_the_mailbox(staging, c
 
 CAST_SQL = (
     "SELECT h.id::text, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city,"
-    " g.id::text, g.name, g.side, g.origin FROM households h JOIN guests g ON g.household_id = h.id ORDER BY g.id"
+    " g.id::text, g.name, g.side, g.origin FROM households h JOIN guests g ON g.household_id = h.id"
+    " WHERE h.planning_status = 'accepted' ORDER BY g.id"
 )
 
 
@@ -219,8 +220,8 @@ def test_seed_writes_the_cast_into_the_tables_with_its_ids_names_and_sides(dev_d
     run(capsys, "seed")
 
     cast = build_cast("standard")
-    households = {r[0]: r for r in query(dev_db, "SELECT id::text, name, default_side, home_city FROM households")}
-    guests = {r[0]: r for r in query(dev_db, "SELECT id::text, name, side, household_id::text FROM guests")}
+    households = {r[0]: r for r in query(dev_db, "SELECT id::text, name, default_side, home_city FROM households WHERE planning_status = 'accepted'")}
+    guests = {r[0]: r for r in query(dev_db, "SELECT id::text, name, side, household_id::text FROM guests WHERE household_id IN (SELECT id FROM households WHERE planning_status = 'accepted')")}
     assert set(households) == {str(h.id) for h in cast.households}
     full = full_household_guests(cast)  # #141: the last Household is filled to the default Size Cap
     assert set(guests) == {str(g.id) for h in cast.households for g in h.guests} | {str(g.id) for g in full}
@@ -267,7 +268,7 @@ def test_the_seeded_households_mix_channels_and_languages():
 def test_the_large_cast_seeds_too(dev_db, capsys, app_env, monkeypatch):
     monkeypatch.setenv("SEED_SIZE", "large")
     run(capsys, "seed")
-    assert query(dev_db, "SELECT count(*) FROM households") == [(len(build_cast("large").households),)]
+    assert query(dev_db, "SELECT count(*) FROM households WHERE planning_status = 'accepted'") == [(len(build_cast("large").households),)]
 
 
 # --- the cast's Contacts (Spec 2.1, #136) --------------------------------------
@@ -276,7 +277,7 @@ CONTACTS_SQL = (
     "SELECT hc.household_id::text, c.id::text, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code,"
     " c.country,"
     " hc.owner_guest_id::text FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
-    " WHERE hc.removed_at IS NULL ORDER BY hc.household_id, c.id"
+    " WHERE hc.removed_at IS NULL AND hc.household_id IN (SELECT id FROM households WHERE planning_status = 'accepted') ORDER BY hc.household_id, c.id"
 )
 
 
@@ -311,7 +312,7 @@ def test_the_known_seed_guests_household_has_their_phone_email_and_address(dev_d
 def test_some_seeded_households_cant_be_reached_on_their_preferred_channel_and_hand_delivery_never_warns(dev_db, capsys):
     run(capsys, "seed")
     unreachable = (
-        "SELECT h.preferred_channel FROM households h WHERE h.preferred_channel IN ('email','post','whatsapp','signal','telegram')"
+        "SELECT h.preferred_channel FROM households h WHERE h.planning_status = 'accepted' AND h.preferred_channel IN ('email','post','whatsapp','signal','telegram')"
         " AND NOT EXISTS (SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id WHERE hc.household_id = h.id"
         " AND hc.removed_at IS NULL AND ((h.preferred_channel = 'email' AND c.kind = 'email') OR (h.preferred_channel = 'post'"
         " AND c.kind = 'postal') OR (c.kind = 'phone' AND h.preferred_channel = ANY(c.apps))))"
@@ -336,7 +337,7 @@ def test_seeding_contacts_twice_or_resetting_changes_nothing_and_the_cast_detail
 # --- the cast's Guest details (Spec 2.1, #138) ---------------------------------
 
 GUEST_DETAILS_SQL = (
-    "SELECT id::text, diet, food_needs, access_needs, staff_note, details_entered_how FROM guests ORDER BY id"
+    "SELECT id::text, diet, food_needs, access_needs, staff_note, details_entered_how FROM guests WHERE household_id IN (SELECT id FROM households WHERE planning_status = 'accepted') ORDER BY id"
 )
 
 
@@ -428,7 +429,7 @@ def test_seed_gives_one_household_a_postal_address_abroad_and_every_indian_one_a
 def test_seed_gives_the_known_household_and_some_others_a_home_location(dev_db, capsys):
     run(capsys, "seed")
 
-    pins = query(dev_db, "SELECT id::text, home_lat, home_lng FROM households WHERE home_lat IS NOT NULL")
+    pins = query(dev_db, "SELECT id::text, home_lat, home_lng FROM households WHERE home_lat IS NOT NULL AND planning_status = 'accepted'")
     known = str(build_cast("standard").households[0].id)
     assert known in {p[0] for p in pins}
     assert 3 <= len(pins) < len(build_cast("standard").households)
@@ -464,7 +465,7 @@ def test_the_seed_draws_ages_for_minors_of_every_age_group_and_leaves_owners_and
 
 
 def test_seed_writes_the_ages_and_a_second_run_or_reset_changes_nothing(dev_db, capsys):
-    sql = "SELECT id::text, birth_date, stated_age FROM guests ORDER BY id"
+    sql = "SELECT id::text, birth_date, stated_age FROM guests WHERE household_id IN (SELECT id FROM households WHERE planning_status = 'accepted') ORDER BY id"
     run(capsys, "seed")
     first = query(dev_db, sql)
     assert any(r[1] for r in first) and any(r[2] is not None for r in first)
@@ -472,3 +473,18 @@ def test_seed_writes_the_ages_and_a_second_run_or_reset_changes_nothing(dev_db, 
     assert query(dev_db, sql) == first
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, sql) == first
+
+
+INVITATIONS_SQL = "SELECT id::text, household_id::text, ceremony_id::text, how, created_at FROM household_invitations ORDER BY id"
+
+
+def test_seeding_invitations_twice_or_resetting_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, INVITATIONS_SQL)
+    assert first  # Spec 3.3 (#169): every seed Household to the Reception, some to the Muhurtham
+
+    run(capsys, "seed")
+    assert query(dev_db, INVITATIONS_SQL) == first
+
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, INVITATIONS_SQL) == first

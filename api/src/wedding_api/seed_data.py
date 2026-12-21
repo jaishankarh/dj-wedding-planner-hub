@@ -51,6 +51,9 @@ KNOWN_SEED_GUEST = {
     "address": "12 Invented Lane, Nowhere Nagar, Bengaluru 560000",
 }
 
+# The seed wedding's Help Number (Spec 5.1, #273): an invented person and an unused number.
+SEED_HELP_NUMBER = {"name": "Seema Helpwell", "phone": "+919000000999"}
+
 # The Super Admin first; later specs extend this list (never reorder or rename).
 _STAFF = [
     ("super-admin", KNOWN_SEED_STAFF["name"], "super_admin", True),
@@ -218,6 +221,20 @@ class HouseholdDetails:
     name: str  # what the Households screen shows, e.g. "Rao family, Mysuru"
     preferred_language: str
     preferred_channel: str
+
+
+# Who the Seed Wedding's Households are accepted under (Spec 2.2, #126): several staff, so reach and
+# Circles can be tried. Never reorder: the Known Seed Guest's Household is `inviter-1`'s.
+_PROPOSER_CYCLE = ("admin-1", "inviter-2", "admin-2", "inviter-1", "inviter-3", "super-admin", "inviter-2")
+
+
+def household_proposers(cast: Cast) -> dict[str, str]:
+    """Household key -> the roster key of its Proposer. Pure: the first (the Known Seed Guest's) is
+    `inviter-1`'s; the rest cycle through Admins, Inviters and the Super Admin."""
+    out = {}
+    for n, household in enumerate(cast.households):
+        out[household.key] = "inviter-1" if n == 0 else _PROPOSER_CYCLE[(n - 1) % len(_PROPOSER_CYCLE)]
+    return out
 
 
 def household_details(cast: Cast) -> dict[str, HouseholdDetails]:

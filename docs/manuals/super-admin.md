@@ -298,6 +298,21 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *A Tech Deputy still sees only the manuals right after you grant View Developer Docs*: their docs pass renews every 15 minutes; they reload the docs link and it opens. After a revocation the developer pages stay open for up to 15 minutes more.
 
 
+## Handle Replies and the Triage Inbox
+
+**What it's for:** relatives' email answers to Invitations, Ceremony Updates and Guest Notices are filed as **Replies** in the **Triage Inbox** (see the Admin manual for the steps). **Handle Replies** lets someone read and resolve them.
+
+**Who can do it:** Admins and Coordinators hold Handle Replies by default; you can grant it to an Inviter under **People → Access**. Opening a Reply's Household still needs that Household within the person's reach, so a Coordinator sees whose Reply it is but can't open the Household.
+
+**Good to know**
+
+- Replies may hold health details ("Amma needs a wheelchair"). They never go into a log, to any AI or to a Vendor.
+- The Triage Inbox works only when the Sending Account is the Wedding domain. Receiving on the wedding domain comes in a later update; in the dev app, the Dev Outbox page has a **Receive an email** form to try it.
+
+**If something goes wrong**
+
+- *Coordinators shouldn't read Replies in your wedding*: say so on issue #120; the default is that they do.
+
 ## Admins and View ID Proofs
 
 **What it's for:** View ID Proofs is the one Permission an Admin may give and take away, for all hotels or chosen hotels, so you don't have to be asked each time. An Admin sees only the staff directory and who holds View ID Proofs (never costs, Approve Travel & Stay, Health Notes or anyone's other grants), can't give it to themselves, and can revoke any View ID Proofs grant, including one you made.
@@ -347,6 +362,22 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *Approve says "That person is deactivated"*: reactivate them first, or decline.
 - *Someone says they can't ask*: check **May ask for it** includes their Role or their name, and that they don't already hold it or have a request waiting.
 
+### Quotas and the worst-case headcount
+
+Open **Quota usage** on Home to see **everyone**: each proposer's Quota with how many Households are Proposed and Accepted under them, the totals, and the **worst-case headcount**: every active proposer's Quota added up, times the Household Size Cap. Show that number to venues and caterers.
+
+A proposal, an Acceptance, or a Household an Admin adds directly that would go past the proposer's Quota is refused for everyone, you included: raise the Quota (Settings, **Invitation Quotas**) instead. Lowering a Quota below someone's count keeps their Households and blocks only further proposals and Acceptances. A merged proposal counts for each of its proposers until it's accepted, then only for the Proposer. If something looks wrong, the history of Quota changes is in Settings.
+
+## Accepting for anyone
+
+**What it's for:** so no family waits on one Admin. The **Acceptance Queue** (Home) shows you every Proposed Household, from every Inviter and Admin, oldest first, and you may accept or reject any of them under any of its proposers, exactly as an Admin does for theirs (see the Admin manual, "The Acceptance Queue").
+
+**Accept for Anyone** is a Permission you hold and can grant to one person, for example a trusted Admin who covers while another is away: Settings is not needed, use **Granting and revoking Permissions**. Only you can grant it. Revoke it the same way; it ends on their next tap.
+
+Your own proposals follow the same path (**My proposals**); you may accept them yourself. When you change who an Inviter reports to (**Managing people**), their waiting proposals move to the new Admin's queue on the next screen load. A deactivated Inviter's waiting proposals stay in their Admin's queue.
+
+**If it goes wrong:** the same messages as for Admins: "already decided or withdrawn" means someone got there first.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.
@@ -366,6 +397,27 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Circles
+
+**What it's for:** you do everything an Admin can with Circles, for any Inviter: add any accepted Household to their Circle, mark their **Own Household**, remove an entry and **Change Proposer** on a Household. You hold **Manage Circles** like every Admin.
+
+**Steps:** **People** has an **Inviters' Circles** panel: tap a person, see each Household with its reason (*Accepted under them*, *Their own Household*, *Added by an Admin*), then **Add a Household**, **Make Own Household** or **Remove**. **Change Proposer** is on the Household screen. See the Admin manual ("Managing an Inviter's Circle", "Changing a Proposer") for the messages. Every change applies on the Inviter's next request and is kept in the Household's planning history; entries are ended, never deleted. Changing a Proposer checks the new Proposer's Quota (raise it in Settings first if needed).
+
+**If it goes wrong:** the same messages as for Admins. A deactivated Inviter's Households stay counted against their Quota until you or an Admin change each Proposer.
+
+### Who sees which Households
+
+**What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.
+
+**Who sees what:**
+
+- You and every Admin see **every accepted Household**: Admins through the Permission **Reach every Household**, which every Admin has by default. You can grant it to an Inviter (for example a family elder who helps with the whole list) under **Granting and revoking Permissions**; revoking it takes effect on their next request.
+- An Inviter sees only their **Circle**: the Households accepted under them plus their Own Household and any an Admin added (see Circles above).
+- A Household that is only **proposed** (not accepted yet), or was rejected or withdrawn, is in nobody's list, search or Household screen; it appears only in the proposal screens.
+- A Household you add yourself with **Add a Household** is accepted under you straight away: you are its Proposer.
+
+**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: check its Proposer (or add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
 
 ### Guest details: Diet, Food Needs, Access Needs and Staff Notes
 
@@ -586,7 +638,7 @@ Nobody else can open this screen or read your reasons; they only see **Set by th
 
 ### Invitation Quotas and the worst case
 
-**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. Counting what each person has used, and refusing proposals over it, arrives with Proposals (Spec 2.2).
+**What it's for:** how many Households (not people) each proposer may put forward. Each proposing Role (you, Admins, Inviters) has a **Default Quota**, 20 Households at first, so a new person has a Quota from the moment they're added. You can give one person their own Quota instead (a grandparent with a big circle gets 40, a cousin 5). Coordinators have no Quota. 0 means "may not propose" without deactivating them. What each person has used is on **Quota usage** (Home); proposals over a Quota are refused.
 
 **The worst case** at the top of the section is every active proposer's Quota added up, times the Household Size Cap: the most Guests these rules allow. Give that ceiling to venues and caterers.
 
@@ -615,7 +667,9 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 
 **Steps**
 
-1. On the home screen tap **Setup**. The top card shows **C**, the first Ceremony's date (or *Date to be announced* while none has a date), and how many Ceremonies still have no date. Below it are the sections.
+1. On the home screen tap **Setup**. The top card shows **C**, the first Ceremony's date (or *Date to be announced* while none has a date), and how many Ceremonies still have no date. The **Ceremonies** screen shows the same at its top. Below it are the sections.
+
+   **What C is:** the earliest date among the Ceremonies that have one. A Ceremony still *Date to be announced* never holds C back, and a removed one doesn't count. C appears as soon as you confirm the first Schedule Change that gives a Ceremony a date, and moves whenever a confirmed change makes another Ceremony the earliest (or clears the earliest date). Everything counted from C moves with it: every Guest's **Age Group** is worked out as of C (as of today while there is no C), so a Guest who turns 18 before the new C shows as an Adult on the next screen, with nothing re-entered.
 2. Tap **Ceremonies**, then **Add a Ceremony**. Type its name, choose its Kind (**Marriage**, including pre-wedding rituals such as Haldi and Mehendi, or **Reception & Party**) and tap **Add Ceremony**. Its city comes from the Kind (Bengaluru or Puducherry).
 3. To rename it or change its Kind, open it and tap **Edit name and Kind**. Changing the Kind never moves the Ceremony: if the new Kind usually sits in another city, the screen says so; propose a Schedule Change if it should move.
 
@@ -624,6 +678,7 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *"A name must be 1 to 80 characters."*: type a shorter (or any) name.
 - *"The date, time, venue and city change only through a Schedule Change."*: by design.
 - *A staff person can't see Setup*: they need Manage Setup. Everyone sees the Ceremonies list itself.
+- *C or an Age Group didn't change after a Schedule Change*: the change is only applied once you confirm it; check **Schedule Changes** for one still waiting. C is the *earliest* dated Ceremony, so moving a later Ceremony doesn't move C.
 
 ### Ceremony Kinds and their default cities
 
@@ -636,6 +691,26 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 **What it does not do:** it never moves a Ceremony that already exists. Only Ceremonies added afterwards start in the new city. To move an existing Ceremony, make a Schedule Change.
 
 **If something goes wrong:** *"A city must be 1 to 60 characters."*: type a shorter name. *You meant to move existing Ceremonies*: change each one with a Schedule Change.
+
+### The Help Number
+
+**What it's for:** the name and phone number Guests call when they can't get in: shown in their language on "This link doesn't work" pages (*Can't get in? Call <name> on <number>*, the number tap-to-call), on the Card QR page and in every Auto-Reply. One for the whole wedding.
+
+**Who can do it:** you, and anyone you grant **Manage Setup**. Every change is in **Settings** → history (*Help Number name*, *Help Number phone*: old, new, who and when).
+
+**Steps:** **Setup** → **Help Number**: type the **Name** and **Phone number** (any usual form; it's stored as `+91…`) and tap **Save**, or **Clear** to show none. Production starts with none, so set it before the first Invitations go out.
+
+**If something goes wrong:** *"That phone number can't be used…"*: type 10 digits, or `+` and the country code. *"Give both a name and a phone number, or press Clear."*: both are needed.
+
+### The Card QR for the printer
+
+**What it's for:** the one QR code printed on every card, with its address under it (`thedjwedding.com/card`), for the card designer. Needed when the cards go to the printer, before C − 65.
+
+**Who can do it:** you, and anyone you grant **Manage Setup**.
+
+**Steps:** in the production app, **Setup** → **Card QR** → **Download SVG** and **Download PNG** (1200 px); send both, with the address shown under **Print under the code**, to the designer. Scan the printed proof with a phone before printing them all: it must open the Card QR page. A yellow **TEST** mark means you're on staging: never print that code. The address can't change once cards are printed.
+
+**If something goes wrong:** *the proof doesn't scan*: the white border was cropped or the code is too small (keep it at least 2 cm wide); download again. *It opens the test site*: download again from production.
 
 ## Schedule Changes: confirming dates, times, venues and cities
 
@@ -667,7 +742,7 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.

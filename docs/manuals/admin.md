@@ -134,6 +134,44 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
 - *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.
 
+## The Acceptance Queue
+
+**What it's for:** to decide which Households are put forward. The queue lists, oldest first, the **Proposed Households** of the Inviters who report to you, and your own. Accepting turns one into a Household with a **Proposer**; rejecting stops it counting for anyone and tells the proposers.
+
+**Who can do it:** an Admin, with **Accept Households**. You can't accept for an Inviter who reports to another Admin. If someone else's Inviter's proposal ever shows here (the Super Admin moved them to you), it is yours to decide from that moment.
+
+**Steps**
+1. On Home, tap **Acceptance Queue**, then a proposal.
+2. Read the proposers' notes, the phone numbers and Guests, and any **earlier Rejection** of the same family (matched by phone or email).
+3. Tap **Accept**. If several people proposed it, first choose **Accept under** whom: the Proposer is the person who will follow up with the family. Or tap **Reject**, type an optional note the proposers read, and tap **Confirm Reject**.
+
+An accepted Household appears at once in Households and in its Proposer's Circle. Nothing is emailed to the proposers: they see the result in **My proposals**.
+
+**If it goes wrong:** "This proposal has already been decided or withdrawn" means the proposer withdrew it or someone else decided it first. A proposal that isn't there is one you may not decide (another Admin's Inviter) or that doesn't exist.
+
+### Merged proposals, splitting and joining
+
+**What it's for:** two people often propose the same family. A proposal whose phone number or email address equals a Contact of a live Proposed Household is merged into it (the oldest, if several match; those are marked "This matched several Proposed Households"). Names and postal addresses never merge.
+
+**Who can do it:** the holder of **Accept Households** for the proposers concerned (the Super Admin, with Accept for Anyone, for anyone). A merged proposal whose proposers report to different Admins is in each Admin's queue; each can accept it only under one of their own proposers.
+
+**Steps**
+- Open the proposal: it lists every proposer with their note, and each Contact and Guest shows who added it. Under **Accept under**, pick one of *your* proposers.
+- **Split**: if it is really two families sharing a Contact (a son handling his parents' family and his own), tick the proposer(s) to move under **Split this proposal** and tap **Split**. They go, with the Contacts and Guests they added, to a new Proposed Household in the queue; a Contact both typed stays with both. You can only move proposers you may accept for, and at least one proposer stays.
+- **Join**: a proposal sharing a phone or email with an **accepted** Household is never merged. It is marked "Shares a Contact with an accepted Household" and names it. Tap **Join to …** to record the proposer on that Household (they see only "Accepted" in My proposals; nothing counts against their Quota), or simply **Accept** it as a separate Household. If another Admin's proposer is also on it, you can't join: split first ("split_first").
+
+Merge, split and join are in the proposal's history. **If it goes wrong:** "not_a_proposer" means a proposer you may not accept for was chosen; a missing proposal is one outside your queue.
+
+### Quota usage
+
+**What it's for:** to see who is near their limit. **Quota usage** lists you and the Inviters who report to you now, each with their Invitation **Quota**, how many Households are **Proposed** and how many **Accepted** under them (Households, not people).
+
+**Who can do it:** an Admin, with **Accept Households**. You see only your own proposers; the Super Admin sees everyone.
+
+**Steps:** on Home, tap **Quota usage**.
+
+**If it goes wrong:** accepting a proposal for someone whose Quota has since been lowered below what they've used is refused (*"This would take the proposer over their Invitation Quota"*): ask the Super Admin to raise it, or reject the proposal. An Inviter who moved to another Admin disappears from your list on the next load.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.
@@ -153,6 +191,19 @@ If you open a page while signed out, you are sent to sign in and then back to th
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Who sees which Households
+
+**What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.
+
+**Who sees what:**
+
+- You (an Admin) and the Super Admin see **every accepted Household**, through the Permission **Reach every Household** that every Admin has.
+- An Inviter sees only their **Circle**: the Households accepted under them (and, later, their own family and any an Admin adds for them).
+- A Household that is only **proposed** (not accepted yet), or was rejected or withdrawn, is in nobody's list, search or Household screen; it appears only in the proposal screens.
+- A Household you add yourself with **Add a Household** is accepted under you straight away: you are its Proposer.
+
+**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: ask the Super Admin (or, once Circles arrive, add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
 
 ### Guest details: Diet, Food Needs, Access Needs and Staff Notes
 
@@ -261,6 +312,116 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
 
+### Seeing Contact corrections
+
+**What it's for:** an Inviter may fix, add or remove a Contact of a Household in their Circle. You can see what they changed, so a wrong number never goes unnoticed.
+
+**Who can do it:** anyone with **Manage Households**, for a Household in your reach.
+
+**Steps**
+1. Open the Household. Under **Contacts**, **Contact corrections** lists each change, newest first: *Fixed phone*, *Added email*, *Removed postal address* or *Changed phone* (apps or owner only), with **From**, **To**, who did it and when.
+2. If a correction is wrong, **Correct** the Contact yourself above (that is a normal Admin change and is in the Household history).
+
+**If it goes wrong:** *"No Inviter has corrected a Contact of this Household"* just means nothing has been changed through a Circle. A Household you can't open is outside your reach. The record is only ever shown here, never in logs.
+
+### Managing an Inviter's Circle
+
+**What it's for:** an Inviter's **Circle** is the Households they can help and send to. Normally that is every Household accepted under them. You can also put any accepted Household in their Circle (for example a nephew an elder wants to send to), mark one Household as their **Own Household**, and take such entries out again.
+
+**Who can do it:** anyone with **Manage Circles** (every Admin has it by default; so does the Super Admin).
+
+**Steps**
+1. Tap **Inviters' Circles** on Home (it opens People). Each person shows how many Households are in their Circle and their Quota.
+2. Tap the person. Each Household shows its reason: *Accepted under them*, *Their own Household* or *Added by an Admin*.
+3. **Add a Household**: type at least two letters of a name, phone number or email, then tap **Add** next to the family.
+4. **Make Own Household** marks that family as theirs. A person has one Own Household: marking another replaces the first.
+5. **Remove** takes out an entry you or another Admin added (or the Own Household). The Inviter loses access on their next request. The record stays: who added it, who removed it, and when.
+
+**If it goes wrong:** *"That Household is already in this Circle"*: it is accepted under them or already added. *"That Household is here because it is accepted under them"*: it can't be removed here; change its Proposer instead. *"They are deactivated"*: nothing can be added to a deactivated person's Circle, but entries can still be removed. A Household that is only proposed can't be added until it is accepted.
+
+### Changing a Proposer
+
+**What it's for:** when an Inviter is deactivated or hands a family over, so someone follows up with it. A deactivated Inviter's waiting proposals stay in their Admin's queue and their accepted Households stay counted against their Quota until you change the Proposer.
+
+**Who can do it:** anyone with **Manage Circles**.
+
+**Steps**
+1. Open the Household (**Households**) and tap **Change Proposer**.
+2. Choose the new Proposer (only active people who may propose are listed, with their Quota use) and tap **Change Proposer**.
+3. The Household leaves the old Proposer's Circle and Quota and joins the new one's, on their next request.
+
+**If it goes wrong:** *"This would take the proposer over their Invitation Quota"*: nothing changed; ask the Super Admin to raise their Quota or choose someone else. *"They are already the Proposer"*: pick another person.
+
+## Invitations: who is asked to which Ceremony
+
+**What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.
+
+**Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin), for a Household in your reach. Only accepted Households can be invited.
+
+### Inviting a Household to a Ceremony
+
+1. Open the Household. The **Invitations** section lists every Ceremony, including ones still *Date to be announced*, each marked **Invited** or **Not invited**.
+2. Tap **Invite** under a Ceremony. It now says **Invited** and how many of the Household's Guests that covers ("All 4 Guests"), and who invited them.
+3. Tapping **Invite** on one already invited changes nothing.
+
+### Ending an Invitation
+
+1. Under an invited Ceremony, tap **End Invitation**.
+2. The app asks you to confirm and reminds you the Invitation **may already have been sent** to the family. Tap **Yes, end it**, or **Keep the Invitation**.
+3. The Household is no longer invited. You can invite it again later; both changes stay in the history.
+
+### Leaving someone out (Exclusions)
+
+**What it's for:** the men of a family are not asked to a women-only Haldi, but the rest of the Household is.
+
+1. Under a Ceremony the Household is invited to, **Leave out (Exclusions)** lists its Guests with a tick each.
+2. Tick a Guest to leave them out of that Ceremony. Their name is struck through and the count changes ("3 of 4 Guests").
+3. Untick to undo it. Both are in the history ("Left out of a Ceremony", "Exclusion ended").
+
+You can only leave someone out of a Ceremony the Household is invited to. Leaving **everyone** out is refused: end the Household's Invitation instead, so the record says what you meant. Ending a Household's Invitation also ends its Exclusions, so inviting it again starts with nobody left out (the old ones stay in the history).
+
+### Inviting one Guest alone (Individual Invitations)
+
+**What it's for:** a colleague comes to the Reception without their family.
+
+1. Under a Ceremony the Household is **not** invited to, open **Invite someone alone**.
+2. Tap **Invite alone** next to the Guest. They are now invited to that Ceremony; nobody else in the Household is.
+3. **End** next to their name takes it back. Both are in the history ("Invited alone to a Ceremony", "Own Invitation ended").
+
+**One reason per Guest:** each Guest is invited to a Ceremony for one reason. You can't invite someone alone who is already covered by the Household's Invitation, or who is left out of it (untick the Exclusion instead), and you can't leave out someone invited alone (end their own Invitation first). If you invite someone alone and later invite the whole Household, their own Invitation stays and shows **also covered by the Household Invitation**, so ending the Household's Invitation later doesn't drop them. People the family adds itself never get anyone's Invitation to come alone.
+
+### People added later
+
+A Guest added to an invited Household, by you or (later) by the family through its link, is invited to that Household's Ceremonies straight away. There is nothing to remember. A removed Guest or Household is never counted as invited.
+
+If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
+
+**If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
+
+## The Triage Inbox (replies by email)
+
+**What it's for:** many relatives answer the invitation email by pressing Reply and writing in their own words ("We are 4, coming on 13th by Shatabdi"). Those emails land in the **Triage Inbox**, so none is lost. Each one is a **Reply**.
+
+**Who can do it:** anyone holding **Handle Replies** (Admins and Coordinators by default). Opening a Reply's Household needs that Household within your reach.
+
+**Steps**
+
+1. On Home, tap **Triage Inbox**. Unread Replies come first. The buttons along the top filter the list (**All**, **Unread**, **Unmatched**, **Matched**, **Resolved**) and show how many each holds.
+2. A **matched** Reply shows its Household's name: the sender's email is a Contact of exactly that one Household. An **Unmatched** one came from an address no Household has, or one that several Households share.
+3. Tap a Reply to read it: who sent it, when, the subject and the text. Opening it marks it Read.
+4. Tap **Open Household** and record what the Reply says (attendance, travel, stay) on the Household, as if the family had told you on the phone.
+5. Back on the Reply, tap **Mark Resolved**. If you resolved it by mistake, tap **Mark Unread**.
+
+**Attachments:** photos and PDFs a relative attached (a train ticket, an itinerary) are listed under **Attachments**. Tap one to open it in a new tab. The link works for 5 minutes; if it has stopped working, go back and open the Reply again. Other files (Word documents, zip files) and files over 10 MB are only named, not kept: ask the family to send a photo or a PDF instead. At most 10 attachments per Reply are kept.
+
+**If something goes wrong**
+
+- *An attachment won't open ("link expired")*: open the Reply again for a fresh link.
+- *No Open Household button*: the Household isn't within your reach. Ask an Admin who reaches it to record the Reply.
+- *A Reply says "This reply was longer than 100 KB; the rest was cut"*: the start is kept; ask the family by phone for anything missing.
+- *An Unmatched Reply*: attaching it to a Household by hand comes in a later update; for now, find the family under **Households**, record what it says, then mark the Reply Resolved.
+- *The Inbox stays empty*: replies arrive only once the wedding domain receives email (a later update) and only while the Sending Account is the Wedding domain.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.
@@ -309,7 +470,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 ## Ceremonies (the programme)
 
-**What it's for:** answering "when is it, and where?" without asking. Every Ceremony is listed with its Kind, date and start time (or **Date to be announced**), venue (or *Venue to be announced*) and city, in date order with the ones still to be announced after them. **C**, the first Ceremony's date, is at the top.
+**What it's for:** answering "when is it, and where?" without asking. Every Ceremony is listed with its Kind, date and start time (or **Date to be announced**), venue (or *Venue to be announced*) and city, in date order with the ones still to be announced after them. **C**, the first Ceremony's date, is at the top (or *Date to be announced* while no Ceremony has one), with how many Ceremonies still have no date. C is the earliest date among the Ceremonies that have one: a Ceremony still to be announced doesn't hold it back. Age Groups are worked out as of C, so they follow it when the Super Admin confirms a date.
 
 **Who can see it:** every staff person, read-only. If the Super Admin grants you **Manage Setup**, you also get **Setup** on your home screen, where you can add Ceremonies and change their name and Kind (see the Super Admin manual's *Setup Panel and Ceremonies*).
 
@@ -317,7 +478,46 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If something goes wrong:** *a date or venue looks wrong*: only the Super Admin sets them; propose a Schedule Change (below). *A Ceremony is missing*: ask whoever holds Manage Setup to add it.
 
+**Ceremony names in Guests' languages:** when a Ceremony is added or renamed, its name is translated into Kannada, Tamil and Hindi by itself, so Guests read "Reception" in their own language. If a translation sounds wrong, anyone with Edit Translations corrects it on **Translations** (choose **Show: Ceremony names**; see *Correcting a translation* below). A correction is kept even if the Ceremony is renamed later; it is then marked *English changed since correction* so someone checks it still fits. Venues and cities are never translated. If the name shows *Waiting to translate* (translation was down when it was saved), tap it and **Translate again**, or leave it: the next update of the app fills it, and Guests see the English meanwhile.
+
 **Ceremony Kinds:** each Ceremony is a Marriage (default city Bengaluru) or a Reception & Party (default Puducherry); a new Ceremony starts in its Kind's city. If you hold Manage Setup you can see them under **Setup** → **Ceremony Kinds**, but only the Super Admin changes a default city: ask them. Changing it never moves an existing Ceremony.
+
+## Help Number and the Card QR (with Manage Setup)
+
+If the Super Admin grants you **Manage Setup**, you also look after two things Guests rely on. Both are under **Setup**.
+
+### The Help Number
+
+**What it's for:** the name and phone number Guests call when they can't get into their link (an old or broken link shows "This link doesn't work") or, soon, the wedding card's QR code. It is shown in the Guest's language as *Can't get in? Call <name> on <number>*, with the number as a tap-to-call link, and in every Auto-Reply. Pick someone who can send a Household its link personally.
+
+**Who can do it:** holders of Manage Setup (and the Super Admin). Changing it changes it everywhere at once.
+
+**Steps:** **Setup** → **Help Number**. Type the **Name** (as Guests should see it, up to 80 characters) and the **Phone number** (any usual form: `98450 12345`, `098450 12345` or `+91 98450 12345`) and tap **Save**. To show no Help Number, tap **Clear**.
+
+**If something goes wrong**
+
+- *"That phone number can't be used…"*: type 10 digits, or `+` and the country code for a number outside India.
+- *"Give both a name and a phone number, or press Clear."*: a Help Number needs both.
+- *Guests still see the old number*: they see the new one the next time the page opens; ask them to reload.
+
+### The Card QR for the card designer
+
+**What it's for:** every printed card carries the same QR code with the address under it (`thedjwedding.com/card`). Guests scan it, or type the address, to reach their Household's RSVP. You download it here and give it to the card designer.
+
+**Who can do it:** holders of Manage Setup (and the Super Admin).
+
+**Steps**
+
+1. Open the app at its real address (not staging) and tap **Setup** → **Card QR**. If you see a yellow **TEST** mark, you are on the test site: that code must never be printed.
+2. Tap **Download SVG** (scales to any size, best for the printer) and **Download PNG** (1200 px square). Send both to the designer with the address shown under **Print under the code**, to print beneath it.
+3. Ask the designer to keep the white border around the code.
+4. When the printed proof arrives, **scan it with a phone before printing them all**: it must open the wedding site's Card QR page at that address.
+
+**If something goes wrong**
+
+- *The proof doesn't scan*: check the white border wasn't cropped and the code isn't printed too small (at least 2 cm wide); download again and resend.
+- *The proof opens the test site*: the artwork came from staging. Download it again from the real app.
+- *You can't see Card QR in Setup*: you need Manage Setup; ask the Super Admin.
 
 ## Proposing a Schedule Change
 
@@ -348,7 +548,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.

@@ -45,8 +45,8 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 
 | Kind | Accepts | Fields today |
 | :-- | :-- | :-- |
-| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `target` (the person an Override is about) |
-| `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result` |
+| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `target` (the person an Override is about), `reply` (a Reply in the Triage Inbox, Spec 5.3) |
+| `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result`, `match` and `state` (a Reply's match and state, Spec 5.3) |
 | `http_method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` | `method` |
 | `route` | a route template (`/api/access/people/{person_id}`) or `unmatched` | `route` |
 | `http_status` | an integer 100–599 | `status` |
@@ -58,6 +58,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `enum` (registered by `client_errors.py`, `ceremonies.py`, `schedule_changes.py`) | as `enum` | `kind`, `app`, `screen`, `code` (a refusal's code) |
 | `id` (registered by `ceremonies.py`, `schedule_changes.py`) | as `id` | `ceremony`, `change` |
 | `count` (registered by `schedule_changes.py`) | as `count` | `reach` (Households a confirmed change reached) |
+| `enum`, `id`, `count` (registered by `translations.py`) | as their kind | `key`, `language`, `owner_kind` (enum); `owner_id` (id: the Ceremony or other owner of staff-written text); `texts`, `translated`, `keys`, `unchanged`, `pending`, `failed`, `retired`, `unretired`, `flagged`, `owner_texts`, `owner_translated`, `owner_pending`, `owner_failed` (count) |
 | `reported_message` | any string: the net, then the first 1,000 characters. **Client error reports only** (free text; ADR-021 amendment 2026-12-20) | `message` |
 | `reported_path` | any string: cut at the first `?` or `#`, the net, then 300 characters. Client error reports only | `path` |
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |
@@ -97,6 +98,21 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `request` | info | `method`, `route`, `status`, `duration_ms` | every API call |
 | `unhandled error` | error | exception | API |
 | `permission refused` | warning | `user`, `permission`, `route` | `route_policy.refuse` |
+| `household refused` | warning | `user`, `permission`, `route`, `household` (a Household outside the person's reach: answered 404, Spec 2.2) | `route_policy.require_household` |
+| `quota refused` | info | `by`, `quota`, `used` (an `over_quota` refusal of a proposal, an Acceptance or a direct create; counts only, Spec 2.2 #128) | `proposals_routes.py`, `households_routes.py`, `circles_routes.py` |
+| `household proposed` / `proposal edited` / `proposal withdrawn` / `household accepted` / `household rejected` | info | `household`, `by` (and `person`: the Proposer chosen at Acceptance); never a name, Contact, Guest or note (the note is a database value, Spec 2.2 #127) | `proposals_routes.py` |
+| `circle entry added`, `circle entry removed`, `own household marked` | info | `person` (the Inviter), `household`, `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
+| `proposer changed` | info | `household`, `to` (the new Proposer), `by`; ids only (Spec 2.2 #131) | `circles_routes.py` |
+| `reply filed` / `reply refiled` / `reply dropped` / `reply opened` / `reply state changed` | info | `reply`, `match`, `state`, `household`, `outcome`, `count`, `by`; never the sender, subject, text or a file name (Spec 5.3 #287) | `triage.py` |
+| `contact corrected` | info | `household`, `id` (the Contact), `outcome` (`fixed`, `added`, `removed`), `by`; never a value, name or the old/new value (those are in `contact_corrections`, Spec 2.2 #130) | `circle_routes.py` |
+| `household merged` / `household split` / `household joined` | info | `household`, `by` (and `new_household` on a split, `joined_to` on a join); never a name, Contact or note (Spec 2.2 #129) | `proposals_routes.py` |
+| `invitation added` | info | `household`, `ceremony`, `outcome` (`created`, `already_invited`), `by`; never a Guest, Household or Ceremony name (Spec 3.3 #169) | `invitations_routes.py` |
+| `invitation ended` | info | `household`, `ceremony`, `outcome` (`ended`), `by` (Spec 3.3 #169) | `invitations_routes.py` |
+| `exclusion added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_excluded`), `by` (Spec 3.3 #171) | `invitations_routes.py` |
+| `exclusion ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#171) | `invitations_routes.py` |
+| `individual invitation added` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`created`, `already_individually_invited`), `by` (Spec 3.3 #172) | `invitations_routes.py` |
+| `individual invitation ended` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`ended`), `by` (#172) | `invitations_routes.py` |
+| `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning (with exception type) | `user` | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |

@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from moto import mock_aws
 
 from wedding_api import logs
-from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, staff_roster
+from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, SEED_HELP_NUMBER, staff_roster
 from wedding_api.db import script_directory
 
 HEAD = script_directory().get_current_head()  # the newest migration; tests compare against it, never a literal
@@ -51,6 +51,7 @@ def _seed_details() -> list[str]:
     digits = re.sub(r"\D", "", guest["phone"])
     details = [guest["name"], guest["email"], guest["phone"], "+" + digits, digits[-10:], guest["address"], guest["address"].split(",")[0]]
     details += [KNOWN_SEED_STAFF["name"], KNOWN_SEED_STAFF["email"]]
+    details += [SEED_HELP_NUMBER["name"], SEED_HELP_NUMBER["phone"], SEED_HELP_NUMBER["phone"][3:]]  # #273
     for person in staff_roster():
         details += [person["name"], person["email"]]
     return sorted({d.lower() for d in details})
@@ -117,7 +118,7 @@ def app_env(monkeypatch):
         "APP_ENV", "RELEASE", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "SSM_PREFIX",
         "STORAGE_PROVIDER", "EMAIL_PROVIDER", "SEALED_DATA_PROVIDER", "ID_PROOFS_KEY_ARN", "HEALTH_NOTES_KEY_ARN",
         "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
-        "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
+        "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "HELP_NUMBER_READS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
         "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
     ):

@@ -180,4 +180,26 @@ describe("Translations screen", () => {
 
     expect(await screen.findByText(/You don't have permission to do this/)).toBeInTheDocument();
   });
+
+  it("shows Ceremony names under the Show filter, tagged with their Ceremony (#170)", async () => {
+    const HALDI = {
+      ...GREETING, key: "ceremony.c1.name", english: "Haldi", note: "Name of a Ceremony", origin: "ceremony", owner_id: "c1", placeholders: [],
+      languages: { kn: lang("[ಕ] Haldi", "machine"), ta: lang(null, "pending"), hi: lang("[ह] Haldi", "machine") },
+    };
+    const calls = serve({
+      ...config,
+      "/api/staff/translations": { body: { ...LIST, strings: [HALDI] } },
+      "/api/staff/translation-rules": { status: 403 },
+    });
+    window.history.replaceState(null, "", "/translations?origin=ceremony");
+    render(<App />);
+
+    const card = await screen.findByRole("button", { name: /Haldi/ });
+    expect(within(card).getByText("Ceremony name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Show")).toHaveValue("ceremony");
+    expect(calls.some((c) => c.path.includes("origin=ceremony"))).toBe(true);
+
+    await userEvent.selectOptions(screen.getByLabelText("Show"), "catalogue");
+    expect(calls.at(-1)?.path).toContain("origin=catalogue");
+  });
 });

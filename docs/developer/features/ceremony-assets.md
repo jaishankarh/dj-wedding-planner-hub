@@ -8,7 +8,7 @@ Spec 3.2 (issue #19), tickets #178 and #179. Decisions: [ADR-032](../../adr/032-
 
 ## How it works
 
-### Data (migration `0018`, phase `expand`, no downgrade)
+### Data (migration `0027`, phase `expand`, no downgrade)
 
 `ceremony_assets`: `id` (UUID), `ceremony_id` (references `ceremonies`), `kind` (`card`, `image`, `video`; `CHECK`), `label` (1â€“80, staff-only), `status` (`uploading`, `ready`, `failed`; text with a `CHECK` so a later expand can extend it), `failure_code` (set exactly when `failed`), `storage_key` (unique), `content_type`, `size_bytes` (**the size declared at the start**, which confirm checks against), `original_file_name` (1â€“200, staff-only), `uploaded_by`, `uploaded_at`, `confirmed_at`. Rows of failed uploads stay until staff remove them. A Ceremony that is Date to be announced takes assets like any other.
 
@@ -25,7 +25,7 @@ An asset id used under a different Ceremony's path is `404 not_found` for confir
 
 `GET /api/ceremonies/{ceremony_id}/assets` â†’ `{assets: [...]}` oldest first, each `{id, ceremony_id, kind, label, status, content_type, size, file_name, uploaded_by (name), uploaded_at, address, failure}`. `address` is the provider's `public_address` and is present only once *ready*; `failure` is `{code, message}` for a failed one. File name and label are staff-only (this endpoint is staff-only).
 
-### Keeping assets right (#179; migration `0019`, expand, no downgrade)
+### Keeping assets right (#179; migration `0028`, expand, no downgrade)
 
 `ceremony_assets` gains `language` (`en`, `kn`, `ta`, `hi`; NULL = any language), `position` (new uploads take max + 1), `shared_by_default`, `retired_at`/`retired_by`, `deleted_at`/`deleted_by`. Checks: a deleted asset is retired; a Shared by default asset is not retired. The partial unique index `ceremony_assets_one_shared_per_language` on `(ceremony_id, COALESCE(language, 'any')) WHERE shared_by_default` makes "at most one Shared by default per Ceremony and language" a database rule (any language is its own value). Start also takes an optional `language`. The listing now orders by `position, uploaded_at, id` and each asset adds `language`, `position`, `shared_by_default`, `retired`, `deleted`, `before_schedule_change`.
 
@@ -80,7 +80,7 @@ Logger `wedding_api.ceremony_assets` (lines like `ceremony asset retired asset=â
 ## Tests
 
 - `api/tests/test_ceremony_assets.py`, through the HTTP API against PostgreSQL and the fake storage: the full flow (start, upload to the form, confirm, served at its address with its content type, listed); every refusal before upload; HTML renamed `.jpg`, a renamed SVG, PDF/PNG swapped, a different size, and the form's own size range refused at confirm or upload (object deleted, status failed, nothing served); keys random, ASCII and never reused, a hostile name; undated Ceremony; unfinished and failed removal; ready not removable; Inviters list only; Coordinators and signed-out refused with no data on every endpoint; cross-Ceremony ids `404`; no Household in any path; no file name or label in logs; the seed assets served and the seed idempotent (a missing file is put back).
-- `api/tests/test_migrations.py`: `0018` upgrades a database with a Ceremony on it, is an expand and has no downgrade.
+- `api/tests/test_migrations.py`: `0027` upgrades a database with a Ceremony on it, is an expand and has no downgrade.
 - `web/src/CeremonyAssets.test.tsx` (warning, list and previews, PDF link, upload with the storage POST, refusal and Remove, Inviter read-only, Coordinator nothing) and `web/e2e/ceremonies.e2e.ts` (uploads an image at 390 px, Inviter view; a renamed web page fails and is removed).
 - `api/tests/test_ceremony_assets_keeping.py` (#179): edit, bad edits, reorder, Shared by default (per language, cleared, language change, the database's own unique index), retire and restore (still served, gone from the read interface), delete file (not served, not restorable, Super Admin only, grant refused), the schedule-change flag, the read interface called as Spec 4.4 will (by language, several Ceremonies, never uploading/failed/retired/deleted, codes only), access (Inviters, Coordinators, signed-out, an Admin can't delete, cross-Ceremony `404`), logs, no Household in any path. `test_migrations.py` covers `0019`.
 - Web: `CeremonyAssets.test.tsx` (edit, language on upload, reorder, Shared by default, retire/restore and the Retired list, Delete file warning and Super Admin only, deleted, flag, Inviter) and two e2e tests in `web/e2e/ceremonies.e2e.ts` (keeping flow with a real delete; the flag after a confirmed change).
@@ -101,7 +101,7 @@ Logger `wedding_api.ceremony_assets` (lines like `ceremony asset retired asset=â
 
 **What it does.** At most one **Photo Album** and one **Live Stream** link per Ceremony (#180). Staff store and read them; Specs 4.3 and the Itinerary show them to Guests through the read interface. The app **never fetches, previews or checks** an address.
 
-**Data.** `ceremony_external_links` (migration `0017`, expand-only): `ceremony_id`, `kind` (`photo_album` | `live_stream`, a check constraint), `url`, `set_by`, `set_at`; primary key `(ceremony_id, kind)`, so a second link of a kind replaces the first. The database also checks `https://` and at most 2,000 characters.
+**Data.** `ceremony_external_links` (migration `0026`, expand-only): `ceremony_id`, `kind` (`photo_album` | `live_stream`, a check constraint), `url`, `set_by`, `set_at`; primary key `(ceremony_id, kind)`, so a second link of a kind replaces the first. The database also checks `https://` and at most 2,000 characters.
 
 **Rules.** `external_links.checked_url`: an absolute `https` address with a host, at most 2,000 characters, no whitespace or control characters; any host. Refusal is `422 invalid_link` and never echoes the value.
 

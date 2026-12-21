@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, mayPropose, timeText, TBA_DATE, TBA_VENUE, whenDone, whenText, whereText } from "./ceremonyText";
+import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, firstCeremonyText, mayPropose, timeText, TBA_DATE, TBA_VENUE, undatedText, whenDone, whenText, whereText } from "./ceremonyText";
 import { CeremonyAssets } from "./CeremonyAssets";
 import { NoPermission } from "./NoPermission";
 import { ExternalLinks, mayReadLinks } from "./ExternalLinks";
@@ -66,9 +66,17 @@ function CeremonyList() {
   return (
     <Page eyebrow="The programme" title="Ceremonies" back={maySetUp ? { to: "/setup", label: "Setup" } : { to: "/", label: "Home" }}>
       {programme && (
-        <p className="text-sm text-stone-600">
-          C, the first Ceremony: <span className="font-medium text-stone-900">{programme.first_ceremony_date ? dayText(programme.first_ceremony_date) : TBA_DATE}</span>
-        </p>
+        <section aria-label="The schedule" className="flex flex-col gap-0.5">
+          <p className="text-sm text-stone-600">
+            C, the first Ceremony:{" "}
+            <span data-testid="ceremonies-c" className="font-medium text-stone-900">
+              {firstCeremonyText(programme)}
+            </span>
+          </p>
+          <p data-testid="ceremonies-undated" className="text-sm text-stone-600">
+            {undatedText(programme.undated_count)}
+          </p>
+        </section>
       )}
       <ul className="flex flex-col gap-3">
         {(programme?.ceremonies ?? []).map((c) => (

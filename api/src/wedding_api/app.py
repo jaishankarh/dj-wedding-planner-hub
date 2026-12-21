@@ -26,7 +26,11 @@ from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allow
 from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
+from .help_number import help_number_router
+from .circle_routes import circle_router
+from .circles_routes import circles_router
 from .households_routes import households_router
+from .invitations_routes import invitations_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
@@ -35,11 +39,13 @@ from .overrides import overrides_router
 from .people import people_router
 from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
+from .proposals_routes import proposals_router
 from .providers.registry import build_providers
-from .route_policy import Forbidden, forbidden_response
+from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .translations import translations_router
+from .triage_routes import triage_router
 
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] = utcnow) -> FastAPI:
@@ -61,6 +67,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
     api.add_exception_handler(Forbidden, forbidden_response)
+    api.add_exception_handler(OutsideReach, outside_reach_response)
     api.add_exception_handler(LinkNotFound, link_not_found_response)
 
     @api.exception_handler(RequestValidationError)
@@ -103,12 +110,23 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(client_errors_router(limiter))
 
     if engine is not None:
+        help_limiter = (
+            ReportLimiter(engine, settings.code_hash_key, clock, settings.help_number_reads_per_minute, purpose="help-number")
+            if settings.code_hash_key
+            else None
+        )
+        api.include_router(help_number_router(engine, help_limiter))
+
+    if engine is not None:
         api.include_router(people_router(engine, providers.email, settings))
         api.include_router(grants_router(engine))
         api.include_router(directory_router(engine))
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
         api.include_router(households_router(engine, clock))
+        api.include_router(circle_router(engine, clock))
+        api.include_router(circles_router(engine, clock))
+        api.include_router(proposals_router(engine, clock))
         api.include_router(settings_router(engine))
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
@@ -116,6 +134,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(external_links_router(engine))
         api.include_router(ceremony_assets_router(engine, providers))
         api.include_router(schedule_changes_router(engine, clock))
+        api.include_router(invitations_router(engine, clock))
+        api.include_router(triage_router(engine, clock, providers.storage))
     if api.state.links is not None:
         api.include_router(link_router())
 
@@ -141,7 +161,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if settings.app_env == "dev":
         from .dev_routes import dev_router
 
-        api.include_router(dev_router(providers))
+        api.include_router(dev_router(providers, engine, clock))
 
     return api
 

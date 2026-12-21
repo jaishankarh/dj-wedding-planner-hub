@@ -7,7 +7,7 @@ Spec 3.1 (issue #18), ticket #181. Decisions: [ADR-019](../../adr/019-invitation
 ## How it works
 
 - **Section registry** (`web/src/setupSections.ts`): `registerSetupSection({key, title, description, permission, path})`. Registering the same `key` again replaces it. `sectionsFor(permissions)` returns the sections whose `permission` the person holds, in registration order.
-- **Where sections are registered:** `web/src/setupSectionList.ts`, one `registerSetupSection` call per section. The Setup home imports it once. Today: **Ceremonies** (`manage_setup`, `/ceremonies`) and **Ceremony Kinds** (`manage_setup`, `/ceremony-kinds`; changing a default city needs `set_ceremony_kind_city`, checked by the API).
+- **Where sections are registered:** `web/src/setupSectionList.ts`, one `registerSetupSection` call per section. The Setup home imports it once. Today: **Ceremonies** (`manage_setup`, `/ceremonies`), **Ceremony Kinds** (`manage_setup`, `/ceremony-kinds`; changing a default city needs `set_ceremony_kind_city`, checked by the API), **Help Number** (`manage_setup`, `/help-number`) and **Card QR** (`manage_setup`, `/card-qr`), both Spec 5.1 ([card-qr.md](card-qr.md)).
 - **Setup home** (`web/src/Setup.tsx`, route `/setup`): reads the caller's Permissions from `GET /api/my-access` (`useMyAccess`) and the programme from `GET /api/ceremonies` (for C and `undated_count`). Without `manage_setup` it shows the no-permission message (a stale link). The home has no API of its own: every section's own endpoints check the Permission on every call, and the registry only decides what is shown.
 - **Home screen:** the **Setup** button appears only when `GET /api/my-access` lists `manage_setup`; **Ceremonies** (the read-only programme) is there for every staff person.
 
