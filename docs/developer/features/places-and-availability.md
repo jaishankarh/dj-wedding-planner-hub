@@ -2,7 +2,7 @@
 
 **What it does:** the wedding's real places (stations, airports, hotels, venues, homes) and, as Spec 6.1's later tickets land, what is on offer in each city (Gateways, Hotels, Room Types, Travel Options, Vendors, Vehicle Types). This page covers **Places** (Spec 6.1, ticket #303) and **Hotels, Room Types and Room Blocks** (#305); each later ticket adds its section here.
 
-Decisions: [ADR-015](../../adr/) (pins, 25-day Google refresh, straight-line distances), [ADR-012](../../adr/), [ADR-021](../../adr/) (logs). Glossary: **Place**, **Pin source**, **Unpinned queue**.
+Decisions: [ADR-015](../../adr/015-place-search-google-with-manual-pins.md) (pins, 25-day Google refresh, straight-line distances), [ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md) (logs). Glossary: **Place**, **Pin source**, **Unpinned queue**.
 
 ## The Places module (`api/src/wedding_api/places.py`)
 
