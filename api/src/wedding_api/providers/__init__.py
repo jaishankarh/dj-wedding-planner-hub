@@ -460,7 +460,7 @@ def private_upload_key(prefix: str, file_name: str) -> str:
     `.`, `_` and `-` survive, and the stored original name lives in the database, not the key."""
     if prefix not in PRIVATE_UPLOAD_PREFIXES:
         raise ProviderError(f"unknown private upload prefix {prefix!r}; expected one of {', '.join(PRIVATE_UPLOAD_PREFIXES)}")
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", file_name).lstrip(".-")[:100] or "file"
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", file_name).lstrip(".-_")[:100] or "file"
     return f"{prefix}{secrets.token_hex(16)}/{name}"
 
 

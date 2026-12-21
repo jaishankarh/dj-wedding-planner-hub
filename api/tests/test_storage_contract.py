@@ -312,6 +312,9 @@ def test_private_storage_logs_carry_no_key_or_file_name(storage):
         ("bills/", "ಬಿಲ್ 12.jpg", "12.jpg"),
         ("bills/", "../../etc/passwd", "etc-passwd"),
         ("invoices/", "ಬಿಲ್", "file"),
+        ("invoices/", "_scan.pdf", "scan.pdf"),
+        ("bills/", "__.pdf", "pdf"),
+        ("bills/", "-.pdf", "pdf"),
     ],
 )
 def test_private_upload_keys_are_a_prefix_a_random_id_and_an_ascii_safe_name(prefix, name, safe):
