@@ -114,6 +114,11 @@ export function Home() {
             Quota usage
           </a>
         )}
+        {access?.permissions.includes("handle_replies") && (
+          <a href="/triage" onClick={(e) => { e.preventDefault(); navigate("/triage"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Triage Inbox
+          </a>
+        )}
         {access?.permissions.includes("manage_households") && (
           <a href="/households" onClick={(e) => { e.preventDefault(); navigate("/households"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Households
@@ -132,9 +137,9 @@ export function Home() {
         <a href="/ceremonies" onClick={(e) => { e.preventDefault(); navigate("/ceremonies"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
           Ceremonies
         </a>
-        {me?.role === "super_admin" && (
+        {(me?.role === "super_admin" || access?.permissions.includes("manage_circles")) && (
           <a href="/people" onClick={(e) => { e.preventDefault(); navigate("/people"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
-            People
+            {me?.role === "super_admin" ? "People" : "Inviters' Circles"}
           </a>
         )}
         {(me?.role === "super_admin" || me?.role === "admin") && (

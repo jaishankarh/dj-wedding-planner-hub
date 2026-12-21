@@ -17,7 +17,7 @@ Proposal reach is the one access check (`access.py`): a proposer reaches their o
 Accept Households holder the Proposed ones with a proposer they may accept for; Accept for Anyone all.
 Outside reach is `404 not_found` exactly like a missing id (`require_proposal`). Errors: `422
 {"error": "invalid_request", "fields": {...}}` with no submitted value; `409 {"error": code}`
-(`not_proposed`, `household_full`). Log lines carry ids only (ADR-021): never a note or a Contact.
+(`not_proposed`, `household_full`, `already_proposed`, `split_first`). Log lines carry ids only (ADR-021): never a note or a Contact.
 """
 
 from __future__ import annotations
@@ -72,10 +72,11 @@ def proposals_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRou
 
     @router.post("/api/proposals", status_code=201)
     def propose(request: Request, raw=Body(None), actor=require("propose_households")):
-        made = run(planning.propose, request, actor, actor.id, _body(raw), may_enter(request, actor))
-        if isinstance(made, JSONResponse):
-            return made
-        logs.event("household proposed", household=made, by=actor.id)
+        done = run(planning.propose_detailed, request, actor, actor.id, _body(raw), may_enter(request, actor))
+        if isinstance(done, JSONResponse):
+            return done
+        made, merged = done
+        logs.event("household merged" if merged else "household proposed", household=made, by=actor.id)
         return JSONResponse(planning.view_own(actor.id, made), status_code=201)
 
     @router.get("/api/proposals/mine")
@@ -164,5 +165,28 @@ def proposals_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRou
             return done
         logs.event("household rejected", household=hid, by=actor.id)
         return {"id": str(hid), "status": "rejected"}
+
+    @router.post("/api/acceptance-queue/{household_id}/split", status_code=201)
+    def split(request: Request, household_id: str, raw=Body(None), actor=require_proposal("accept")):
+        hid = parse_uuid(household_id)
+        if hid is None:
+            return _not_found()
+        scope = reach(request, actor)
+        new = run(planning.split, request, actor, actor.id, hid, _body(raw), scope)
+        if isinstance(new, JSONResponse):
+            return new
+        logs.event("household split", household=hid, new_household=new, by=actor.id)
+        return {"id": str(new), "split_from": str(hid), "status": "proposed"}
+
+    @router.post("/api/acceptance-queue/{household_id}/join")
+    def join(request: Request, household_id: str, raw=Body(None), actor=require_proposal("accept")):
+        hid = parse_uuid(household_id)
+        if hid is None:
+            return _not_found()
+        joined = run(planning.join, request, actor, actor.id, hid, _body(raw), reach(request, actor))
+        if isinstance(joined, JSONResponse):
+            return joined
+        logs.event("household joined", household=hid, joined_to=joined, by=actor.id)
+        return {"id": str(hid), "status": "joined", "joined_to": str(joined)}
 
     return router

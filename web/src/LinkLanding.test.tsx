@@ -59,7 +59,8 @@ describe("the Magic Link landing (/h and /g)", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "This link doesn't work" })).toBeInTheDocument();
-    expect(calls.filter((c) => c.url.startsWith("/api/"))).toEqual([]);
+    // Only the public Help Number (Spec 5.1, #273), never the link check or a session.
+    expect(calls.filter((c) => c.url.startsWith("/api/") && c.url !== "/api/help-number")).toEqual([]);
     expect(window.location.pathname).toBe("/h");
   });
 });

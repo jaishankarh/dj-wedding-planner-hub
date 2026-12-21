@@ -2,7 +2,7 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
 `aws` (storage, email, sealed data) or `google` (translation). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, ObjectStorage, SealedData, Translator
+from . import EmailSender, InboundMail, ObjectStorage, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -92,6 +92,19 @@ def _google_translator(settings):
     return build_google_translator(settings.google_project_id, settings.google_translation_key)
 
 
+def _fake_inbound(settings):
+    from .fake import FakeInbound
+
+    return FakeInbound(_fake_dir(settings))
+
+
+def _ses_inbound(settings):
+    # SES receiving in Mumbai lands with #289 (receipt rule, S3 bucket, job); until then nothing arrives.
+    from .inbound_not_set_up import NotSetUpInbound
+
+    return NotSetUpInbound()
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -107,6 +120,7 @@ KINDS = (
         {"fake": _fake_translator, "google": _google_translator},
         {"google": ("google_project_id",)},  # and GOOGLE_TRANSLATION_KEY once the project id is set
     ),
+    Kind("inbound", {"fake": _fake_inbound, "aws": _ses_inbound}),
 )
 
 
@@ -125,6 +139,7 @@ class Providers:
     email: EmailSender
     sealed_data: SealedData
     translation: Translator
+    inbound: InboundMail
 
 
 def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:

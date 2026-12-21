@@ -473,3 +473,18 @@ def test_seed_writes_the_ages_and_a_second_run_or_reset_changes_nothing(dev_db, 
     assert query(dev_db, sql) == first
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, sql) == first
+
+
+INVITATIONS_SQL = "SELECT id::text, household_id::text, ceremony_id::text, how, created_at FROM household_invitations ORDER BY id"
+
+
+def test_seeding_invitations_twice_or_resetting_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, INVITATIONS_SQL)
+    assert first  # Spec 3.3 (#169): every seed Household to the Reception, some to the Muhurtham
+
+    run(capsys, "seed")
+    assert query(dev_db, INVITATIONS_SQL) == first
+
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, INVITATIONS_SQL) == first

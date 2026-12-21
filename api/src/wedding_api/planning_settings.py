@@ -52,6 +52,8 @@ LABELS = {
     "adult_from": "Adult from (age)",
     "person_quota": "Invitation Quota",
     **{f"default_quota_{role}": f"Default Quota ({label})" for role, label in ROLE_LABELS.items()},
+    "help_number_name": "Help Number name",  # text settings (Spec 5.1, #273): old_text / new_text
+    "help_number_phone": "Help Number phone",
 }
 
 
@@ -276,7 +278,8 @@ class OwnQuota(BaseModel):
 def history(conn: sa.Connection, *, setting: str | None = None, person_id=None, limit: int = 200) -> list[dict]:
     rows = conn.execute(
         sa.text(
-            "SELECT h.setting, h.person_id, p.name AS person_name, h.old_value, h.new_value, b.name AS by_name, h.changed_at"
+            "SELECT h.setting, h.person_id, p.name AS person_name, h.old_value, h.new_value, h.old_text, h.new_text,"
+            " b.name AS by_name, h.changed_at"
             " FROM settings_history h JOIN users b ON b.id = h.changed_by LEFT JOIN users p ON p.id = h.person_id"
             " WHERE (CAST(:s AS text) IS NULL OR h.setting = :s) AND (CAST(:p AS uuid) IS NULL OR h.person_id = :p)"
             " ORDER BY h.changed_at DESC, h.id DESC LIMIT :limit"
@@ -288,8 +291,8 @@ def history(conn: sa.Connection, *, setting: str | None = None, person_id=None, 
             "setting": r.setting,
             "setting_label": LABELS.get(r.setting, r.setting),
             "person": {"id": str(r.person_id), "name": r.person_name} if r.person_id else None,
-            "old": r.old_value,
-            "new": r.new_value,
+            "old": r.old_text if r.old_value is None and r.old_text is not None else r.old_value,
+            "new": r.new_text if r.new_value is None and r.new_text is not None else r.new_value,
             "by": r.by_name,
             "at": r.changed_at.isoformat(),
         }

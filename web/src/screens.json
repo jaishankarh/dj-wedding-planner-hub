@@ -13,6 +13,8 @@
   "/households": "households",
   "/setup": "setup",
   "/ceremony-kinds": "ceremony-kinds",
+  "/help-number": "help-number",
+  "/card-qr": "card-qr",
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",
   "/translations": "translations",
@@ -20,5 +22,6 @@
   "/proposals": "proposals",
   "/acceptance-queue": "acceptance-queue",
   "/quota-usage": "quota-usage",
-  "/circle": "circle"
+  "/circle": "circle",
+  "/triage": "triage"
 }

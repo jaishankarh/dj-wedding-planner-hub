@@ -30,7 +30,7 @@ From the repo root:
 | `scripts/dev/screenshots.sh [--base-url URL] [out-dir] [route ...]` | 390 px phone screenshots of named routes (`web/e2e/routes.ts`) into `out-dir` (default `.dev/screenshots`); `--base-url` photographs a deployed stack (signed-out routes only) |
 | `scripts/dev/scan.sh install\|dependency\|image\|secret` | The `dependency-scan`, `image-scan` and `secret-scan` checks locally: builds the pinned Trivy and gitleaks (`install`, needs Go; minutes the first time), then scans lock files, the API image (needs Docker) or the git history; reports in `.dev/scans` ([security baseline](features/security-baseline.md#scans)) |
 | `scripts/dev/docs.sh preview` | Build the docs site and serve it at `http://127.0.0.1:8002` (manuals at `/manuals/`); `docs.sh build` only builds. See [features/docs-site.md](features/docs-site.md) |
-| `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox` |
+| `scripts/dev/api.sh` | The API on `http://127.0.0.1:8000`; health at `/api/health`, emails the fake sender "sent" at `/api/dev/outbox`, where **Receive an email** files a Reply in the Triage Inbox (`POST /api/dev/inbound`, [triage-inbox](features/triage-inbox.md)) |
 | `scripts/dev/session-start.sh` | Start Postgres, migrate and seed by hand |
 | `scripts/dev/pg.sh start\|stop\|status\|url` | The local Postgres 16 (port 54316) |
 | `uv run --project api wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|sign-out-person --email <address>` | The ops entrypoint; the Seed Wedding, its sizes and staging's `FAMILY_MAILBOX` are in [seed-data.md](features/seed-data.md) |
