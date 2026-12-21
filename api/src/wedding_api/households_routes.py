@@ -2,7 +2,7 @@
 Household id in its path, so Spec 2.2's Household reach (#126) is one check on it.
 
     POST  /api/households                                   create (optional Guests)
-    GET   /api/households?q=&side=&language=&unreachable=&over_cap=&limit=&offset=  list and search
+    GET   /api/households?q=&side=&language=&unreachable=&over_cap=&not_invited=&limit=&offset=  list and search
     GET   /api/households/{household_id}                    read
     PATCH /api/households/{household_id}                    edit
     POST  /api/households/{household_id}/remove             soft removal (409 already_removed)
@@ -94,14 +94,19 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
     def search(
         request: Request,
         q: str | None = None, side: str | None = None, language: str | None = None,
-        unreachable: str | None = None, over_cap: str | None = None, limit: int = 50, offset: int = 0, actor=require(NEEDS),
+        unreachable: str | None = None, over_cap: str | None = None, not_invited: str | None = None,
+        limit: int = 50, offset: int = 0, actor=require(NEEDS),
     ):
         flags = {"true": True, "false": False, None: None}
         if unreachable not in flags:
             return _invalid(Invalid({"unreachable": "invalid_unreachable"}))
         if over_cap not in flags:
             return _invalid(Invalid({"over_cap": "invalid_over_cap"}))
-        return run(lambda: _scoped(request, households, actor).search(q, side, language, limit, offset, unreachable=flags[unreachable], over_cap=flags[over_cap]))
+        if not_invited not in flags:
+            return _invalid(Invalid({"not_invited": "invalid_not_invited"}))
+        return run(lambda: _scoped(request, households, actor).search(
+            q, side, language, limit, offset, unreachable=flags[unreachable], over_cap=flags[over_cap], not_invited=flags[not_invited],
+        ))
 
     @router.get("/api/households/{household_id}")
     def read(request: Request, household_id: str, actor=require_household(NEEDS)):

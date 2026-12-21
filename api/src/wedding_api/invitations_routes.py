@@ -15,6 +15,12 @@ goes through `Invitations.within(reach)`.
     POST  /api/households/{household_id}/guests/{guest_id}/individual-invitations   {"ceremony_id"}: 201, or 200
           already_individually_invited (409 already_invited, excluded)
     POST  /api/households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end  (409 not_invited)
+    GET   /api/ceremonies/{ceremony_id}/invited?limit=&offset=     counts and the invited Households in reach (#173)
+    POST  /api/ceremonies/{ceremony_id}/invited/preview            {"action", filters | household_ids}: what would change
+    POST  /api/ceremonies/{ceremony_id}/invited/apply              {"preview_token"}: all or nothing (409 preview_stale)
+
+The Ceremony routes have no Household in the path: they use `require` and pass the caller's Reach
+into the module, which joins it into every count, list and bulk set.
 
 The Invitations module (`invitations.py`) does the work. Errors: `404 not_found` (a Household
 outside reach, removed or Proposed; an unknown Ceremony), `409 {"error": code}`, `422 {"error":
@@ -33,7 +39,7 @@ from fastapi.responses import JSONResponse
 from . import logs
 from .households import Conflict, Invalid, NotFound
 from .invitations import Invitations
-from .route_policy import parse_uuid, require_household
+from .route_policy import parse_uuid, require, require_household
 
 NEEDS = "manage_invitations"
 READ_TOO = "send_to_circle"  # Inviters: their Circle's Invitations, read-only (#175)
@@ -155,6 +161,33 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         result = run(scoped(request, actor).end_guest, actor.id, hid, gid, cid, _body(raw or {}))
         if isinstance(result, dict):
             logs.event("individual invitation ended", household=hid, ceremony=cid, id=gid, outcome="ended", by=actor.id)
+        return result
+
+    @router.get("/api/ceremonies/{ceremony_id}/invited")
+    def ceremony_invited(request: Request, ceremony_id: str, limit: int = 50, offset: int = 0, actor=require(NEEDS)):
+        cid = parse_uuid(ceremony_id)
+        return run(scoped(request, actor).invited_list, cid, limit, offset) if cid else _not_found()
+
+    @router.post("/api/ceremonies/{ceremony_id}/invited/preview")
+    def bulk_preview(request: Request, ceremony_id: str, raw=Body(None), actor=require(NEEDS)):
+        cid = parse_uuid(ceremony_id)
+        if cid is None:
+            return _not_found()
+        result = run(scoped(request, actor).preview, actor.id, cid, _body(raw))
+        if isinstance(result, dict):
+            logs.event("bulk invitations previewed", ceremony=cid, outcome=result["action"], count=result["households"], by=actor.id)
+        return result
+
+    @router.post("/api/ceremonies/{ceremony_id}/invited/apply")
+    def bulk_apply(request: Request, ceremony_id: str, raw=Body(None), actor=require(NEEDS)):
+        cid = parse_uuid(ceremony_id)
+        if cid is None:
+            return _not_found()
+        result = run(scoped(request, actor).apply, actor.id, cid, _body(raw))
+        if isinstance(result, dict):
+            logs.event("bulk invitations applied", ceremony=cid, outcome=result["action"], count=result["applied"], by=actor.id)
+        else:
+            logs.event("bulk invitations refused", ceremony=cid, outcome="refused", by=actor.id)
         return result
 
     return router

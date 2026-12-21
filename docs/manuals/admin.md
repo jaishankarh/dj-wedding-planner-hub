@@ -355,6 +355,19 @@ A Guest added to an invited Household, by you or (later) by the family through i
 
 If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
 
+### Who is invited to a Ceremony, and inviting many at once
+
+**What it's for:** checking the guest list per Ceremony, giving the venue a number, and "everyone on the Bride's Side to the Reception" in one go.
+
+1. Open **Ceremonies**, tap a Ceremony, then **Who is invited**.
+2. The top shows how many Households and Guests are invited, by Side, and how many are left out or invited alone. This is a **ceiling, not a Headcount**: it is everyone asked, before anyone answers. It counts only Households you can reach.
+3. Below, **Invited Households** lists each with how many of its Guests are invited; tap one to open it.
+4. To change many: under **Invite or uninvite many** choose **Invite** or **Uninvite**, then narrow by **Side**, **Home city** and/or **Only Households invited to no Ceremony yet**. Tap **Preview**.
+5. The preview says what will happen ("42 Households, 156 Guests; 3 already invited") and names the Households it skips. Tap **Invite 42 Households** (or **Uninvite**) to do it, or **Cancel**.
+6. It all happens or none of it does. Each Household gets its own history entry. Uninviting in bulk also ends those Households' Exclusions, as a single uninvite does.
+
+**If it goes wrong:** *"Something changed since the preview, so nothing was done"*: someone changed one of those Households in between; tap **Preview** again. To find accepted Households nobody has invited anywhere, tick **Only those not invited to any Ceremony** on the Households list.
+
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
 ## "Something went wrong"

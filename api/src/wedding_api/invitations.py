@@ -58,12 +58,15 @@ from collections.abc import Callable
 from datetime import datetime
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 
 from .access import Reach
 from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony
 from .households import HOWS, Conflict, Households, Invalid, NotFound
 
 INVITATION_HOWS = ("app", "bulk", "default_invitation", "bulk_import")  # how a Household Invitation was made
+BULK_ACTIONS = ("invite", "end")
+PREVIEW_SECONDS = 30 * 60  # a bulk preview can be applied for this long
 
 _VALID_HOUSEHOLD = "h.removed_at IS NULL AND h.planning_status = 'accepted'"
 
@@ -117,6 +120,15 @@ FLAGS_SQL = (
     f" FROM ({HOUSEHOLD_LEVEL_SQL}) hl JOIN household_invitations hi ON hi.id = hl.invitation_id"
     " JOIN guests g ON g.household_id = hl.household_id AND g.removed_at IS NULL"
 )
+
+
+# Households invited to any Ceremony (by Household Invitation or with an invited Guest): column household_id.
+ANY_INVITED_SQL = f"SELECT hl.household_id FROM ({HOUSEHOLD_LEVEL_SQL}) hl UNION SELECT i.household_id FROM ({INVITED_SQL}) i"
+
+
+def not_invited_anywhere_sql(alias: str = "h") -> str:
+    """A condition on the `households` row `alias`: invited to no Ceremony (the Household list filter, #173)."""
+    return f"NOT EXISTS (SELECT 1 FROM ({ANY_INVITED_SQL}) ai WHERE ai.household_id = {alias}.id)"
 
 
 def invited_guests(ceremony_id: uuid.UUID) -> tuple[str, dict]:
@@ -246,23 +258,26 @@ class Invitations:
         with self._engine.begin() as conn:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
-            exists = conn.execute(
-                sa.text("SELECT 1 FROM household_invitations WHERE household_id = :h AND ceremony_id = :c AND ended_at IS NULL"),
-                {"h": household_id, "c": ceremony_id},
-            ).first()
-            if exists is None:
-                conn.execute(
-                    sa.text(
-                        "INSERT INTO household_invitations (id, household_id, ceremony_id, how, created_by, created_at)"
-                        " VALUES (:id, :h, :c, 'app', :actor, :now)"
-                    ),
-                    {"id": uuid.uuid4(), "h": household_id, "c": ceremony_id, "actor": actor_id, "now": now},
-                )
-                Households._record(
-                    conn, household_id, actor_id, how, "invitation_added",
-                    {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name], "invited_how": [None, "app"]}, now,
-                )
-            return self._shape(conn, household_id), exists is None
+            created = self._invite_in(conn, actor_id, household_id, ceremony_id, name, how, "app", now)
+            return self._shape(conn, household_id), created
+
+    @staticmethod
+    def _invite_in(conn, actor_id, household_id, ceremony_id, name: str, how: str, made: str, now: datetime) -> bool:
+        """Insert the Household Invitation and its history entry unless one is live. True if it made one."""
+        if Invitations._live_invitation(conn, household_id, ceremony_id) is not None:
+            return False
+        conn.execute(
+            sa.text(
+                "INSERT INTO household_invitations (id, household_id, ceremony_id, how, created_by, created_at)"
+                " VALUES (:id, :h, :c, :made, :actor, :now)"
+            ),
+            {"id": uuid.uuid4(), "h": household_id, "c": ceremony_id, "made": made, "actor": actor_id, "now": now},
+        )
+        Households._record(
+            conn, household_id, actor_id, how, "invitation_added",
+            {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name], "invited_how": [None, made]}, now,
+        )
+        return True
 
     def end(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
         """End the live Household Invitation to this Ceremony and its Exclusions (`Conflict("not_invited")` if none)."""
@@ -271,27 +286,31 @@ class Invitations:
         with self._engine.begin() as conn:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
-            ended = conn.execute(
-                sa.text(
-                    "UPDATE household_invitations SET ended_at = :now, ended_by = :actor"
-                    " WHERE household_id = :h AND ceremony_id = :c AND ended_at IS NULL RETURNING id"
-                ),
-                {"h": household_id, "c": ceremony_id, "now": now, "actor": actor_id},
-            ).first()
-            if ended is None:
+            if not self._end_in(conn, actor_id, household_id, ceremony_id, name, how, now):
                 raise Conflict("not_invited")
-            exclusions = conn.execute(
-                sa.text(
-                    "UPDATE invitation_exclusions SET ended_at = :now, ended_by = :actor"
-                    " WHERE household_invitation_id = :i AND ended_at IS NULL"
-                ),
-                {"i": ended.id, "now": now, "actor": actor_id},
-            ).rowcount
-            changes = {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}
-            if exclusions:
-                changes["exclusions_ended"] = [None, exclusions]
-            Households._record(conn, household_id, actor_id, how, "invitation_ended", changes, now)
             return self._shape(conn, household_id)
+
+    @staticmethod
+    def _end_in(conn, actor_id, household_id, ceremony_id, name: str, how: str, now: datetime) -> bool:
+        """End the live Household Invitation and its Exclusions, with its history entry. False if none was live."""
+        ended = conn.execute(
+            sa.text(
+                "UPDATE household_invitations SET ended_at = :now, ended_by = :actor"
+                " WHERE household_id = :h AND ceremony_id = :c AND ended_at IS NULL RETURNING id"
+            ),
+            {"h": household_id, "c": ceremony_id, "now": now, "actor": actor_id},
+        ).first()
+        if ended is None:
+            return False
+        exclusions = conn.execute(
+            sa.text("UPDATE invitation_exclusions SET ended_at = :now, ended_by = :actor WHERE household_invitation_id = :i AND ended_at IS NULL"),
+            {"i": ended.id, "now": now, "actor": actor_id},
+        ).rowcount
+        changes = {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}
+        if exclusions:
+            changes["exclusions_ended"] = [None, exclusions]
+        Households._record(conn, household_id, actor_id, how, "invitation_ended", changes, now)
+        return True
 
     def exclude(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
         """Leave one Guest out of the Household Invitation to this Ceremony. Already excluded: nothing written."""
@@ -437,6 +456,194 @@ class Invitations:
                 {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}, now, guest_id=guest_id,
             )
             return self._shape(conn, household_id)
+
+    # --- a Ceremony's Invited screen and bulk (#173) ---------------------------------------------
+
+    def invited_list(self, ceremony_id: uuid.UUID, limit: int = 50, offset: int = 0) -> dict:
+        """Counts and the invited Households within reach, paged. Everything comes from the resolver's
+        joinable queries joined with the reach clause, so it agrees with the Household screens."""
+        if not (1 <= limit <= 200) or offset < 0:
+            raise Invalid({"limit": "invalid_limit"} if not (1 <= limit <= 200) else {"offset": "invalid_offset"})
+        reach_sql, reach_params = self._reach.clause("h")
+        with self._engine.connect() as conn:
+            found = listed_ceremony(conn, ceremony_id)
+            if found is None:
+                raise NotFound
+            guests_sql, gp = invited_guests(ceremony_id)
+            households_sql, hp = invited_households(ceremony_id)
+            params = {**gp, **hp, **reach_params, "c": ceremony_id, "limit": limit, "offset": offset}
+            reached_guests = f"SELECT x.* FROM ({guests_sql}) x JOIN households h ON h.id = x.household_id WHERE {reach_sql}"
+            reached_households = f"SELECT x.household_id FROM ({households_sql}) x JOIN households h ON h.id = x.household_id WHERE {reach_sql}"
+            excluded_sql = (
+                f"SELECT x.guest_id, hl.household_id FROM ({HOUSEHOLD_LEVEL_SQL}) hl JOIN invitation_exclusions x"
+                " ON x.household_invitation_id = hl.invitation_id AND x.ended_at IS NULL"
+                " JOIN guests xg ON xg.id = x.guest_id AND xg.removed_at IS NULL WHERE hl.ceremony_id = :c"
+            )
+            individual_sql = f"SELECT ind.guest_id, ind.household_id FROM ({INDIVIDUAL_SQL}) ind WHERE ind.ceremony_id = :c"
+            counts = conn.execute(
+                sa.text(
+                    f"SELECT (SELECT count(*) FROM ({reached_households}) rh) AS households,"
+                    f" (SELECT count(*) FROM ({reached_guests}) rg) AS guests,"
+                    f" (SELECT count(*) FROM ({reached_guests}) rg JOIN guests g ON g.id = rg.guest_id WHERE g.side = 'bride') AS bride,"
+                    f" (SELECT count(*) FROM ({reached_guests}) rg JOIN guests g ON g.id = rg.guest_id WHERE g.side = 'groom') AS groom,"
+                    f" (SELECT count(*) FROM ({excluded_sql}) e JOIN households h ON h.id = e.household_id WHERE {reach_sql}) AS excluded,"
+                    f" (SELECT count(*) FROM ({individual_sql}) i JOIN households h ON h.id = i.household_id WHERE {reach_sql}) AS individual"
+                ),
+                params,
+            ).one()
+            rows = conn.execute(
+                sa.text(
+                    "SELECT h.id, h.name, h.default_side,"
+                    f" (SELECT count(*) FROM ({guests_sql}) x WHERE x.household_id = h.id) AS guests_invited,"
+                    " (SELECT count(*) FROM guests g WHERE g.household_id = h.id AND g.removed_at IS NULL) AS guests_total,"
+                    f" (SELECT count(*) FROM ({excluded_sql}) e WHERE e.household_id = h.id) AS excluded,"
+                    f" (SELECT count(*) FROM ({individual_sql}) i WHERE i.household_id = h.id) AS individual"
+                    f" FROM households h WHERE h.id IN ({households_sql}) AND {reach_sql}"
+                    " ORDER BY lower(h.name), h.id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            ).all()
+        return {
+            "ceremony": {"id": found["id"], "name": found["name"], "date": found["date"]},
+            "counts": {
+                "households": counts.households, "guests": counts.guests, "by_side": {"bride": counts.bride, "groom": counts.groom},
+                "excluded": counts.excluded, "individual": counts.individual,
+            },
+            "total": counts.households,
+            "households": [
+                {
+                    "id": str(r.id), "name": r.name, "default_side": r.default_side, "guests_invited": r.guests_invited,
+                    "guests_total": r.guests_total, "excluded": r.excluded, "individual": r.individual,
+                }
+                for r in rows
+            ],
+        }
+
+    @staticmethod
+    def _bulk_filters(body: dict) -> dict:
+        """The bulk body's action and filters, checked; 422 per field with no submitted value."""
+        errors: dict[str, str] = {}
+        out: dict = {}
+        if body.get("action") not in BULK_ACTIONS:
+            errors["action"] = "invalid_action"
+        side = body.get("side")
+        if side is not None and side not in ("bride", "groom"):
+            errors["side"] = "invalid_side"
+        proposer = body.get("proposer_id")
+        if proposer is not None and _parse_uuid(proposer) is None:
+            errors["proposer_id"] = "invalid_proposer_id"
+        city = body.get("home_city")
+        if city is not None and (not isinstance(city, str) or not city.strip() or len(city) > 100):
+            errors["home_city"] = "invalid_home_city"
+        nowhere = body.get("not_invited_anywhere", False)
+        if not isinstance(nowhere, bool):
+            errors["not_invited_anywhere"] = "invalid_not_invited_anywhere"
+        ids = body.get("household_ids")
+        if ids is not None and (not isinstance(ids, list) or len(ids) > 2000 or any(_parse_uuid(i) is None for i in ids)):
+            errors["household_ids"] = "invalid_household_ids"
+        if errors:
+            raise Invalid(errors)
+        for key, value in (("side", side), ("proposer_id", proposer), ("home_city", city.strip() if city else None)):
+            if value is not None:
+                out[key] = value
+        if nowhere:
+            out["not_invited_anywhere"] = True
+        if ids is not None:
+            out["household_ids"] = sorted({str(_parse_uuid(i)) for i in ids})
+        return out
+
+    def _matching(self, conn: sa.Connection, ceremony_id: uuid.UUID, filters: dict, lock: bool = False) -> list:
+        """Households within reach (accepted, not removed) matching the filters, each with whether it is invited."""
+        reach_sql, params = self._reach.clause("h")
+        where = ["h.removed_at IS NULL", reach_sql]
+        if "side" in filters:
+            where.append("h.default_side = :b_side")
+            params["b_side"] = filters["side"]
+        if "proposer_id" in filters:
+            where.append("h.proposer_id = :b_proposer")
+            params["b_proposer"] = uuid.UUID(filters["proposer_id"])
+        if "home_city" in filters:
+            where.append("lower(h.home_city) = lower(:b_city)")
+            params["b_city"] = filters["home_city"]
+        if filters.get("not_invited_anywhere"):
+            where.append(not_invited_anywhere_sql("h"))
+        if "household_ids" in filters:
+            where.append("h.id = ANY(:b_ids)")
+            params["b_ids"] = [uuid.UUID(i) for i in filters["household_ids"]]
+        return conn.execute(
+            sa.text(
+                "SELECT h.id, h.name,"
+                f" EXISTS (SELECT 1 FROM ({HOUSEHOLD_LEVEL_SQL}) hl WHERE hl.household_id = h.id AND hl.ceremony_id = :b_c) AS invited,"
+                " (SELECT count(*) FROM guests g WHERE g.household_id = h.id AND g.removed_at IS NULL) AS guests"
+                f" FROM households h WHERE {' AND '.join(where)} ORDER BY lower(h.name), h.id" + (" FOR UPDATE OF h" if lock else "")
+            ),
+            {**params, "b_c": ceremony_id},
+        ).all()
+
+    @staticmethod
+    def _split(action: str, rows: list) -> tuple[list, list]:
+        """(Households the action changes, Households it skips with why)."""
+        change = [r for r in rows if r.invited != (action == "invite")]
+        skipped = [
+            {"id": str(r.id), "name": r.name, "reason": "already_invited" if action == "invite" else "not_invited"}
+            for r in rows if r.invited == (action == "invite")
+        ]
+        return change, skipped
+
+    def preview(self, actor_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
+        """What a bulk invite or uninvite would change, and a token bound to exactly that set."""
+        filters = self._bulk_filters(body)
+        action = body["action"]
+        filters.pop("action", None)
+        with self._engine.begin() as conn:
+            if listed_ceremony(conn, ceremony_id) is None:
+                raise NotFound
+            change, skipped = self._split(action, self._matching(conn, ceremony_id, filters))
+            token = uuid.uuid4()
+            conn.execute(
+                sa.text(
+                    "INSERT INTO invitation_previews (id, ceremony_id, actor_id, action, filters, household_ids, created_at)"
+                    " VALUES (:id, :c, :actor, :action, :filters, :ids, :now)"
+                ).bindparams(sa.bindparam("filters", type_=JSONB)),
+                {"id": token, "c": ceremony_id, "actor": actor_id, "action": action, "filters": filters,
+                 "ids": [r.id for r in change], "now": self._clock()},
+            )
+        return {
+            "action": action, "households": len(change), "guests": sum(r.guests for r in change),
+            "skipped": skipped, "preview_token": str(token),
+        }
+
+    def apply(self, actor_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
+        """Apply a preview, all or nothing: `Conflict("preview_stale")` if its set changed, it was used, or it expired."""
+        token = body.get("preview_token")
+        if not isinstance(token, str):
+            raise Invalid({"preview_token": "required"})
+        token_id = _parse_uuid(token)
+        if token_id is None:
+            raise NotFound
+        now = self._clock()
+        with self._engine.begin() as conn:
+            stored = conn.execute(
+                sa.text(
+                    "SELECT action, filters, household_ids, created_at, applied_at FROM invitation_previews"
+                    " WHERE id = :id AND ceremony_id = :c AND actor_id = :actor FOR UPDATE"
+                ),
+                {"id": token_id, "c": ceremony_id, "actor": actor_id},
+            ).one_or_none()
+            if stored is None:
+                raise NotFound
+            name = self._ceremony_name(conn, ceremony_id)
+            change, _ = self._split(stored.action, self._matching(conn, ceremony_id, stored.filters, lock=True))
+            fresh = stored.applied_at is None and (now - stored.created_at).total_seconds() <= PREVIEW_SECONDS
+            if not fresh or sorted(r.id for r in change) != sorted(stored.household_ids):
+                raise Conflict("preview_stale")
+            for r in change:
+                if stored.action == "invite":
+                    self._invite_in(conn, actor_id, r.id, ceremony_id, name, "app", "bulk", now)
+                else:
+                    self._end_in(conn, actor_id, r.id, ceremony_id, name, "app", now)
+            conn.execute(sa.text("UPDATE invitation_previews SET applied_at = :now WHERE id = :id"), {"id": token_id, "now": now})
+        return {"action": stored.action, "applied": len(change)}
 
     # --- internals -------------------------------------------------------------------------------
 

@@ -476,14 +476,19 @@ def test_an_inviter_reads_the_invitations_of_a_household_in_their_circle(who):
 
 
 def test_an_inviter_sees_who_is_excluded_or_invited_alone(who):
-    excluded_household = CAST.households[6]  # the seed Exclusion (seed_invitations.EXCLUDED_HOUSEHOLD)
     from wedding_api.seed_data import household_proposers
 
-    owner = household_proposers(CAST)[excluded_household.key]
-    if not owner.startswith("inviter"):
-        pytest.skip("the seeded Exclusion's Household is not in an Inviter's Circle")
-    shown = invitations(who(owner), excluded_household.id)
-    assert any(g["excluded"] for g in shown[MUHURTHAM]["guests"])
+    owners = household_proposers(CAST)
+    household = next(h for h in CAST.households[:-1] if owners[h.key] == "inviter-1" and len(h.guests) >= 2)
+    admin = who("admin-1")
+    left_out, alone = household.guests[0].id, household.guests[1].id
+    assert exclude(admin, household.id, str(left_out), ceremony=RECEPTION).status_code == 201
+    assert individually(admin, household.id, str(alone), ceremony=HALDI).status_code == 201
+
+    shown = invitations(who("inviter-1"), household.id)
+
+    assert next(g for g in shown[RECEPTION]["guests"] if g["id"] == str(left_out))["excluded"] is True
+    assert next(g for g in shown[HALDI]["guests"] if g["id"] == str(alone))["individually_invited"] is True
 
 
 def test_a_household_outside_the_inviters_circle_is_not_found_with_none_of_its_data(who):

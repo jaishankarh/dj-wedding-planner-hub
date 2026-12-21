@@ -871,12 +871,13 @@ class Households:
 
     def search(
         self, q: str | None = None, side: str | None = None, language: str | None = None, limit: int = 50, offset: int = 0,
-        unreachable: bool | None = None, over_cap: bool | None = None,
+        unreachable: bool | None = None, over_cap: bool | None = None, not_invited: bool | None = None,
     ) -> dict:
         """Live Households, by name. `q` matches the Household's or a live Guest's name (any case), a
         linked phone (typed any way, or 4+ digits of it) or email (any case); `side` matches the
         default Side or any live Guest's Side; `language` the Preferred Language; `unreachable` the
-        Preferred Channel warning; `over_cap` the Size Cap warning (more live Guests than the live cap)."""
+        Preferred Channel warning; `over_cap` the Size Cap warning (more live Guests than the live cap);
+        `not_invited` invited to no Ceremony (Spec 3.3)."""
         errors: dict[str, str] = {}
         if side is not None:
             _choice(side, SIDES, errors, "side", "invalid_side")
@@ -916,6 +917,10 @@ class Households:
             where.append(UNREACHABLE_SQL if unreachable else f"NOT {UNREACHABLE_SQL}")
         if over_cap is not None:
             where.append(OVER_CAP_SQL if over_cap else f"NOT {OVER_CAP_SQL}")
+        if not_invited is not None:  # invited to no Ceremony (Spec 3.3, #173): the Invitation resolver's answer
+            from .invitations import not_invited_anywhere_sql  # imported here: invitations.py builds on this module
+
+            where.append(not_invited_anywhere_sql("h") if not_invited else f"NOT {not_invited_anywhere_sql('h')}")
         clause = " AND ".join(where)
         with self._engine.connect() as conn:
             total = conn.execute(sa.text(f"SELECT count(*) FROM households h WHERE {clause}"), params).scalar_one()

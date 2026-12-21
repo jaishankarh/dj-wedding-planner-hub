@@ -490,3 +490,13 @@ def test_the_help_number_revision_is_an_expand_that_upgrades_from_the_previous_r
     app = role_url(empty_db, "wedding_app")
     query(app, "UPDATE help_number SET name = 'A', phone = '+919845012345' WHERE id = 1")
     engine.dispose()
+
+
+def test_0024_adds_invitation_previews_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM invitation_previews") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0024")
+    assert revision.down_revision == "0023" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")

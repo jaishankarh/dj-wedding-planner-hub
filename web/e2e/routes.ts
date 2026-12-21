@@ -116,6 +116,11 @@ export const routes: Record<string, Route> = {
   "card-qr": { path: "/card-qr", signedIn: true }, // Spec 5.1 (#280)
   // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
+  // Spec 3.3 (#173): the Muhurtham's Invited screen, and a bulk preview of the Bride's Side for the Haldi.
+  "ceremony-invited": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/invited", signedIn: true, as: "admin-1" },
+  "ceremony-invited-preview": {
+    path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f/invited", signedIn: true, as: "admin-1", select: [["Side", "bride"]], thenClick: ["Preview"],
+  },
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
