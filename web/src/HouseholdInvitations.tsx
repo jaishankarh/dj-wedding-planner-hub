@@ -9,7 +9,8 @@ import { primary, secondary } from "./ui";
 // Household is invited comes from the API's Invitation resolver, never worked out here. Under an
 // invited Ceremony, a tick per Guest leaves them out (an Exclusion, #171), and a Guest added after an
 // Invitation with Exclusions is flagged until an Admin has looked. One Guest can be invited alone (an
-// Individual Invitation, #172). Staff screen, English only.
+// Individual Invitation, #172). `readOnly` is the Inviter's view on their Circle Household (#175):
+// who is invited, left out or invited alone, with nothing to change. Staff screen, English only.
 
 type Guest = {
   id: string; name: string; invited: boolean; source: "household" | "individual" | null; excluded: boolean; added_after_invitation: boolean;
@@ -30,7 +31,11 @@ function guestsText(row: Row): string {
   return `${invited} of ${row.guests.length} Guests`;
 }
 
-export function HouseholdInvitations({ householdId }: { householdId: string }) {
+function names(guests: Guest[]): string {
+  return guests.map((g) => g.name).join(", ");
+}
+
+export function HouseholdInvitations({ householdId, readOnly = false }: { householdId: string; readOnly?: boolean }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [ending, setEnding] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +45,7 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
     let live = true;
     (async () => {
       const response = await apiFetch(`/households/${householdId}/invitations`);
-      if (live && response.ok) setRows((await response.json()).ceremonies);
+      if (live && response.ok) setRows((await response.json()).ceremonies ?? null);
     })().catch(() => undefined);
     return () => {
       live = false;
@@ -65,7 +70,7 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
         Invitations <span className="text-sm font-normal text-stone-500">{rows.filter((r) => r.invited).length} of {rows.length}</span>
       </h2>
       {rows.length === 0 ? (
-        <p className="text-base text-stone-600">No Ceremonies yet. Add them in Setup.</p>
+        <p className="text-base text-stone-600">{readOnly ? "No Ceremonies yet." : "No Ceremonies yet. Add them in Setup."}</p>
       ) : (
         <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
           {rows.map((row) => (
@@ -81,6 +86,14 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
               </div>
               {row.invited && <p className="text-sm text-stone-700">{guestsText(row)}{row.invitation?.by ? ` · by ${row.invitation.by.name}` : ""}</p>}
               {!row.invited && row.guests.some((g) => g.individually_invited) && <p className="text-sm text-stone-700">{guestsText(row)}</p>}
+              {readOnly && row.guests.some((g) => g.excluded) && (
+                <p data-testid="left-out" className="break-words text-sm text-stone-700">Left out: {names(row.guests.filter((g) => g.excluded))}</p>
+              )}
+              {readOnly && row.guests.some((g) => g.individually_invited) && (
+                <p data-testid="invited-alone" className="break-words text-sm text-stone-700">Invited alone: {names(row.guests.filter((g) => g.individually_invited))}</p>
+              )}
+              {!readOnly && (
+              <>
               {row.invited && row.guests.length > 1 && (
                 <fieldset className="flex flex-col gap-1">
                   <legend className="text-sm text-stone-500">Leave out (Exclusions)</legend>
@@ -158,10 +171,13 @@ export function HouseholdInvitations({ householdId }: { householdId: string }) {
                   Invite
                 </button>
               )}
+              </>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {readOnly && <p className="text-sm text-stone-500">Only an Admin can change who is invited. Ask your Reporting Admin.</p>}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
     </section>
   );

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, signInAsSeed } from "./helpers";
 
 test("the Super Admin finds a seeded Household by a Guest's name and filters the list", async ({ page }) => {
   await signIn(page);
@@ -204,4 +204,13 @@ test("an Admin invites a Household to a Date to be announced Ceremony and ends i
   await party.getByText("Invite someone alone").click();
   await page.getByRole("button", { name: "Invite Asha Invite alone to Beach Party" }).click();
   await expect(party).toContainText("1 Guest invited alone");
+});
+
+test("an Inviter sees their Circle Household's Invitations with nothing to change", async ({ page }) => {
+  await signInAsSeed(page, "inviter-1", "/circle/6a25e01d-5aec-539a-ab8f-5f5eb1379dea"); // the Known Seed Guest's Household
+
+  const reception = page.getByTestId(/^invitation-/).filter({ hasText: "Reception" });
+  await expect(reception).toContainText("Invited");
+  await expect(page.getByText(/Only an Admin can change who is invited/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Invite/ })).toHaveCount(0);
 });

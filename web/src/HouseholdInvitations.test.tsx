@@ -117,4 +117,15 @@ describe("A Household's Invitations", () => {
     expect(await screen.findByText("Invited alone · also covered by the Household Invitation")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Leave Ravi Testwani out of Haldi" })).toBeDisabled();
   });
+
+  it("shows an Inviter who is invited, left out or invited alone, with nothing to change", async () => {
+    serve(view(true, { excluded: true }));
+    render(<HouseholdInvitations householdId="h1" readOnly />);
+
+    expect(await screen.findByTestId("left-out")).toHaveTextContent("Left out: Ravi Testwani");
+    expect(screen.getByTestId("invitation-c1")).toHaveTextContent("Invited");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByText(/Only an Admin can change who is invited/)).toBeInTheDocument();
+  });
 });

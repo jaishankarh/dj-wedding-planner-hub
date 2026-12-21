@@ -1,6 +1,8 @@
-"""Invitation endpoints (Spec 3.3). Every route needs Manage Invitations (Household-scoped: Admin
-default) and the Household in the caller's reach: one outside it answers `404 not_found` exactly
-like a missing id (`require_household`), and every call goes through `Invitations.within(reach)`.
+"""Invitation endpoints (Spec 3.3). Every write needs Manage Invitations (Household-scoped: Admin
+default); the read also opens to Send to Circle (Household-scoped: Inviter default, #175), so an
+Inviter sees their Circle's Invitations read-only. The Household must be in the caller's reach: one
+outside it answers `404 not_found` exactly like a missing id (`require_household`), and every call
+goes through `Invitations.within(reach)`.
 
     GET   /api/households/{household_id}/invitations                    every Ceremony: invited?, per Guest
     POST  /api/households/{household_id}/invitations                    {"ceremony_id", "how"?}: 201, or 200 already_invited
@@ -34,6 +36,7 @@ from .invitations import Invitations
 from .route_policy import parse_uuid, require_household
 
 NEEDS = "manage_invitations"
+READ_TOO = "send_to_circle"  # Inviters: their Circle's Invitations, read-only (#175)
 
 
 def _not_found() -> JSONResponse:
@@ -48,8 +51,11 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
     router = APIRouter()
     invitations = Invitations(engine, clock)
 
-    def scoped(request: Request, actor) -> Invitations:
-        return invitations.within(request.app.state.access.reach(actor, NEEDS))
+    def scoped(request: Request, actor, *permissions: str) -> Invitations:
+        """The module within the caller's reach for the first of these Permissions they hold."""
+        access = request.app.state.access
+        held = next((p for p in permissions or (NEEDS,) if access.may(actor, p)), NEEDS)
+        return invitations.within(access.reach(actor, held))
 
     def run(action, *args):
         try:
@@ -62,9 +68,9 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
             return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
 
     @router.get("/api/households/{household_id}/invitations")
-    def read(request: Request, household_id: str, actor=require_household(NEEDS)):
+    def read(request: Request, household_id: str, actor=require_household(NEEDS, READ_TOO)):
         hid = parse_uuid(household_id)
-        return run(scoped(request, actor).view, hid) if hid else _not_found()
+        return run(scoped(request, actor, NEEDS, READ_TOO).view, hid) if hid else _not_found()
 
     @router.post("/api/households/{household_id}/invitations")
     def invite(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):

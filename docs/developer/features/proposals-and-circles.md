@@ -36,7 +36,7 @@ Existing rows are backfilled as proposed and accepted by their creator (`created
 
 Everything is read from the database on every call: a grant, a revocation, a deactivation, an Acceptance or a Proposer change applies on the next request. Decided by Permission, never by Role name; the Super Admin holds every Permission, so reaches every accepted Household.
 
-**Registry** (`permissions.py`): `register(..., household_scoped=True)` marks a Permission that holds only within reach. Household-scoped now: `manage_households` (Spec 2.1's routes), `fix_contacts` (Inviter default; its routes come in #130) and `manage_invitations` (Spec 3.3, [invitations.md](invitations.md)). `propose_households` is now an Admin default as well as an Inviter one.
+**Registry** (`permissions.py`): `register(..., household_scoped=True)` marks a Permission that holds only within reach. Household-scoped now: `manage_households` (Spec 2.1's routes), `fix_contacts` (Inviter default; its routes come in #130) `manage_invitations` and `send_to_circle` (Spec 3.3, [invitations.md](invitations.md)). `require_household` takes more than one Permission for a read open to several (holding any one, within reach, is enough; Spec 3.3 #175). `propose_households` is now an Admin default as well as an Inviter one.
 
 ### Route policy (`route_policy.py`)
 

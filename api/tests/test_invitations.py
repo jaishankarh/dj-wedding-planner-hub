@@ -447,3 +447,82 @@ def test_no_guest_name_reaches_a_log_line_through_the_individual_invitation_rout
     assert "individual invitation" in text
     for secret in (KNOWN_SEED_GUEST["name"], "Haldi"):
         assert secret not in text
+
+
+# --- Inviters see their Circle's Invitations, read-only (#175) ------------------------------
+
+
+@pytest.fixture
+def who(make_client):
+    cache = {}
+
+    def get(key):
+        if key not in cache:
+            cache[key] = make_client()
+            sign_in_as(cache[key], key)
+        return cache[key]
+
+    return get
+
+
+def test_an_inviter_reads_the_invitations_of_a_household_in_their_circle(who):
+    shown = invitations(who("inviter-1"))  # the Known Seed Guest's Household is accepted under inviter-1
+
+    assert shown[RECEPTION]["invited"] is True
+    assert shown[MUHURTHAM]["invited"] is True
+    text = who("inviter-1").get(f"/api/households/{KNOWN.id}/invitations").text
+    for kept_out in ("staff_note", "cost", "booking", "id_proof"):
+        assert kept_out not in text
+
+
+def test_an_inviter_sees_who_is_excluded_or_invited_alone(who):
+    excluded_household = CAST.households[6]  # the seed Exclusion (seed_invitations.EXCLUDED_HOUSEHOLD)
+    from wedding_api.seed_data import household_proposers
+
+    owner = household_proposers(CAST)[excluded_household.key]
+    if not owner.startswith("inviter"):
+        pytest.skip("the seeded Exclusion's Household is not in an Inviter's Circle")
+    shown = invitations(who(owner), excluded_household.id)
+    assert any(g["excluded"] for g in shown[MUHURTHAM]["guests"])
+
+
+def test_a_household_outside_the_inviters_circle_is_not_found_with_none_of_its_data(who):
+    response = who("inviter-2").get(f"/api/households/{KNOWN.id}/invitations")
+
+    assert (response.status_code, response.json()) == (404, NOT_FOUND)
+    assert KNOWN_SEED_GUEST["name"] not in response.text
+
+
+def test_an_inviter_is_refused_every_invitation_write_with_the_fixed_forbidden(who):
+    inviter = who("inviter-1")
+    guest = KNOWN.guests[0].id
+    writes = [
+        (f"/api/households/{KNOWN.id}/invitations", {"ceremony_id": HALDI}),
+        (f"/api/households/{KNOWN.id}/invitations/{RECEPTION}/end", {}),
+        (f"/api/households/{KNOWN.id}/invitations/{RECEPTION}/exclusions", {"guest_id": str(guest)}),
+        (f"/api/households/{KNOWN.id}/invitations/{RECEPTION}/exclusions/{guest}/end", {}),
+        (f"/api/households/{KNOWN.id}/guests/{guest}/individual-invitations", {"ceremony_id": HALDI}),
+        (f"/api/households/{KNOWN.id}/guests/{guest}/individual-invitations/{HALDI}/end", {}),
+        (f"/api/households/{KNOWN.id}/guests/{guest}/invitation-review", {"ceremony_id": RECEPTION}),
+    ]
+
+    for path, body in writes:
+        response = inviter.post(path, json=body)
+        assert (response.status_code, response.json()) == (403, FORBIDDEN), path
+
+
+def test_a_reach_change_applies_to_the_inviters_view_on_the_next_request(who):
+    boss, inviter = who("super-admin"), who("inviter-2")
+    assert inviter.get(f"/api/households/{KNOWN.id}/invitations").status_code == 404
+
+    made = boss.post(f"/api/access/people/{staff_id('inviter-2')}/grants", json={"permission": "reach_every_household"})
+    assert inviter.get(f"/api/households/{KNOWN.id}/invitations").status_code == 200
+
+    boss.post(f"/api/access/grants/{made.json()['id']}/revoke", json={"note": "done"})
+    assert inviter.get(f"/api/households/{KNOWN.id}/invitations").status_code == 404
+
+
+def test_a_coordinator_reaches_nothing_here(who):
+    response = who("coordinator-1").get(f"/api/households/{KNOWN.id}/invitations")
+
+    assert (response.status_code, response.json()) == (403, FORBIDDEN)
