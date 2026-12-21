@@ -27,6 +27,12 @@ the API function doesn't).
                                  APP_ENV and the environment marker both say dev, so
                                  no token is ever printed in staging or production;
                                  not offered by the ops function
+    wedding-ops purge-health-notes [--confirm-super-admin]
+                                 delete every Health Note and mark every Consent withdrawn
+                                 by purge (Spec 2.4, for Spec 9.1's purge with ID Proofs);
+                                 safe to repeat; in production refuses without the flag,
+                                 the Super Admin's explicit confirmation; reports a count;
+                                 not offered by the ops function
 
 Each command prints one JSON line (no connection URLs, no personal data) and
 exits 0 on success, 2 on a refusal. Log lines (the logging module, component `ops`) go
@@ -216,6 +222,18 @@ def translate_catalogue(engine: sa.Engine, app_env: str, settings: Settings | No
     return {"command": "translate-catalogue", "result": "synced", **report, **owner}
 
 
+def purge_health_notes(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, confirm: bool = False) -> dict:
+    """Every Health Note deleted and every Consent still live marked withdrawn by `purged`, in one
+    transaction (`health_notes.purge_all`). The view log is kept until Closed (Spec 9.2)."""
+    from . import health_notes
+
+    if app_env == "production" and not confirm:
+        raise Refused("purge-health-notes in production needs the Super Admin's confirmation (--confirm-super-admin)")
+    with engine.begin() as conn:
+        count = health_notes.purge_all(conn, by=None, now=datetime.now(UTC))
+    return {"command": "purge-health-notes", "result": "purged", "count": count}
+
+
 COMMANDS = {
     "migrate": migrate,
     "seed": seed,
@@ -224,8 +242,9 @@ COMMANDS = {
     "sign-out-person": sign_out_person,
     "issue-link": issue_link,
     "translate-catalogue": translate_catalogue,
+    "purge-health-notes": purge_health_notes,
 }
-CLI_ONLY = frozenset({"issue-link"})  # never through the ops function (it runs only in staging and production)
+CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 
 
 def run(command_name: str, **params: str) -> tuple[int, dict]:
@@ -256,6 +275,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--email", help="sign-out-person: the person's address")
     parser.add_argument("--household", help="issue-link: the seed Household's key (household-001, ...)")
     parser.add_argument("--guest", help="issue-link: a seed Guest's key in that Household, for a Guest Link")
+    parser.add_argument(
+        "--confirm-super-admin", action="store_true",
+        help="purge-health-notes: the Super Admin's explicit confirmation (required in production)",
+    )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     params = {}
     if args.command == "sign-out-person":
@@ -268,6 +291,9 @@ def main(argv: list[str] | None = None) -> int:
         params["household"] = args.household
         if args.guest:
             params["guest"] = args.guest
+
+    if args.command == "purge-health-notes" and args.confirm_super_admin:
+        params["confirm"] = True
 
     with logs.request_context(None):  # a fresh request ID for this run's lines
         code, report = run(args.command, **params)

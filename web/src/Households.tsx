@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { ChangeProposer } from "./CirclesAdmin";
 import { ContactCorrections } from "./ContactCorrections";
+import { HealthNoteActions } from "./HealthNoteActions";
 import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
@@ -430,7 +431,7 @@ function provenance(guest: Guest): string | null {
   return `Last entered by ${e.by?.name ?? "seed data"} · ${e.how ? HOW_LABELS[e.how] : "—"} · ${when}`;
 }
 
-function GuestRow({ household, guest, onChanged, canEnter }: { household: Household; guest: Guest; onChanged: (h: Household) => void; canEnter: boolean }) {
+function GuestRow({ household, guest, onChanged, canEnter, canView }: { household: Household; guest: Guest; onChanged: (h: Household) => void; canEnter: boolean; canView: boolean }) {
   const [open, setOpen] = useState(false);
   const [ages, setAges] = useState<Ages>(agesOf(guest));
   const minorLocked = !canEnter && guest.age_group !== undefined && guest.age_group !== "adult";
@@ -474,6 +475,7 @@ function GuestRow({ household, guest, onChanged, canEnter }: { household: Househ
       <p className="text-sm text-stone-700">{summary(guest)}</p>
       {guest.staff_note && <p className="break-words text-sm text-stone-700">Staff Note: {guest.staff_note}</p>}
       {entered && <p className="text-xs text-stone-500">{entered}</p>}
+      <HealthNoteActions guest={guest} guests={household.guests} canEnter={canEnter} canView={canView} />
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Edit ${guest.name}`} className="self-start text-sm font-medium text-rose-700">
         Edit
       </button>
@@ -512,6 +514,7 @@ export function HouseholdDetail({ id }: { id: string }) {
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
   const [canEnter, setCanEnter] = useState(false);
+  const [canView, setCanView] = useState(false);
 
   async function remove() {
     setProblem("");
@@ -526,6 +529,8 @@ export function HouseholdDetail({ id }: { id: string }) {
       const access = await apiFetch("/my-access").catch(() => null);
       const mine = access && access.ok ? await access.json().catch(() => ({})) : {};
       if (live) setCanEnter(Array.isArray(mine.permissions) && mine.permissions.includes("enter_rsvps"));
+      if (live) setCanView(Array.isArray(mine.permissions) && mine.permissions.includes("view_health_notes"));
+      if (live) setCanView(Array.isArray(mine.permissions) && mine.permissions.includes("view_health_notes"));
       const response = await apiFetch(`/households/${id}`);
       if (!live) return;
       if (response.status === 403) return setState("refused");
@@ -598,7 +603,7 @@ export function HouseholdDetail({ id }: { id: string }) {
             ) : (
               <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
                 {household.guests.map((g) => (
-                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} canEnter={canEnter} />
+                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} canEnter={canEnter} canView={canView} />
                 ))}
               </ul>
             )}

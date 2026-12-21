@@ -69,7 +69,13 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
   await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
   if (upload) await page.locator('input[type="file"]').setInputFiles({ name: upload.name, mimeType: upload.mimeType, buffer: Buffer.from(upload.text) });
   for (const [field, text] of fillFirst) await page.getByLabel(field).first().fill(text);
-  for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
+  for (const text of click) {
+    // A checkbox of that exact label (Health Note consent and conditions) is ticked; anything else named is pressed.
+    const target = page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).or(page.getByRole("checkbox", { name: text, exact: true })).first();
+    await target.waitFor();
+    if ((await target.getAttribute("type")) === "checkbox") await target.check();
+    else await target.click();
+  }
   for (const [field, value] of select) await page.getByLabel(field).first().selectOption(value);
   for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
   for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();

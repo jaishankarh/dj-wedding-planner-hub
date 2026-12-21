@@ -20,6 +20,7 @@ from .seed_data import staff_id, staff_roster
 from .seed_ceremonies import assets_step, ceremonies_step
 from .help_number import help_number_step
 from .seed_grants import grants_step
+from .seed_health_notes import health_notes_step
 from .seed_households import households_step
 from .seed_circles import circles_step
 from .seed_invitations import invitations_step
@@ -39,6 +40,7 @@ class SeedContext:
     mailbox: str | None  # staging only: the family mailbox every seed email is a +tag of
     size: str
     storage: object | None = None  # the storage provider, where one is configured (sample Ceremony Assets)
+    sealed_data: object | None = None  # dev only: the fake sealer, for the seed Health Notes (Spec 2.4)
 
 
 def prepare(settings: Settings, app_env: str) -> SeedContext:
@@ -54,7 +56,12 @@ def prepare(settings: Settings, app_env: str) -> SeedContext:
         storage = build_providers(settings).storage
     except ProviderConfigError:  # no buckets configured here: the seed skips the sample files, never fails for them
         storage = None
-    return SeedContext(app_env=app_env, mailbox=mailbox, size=settings.seed_size, storage=storage)
+    sealed = None
+    if app_env == "dev":  # staging's ops function can't use the Health Notes key (Spec 0.2 #158): no seed notes there
+        from .providers.fake import FakeSealedData
+
+        sealed = FakeSealedData(settings.fake_provider_dir)
+    return SeedContext(app_env=app_env, mailbox=mailbox, size=settings.seed_size, storage=storage, sealed_data=sealed)
 
 
 def staff_step(conn: sa.Connection, ctx: SeedContext) -> None:
@@ -93,6 +100,7 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     households_step,
     proposals_step,
     circles_step,
+    health_notes_step,
     invitations_step,
     help_number_step,
     replies_step,

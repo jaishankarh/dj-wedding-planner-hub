@@ -217,7 +217,7 @@ Every change is kept in the Household's **Household history**: who changed what,
 2. Tap **Edit** under the Guest.
 3. **Diet**: Veg, Non-veg or Jain. Leave it **Not answered** if the family hasn't said: "not answered" is never counted as Veg.
 4. **Food Needs**: tick any of No sugar, Low salt, Satvik, Vegan. **Access Needs**: tick any of Wheelchair, Can't manage stairs, Needs help walking. Untick to clear.
-5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, which comes later with its own consent and tighter access.
+5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, with its own consent and tighter access (see [Health Notes](#health-notes)).
 6. Say **How was this given?** (typed in by you, by phone, in person, or from the family's list) and tap **Save**. The Guest's "Last entered by" line and the Household history now show you, how and when.
 7. You can also fill these in when adding a Guest, in **Add a Guest**.
 
@@ -352,6 +352,41 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If it goes wrong:** *"This would take the proposer over their Invitation Quota"*: nothing changed; ask the Super Admin to raise their Quota or choose someone else. *"They are already the Proposer"*: pick another person.
 
+## Health Notes
+
+A **Health Note** tells the few people looking after a Guest on the wedding days (a Coordinator at a pickup, the hotel desk lead) that the Guest is Diabetic, has High BP or another condition, with a short note. It is health data, so it is kept apart from everything else, shown only to people the Super Admin trusts with it (**View Health Notes**), and every look is recorded.
+
+### Recording a Health Note on a Guest's behalf
+
+**What it's for:** a relative phones and tells you about a condition. Until Guests can add their own on their link (later this year), you record it for them.
+
+**Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see (Admins: every Household).
+
+**Steps**
+
+1. Open the Household and find the Guest. Tap **Add or replace Health Note**. Every Guest shows this button, whether or not they already have a note, so the screen never gives anything away.
+2. The **Health Note consent** appears first. **Read it to the Guest before they tell you anything about their health.**
+3. Say who agreed: the Guest themself if they're an adult; for a child, pick the parent or other adult of the same Household who agreed for them. Tick that you read it and they agreed. The form opens only then.
+4. Tick Diabetic, High BP and/or Other, and write a short note (up to 4,096 characters; Other needs a note). Practical words help most, e.g. "needs a snack by 11 if lunch runs late".
+5. Tap **Save**. You see **Health Note saved** once. You won't see the note again, unless the Super Admin has given you View Health Notes.
+
+To change a note, record it again: the new one replaces the old one, with a fresh consent.
+
+**Don't** put conditions in the Guest's Staff Note or anywhere else: only here are they protected.
+
+**If it goes wrong:** "The consent wording changed" means the screen is out of date: reload and read the new wording. "A child can't agree for themself" or "Choose an adult of this Household": pick the right person. If the Guest isn't found, the Household may be outside what you can see; ask an Admin.
+
+### Withdrawing a Health Note when a Guest asks
+
+**What it's for:** a Guest can take their Health Note back at any time; until they can do it on their link, they ask you.
+
+**Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see.
+
+**Steps:** open the Household, tap **Withdraw any Health Note** on the Guest, and confirm. Any note is deleted at once. You see the same "Done" message whether or not there was one, because nobody without View Health Notes may know whether a Guest had a note.
+
+### What holders of View Health Notes see
+
+People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Invitations: who is asked to which Ceremony
 
 **What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.

@@ -29,6 +29,7 @@ from .grants_routes import grants_router
 from .help_number import help_number_router
 from .circle_routes import circle_router
 from .circles_routes import circles_router
+from .health_notes_routes import health_notes_router
 from .households_routes import households_router
 from .invitations_routes import invitations_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
@@ -124,6 +125,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
         api.include_router(households_router(engine, clock))
+        api.include_router(health_notes_router(engine, providers.sealed_data, clock))
         api.include_router(circle_router(engine, clock))
         api.include_router(circles_router(engine, clock))
         api.include_router(proposals_router(engine, clock))

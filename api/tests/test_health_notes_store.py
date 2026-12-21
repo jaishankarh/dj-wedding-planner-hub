@@ -20,6 +20,7 @@ from wedding_api.db import create_engine
 from wedding_api.providers import SealRefused
 from wedding_api.providers.registry import build_providers
 from wedding_api.seed_data import build_cast, staff_id
+from wedding_api.seed_health_notes import NOTES as SEED_NOTES
 from wedding_api.settings import load_settings
 
 from conftest import query, role_url
@@ -57,12 +58,15 @@ def test_a_stored_note_opens_with_its_conditions_and_consent_and_every_opening_i
 
     shown = notes.open_note(GUEST.id, viewer_id=SUPER_ADMIN, via="guest_page")
 
-    assert shown["guest_id"] == str(GUEST.id)
+    assert shown["guest"] == {"id": str(GUEST.id), "name": GUEST.name}
+    assert shown["household"]["id"] == str(HOUSEHOLD.id)
     assert (shown["conditions"], shown["note"]) == (["diabetic", "high_bp"], MARKER)
-    assert shown["entered_by"] == str(ADMIN)
-    assert shown["consent"]["given_by_guest_id"] == str(GUEST.id)
-    assert (shown["consent"]["given_as"], shown["consent"]["given_via"]) == ("self", "staff_on_behalf")
-    assert (shown["consent"]["relayed_by"], shown["consent"]["wording_version"]) == (str(ADMIN), 1)
+    assert shown["entered_by"]["id"] == str(ADMIN)
+    assert shown["on_behalf"] is True
+    consent_shown = shown["consent"]
+    assert consent_shown["given_by"]["id"] == str(GUEST.id)
+    assert (consent_shown["given_as"], consent_shown["given_via"]) == ("self", "staff_on_behalf")
+    assert (consent_shown["relayed_by"]["id"], consent_shown["wording_version"]) == (str(ADMIN), 1)
     assert [(v["viewer_id"], v["guest_id"], v["via"]) for v in notes.views()] == [(str(SUPER_ADMIN), str(GUEST.id), "guest_page")]
 
 
@@ -74,12 +78,14 @@ def test_opening_a_guest_without_a_note_is_none_and_logs_nothing(notes):
 def test_the_stored_bytes_are_ciphertext_with_no_plaintext_columns(notes, dev_db):
     record(notes, conditions=("other",), note=MARKER)
 
-    raw = query(dev_db, "SELECT t::text FROM health_notes t")
+    raw = query(dev_db, f"SELECT t::text FROM health_notes t WHERE guest_id = '{GUEST.id}'")
+    everything = " ".join(r[0] for r in query(dev_db, "SELECT t::text FROM health_notes t"))
     columns = {r[0] for r in query(dev_db, "SELECT column_name FROM information_schema.columns WHERE table_name = 'health_notes'")}
 
     assert len(raw) == 1
     assert MARKER not in raw[0][0] and MARKER.encode().hex() not in raw[0][0]
     assert "other" not in raw[0][0]
+    assert not any(note in everything for _, note in SEED_NOTES)  # the seed's notes are sealed too
     assert columns == {"guest_id", "sealed", "consent_id", "entered_by", "entered_at"}
 
 
@@ -124,7 +130,7 @@ def test_removing_a_guest_deletes_their_note_and_marks_its_consent_withdrawn_but
     response = client.post(f"/api/households/{HOUSEHOLD.id}/guests/{GUEST.id}/remove", json={"how": "phone"})
 
     assert response.status_code == 200, response.text
-    assert query(dev_db, "SELECT count(*) FROM health_notes") == [(0,)]
+    assert query(dev_db, f"SELECT count(*) FROM health_notes WHERE guest_id = '{GUEST.id}'") == [(0,)]
     assert query(dev_db, f"SELECT withdrawn_how, withdrawn_by FROM consents WHERE subject_guest_id = '{GUEST.id}'") == [("guest_removed", ADMIN)]
     assert len(notes.views()) == 1
 
@@ -137,7 +143,8 @@ def test_removing_a_household_deletes_its_guests_notes_only(notes, client, dev_d
     response = client.post(f"/api/households/{HOUSEHOLD.id}/remove", json={"how": "phone"})
 
     assert response.status_code == 200, response.text
-    assert query(dev_db, "SELECT guest_id FROM health_notes") == [(OTHER_GUEST.id,)]
+    kept = query(dev_db, f"SELECT guest_id FROM health_notes WHERE guest_id IN ('{GUEST.id}', '{OTHER_GUEST.id}')")
+    assert kept == [(OTHER_GUEST.id,)]
 
 
 def test_the_database_refuses_a_note_without_a_consent_and_unknown_consent_values(dev_db):

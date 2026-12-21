@@ -431,7 +431,7 @@ Every change is kept in the Household's **Household history**: who changed what,
 2. Tap **Edit** under the Guest.
 3. **Diet**: Veg, Non-veg or Jain. Leave it **Not answered** if the family hasn't said: "not answered" is never counted as Veg.
 4. **Food Needs**: tick any of No sugar, Low salt, Satvik, Vegan. **Access Needs**: tick any of Wheelchair, Can't manage stairs, Needs help walking. Untick to clear.
-5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, which comes later with its own consent and tighter access.
+5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, with its own consent and tighter access (see [Health Notes](#health-notes)).
 6. Say **How was this given?** (typed in by you, by phone, in person, or from the family's list) and tap **Save**. The Guest's "Last entered by" line and the Household history now show you, how and when.
 7. You can also fill these in when adding a Guest, in **Add a Guest**.
 
@@ -525,6 +525,24 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"Home location is a short link we can't read"*: links that start `maps.app.goo.gl` or `goo.gl` (what **Share** in the Maps app gives) hide the place. Open the short link in a browser, then copy the long link from the address bar, or copy the coordinates, and paste that. *"Home location needs a Google Maps link with the pin in it"*: a link to a place name or a search has no coordinates; drop a pin first. *"Home location is off the map"*: the numbers are the wrong way round or mistyped; latitude comes first (India's are between about 6 and 37).
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
+
+## Health Notes
+
+A **Health Note** says a Guest is Diabetic, has High BP or another condition, with a short note, for the few people looking after them on the day. It is sealed with its own key, stored only with the Guest's consent, and never reaches Headcounts, AI, logs, exports or Vendors.
+
+### Who can enter and who can see
+
+- **Entering and withdrawing** on a Guest's behalf: anyone holding **Enter RSVPs**, for Households they can see (Admins: all; Inviters: their Circle). They read the consent wording to the Guest first and record who agreed (the Guest, or a parent or other adult of the Household for a child). Entering never lets them see the note. See the Admin manual, Health Notes.
+- **Seeing**: only people you give **View Health Notes** (People → the person → Grant). Give it only to the few who look after Guests on the day. A Coordinator also needs **Reach every Household** for now, or they see no Households at all (until Posts arrive). An Inviter with it sees only their Circle. Revoke it the moment it isn't needed; it stops on their next tap.
+- You hold both, as the Super Admin. Your own views are recorded too.
+
+### Reading the Health Note view log
+
+**What it's for:** checking that nobody looks without reason. **Steps:** home screen → **Health Note views**. Each row is one look: when, who, which Guest and Household, and whether from the Guest's page or the list. Filter by person or by Guest. The record stays after a note is withdrawn or purged, until the wedding's data is closed.
+
+### Purging Health Notes after the wedding
+
+All Health Notes are deleted with the ID Proofs after the wedding. The purge button arrives with Spec 9.1; until then a developer can run `wedding-ops purge-health-notes`, which in production refuses unless given your explicit confirmation (`--confirm-super-admin`). Ask for it only on your own command.
 
 ## Error Alarms
 
