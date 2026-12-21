@@ -60,6 +60,7 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from .access import Reach
+from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony
 from .households import HOWS, Conflict, Households, Invalid, NotFound
 
 INVITATION_HOWS = ("app", "bulk", "default_invitation", "bulk_import")  # how a Household Invitation was made
@@ -71,7 +72,7 @@ HOUSEHOLD_LEVEL_SQL = (
     "SELECT hi.id AS invitation_id, hi.household_id, hi.ceremony_id"
     " FROM household_invitations hi"
     f" JOIN households h ON h.id = hi.household_id AND {_VALID_HOUSEHOLD}"
-    " JOIN ceremonies c ON c.id = hi.ceremony_id AND c.removed_at IS NULL"
+    f" JOIN ({LISTED_SQL}) c ON c.id = hi.ceremony_id"
     " WHERE hi.ended_at IS NULL"
 )
 
@@ -81,7 +82,7 @@ INDIVIDUAL_SQL = (
     " FROM individual_invitations ii"
     " JOIN guests g ON g.id = ii.guest_id AND g.removed_at IS NULL"
     f" JOIN households h ON h.id = g.household_id AND {_VALID_HOUSEHOLD}"
-    " JOIN ceremonies c ON c.id = ii.ceremony_id AND c.removed_at IS NULL"
+    f" JOIN ({LISTED_SQL}) c ON c.id = ii.ceremony_id"
     " WHERE ii.ended_at IS NULL"
 )
 
@@ -140,8 +141,8 @@ def invited_ceremonies(conn: sa.Connection, guest_id: uuid.UUID) -> list[dict]:
     """The Ceremonies this Guest is invited to, in programme order, each with its source."""
     rows = conn.execute(
         sa.text(
-            f"SELECT i.ceremony_id, i.source FROM ({INVITED_SQL}) i JOIN ceremonies c ON c.id = i.ceremony_id"
-            " WHERE i.guest_id = :guest ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
+            f"SELECT i.ceremony_id, i.source FROM ({INVITED_SQL}) i JOIN ({LISTED_SQL}) c ON c.id = i.ceremony_id"
+            f" WHERE i.guest_id = :guest{PROGRAMME_ORDER}"
         ),
         {"guest": guest_id},
     ).all()
@@ -153,8 +154,7 @@ def household_invitations(conn: sa.Connection, household_id: uuid.UUID) -> list[
     Invitation (how, when, by whom) and, per live Guest, whether they are invited and why."""
     ceremonies = conn.execute(
         sa.text(
-            "SELECT c.id, c.name, c.kind, c.city, c.date, c.start_time FROM ceremonies c WHERE c.removed_at IS NULL"
-            " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
+            f"SELECT c.id, c.name, c.kind, c.city, c.date, c.start_time FROM ({LISTED_SQL}) c{PROGRAMME_ORDER}"
         )
     ).all()
     live = {
@@ -499,12 +499,10 @@ class Invitations:
 
     @staticmethod
     def _ceremony_name(conn: sa.Connection, ceremony_id: uuid.UUID) -> str:
-        name = conn.execute(
-            sa.text("SELECT name FROM ceremonies WHERE id = :c AND removed_at IS NULL"), {"c": ceremony_id}
-        ).scalar()
-        if name is None:
+        found = listed_ceremony(conn, ceremony_id)  # Spec 3.1's read interface: None if unknown or removed
+        if found is None:
             raise NotFound
-        return name
+        return found["name"]
 
     @staticmethod
     def _shape(conn: sa.Connection, household_id: uuid.UUID) -> dict:

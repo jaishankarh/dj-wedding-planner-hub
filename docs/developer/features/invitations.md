@@ -12,6 +12,7 @@ Read first: GLOSSARY (Ceremonies & Invitations), ADR-004, ADR-009, ADR-019, ADR-
 - `invitation_exclusions` (#171): id, Household Invitation, Guest, created by and at, ended at and by. One live row per Guest and Household Invitation. Ending the Household Invitation ends its live Exclusions in the same transaction, so re-inviting starts clean; the rows stay.
 - `individual_invitations` (#172): id, Guest, Ceremony, created by and at, ended at and by. One live row per Guest and Ceremony; ending keeps the row.
 - `invitation_reviews` (#171): Guest, Household Invitation, reviewed by and at (unique per pair): an Admin has looked at a Guest flagged "added after the Invitation".
+- The resolver never names Spec 3.1's tables: it joins `ceremonies.LISTED_SQL` (the Ceremonies still listed) and orders by `ceremonies.PROGRAMME_ORDER`, and reads one Ceremony through `ceremonies.ceremony()`; `test_first_ceremony.py` enforces this.
 - Ceremony ids are foreign keys to Spec 3.1's `ceremonies`; Household ids to Spec 2.1's `households`.
 
 ### Module (`api/src/wedding_api/invitations.py`)

@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
+from .ceremonies import ceremonies
 from .seed_ceremonies import ceremony_id
 from .seed_data import SEED_NAMESPACE, build_cast, staff_id
 
@@ -87,7 +88,7 @@ def invitations_step(conn: sa.Connection, ctx) -> None:
     by = staff_id(BY)
     if conn.execute(sa.text("SELECT 1 FROM users WHERE id = :id"), {"id": by}).first() is None:
         return
-    names = dict(conn.execute(sa.text("SELECT id, name FROM ceremonies")).all())
+    names = {uuid.UUID(c["id"]): c["name"] for c in ceremonies(conn)}
     rows, history = [], []
     cast = build_cast(ctx.size, ctx.mailbox)
     for key, household_id, ceremony in seed_invitations(cast):

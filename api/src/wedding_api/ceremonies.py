@@ -11,6 +11,8 @@ interface later specs use (the Household Link, Invitations, Bookings never query
     edit(conn, ceremony_id, body, by)   rename it or change its Kind (the city never moves)
     set_kind_city(conn, kind, body, by) change a Kind's default city (new Ceremonies only; #182)
     kind_history(conn)              every Kind default-city change, newest first
+    LISTED_SQL                      the Ceremonies still listed, as a subquery to join (alias it `c`; order
+                                    with PROGRAMME_ORDER): for SQL that must join, e.g. the Invitation resolver
 
 A Ceremony's **schedule** is its date, start time, venue and city. No route writes it: a create or
 edit naming any of them is `schedule_change_required`. Only a confirmed Schedule Change does
@@ -63,6 +65,11 @@ _SELECT = (
     " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind WHERE c.removed_at IS NULL"
 )
 PROGRAMME_ORDER = " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
+
+# The Ceremonies Spec 3.1 still lists (not removed), as a subquery another module joins where a
+# function call can't go (Spec 3.3's Invitation resolver). Columns: id, name, kind, city, date,
+# start_time, created_at. A Ceremony removed here drops out of every query joining it.
+LISTED_SQL = "SELECT id, name, kind, city, date, start_time, created_at FROM ceremonies WHERE removed_at IS NULL"
 
 
 def _time(value: time | None) -> str | None:
