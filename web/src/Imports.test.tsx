@@ -240,7 +240,7 @@ describe("Imports", () => {
 
     await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), csv);
 
-    expect(await screen.findByTestId("summary")).toHaveTextContent("0 to create (3 Guests) · 1 to update · 1 unchanged");
+    expect(await screen.findByTestId("summary")).toHaveTextContent("0 to create · 1 to update · 1 unchanged");
     const [update, skip] = screen.getAllByTestId("planned");
     expect(update).toHaveTextContent("Preferred language: English → Kannada");
     expect(update).toHaveTextContent("New phone: +919845055555");

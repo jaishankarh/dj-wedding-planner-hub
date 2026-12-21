@@ -59,7 +59,7 @@ test("an Admin uploads an Excel workbook, chooses a sheet, matches the columns a
   await page.getByLabel("Meaning of Name").selectOption("guest_name");
   await page.getByRole("button", { name: "Show the preview" }).click();
 
-  await expect(page.getByTestId("summary")).toContainText("1 to create (1 Guests)");
+  await expect(page.getByTestId("summary")).toContainText("1 to create (1 Guest)");
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("status")).toContainText("Nothing was saved");
 });

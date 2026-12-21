@@ -117,6 +117,7 @@ The multipart body is read with `python-multipart` (a runtime dependency since #
 - Imported Households have no Proposer (Spec 2.2's ticket #146).
 - A Household with no Side on any row is an error (`side required`); there is no wedding-wide default Side.
 - Only the first 50 Households of a filter are fetched per page; the screen pages with Previous and Next.
+- Fixed: on a re-upload the summary read "0 to create (2 Guests)", counting Guests added to updated Households against Creates. The Guest count now shows beside "to create" only for a sheet of new Households (with "1 Guest" singular); a re-upload shows the "Guests: N new, N changed, N unchanged" line instead (`Imports.test.tsx`).
 
 ### Review fixes (after #145)
 

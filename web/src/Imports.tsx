@@ -422,16 +422,18 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
   if (!preview) return problem ? <p role="alert" className="text-base text-stone-800">{problem}</p> : <p className="text-base text-stone-500">Reading the preview…</p>;
   const { households: counts, guests } = preview.summary;
   const writes = counts.create + counts.update;
+  // The "Guests: N new, …" line below covers re-uploads; a sheet of only new Households shows its Guest count inline.
+  const guestBreakdown = Boolean(preview.summary.guest_actions) && counts.update + counts.skip > 0;
   const pages = Math.max(1, Math.ceil(preview.total / preview.page_size));
   return (
     <>
       <section aria-label="Summary" className={card}>
         <h2 className="text-lg font-semibold text-stone-900">Preview</h2>
         <p data-testid="summary" className="text-base text-stone-800">
-          {counts.create} to create ({guests} Guests){counts.update > 0 && <> · {counts.update} to update</>}{counts.skip > 0 && <> · {counts.skip} unchanged</>}
+          {counts.create} to create{!guestBreakdown && <> ({guests} {guests === 1 ? "Guest" : "Guests"})</>}{counts.update > 0 && <> · {counts.update} to update</>}{counts.skip > 0 && <> · {counts.skip} unchanged</>}
           {counts.error > 0 && <> · <strong>{counts.error} with errors</strong>, left out</>}
         </p>
-        {preview.summary.guest_actions && counts.update + counts.skip > 0 && (
+        {preview.summary.guest_actions && guestBreakdown && (
           <p className="text-sm text-stone-600">
             Guests: {preview.summary.guest_actions.create} new, {preview.summary.guest_actions.update} changed, {preview.summary.guest_actions.skip} unchanged.
           </p>
