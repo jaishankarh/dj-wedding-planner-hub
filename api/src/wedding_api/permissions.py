@@ -64,7 +64,7 @@ register("manage_people", "People", "Add people, set their Role and reporting Ad
 register("manage_permissions", "People", "Grant and revoke Permissions, and see who holds what and the history.", grantable_by=())
 
 # Settings: never granted, so only the Super Admin holds it (Spec 1.2)
-register("manage_settings", "Settings", "Change the planning rules: Household Size Cap, Age Group bands and Invitation Quotas.", grantable_by=())
+register("manage_settings", "Settings", "Change the planning rules (Household Size Cap, Age Group bands, Invitation Quotas) and the Sending Account.", grantable_by=())
 
 # Costs: never in any Role's default bundle
 register("view_costs", "Costs", "See what the wedding costs.")
@@ -73,7 +73,7 @@ register("set_bearing_side", "Costs", "Choose which Side bears a cost.")
 register("view_settlement", "Costs", "See the Settlement between the Sides.")
 
 # Sensitive access, granted one person at a time
-register("bulk_send", "Messages", "Email Households in bulk from the wedding address.")
+register("bulk_send", "Messages", "Email Households in bulk from the Sending Account.")
 register("approve_travel_stay", "Travel & Stay", "Approve or decline Assistance Requests.")
 register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Schedule Changes are only proposed.")
 
@@ -81,7 +81,17 @@ register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Sche
 register("set_ceremony_kind_city", "Setup", "Change a Ceremony Kind's default city (it pre-fills new Ceremonies only).", grantable_by=())
 register("confirm_schedule_change", "Setup", "Confirm or decline Schedule Changes and remove Ceremonies (ADR-019).", grantable_by=())
 register(
+    "delete_ceremony_asset_files", "Setup",
+    "Delete Ceremony Asset Files for good: the file is removed and links already sent stop working within the hour (Spec 3.2).",
+    grantable_by=(),
+)
+register(
     "propose_schedule_change", "Setup", "Propose and withdraw Schedule Changes, and see the ones waiting.",
+    default_roles=("admin",),
+)
+register(
+    "manage_hot_periods", "Setup",
+    "Add, change, switch off and delete Hot Periods: the times the app keeps itself ready (Spec 4.5).",
     default_roles=("admin",),
 )
 register("view_developer_docs", "Docs", "Read the developer manual, runbook and decision records on the docs site.")
@@ -97,6 +107,9 @@ register("view_staff_directory", "People", "See the staff directory (name, Role,
 register(
     "manage_households", "Households", "Create and edit Households and Guests (those within your reach).",
     default_roles=("admin",), household_scoped=True,
+)
+register(
+    "import_households", "Households", "Load Households and Guests from a spreadsheet.", default_roles=("admin",),
 )
 register(
     "manage_invitations", "Invitations", "Invite Households and Guests to Ceremonies and send Invitations (those within your reach).",

@@ -30,7 +30,8 @@ A Ceremony's **name** is staff-written fixed text: adding or renaming one regist
 translation layer (`translations.register`, key `ceremony.<id>.name`) in the same transaction, and the
 route machine-translates it right after the commit; a provider failure leaves it pending (Guests see
 English) and never fails the save (#170). Venues and cities are names of places: never translated.
-Guest-facing reads use `name_in(conn, ceremony_id, language)`.
+Guest-facing reads use `for_guest(conn, ceremony_id, language)` (#190): the whole Ceremony in a
+Guest's language, the one render function; `name_in` is the name alone.
 
 Logs carry ids, field names and outcomes only: never names, venues or cities (ADR-021).
 """
@@ -41,6 +42,7 @@ import uuid
 from datetime import date, time
 
 import sqlalchemy as sa
+from babel.dates import format_date, format_time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -50,7 +52,7 @@ from .route_policy import parse_uuid, require, signed_in_user
 logs.register_field("code", "enum")
 logs.register_field("ceremony", "id")
 
-SCHEDULE_FIELDS = ("date", "start_time", "venue", "city")
+SCHEDULE_FIELDS = ("date", "start_time", "venue", "venue_place_id", "city")
 EDITABLE_FIELDS = ("name", "kind")
 NAME_MAX = 80
 CITY_MAX = 60
@@ -67,8 +69,10 @@ class CeremonyError(Exception):
 
 _SELECT = (
     "SELECT c.id, c.name, c.kind, k.label AS kind_label, k.default_city, c.city, c.date, c.start_time, c.venue,"
+    " c.venue_place_id, vp.name AS venue_place_name, vp.lat AS venue_place_lat, vp.lng AS venue_place_lng,"
+    " vp.pin_source AS venue_place_pin_source,"
     " (SELECT s.id FROM schedule_changes s WHERE s.ceremony_id = c.id AND s.status = 'proposed') AS proposed_change_id"
-    " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind WHERE c.removed_at IS NULL"
+    " FROM ceremonies c JOIN ceremony_kinds k ON k.key = c.kind LEFT JOIN places vp ON vp.id = c.venue_place_id WHERE c.removed_at IS NULL"
 )
 PROGRAMME_ORDER = " ORDER BY c.date NULLS LAST, c.start_time NULLS LAST, c.created_at, c.name, c.id"
 
@@ -82,6 +86,19 @@ def _time(value: time | None) -> str | None:
     return value.strftime("%H:%M") if value is not None else None
 
 
+def _venue_place(row) -> dict | None:
+    """The venue Place for staff reads only (#308): never part of anything a Magic Link returns."""
+    if row.venue_place_id is None:
+        return None
+    return {
+        "id": str(row.venue_place_id),
+        "name": row.venue_place_name,
+        "lat": float(row.venue_place_lat) if row.venue_place_lat is not None else None,
+        "lng": float(row.venue_place_lng) if row.venue_place_lng is not None else None,
+        "pin_source": row.venue_place_pin_source,
+    }
+
+
 def _shape(row) -> dict:
     return {
         "id": str(row.id),
@@ -92,6 +109,7 @@ def _shape(row) -> dict:
         "date": row.date.isoformat() if row.date is not None else None,
         "start_time": _time(row.start_time),
         "venue": row.venue,
+        "venue_place": _venue_place(row),
         "dated": row.date is not None,
         "has_proposed_change": row.proposed_change_id is not None,
     }
@@ -103,6 +121,7 @@ def schedule_of(row) -> dict:
         "date": row.date.isoformat() if row.date is not None else None,
         "start_time": _time(row.start_time),
         "venue": row.venue,
+        "venue_place_id": str(row.venue_place_id) if row.venue_place_id is not None else None,
         "city": row.city,
     }
 
@@ -152,7 +171,7 @@ def apply_schedule(conn: sa.Connection, ceremony_id, schedule: dict) -> None:
     """Write a whole schedule. Internal: only a confirmed Schedule Change calls this (no route does)."""
     conn.execute(
         sa.text(
-            "UPDATE ceremonies SET date = CAST(:date AS date), start_time = CAST(:start_time AS time), venue = :venue, city = :city"
+            "UPDATE ceremonies SET date = CAST(:date AS date), start_time = CAST(:start_time AS time), venue = :venue, venue_place_id = CAST(:venue_place_id AS uuid), city = :city"
             " WHERE id = :id AND removed_at IS NULL"
         ),
         {**schedule, "id": ceremony_id},
@@ -168,6 +187,29 @@ def name_in(conn: sa.Connection, ceremony_id, language: str | None) -> str:
     return translations.text(conn, name_key(ceremony_id), language)
 
 
+def for_guest(conn: sa.Connection, ceremony_id, language: str | None) -> dict | None:
+    """A Ceremony as a Guest reads it in `language` (en, kn, ta or hi; anything else is English): the one
+    render function Guest pages and messages call (Specs 4.3, 4.4, 5.4), never formatting a Ceremony
+    themselves. Its name through the translation layer; its date and start time the way that language
+    writes them (CLDR, as the web's `Intl` does); the Date and Venue to be announced labels from the
+    Catalogue. Venue and city are place names, never translated. None if unknown or removed. Never calls
+    the translation provider and logs nothing of what it renders."""
+    row = _row(conn, ceremony_id)
+    if row is None:
+        return None
+    language = language if language in translations.LANGUAGES else "en"
+    where = f"{language}_IN"
+    return {
+        "id": str(row.id),
+        "name": name_in(conn, row.id, language),
+        "dated": row.date is not None,
+        "date": format_date(row.date, "full", locale=where) if row.date is not None else translations.text(conn, "ceremony.date_tba", language),
+        "start_time": format_time(row.start_time, "short", locale=where) if row.date is not None and row.start_time is not None else None,
+        "venue": row.venue if row.venue is not None else translations.text(conn, "ceremony.venue_tba", language),
+        "city": row.city,
+    }
+
+
 def register_name(conn: sa.Connection, ceremony_id, name: str) -> str:
     """Register a Ceremony's name for translation (in the caller's transaction); returns its key."""
     return translations.register(conn, "ceremony", ceremony_id, "name", name)
@@ -177,6 +219,32 @@ def first_ceremony_date(conn: sa.Connection) -> date | None:
     """C: the earliest date among Ceremonies that are dated and not removed. A Date to be announced
     Ceremony never holds C back; with none dated there is no C."""
     return conn.execute(sa.text("SELECT min(date) FROM ceremonies WHERE removed_at IS NULL")).scalar()
+
+
+def day_of(conn: sa.Connection, ceremony_id, lock: bool = False):
+    """One Ceremony's id, name, date and removed_at, removed or not, for modules that follow its day
+    (Ceremony Hot Periods). `lock` holds its row until the transaction ends."""
+    sql = "SELECT id, name, date, removed_at FROM ceremonies WHERE id = :id" + (" FOR UPDATE" if lock else "")
+    return conn.execute(sa.text(sql), {"id": ceremony_id}).one_or_none()
+
+
+def dated_days(conn: sa.Connection) -> list:
+    """Every dated Ceremony that isn't removed: id, name, date."""
+    return conn.execute(sa.text("SELECT id, name, date FROM ceremonies WHERE date IS NOT NULL AND removed_at IS NULL")).all()
+
+
+def exists(conn: sa.Connection, ceremony_id, *, include_removed: bool = False) -> bool:
+    """Whether a Ceremony with this id exists (a removed one only when asked), so other modules never query the tables."""
+    if ceremony_id is None:
+        return False
+    sql = "SELECT 1 FROM ceremonies WHERE id = :id" + ("" if include_removed else " AND removed_at IS NULL")
+    return conn.execute(sa.text(sql), {"id": ceremony_id}).first() is not None
+
+
+def name_sql(column: str) -> str:
+    """A SQL expression for the name of the Ceremony whose id is in `column` (null if none), so another
+    module can show a Ceremony's name without querying the Ceremony tables itself."""
+    return f"(SELECT c.name FROM ceremonies c WHERE c.id = {column})"
 
 
 def is_dated(conn: sa.Connection, ceremony_id) -> bool:

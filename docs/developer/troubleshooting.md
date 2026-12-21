@@ -54,6 +54,18 @@ Usual causes:
 4. A docs page that broke after a `mkdocs-material` upgrade: the theme added an inline script or style; `docs-site/tests` and `web/e2e/docs-csp.e2e.ts` say which page.
 5. `vite` dev allows more than production, so a screen can work in dev and break on the build: run `WEB_MODE=preview scripts/dev/run.sh`.
 
+## The app doesn't open offline
+
+**Symptom:** the app installed on a phone shows the browser's "no internet" page with no signal, or This phone says **Opens without signal: Not yet**.
+
+**Cause:** the service worker isn't active yet on that phone (it installs on the first visit with signal and controls the app from the next load), the browser has no service worker for the site (a private tab, or storage cleared), or `/sw.js` wasn't published or is served stale.
+
+**Fix:**
+1. On the phone: open the app with signal, keep it open a minute, close and reopen it, then check This phone again.
+2. Check the deployed stack: `curl -sI https://<host>/sw.js` answers 200, `content-type: text/javascript`, `cache-control: no-cache`; `curl -s https://<host>/sw.js | grep -o 'index.html",revision:"[0-9a-f]*'` names a revision. If 403 or missing, the `publish-web` step didn't upload it (see the step's lines in the deploy log) or the build had no `sw.js` (check `vite-plugin-pwa` in `web/vite.config.ts`).
+3. Locally: `npm --prefix web run e2e -- e2e/install.e2e.ts` proves the build opens offline under the CSP.
+4. A phone stuck on an old version: it shows the Update banner once it checks (hourly, or when the app comes back to the screen); tapping **Update** reloads it. Removing and re-adding the home-screen icon clears everything, including anything waiting to send, so don't suggest it to a Coordinator with waiting actions.
+
 ## Refreshing a screen shows a blank page or an XML error
 
 **Symptom:** on staging or production, opening a link such as `/people` or refreshing `/sign-in` shows a blank page, or an XML `AccessDenied` error from S3, instead of the app.
@@ -275,3 +287,27 @@ Other failures:
 **Fixed (2026-12-20):** tests wait for the request (`await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`) and for a changed field to show its new value before saving, and `web/src/test-setup.ts` raises the async wait to 5 s. Write new tests the same way: never read `calls` straight after a click.
 
 **Fixed again (#141):** `Settings.test.tsx`, `IdProofs.test.tsx`, `Overrides.test.tsx`, `RsvpAccess.test.tsx` and `GuestAges.test.tsx` still did `calls.find(…)` straight after a click ("reads the sent request before the handler ran"); each now wraps it in `await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`.
+
+## A file is refused as over 4 MB
+
+**Symptom:** a Ceremony Asset upload says *"That file is over 4 MB…"* (the screen, before sending) or the API answers `413 {"error": "file_too_large"}`.
+
+**Cause:** every browser upload goes through the API and is capped at 4 MB (`uploads.MAX_UPLOAD_BYTES`, ADR-033): Lambda's request limit is 6 MB after base64 encoding, so a bigger file can't pass. It is not a bug.
+
+**Fix:** make the file smaller, or add a video or an album as an External Link (Photo Album or Live Stream). If bigger files are really needed, see ADR-033's next step (the bucket host in `connect-src`).
+
+## A Hot Period says "Schedule not in place"
+
+**Symptom:** a Hot Period is saved but shows *Schedule not in place* with **Retry**, and a `hot period schedule failed` warning (`code scheduler_refused`) is in the API's log.
+
+**Cause:** the scheduler call failed after the row was saved. In dev the cause is the fake scheduler set to `failing`. In staging or production it is almost always IAM: the API role lacks `scheduler:CreateSchedule`/`UpdateSchedule`/`DeleteSchedule` on `schedule/<group>/hot-period-*` or `iam:PassRole` for the scheduler role, or the three SSM parameters (`schedule-group`, `scheduler-role-arn`, `warm-ping-target-arn`) hold the wrong values (the API refuses to start without them, so a wrong value shows as this).
+
+**Fix:** correct it in `infra/modules/app` (never in the console), deploy, then press **Retry**. Steps: [RUNBOOK → Check a Hot Period's warm pings](../RUNBOOK.md#check-a-hot-periods-warm-pings). Design: [hot-periods.md](features/hot-periods.md).
+
+## The dev stack won't start after merging main: `column … already exists`, or `skipped-unknown-revision`
+
+**Symptom:** `scripts/dev/run.sh` (and so the Playwright run in `scripts/dev/test-all.sh`) exits with `DuplicateColumn: column "…" of relation "…" already exists`, or `session-start.sh` prints `"result": "skipped-unknown-revision"`.
+
+**Why:** a branch's migrations were **re-parented** onto main's newer head (renumbered, as AGENTS.md asks before the final push), but the session's dev database `wedding_dev` had already run them under their old numbers. Its recorded revision now names a different migration, so the next one re-adds a column it already has. Only local dev databases see this: the API tests make a fresh database per test, CI and staging start from a fresh or reset database, and production only ever runs migrations from `main`.
+
+**Fix:** recreate the dev database (seed data only): `source scripts/dev/common.sh && dropdb -h 127.0.0.1 -p "$WEDDING_PG_PORT" -U postgres --force wedding_dev && scripts/dev/session-start.sh`. Seen with Spec 2.3's imports migrations (re-parented twice, now `0039`–`0042`).

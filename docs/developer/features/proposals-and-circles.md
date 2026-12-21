@@ -76,6 +76,8 @@ The Admin Household list (`/households`) shows **Proposer: name** on each row; t
 
 A Proposed Household is a `households` row with `planning_status = 'proposed'` and **no Proposer yet** (set at Acceptance, with `accepted_by` and `accepted_at`). Withdrawing sets the proposer's `withdrawn_at`; the Household becomes `withdrawn` when no live proposer is left. `rejected` is the Household's.
 
+**Acceptance hook (Spec 3.3, #174):** `accept` calls `invitations.apply_default_invitations` inside its transaction, after the status change, so every accepted Household is invited to the Default Invitation Ceremonies, and a failure there fails the Acceptance. Spec 2.1's direct create calls it too. See [invitations.md](invitations.md#default-invitations-and-the-acceptance-hook-174).
+
 ### The Planning module (`planning.py`)
 
 One interface; each operation checks its rules and writes its `planning_history` row in the same transaction. It writes Households, Contacts and Guests through `households.py` internals (Contact normalisation, `add_guests` and the Size Cap, `household_history`), so Spec 2.1's rules apply unchanged.

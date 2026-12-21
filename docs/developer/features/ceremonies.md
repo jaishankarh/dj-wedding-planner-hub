@@ -13,6 +13,10 @@ Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a 
 - `schedule_changes` (migration `0012`, #184, expand): `id`, `ceremony_id`, `proposed_by`, `proposed_at`, `reason` (1–300 or null), the schedule it was **proposed against** (`against_date`, `against_start_time`, `against_venue`, `against_city`), `changes` (JSONB object: the changed fields among `date`, `start_time`, `venue`, `city`, each a new value or `null` to clear; a field not named is unchanged), `status` (`proposed`, `confirmed`, `declined`, `withdrawn`, `superseded`; text with a `CHECK`), `decided_by`, `decided_at` (null exactly while Proposed), `decision_note`, `reach_seen`. A partial unique index allows **one Proposed per Ceremony**. Never deleted: the Confirmed rows are the schedule history.
 - `ceremony_kind_history` (migration `0011`, #182, expand): append-only, one row per change to a Kind's default city: `kind`, `old_city`, `new_city`, `changed_by`, `changed_at`.
 
+### Venue Place (migration `0036`, phase `expand`, #308)
+
+`ceremonies.venue_place_id` and `schedule_changes.against_venue_place_id` reference `places`. `venue_place_id` is a fifth schedule field (in `SCHEDULE_FIELDS`, `schedule_of`, `apply_schedule`): a proposal may carry it (a `shared`, unmerged Place of kind `venue` or `hotel`, or `null` to clear), `propose` and `confirm` validate it (`422` `unknown_venue_place`, `venue_place_merged`, `venue_place_not_shared`, `venue_place_wrong_kind`), and it is written to the Ceremony only by a confirmed Schedule Change through `apply_schedule`. The preview returns `before_venue_place` and `after_venue_place` (id, name, city, pin, pin source). The staff Ceremonies read returns `venue_place` (`id`, `name`, `lat`, `lng`, `pin_source`); no Magic Link route returns it (a test proves `GET /api/link` carries no Place). `schedule_changes.py` registers a Places reference mover that re-points Ceremonies, `against_venue_place_id` and waiting proposals' `changes`. No Guest or Household data, so no eraser.
+
 ### Module (`api/src/wedding_api/ceremonies.py`)
 
 | Call | Answers |
@@ -21,16 +25,31 @@ Spec 3.1 (issue #18), tickets #181 (Ceremonies, Kinds, read interface), #182 (a 
 | `ceremony(conn, id)` | one Ceremony, or `None` if unknown or removed. |
 | `first_ceremony_date(conn)` | **C**: the earliest date among live, dated Ceremonies; `None` while none is dated. A Date to be announced Ceremony never holds C back. |
 | `is_dated(conn, id)` | whether it has a date (ADR-019: the Household Link opens travel and stay questions only then; Venue to be announced doesn't hold them back). |
+| `day_of(conn, id, lock=False)` | id, name, date and `removed_at` of one Ceremony, removed or not (Ceremony Hot Periods, #193, follow its day; `lock` holds the row). |
+| `dated_days(conn)` | every dated, not removed Ceremony: id, name, date (seeding Ceremony Hot Periods). |
+| `name_sql(column)` | a SQL expression for the Ceremony name of the id in `column`, so another module's query shows the name without naming a Ceremony table (the Hot Periods list). |
 | `kinds(conn)`, `city_suggestions(conn)` | both Kinds; the Kinds' default cities then every city in use, one spelling per city (case-insensitive). |
 | `set_kind_city(conn, kind, body, by)`, `kind_history(conn)` | change a Kind's default city (trimmed, 1–60; writes one history row when it changes; **no existing Ceremony moves**, only new ones take it); the history newest first. |
 | `apply_schedule(conn, id, schedule)`, `locked_schedule(conn, id)` | internal, for the Schedule Change module only: write a whole schedule; read it with the row locked. No route calls `apply_schedule`. |
 | `LISTED_SQL`, `PROGRAMME_ORDER` | the Ceremonies still listed as a subquery to join (alias it `c`; columns `id, name, kind, city, date, start_time, created_at`) and the programme order, for SQL that must join where a call can't go (Spec 3.3's Invitation resolver). A Ceremony removed here drops out of every query joining it. |
 | `add(conn, body, by)`, `edit(conn, id, body, by)` | the only Ceremony writes here; raise `CeremonyError(code, status)` and change nothing. Adding, or a rename, registers the name for translation in the same transaction. |
+| `for_guest(conn, id, language)` | **a Ceremony as a Guest reads it** (#190): `{id, name, dated, date, start_time, venue, city}` in `en`, `kn`, `ta` or `hi` (anything else is English); `None` if unknown or removed. The one render function: Specs 4.3 (Household Link), 4.4 (messages) and 5.4 (Ceremony Updates) call it and never format a Ceremony themselves. See *Ceremonies for Guests* below. |
 | `name_in(conn, id, language)`, `name_key(id)`, `register_name(conn, id, name)` | a Ceremony's **name as Guests read it** in a language (Translation Correction, else machine text, else English), its translation key `ceremony.<id>.name`, and its registration (Spec 4.2, #170). |
 
 **Names translated on save (#170).** A Ceremony's name is staff-written fixed text: `POST /api/ceremonies` and a rename through `PATCH` register it with the translation layer and, right after the commit, machine-translate it into Kannada, Tamil and Hindi (the same name again, or a Kind change, sends nothing). A translator failure never fails the save: the name stays pending, Guests see English, and **Translate again** on the translation edit screen or the next deploy's `translate-catalogue` fills it. Names appear on `/translations` under **Show: Ceremony names**. Venues and cities are never translated. See [translations](translations.md#translatable-text-fixed-text-staff-write-170).
 
 Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("HH:MM"), venue, dated, has_proposed_change}`.
+
+### Ceremonies for Guests (#190)
+
+`ceremonies.for_guest` reads the Ceremony through the module's own row query and returns strings ready to show:
+
+- **name**: `name_in` (Translation Correction, else machine text made from the current English, else English).
+- **date**: Babel's CLDR `full` date for `<language>_IN` (the same data the web's `Intl` uses), e.g. *Sunday, 14 February 2027*, *रविवार, 14 फ़रवरी 2027*; while undated, the Catalogue string `ceremony.date_tba`.
+- **start_time**: CLDR `short` time (*7:30 AM*; English uses a narrow no-break space before AM), or `null` with no time or no date.
+- **venue**: the venue as typed, or the Catalogue string `ceremony.venue_tba`; **city** as stored. Venues and cities are never translated.
+
+It never calls the translation provider (names are translated once on save, #170, and the two labels by the catalogue sync), never sees Guest data and logs nothing. Staff endpoints keep returning English. Dependency: `babel` (BSD, pure Python, CLDR data).
 
 ### Endpoints
 
@@ -87,8 +106,11 @@ Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("H
 - `api/tests/test_ceremony_kinds.py` (#182): the Permission is never grantable; a new city pre-fills new Ceremonies and moves no existing one; history and no-op saves; city validation; suggestions de-duplicated case-insensitively; Admin, Manage Setup holder, Inviter and Coordinator refused with no data; signed out `401`; logs carry the Kind key, never a city.
 - `api/tests/test_schedule_changes.py` (#184): `require_any` passes with either, refuses with neither (logging the first name), counts in the inventory; the two Permissions; first date, partial change, clearing back to Date to be announced; every `422`; India dates; reason rules; one waiting, the Super Admin's supersedes; who may propose (an Inviter or Coordinator with Manage Setup may); the list's visibility and order; preview; confirm applies and records reach; `reach_changed`; `not_proposed`; stale proposal refused; a test reaction runs in the transaction and a failing one rolls everything back; nobody else confirms even holding every grantable Permission; no route but confirm writes a schedule; seed; logs never carry a reason, venue, city or date.
 - `api/tests/test_first_ceremony.py` (#187): a seed Guest who turns 18 between today and a newly confirmed C changes Age Group on the next read, an earlier confirmed date becomes C and clearing it moves C back, with the Guest's row (and its `xmin`) untouched; a Date to be announced Ceremony never holds C back and the count matches; `is_dated` per Ceremony (unknown and removed are not dated); no module but `ceremonies.py`, `schedule_changes.py` and the seed names a Ceremony table in SQL.
-- `web/src/Setup.test.tsx` (C and the undated count on the Setup home and the Ceremonies screen), `web/src/ScheduleChanges.test.tsx`, `web/e2e/ceremonies.e2e.ts`; screenshots `ceremonies`, `ceremony-add`, `ceremony-edit`, `ceremonies-coordinator`, `ceremony-kinds`, `ceremony-kinds-admin`, `schedule-propose`, `schedule-changes`, `schedule-changes-admin`, `schedule-confirm`.
+- `api/tests/test_ceremony_for_guests.py` (#190): the render function table-driven in all four languages for a dated Ceremony with time and venue, a dated one without, and a Date to be announced one, through the fake translator; English before anything is translated and for an unknown language; unknown or removed is `None`; rendering makes no translator call; a Kannada correction survives a rename, a rename back and re-translation; the staff list stays English; nothing rendered reaches a log line.
+- `web/src/Setup.test.tsx` (C and the undated count on the Setup home and the Ceremonies screen), `web/src/ScheduleChanges.test.tsx`, `web/e2e/ceremonies.e2e.ts`; screenshots `ceremonies`, `ceremony-add`, `ceremony-edit`, `ceremonies-coordinator`, `ceremony-kinds`, `ceremony-kinds-admin`, `schedule-propose`, `schedule-propose-venue`, `schedule-changes`, `schedule-changes-admin`, `schedule-confirm`.
 
 ## Known issues
 
 None yet.
+
+Ceremony Assets (the **Assets & links** section of this Ceremony's screen) are a separate module: see [ceremony-assets.md](ceremony-assets.md).

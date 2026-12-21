@@ -18,14 +18,16 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [logs.md](logs.md): Read logs, the workflow and read-only roles that let agents and the builder read one Environment's scrubbed CloudWatch logs without AWS credentials.
 - [deploys.md](deploys.md): the Deploy Plan and the deploy rules (production gate, Forced Deploy, Change Freeze, rollback, Tech Deputy notifications).
 - [docs-site.md](docs-site.md): the two strict MkDocs Material builds (staff manuals, everything else), their search indexes, the preview command and tests.
-- [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the combined dev run and 390 px screenshots.
+- [web-shell.md](web-shell.md): the web app shell (Environment, Release, API health), `/config.json`, the Installable Web App (manifest, service worker, Update banner, This phone), the combined dev run and 390 px screenshots.
 - [staff-sign-in.md](staff-sign-in.md): staff email One-Time Code sign-in, Sessions, the `users` table, the dev Super Admin and the sign-in screens.
 - [docs-pass.md](docs-pass.md): the Docs Pass (15-minute signed cookie for the docs site), its endpoint, the edge function, contract vectors and key rotation.
+- [sending-account.md](sending-account.md): the Sending Account module (`submit`), the Email record, Settings → Email, how other specs send email (Spec 4.5).
 - [staging-safety.md](staging-safety.md): staging can't email a real person: the email allow-list guard, `[TEST]` subjects, the TEST/DEV banner, noindex.
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
 - [logging-and-alarms.md](logging-and-alarms.md): the one logging module (JSON lines, field kinds, the pattern net), Request IDs from browser to API to the ops function, the request line, the suite-wide no-seed-person test.
 - [magic-links.md](magic-links.md): the one Magic Link check (tokens, `magic_links`, the `link_scope` dependency, `GET /api/link`), the cross-Household test catalogue and how later specs add entries, `wedding-ops issue-link`, the `/h` and `/g` landing.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
+- [bulk-import.md](bulk-import.md): Bulk Import (Spec 2.3): CSV upload, preview and apply: the sheet reader, mapper, normalizer, matcher, planner and applier, the Import Batch tables, the endpoints, the limits.
 - [households.md](households.md): Households and their Guests (Spec 2.1): the Households module (the only writer), the data model with Contacts, the endpoints, the Household history, the screens.
 - [health-notes.md](health-notes.md): Health Notes (Spec 2.4): the Health Notes module (the only code that touches them), sealing with the Health Notes key, the minimal Consent store, the view log, deletion with the Guest.
 - [proposals-and-circles.md](proposals-and-circles.md): Household reach in the one staff access check (`may(..., household=)`, `reach()`, `require_household`), planning status and Proposers, the staff cross-Household catalogue; later Proposals, the Acceptance Queue, Quotas, merging and Circles (Spec 2.2).
@@ -36,4 +38,8 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
 - [triage-inbox.md](triage-inbox.md): the Triage Inbox (Spec 5.3): the inbound email provider, the Triage module filing Replies and matching them to a Household, Handle Replies, the `/api/replies` routes, the dev Receive an email form.
 - [card-qr.md](card-qr.md): the Card QR (Spec 5.1): the Help Number (setting, history, the public read and the "link not found" line) and the Card QR artwork for the printer; the `/card` page and its codes as they land.
+- [hot-periods.md](hot-periods.md): Hot Periods and warm pings (Spec 4.5): the module, the reconcile rule and *not in place*, the scheduler provider, the `/events` warm ping, the IAM.
+- [places-and-availability.md](places-and-availability.md): Places (the only writer, pin source, the Unpinned queue, merge and its reference hook, the place picker, routes) and the Availability sections that follow it (Spec 6.1).
+- [bill-reading.md](bill-reading.md): the Bill Reader provider (Spec 7.2): fake and Bedrock India adapter with no fallback, the fixed prompt and parser, file caps, IAM and the region guard, costs, the log line.
 - [translations.md](translations.md): the Catalogue, the translation store, the public bundle, `useT` and `render`, English fallback, the Guest page frame and its lint rules (Spec 4.2).
+- [ceremony-assets.md](ceremony-assets.md): Ceremony Assets (uploading a Card, Image or Video straight to the public bucket, checks, permanent addresses) and External Links (Photo Album and Live Stream per Ceremony), and the read interfaces later specs use.

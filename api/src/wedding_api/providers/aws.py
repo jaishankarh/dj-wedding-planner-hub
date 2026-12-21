@@ -1,5 +1,5 @@
 """AWS adapters, all in ap-south-1: S3 for object storage, SES (v2 API) for email, KMS for
-sealed data.
+sealed data, EventBridge Scheduler for the Hot Periods' warm pings.
 
 The only module (with settings' SSM read) allowed to touch boto3. Clients are
 passed in, so tests run them against moto; the registry builds the real ones.
@@ -14,6 +14,8 @@ from urllib.parse import quote
 
 from .. import logs
 from . import (
+    SCHEDULE_EXPRESSION,
+    SCHEDULE_TIMEZONE,
     UPLOAD_FORM_SECONDS,
     ObjectInfo,
     ObjectNotFound,
@@ -24,6 +26,8 @@ from . import (
     check_bucket,
     check_key,
     check_public_asset,
+    link_seconds,
+    check_schedule,
     check_storage_purpose,
     check_stream,
 )
@@ -81,7 +85,8 @@ class S3Storage:
 
     def link(self, bucket, key, expires_in=900):
         return self._s3.generate_presigned_url(
-            "get_object", Params={"Bucket": self._name(bucket, key), "Key": key}, ExpiresIn=int(expires_in)
+            "get_object", Params={"Bucket": self._name(bucket, key), "Key": key},
+            ExpiresIn=link_seconds(bucket, key, expires_in),
         )
 
 
@@ -218,3 +223,93 @@ def build_ses_sender(from_domain: str) -> SesEmailSender:
     import boto3
 
     return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain)
+
+
+class SsmRefreshTokenStore:
+    """The Gmail refresh token as one SSM SecureString; the API role may put and delete exactly this
+    parameter (infra/modules/app), the ops function (the queue worker) may read it."""
+
+    def __init__(self, client, name: str):
+        self._client, self._name = client, name
+
+    def put(self, token: str) -> None:
+        try:
+            self._client.put_parameter(Name=self._name, Value=token, Type="SecureString", Overwrite=True)
+        except Exception:  # noqa: BLE001 - its text could hold the parameter's value
+            raise ProviderError("could not store the Gmail refresh token") from None
+
+    def get(self) -> str | None:
+        try:
+            return self._client.get_parameter(Name=self._name, WithDecryption=True)["Parameter"]["Value"]
+        except self._client.exceptions.ParameterNotFound:
+            return None
+        except Exception:  # noqa: BLE001
+            raise ProviderError("could not read the Gmail refresh token") from None
+
+    def delete(self) -> None:
+        try:
+            self._client.delete_parameter(Name=self._name)
+        except self._client.exceptions.ParameterNotFound:
+            return
+        except Exception:  # noqa: BLE001
+            raise ProviderError("could not delete the Gmail refresh token") from None
+
+
+def build_refresh_token_store(name: str) -> SsmRefreshTokenStore:
+    import boto3
+
+    return SsmRefreshTokenStore(boto3.client("ssm", region_name=REGION), name)
+
+
+class EventBridgeScheduler:
+    """One `rate(5 minutes)` EventBridge Scheduler schedule per Hot Period, in the stack's schedule
+    group, invoking the API function through the scheduler role (Spec 4.5). It ends itself: the
+    end date passes and the schedule deletes itself (`ActionAfterCompletion=DELETE`)."""
+
+    provider = "eventbridge-scheduler"
+
+    def __init__(self, client, group: str, target_arn: str, role_arn: str):
+        self._client = client
+        self._group = group
+        self._target = {"Arn": target_arn, "RoleArn": role_arn}
+
+    def put(self, name, starts_at, ends_at, payload):
+        check_schedule(name, starts_at, ends_at)
+        details = dict(
+            Name=name,
+            GroupName=self._group,
+            ScheduleExpression=SCHEDULE_EXPRESSION,
+            ScheduleExpressionTimezone=SCHEDULE_TIMEZONE,
+            StartDate=starts_at,
+            EndDate=ends_at,
+            FlexibleTimeWindow={"Mode": "OFF"},
+            State="ENABLED",
+            ActionAfterCompletion="DELETE",
+            Target={**self._target, "Input": json.dumps(payload), "RetryPolicy": {"MaximumRetryAttempts": 0}},
+        )
+        try:
+            try:
+                self._client.create_schedule(**details)
+            except self._client.exceptions.ConflictException:
+                self._client.update_schedule(**details)
+        except Exception as error:  # noqa: BLE001 - botocore errors carry request details; keep the code only
+            raise ProviderError(f"scheduler refused: {_code(error)}") from None
+
+    def delete(self, name):
+        try:
+            self._client.delete_schedule(Name=name, GroupName=self._group)
+        except self._client.exceptions.ResourceNotFoundException:
+            pass
+        except Exception as error:  # noqa: BLE001
+            raise ProviderError(f"scheduler refused: {_code(error)}") from None
+
+
+def _code(error: Exception) -> str:
+    response = getattr(error, "response", None) or {}
+    return response.get("Error", {}).get("Code") or type(error).__name__
+
+
+def build_scheduler(group: str, target_arn: str, role_arn: str) -> EventBridgeScheduler:
+    import boto3
+
+    return EventBridgeScheduler(boto3.client("scheduler", region_name=REGION), group, target_arn, role_arn)

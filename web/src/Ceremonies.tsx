@@ -1,7 +1,10 @@
+import { CeremonyInvited } from "./CeremonyInvited";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, firstCeremonyText, mayPropose, timeText, TBA_DATE, TBA_VENUE, undatedText, whenDone, whenText, whereText } from "./ceremonyText";
+import { CeremonyAssets } from "./CeremonyAssets";
 import { NoPermission } from "./NoPermission";
+import { ExternalLinks, mayReadLinks } from "./ExternalLinks";
 import { ChangeLines, ProposeChange } from "./ScheduleChanges";
 import { navigate } from "./router";
 import { Go, Page, card, input, primary, secondary } from "./ui";
@@ -45,6 +48,7 @@ export function Ceremonies({ path }: { path: string }) {
   if (rest === "new") return <NewCeremony />;
   const [id, action] = rest.split("/");
   if (action === "propose") return <ProposeChange ceremonyId={id} />;
+  if (action === "invited") return <CeremonyInvited ceremonyId={id} />;
   return <CeremonyDetail id={id} />;
 }
 
@@ -232,6 +236,7 @@ function CeremonyDetail({ id }: { id: string }) {
       {(boss || (mayPropose(access?.permissions) && !ceremony.has_proposed_change)) && (
         <Go to={`/ceremonies/${id}/propose`} className={secondary}>{boss ? "Change the schedule" : "Propose a Schedule Change"}</Go>
       )}
+      {access?.permissions?.includes("manage_invitations") && <Go to={`/ceremonies/${id}/invited`} className={secondary}>Who is invited</Go>}
       {maySetUp && !editing && <button type="button" onClick={startEditing} className={secondary}>Edit name and Kind</button>}
       {editing && kinds && (
         <form onSubmit={save} className={card}>
@@ -246,6 +251,13 @@ function CeremonyDetail({ id }: { id: string }) {
             <button type="button" onClick={() => setEditing(false)} className={`${secondary} flex-1`}>Cancel</button>
           </div>
         </form>
+      )}
+      {mayReadLinks(access?.permissions) && (
+        <section aria-labelledby="assets-heading" data-testid="assets-section" className="flex flex-col gap-3">
+          <h2 id="assets-heading" className="text-lg font-semibold text-stone-900">Assets &amp; links</h2>
+          <CeremonyAssets ceremonyId={id} />
+          <ExternalLinks ceremonyId={id} permissions={access!.permissions} />
+        </section>
       )}
       <section aria-labelledby="history-heading" className="flex flex-col gap-2">
         <h2 id="history-heading" className="text-lg font-semibold text-stone-900">Schedule history</h2>

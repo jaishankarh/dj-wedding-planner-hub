@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import type { Route } from "./routes";
 
@@ -56,7 +58,7 @@ const ANDROID_PHONE =
  * error, as the route says.
  */
 export async function openRoute(page: Page, browser: Browser, route: Route) {
-  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false } =
+  const { path, signedIn, as, otherDevices = 0, environment, click = [], select = [], fillFirst = [], fill = [], thenClick = [], link, fail = false, upload, pickFile, gmail } =
     typeof route === "string" ? { path: route } as Exclude<Route, string> : route;
   for (let n = 0; n < otherDevices; n++) {
     const phone = await browser.newContext({ userAgent: ANDROID_PHONE });
@@ -64,19 +66,52 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
     await phone.close();
   }
   if (signedIn) await (as ? signInAsSeed(page, as) : signIn(page));
+  if (gmail) await putGmailIn(page, gmail);
   if (environment)
     await page.route("**/config.json", (r) => r.fulfill({ json: { environment, release: "0123456789abcdef0123456789abcdef01234567", apiBase: "/api" } }));
   await page.goto(link ? `${path}#${issueLink(link.household, link.guest)}` : path);
+  if (upload) await page.locator('input[type="file"]').setInputFiles({ name: upload.name, mimeType: upload.mimeType, buffer: Buffer.from(upload.text) });
   for (const [field, text] of fillFirst) await page.getByLabel(field).first().fill(text);
-  for (const text of click) await page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).first().click();
+  for (const text of click) {
+    // A checkbox of that exact label (Health Note consent and conditions) is ticked; anything else named is pressed.
+    const target = page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).or(page.getByRole("checkbox", { name: text, exact: true })).first();
+    await target.waitFor();
+    if ((await target.getAttribute("type")) === "checkbox") await target.check();
+    else await target.click();
+  }
   for (const [field, value] of select) await page.getByLabel(field).first().selectOption(value);
   for (const [label, value] of fill) await page.getByLabel(label, { exact: true }).fill(value);
   for (const text of thenClick) await page.getByRole("button", { name: text, exact: true }).first().click();
+  if (pickFile) {
+    const buffer = pickFile.file ? readFileSync(join(process.cwd(), "e2e", "fixtures", pickFile.file)) : Buffer.from(pickFile.text ?? "");
+    await page.getByLabel(pickFile.label).setInputFiles({ name: pickFile.name, mimeType: pickFile.file ? "application/octet-stream" : "text/csv", buffer });
+    await expect(page.getByTestId(pickFile.expect ?? "summary")).toBeVisible();
+    for (const text of pickFile.then ?? []) await page.getByRole("button", { name: text }).first().click();
+  }
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined); // the dev server keeps a socket open
   if (fail) {
     await page.evaluate(() => setTimeout(() => { throw new Error("screenshot"); }));
     await expect(page.getByTestId("reference")).toBeVisible();
   }
+}
+
+/**
+ * Puts the Gmail account in a state through the real Connect flow against the fake Google (dev only), for
+ * the signed-in Super Admin: Disconnect first so every state starts the same, then Connect (Google approves
+ * at once and the browser is sent back with the code), and for a refused grant choose Gmail, have Google
+ * revoke the grant and let the next sign-in code find out.
+ */
+export async function putGmailIn(page: Page, state: "not_connected" | "connected" | "grant_refused") {
+  const api = page.request;
+  expect((await api.delete("/api/settings/sending-account/gmail")).ok()).toBeTruthy();
+  if (state === "not_connected") return;
+  const started = await api.post("/api/settings/sending-account/gmail/connect", { data: { address: "wedding.dev@gmail.invalid" } });
+  expect(started.ok()).toBeTruthy();
+  await api.get(((await started.json()) as { authorization_url: string }).authorization_url); // consent, then the return
+  if (state === "connected") return;
+  expect((await api.put("/api/settings/sending-account", { data: { account: "gmail" } })).ok()).toBeTruthy();
+  await api.post("/api/dev/google/revoke");
+  await api.post("/api/auth/code", { data: { email: "admin-2@seed.invalid" } }); // Gmail refuses: the grant is marked
 }
 
 /** Signs `page` in as another seeded staff person by roster key (`admin-1`, `inviter-1`, ...), through the real flow. */

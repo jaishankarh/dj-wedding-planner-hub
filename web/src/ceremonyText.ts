@@ -9,9 +9,13 @@ export type Ceremony = {
   date: string | null;
   start_time: string | null;
   venue: string | null;
+  /** The venue as a Place, for staff only (Spec 6.1, #308). */
+  venue_place?: VenuePlace | null;
   dated: boolean;
   has_proposed_change?: boolean;
 };
+
+export type VenuePlace = { id: string; name: string; lat: number | null; lng: number | null; pin_source: "google" | "hand" | null };
 
 export type Programme = { ceremonies: Ceremony[]; first_ceremony_date: string | null; undated_count: number };
 
@@ -49,10 +53,17 @@ export function whereText(c: { venue: string | null; city: string }): string {
   return `${c.venue ?? TBA_VENUE}, ${c.city}`;
 }
 
-export type Schedule = { date: string | null; start_time: string | null; venue: string | null; city: string };
+export type Schedule = { date: string | null; start_time: string | null; venue: string | null; venue_place_id?: string | null; city: string };
 export const SCHEDULE_FIELDS = ["date", "start_time", "venue", "city"] as const;
 export type ScheduleField = (typeof SCHEDULE_FIELDS)[number];
-export const FIELD_LABELS: Record<ScheduleField, string> = { date: "Date", start_time: "Start time", venue: "Venue", city: "City" };
+export const FIELD_LABELS: Record<ScheduleField | "venue_place_id", string> = { date: "Date", start_time: "Start time", venue: "Venue", venue_place_id: "Venue place", city: "City" };
+
+/** A venue Place a change shows to the Super Admin (name, city, where its pin came from). */
+export type PlaceView = { id: string; name: string; city: string; lat: number | null; lng: number | null; pin_source: "google" | "hand" | null };
+export function placeText(p: PlaceView | null | undefined): string {
+  if (!p) return "None";
+  return `${p.name}, ${p.city} · ${p.pin_source === "google" ? "Google pin" : p.pin_source === "hand" ? "Hand pin" : "Unpinned"}`;
+}
 
 /** One schedule field as staff read it. */
 export function fieldText(field: ScheduleField, s: Schedule): string {

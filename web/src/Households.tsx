@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { ChangeProposer } from "./CirclesAdmin";
 import { ContactCorrections } from "./ContactCorrections";
+import { HealthNoteActions } from "./HealthNoteActions";
 import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
@@ -11,6 +12,7 @@ import {
 import { input, label, Link, primary, secondary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { navigate } from "./router";
+import { useMyAccess } from "./useMyAccess";
 
 // Households (Spec 2.1, #134): the list with search and filters at /households, one Household at
 // /households/<id> with its Guests, and the add and edit forms. Staff screen: English only, laid
@@ -151,7 +153,9 @@ export function Households() {
   const [language, setLanguage] = useState("");
   const [unreachable, setUnreachable] = useState(false);
   const [overCap, setOverCap] = useState(false);
+  const [notInvited, setNotInvited] = useState(false);
   const [adding, setAdding] = useState(false);
+  const mayImport = useMyAccess()?.permissions.includes("import_households") ?? false;
 
   const load = useCallback(async (offset: number, live: () => boolean = () => true) => {
     const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
@@ -160,6 +164,7 @@ export function Households() {
     if (language) params.set("language", language);
     if (unreachable) params.set("unreachable", "true");
     if (overCap) params.set("over_cap", "true");
+    if (notInvited) params.set("not_invited", "true");
     const response = await apiFetch(`/households?${params}`);
     if (!live()) return;
     if (response.status === 403) return setRefused(true);
@@ -167,7 +172,7 @@ export function Households() {
     const body = await response.json();
     setTotal(body.total);
     setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
-  }, [q, side, language, unreachable, overCap]);
+  }, [q, side, language, unreachable, overCap, notInvited]);
 
   useEffect(() => {
     let live = true;
@@ -193,6 +198,7 @@ export function Households() {
           {adding ? <AddHousehold onCancel={() => setAdding(false)} /> : (
             <button type="button" onClick={() => setAdding(true)} className={primary}>Add a Household</button>
           )}
+          {mayImport && !adding && <Link to="/imports" className={`${secondary} text-center`}>Import a guest list</Link>}
 
           <section aria-label="Find a Household" className="flex flex-col gap-3">
             <label className={label}>
@@ -210,6 +216,10 @@ export function Households() {
             <label className="flex items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" checked={overCap} onChange={(e) => setOverCap(e.target.checked)} className="h-5 w-5 accent-rose-700" />
               Only those over the Size Cap
+            </label>
+            <label className="flex items-center gap-2 text-sm text-stone-700">
+              <input type="checkbox" checked={notInvited} onChange={(e) => setNotInvited(e.target.checked)} className="h-5 w-5 accent-rose-700" />
+              Only those not invited to any Ceremony
             </label>
           </section>
 
@@ -430,7 +440,7 @@ function provenance(guest: Guest): string | null {
   return `Last entered by ${e.by?.name ?? "seed data"} · ${e.how ? HOW_LABELS[e.how] : "—"} · ${when}`;
 }
 
-function GuestRow({ household, guest, onChanged, canEnter }: { household: Household; guest: Guest; onChanged: (h: Household) => void; canEnter: boolean }) {
+function GuestRow({ household, guest, onChanged, canEnter, canView }: { household: Household; guest: Guest; onChanged: (h: Household) => void; canEnter: boolean; canView: boolean }) {
   const [open, setOpen] = useState(false);
   const [ages, setAges] = useState<Ages>(agesOf(guest));
   const minorLocked = !canEnter && guest.age_group !== undefined && guest.age_group !== "adult";
@@ -474,6 +484,7 @@ function GuestRow({ household, guest, onChanged, canEnter }: { household: Househ
       <p className="text-sm text-stone-700">{summary(guest)}</p>
       {guest.staff_note && <p className="break-words text-sm text-stone-700">Staff Note: {guest.staff_note}</p>}
       {entered && <p className="text-xs text-stone-500">{entered}</p>}
+      <HealthNoteActions guest={guest} guests={household.guests} canEnter={canEnter} canView={canView} />
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Edit ${guest.name}`} className="self-start text-sm font-medium text-rose-700">
         Edit
       </button>
@@ -512,6 +523,7 @@ export function HouseholdDetail({ id }: { id: string }) {
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
   const [canEnter, setCanEnter] = useState(false);
+  const [canView, setCanView] = useState(false);
 
   async function remove() {
     setProblem("");
@@ -526,6 +538,8 @@ export function HouseholdDetail({ id }: { id: string }) {
       const access = await apiFetch("/my-access").catch(() => null);
       const mine = access && access.ok ? await access.json().catch(() => ({})) : {};
       if (live) setCanEnter(Array.isArray(mine.permissions) && mine.permissions.includes("enter_rsvps"));
+      if (live) setCanView(Array.isArray(mine.permissions) && mine.permissions.includes("view_health_notes"));
+      if (live) setCanView(Array.isArray(mine.permissions) && mine.permissions.includes("view_health_notes"));
       const response = await apiFetch(`/households/${id}`);
       if (!live) return;
       if (response.status === 403) return setState("refused");
@@ -598,7 +612,7 @@ export function HouseholdDetail({ id }: { id: string }) {
             ) : (
               <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
                 {household.guests.map((g) => (
-                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} canEnter={canEnter} />
+                  <GuestRow key={JSON.stringify(g)} household={household} guest={g} onChanged={setHousehold} canEnter={canEnter} canView={canView} />
                 ))}
               </ul>
             )}

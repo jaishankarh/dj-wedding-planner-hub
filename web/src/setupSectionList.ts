@@ -33,3 +33,43 @@ registerSetupSection({
   permission: "manage_setup",
   path: "/card-qr",
 });
+
+registerSetupSection({
+  key: "places",
+  title: "Places",
+  description: "Stations, airports, hotels and venues: search for them, add them, pin them and merge duplicates.",
+  permission: "manage_setup",
+  path: "/places",
+});
+
+registerSetupSection({
+  key: "unpinned-queue",
+  title: "Unpinned queue",
+  description: "Places still waiting for a pin, so Cab Pooling can use them.",
+  permission: "manage_bookings",
+  path: "/places/unpinned",
+});
+
+registerSetupSection({
+  key: "hotels",
+  title: "Hotels",
+  description: "Hotels from a Place, their Room Types and the Room Blocks held for the wedding nights.",
+  permission: "manage_setup",
+  path: "/hotels",
+});
+
+registerSetupSection({
+  key: "vendors",
+  title: "Vendors",
+  description: "Caterers, cab agencies, decorators and other businesses the families hire, by city.",
+  permission: "manage_setup",
+  path: "/vendors",
+});
+
+registerSetupSection({
+  key: "vehicle-types",
+  title: "Vehicle Types",
+  description: "Sedan, SUV, Tempo Traveller: seats, step-free and wheelchair-ready, and the usual price per trip.",
+  permission: "manage_setup",
+  path: "/vehicle-types",
+});

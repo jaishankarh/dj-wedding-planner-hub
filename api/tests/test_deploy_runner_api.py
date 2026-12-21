@@ -203,7 +203,7 @@ def test_a_staging_deploy_runs_every_step_in_order_against_the_right_resources(t
         f"set_function_image wedding-staging-backup {BACKUP_IMAGE} {COMMIT}",
         # publish-web, to the stack's bucket and distribution
         "put web files",
-        "invalidate ('/index.html', '/config.json')",
+        "invalidate ('/index.html', '/config.json', '/sw.js', '/manifest.webmanifest', '/icons/*')",
         # smoke, last
         f"smoke https://d111.cloudfront.net staging {COMMIT}",
     ]

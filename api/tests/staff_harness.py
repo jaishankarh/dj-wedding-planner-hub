@@ -7,6 +7,8 @@
 (a real code from the fake outbox, no backdoor).
 """
 
+import shutil
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,7 +18,7 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import seed_email
 
-from conftest import roles_env
+from conftest import ADMIN_URL, TEMPLATE_FAKES, _admin, apply_roles, roles_env
 
 
 class Clock:
@@ -36,11 +38,17 @@ def clock():
 
 
 @pytest.fixture
-def dev_db(empty_db, app_env, tmp_path):
-    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
-    assert ops.main(["migrate"]) == 0
-    assert ops.main(["seed"]) == 0
-    return empty_db
+def dev_db(seeded_template, app_env, tmp_path):
+    """A private copy of the migrated, seeded database: change it freely."""
+    name = f"t_{uuid.uuid4().hex[:10]}"
+    _admin(f'CREATE DATABASE "{name}" TEMPLATE "{seeded_template}"')
+    url = f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}"
+    apply_roles(url)  # a copy keeps the roles and tables but not the database-level grants (reset-and-seed needs CREATE)
+    fakes = tmp_path / "fakes"
+    shutil.copytree(TEMPLATE_FAKES[seeded_template], fakes)  # the seed's sealed keys and sample files
+    app_env(app_env="dev", **roles_env(url), fake_provider_dir=str(fakes))
+    yield url
+    _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 @pytest.fixture
@@ -78,3 +86,20 @@ def sign_in_with(client, email):
 def sign_in_as(client, key):
     """Sign `client` in as the seeded person with this roster key (`super-admin`, `admin-1`, ...)."""
     return sign_in_with(client, seed_email(key))
+
+
+def connect_gmail(boss, address="wedding.dev@gmail.invalid"):
+    """Connect Gmail the way the Super Admin does, against the fake Google: Connect, Google's consent
+    (the dev endpoint approves at once), the return with the code. Returns the final redirect's address."""
+    started = boss.post("/api/settings/sending-account/gmail/connect", json={"address": address})
+    assert started.status_code == 200, started.text
+    consent = boss.get(started.json()["authorization_url"], follow_redirects=False)
+    assert consent.status_code == 303, consent.text
+    back = boss.get(consent.headers["location"], follow_redirects=False)
+    assert back.status_code == 303, back.text
+    return back.headers["location"]
+
+
+def refuse_gmail_grant(boss):
+    """Google revokes the grant (the Super Admin removed the app in their Google account)."""
+    assert boss.post("/api/dev/google/revoke").status_code == 200

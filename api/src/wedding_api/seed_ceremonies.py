@@ -33,6 +33,10 @@ WAITING = {
     "reason": "Seed example: the priest fixed the Haldi for the morning before the Mehendi",
     "changes": {"date": "2027-02-13", "start_time": "10:00"},
 }
+SEED_LINKS = [
+    ("photo_album", "https://photos.seed-wedding.invalid/album/muhurtham"),
+    ("live_stream", "https://stream.seed-wedding.invalid/live/muhurtham"),
+]
 PROPOSED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)  # fixed, in the past
 
 
@@ -74,3 +78,46 @@ def ceremonies_step(conn: sa.Connection, ctx) -> None:
             "by": staff_id(WAITING["by"]), "at": PROPOSED_AT, "reason": WAITING["reason"], "changes": json.dumps(WAITING["changes"]),
         },
     )
+
+    # Invented External Links on the Muhurtham (a seed is not a route; `.invalid` never resolves). Never overwrites.
+    for kind, address in SEED_LINKS:
+        conn.execute(
+            sa.text(
+                "INSERT INTO ceremony_external_links (ceremony_id, kind, url, set_by) SELECT :c, :k, :u, :by"
+                " WHERE EXISTS (SELECT 1 FROM ceremonies WHERE id = :c) AND EXISTS (SELECT 1 FROM users WHERE id = :by)"
+                " ON CONFLICT DO NOTHING"
+            ),
+            {"c": ceremony_id("muhurtham"), "k": kind, "u": address, "by": staff_id("admin-1")},
+        )
+
+
+# (key, Ceremony, kind, label, file name, content type): invented sample files, written through the storage provider.
+ASSETS = [
+    ("muhurtham-card", "muhurtham", "card", "Muhurtham card (sample)", "muhurtham-card.png", "image/png"),
+    ("reception-card", "reception", "card", "Reception card (sample)", "reception-card.png", "image/png"),
+    ("muhurtham-clip", "muhurtham", "video", "Muhurtham clip (sample)", "muhurtham-clip.mp4", "video/mp4"),
+]
+
+
+def assets_step(conn: sa.Connection, ctx) -> None:
+    """Sample Ceremony Assets (Spec 3.2): a card or two and a tiny video, uploaded by the seeded Admin. The files go
+    through the storage provider (staging's public bucket gets them on reset-and-seed). Ids and keys are fixed
+    (UUIDv5), so a second run adds nothing, and a missing file is put back. Skipped where no storage is configured."""
+    from . import ceremony_assets
+    from .seed_sample_files import SAMPLE_CARD_PNG, SAMPLE_VIDEO_MP4
+
+    if ctx.storage is None:
+        return
+    for key, ceremony, kind, label, file_name, content_type in ASSETS:
+        ceremony_assets.seed_asset(
+            conn, ctx.storage, asset_id=uuid.uuid5(SEED_NAMESPACE, f"ceremony-asset:{key}"), ceremony_id=ceremony_id(ceremony),
+            kind=kind, label=label, file_name=file_name, content_type=content_type,
+            data=SAMPLE_VIDEO_MP4 if content_type == "video/mp4" else SAMPLE_CARD_PNG, by=staff_id("admin-1"),
+        )
+
+
+def hot_periods_step(conn: sa.Connection, ctx) -> None:
+    """The default Hot Period of every dated seed Ceremony (#193); a Ceremony dated later in the app gets its own then."""
+    from .ceremony_hot_periods import seed_defaults
+
+    seed_defaults(conn, SEED_NAMESPACE, staff_id("admin-2"))

@@ -50,6 +50,9 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/code"),
         ("POST", "/api/auth/verify"),
         ("GET", "/api/auth/docs-pass"),  # reads the session itself and redirects to sign-in
+        # Warm pings and other jobs' events from EventBridge, through the Web Adapter's pass-through
+        # path: only AWS can reach it (events.py); a ping reads no Household data.
+        ("POST", "/events"),
         ("POST", "/api/client-errors"),  # browser error reports from any screen; reads nothing back (#149)
         # The Guest text bundle (Spec 4.2): catalogue text only, which holds no Guest data by construction.
         ("GET", "/api/translations/{language}"),
@@ -62,6 +65,8 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/dev/outbox.json"),
         ("GET", "/api/dev/outbox"),
         ("POST", "/api/dev/inbound"),  # the fake's "Receive an email" (Spec 5.3): files a Reply as SES would
+        ("GET", "/api/dev/google/authorize"),  # the fake Google's consent screen (Spec 4.5); only mounted in dev
+        ("POST", "/api/dev/google/revoke"),  # dev: Google revokes the fake grant, to try a refused grant
     }
 )
 # Routes reached with a Magic Link (Spec 0.2, #155). Each must take `magic_links.link_scope` and
@@ -121,6 +126,12 @@ def refuse(request: Request, user, permission: str) -> JSONResponse:
     route = request.scope.get("route")
     logs.event("permission refused", level="warning", user=user.id, permission=permission, route=getattr(route, "path", "unmatched"))
     return JSONResponse(FORBIDDEN_BODY, status_code=403)
+
+
+def may_enter_rsvps(request: Request, actor) -> bool:
+    """Whether the caller holds Enter RSVPs (the one access check): ages and a minor's details need it (Spec 2.1).
+    Shared by the Households and Bulk Import routes."""
+    return request.app.state.access.may(actor, "enter_rsvps")
 
 
 def parse_uuid(value) -> uuid.UUID | None:

@@ -10,7 +10,7 @@ All real Guest data stays in Mumbai: the app on AWS (`ap-south-1`) and the datab
 flowchart LR
   subgraph People
     G["Guests<br/>phone browser: Household Link, Guest Link, Card QR"]
-    S["Admins, Inviters, Coordinators<br/>web app, installable on phones"]
+    S["Admins, Inviters, Coordinators<br/>Installable Web App on phones:<br/>service worker (app shell only), IndexedDB"]
     V["Hotels, drivers, caterers<br/>no login: ID packs, Driver Sheets, Headcounts"]
   end
 
@@ -19,14 +19,15 @@ flowchart LR
     S3P[("S3 public bucket<br/>static app, cards, videos")]
     DOCS["Docs site<br/>docs.domain: private S3 + CloudFront,<br/>edge function checks the Docs Pass"]
     API["API Lambda<br/>FastAPI container, one access check<br/>staff sign-in: server-side Sessions, issues the Docs Pass<br/>settings from SSM at cold start"]
-    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person<br/>holds the migrator credential"]
-    JOBS["EventBridge Scheduler → job Lambdas<br/>Digest, Guest Notice emails, re-drafts, pin refresh, warm pings"]
+    OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person, send-queue<br/>holds the migrator credential"]
+    JOBS["EventBridge Scheduler → job Lambdas<br/>Email Queue worker every 5 min (Ops Lambda), Digest, Guest Notice emails,<br/>re-drafts, pin refresh; one schedule per Hot Period pings the API"]
     INB["Inbound email Lambda<br/>replies → Triage Inbox"]
     BK["Backup Lambda<br/>hourly pg_dump, its own image per Release;<br/>also before every production migration"]
     ALR["SNS alerts topic, one per stack<br/>emails the builder + every Tech Deputy"]
     R53["Route 53<br/>thedjwedding.com DNS<br/>(registered at GoDaddy)"]
     ECR["ECR, one repository per environment<br/>app container images"]
     SES["Amazon SES<br/>invites@ rsvp@ codes@ updates@"]
+    GMAIL["Gmail API<br/>the wedding Gmail address, send-only grant<br/>refresh token in SSM"]
     BR["Bedrock, India profile<br/>Headcount aggregates; Bill Reading"]
     CW["CloudWatch Logs + alarms<br/>scrubbed at source"]
     SSM["SSM Parameter Store<br/>secrets"]
@@ -57,8 +58,11 @@ flowchart LR
   OPS -->|migrations| DB
   API --> S3X
   JOBS --> DB
+  JOBS -->|"warm ping every 5 min in a Hot Period"| API
   API --> SES
   JOBS --> SES
+  API -. "Gmail Sending Account" .-> GMAIL
+  JOBS -. "queued email on Gmail" .-> GMAIL
   SES --> INB --> DB
   API --> BR
   API --> GM

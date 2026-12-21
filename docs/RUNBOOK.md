@@ -115,7 +115,19 @@ Add `-f 'inputs[request_id]=<id>'`, `-f 'inputs[text]=<text>'` or `-f 'inputs[jo
 
 ## Turn a Hot Period on or off
 
-In the app, as an Admin: **Settings → Hot Periods → Add**. Set start and end; the app keeps itself ready during that window. Delete or shorten it to turn it off. Ceremony days are offered by default.
+In the app, as an Admin (or the Super Admin): **Hot Periods** on the home screen. **Add** a name, a start and an end (India time); the app keeps itself ready during that window, with a warm ping every 5 minutes. **Switch off** or **Delete** one to turn it off; shorten it by editing its end. Ceremony days will be offered by default (Spec 4.5, #193). The Admin manual's *Hot Periods* section has the steps.
+
+### Before a Bulk send evening
+
+A few hours before, open **Hot Periods** and check the evening's Hot Period says **Active now** or **Upcoming** and **Schedule in place**. If it says **Schedule not in place**, tap **Retry**; if that fails twice, look at the logs below.
+
+### Check a Hot Period's warm pings
+
+1. In the app, the Hot Period must say **Schedule in place**. (Under the hood: an EventBridge Scheduler schedule named `hot-period-<id>` in the group `wedding-<env>-schedules`, `rate(5 minutes)`.)
+2. Run **Read logs** ([above](#read-the-logs)) for the Environment with `-f 'inputs[preset]=job' -f 'inputs[job]=warm ping' -f 'inputs[minutes]=15'` (the warm ping is a scheduled job) and look for `warm ping` lines (`result` `ok`) about every 5 minutes inside the window. The line has no other fields.
+3. **No lines inside an active window:** the schedule may exist but not reach the API. Check in order: the API's SSM parameters `warm-ping-target-arn`, `scheduler-role-arn` and `schedule-group` exist (`/wedding/<env>/`); the scheduler role has `lambda:InvokeFunction` on the API function (`infra/modules/app`, `invoke-api`); the API function has `AWS_LWA_PASS_THROUGH_PATH=/events`. All of these are code in `infra/`: fix them there, not in the console.
+4. **`warm ping` with `database-unreachable`:** the API can't reach the database: the same problem as a failing `/api/health`.
+5. **`hot period schedule failed` warnings (`code scheduler_refused`):** the API's role was refused by Scheduler or IAM (`scheduler:CreateSchedule`, `iam:PassRole`). The Hot Period is saved *not in place*; fix the IAM in `infra/modules/app`, deploy, then **Retry** in the app.
 
 ## Switch the backups on (once per stack)
 
@@ -261,6 +273,29 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
 4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
 5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
+
+## Gmail grant refused
+
+**You see:** Settings → Email says "Google refused the grant" on the Gmail account (and "the queue is held"), the Error Alarm "failed email sends" fired with `error_code=grant_refused` (at most once an hour), or Read logs shows `email send failed` with `account=gmail`.
+
+**Why:** Google answered `invalid_grant`: the app was removed in the Gmail account's Google security settings, the password was changed, the grant went unused for six months, or (Testing-mode OAuth client) seven days passed. Nothing is lost: queued emails wait; sign-in codes go from the Wedding domain meanwhile.
+
+1. As the Super Admin open **Settings → Email**, type the wedding Gmail address and tap **Reconnect Gmail**. Sign in on Google's page and allow "send email". The queue releases within 5 minutes.
+2. Declined or refused again? Check the OAuth consent screen is **In production** (not Testing) and the redirect URI matches `https://<app origin>/api/settings/sending-account/gmail/callback` exactly.
+3. Can't fix it now? Tap **Disconnect Gmail** (it switches to the Wedding domain) once the domain's email works; waiting emails go from there.
+4. Still stuck: Read logs, preset `text`, text `gmail connect`, for `gmail connect failed` / `refused` lines (error codes only, never an address or code).
+
+## The email queue isn't emptying
+
+Emails other than sign-in codes wait in the Email Queue; a worker hands them over every 5 minutes. On **Settings → Email** the **Email queue** card shows how many are waiting and since when (the Super Admin, Bulk Send and Manage Hot Periods holders can see counts).
+
+1. **Is the Gmail budget the limit?** On Gmail, "Gmail used in 24 hours" equal to the budget, and an "Expected empty" time in the future, is normal: emails go in order as the 24 hours free. Raise the **Daily budget** if the Gmail account allows, or switch the Sending Account to the Wedding domain (no budget; everything waiting goes from there).
+2. **"Google refused the grant, so the queue is held":** follow [Gmail grant refused](#gmail-grant-refused). Nothing is lost.
+3. **Is the worker running?** Run **Read logs** (see [Read the logs](#read-the-logs)) on the right environment with preset `job` and job `send-queue`, or `text` "email queue run": one line should appear every 5 minutes with `count`, `failed_count` and `waiting_count`. No lines: in AWS (Scheduler → schedule group `wedding-<env>-schedules` → `wedding-<env>-email-queue`) check it is enabled; the code is in `infra/modules/email_queue`.
+4. **Lines say `held` with `gmail_not_ready`:** Gmail isn't connected here or has no sender in this environment; switch to the Wedding domain.
+5. **The ops function fails at start ("refusing to start"):** the ops parameter path is missing `email-from-domain` (or, on staging, `EMAIL_ALLOW_LIST`). Enter it under `/wedding/<env>/ops/` (SSM) and wait for the next run.
+6. **Rows `failed` with `no_renderer` or `render_failed`:** a message kind has no renderer in this Release; the email won't go. Ask the builder; it is a bug.
+7. **Run it now:** the Super Admin can start a pass with `POST /api/email-queue/run` (Bulk Send, Manage Settings and Manage Hot Periods holders may too), or invoke the ops function with `{"command": "send-queue"}`. Running twice is safe: an overlapping run answers `busy`.
 
 ## Suspected data breach
 

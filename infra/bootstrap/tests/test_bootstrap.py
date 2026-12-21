@@ -464,8 +464,26 @@ class RegionStateAndSecrets(unittest.TestCase):
         self.assertEqual(len(providers), 1, "one AWS provider, no aliases in other regions")
         self.assertEqual(ROOT.resolve(providers[0]["region"]), "ap-south-1")
         text = "\n".join(path.read_text() for path in ROOT.files)
-        other = set(re.findall(r"\b(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d\b", text)) - {"ap-south-1", "us-east-1"}
+        # ap-south-2 (Hyderabad) appears only for Bedrock's India inference profile (ADR-025, below).
+        other = set(re.findall(r"\b(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-\d\b", text)) - {"ap-south-1", "us-east-1", "ap-south-2"}
         self.assertEqual(other, set())
+
+    def test_hyderabad_is_reachable_only_for_a_model_call(self):
+        """Spec 7.2 (#256), ADR-025: the India inference profile runs its model in Mumbai or
+        Hyderabad, and the second hop is authorized in Hyderabad. Only `bedrock:InvokeModel` may be
+        called there; nothing else, and no model call anywhere outside India."""
+        hyderabad = {"aws:RequestedRegion": "ap-south-2"}
+        for name in ("wedding-boundary-staging", "wedding-boundary-production"):
+            boundary = ROOT.policy(name)
+            model = "arn:aws:bedrock:{}::foundation-model/anthropic.claude-test-v1:0"
+            self.assertTrue(boundary.can("bedrock:InvokeModel", model.format("ap-south-1")), name)
+            self.assertTrue(boundary.can("bedrock:InvokeModel", model.format("ap-south-2"), hyderabad), name)
+            for action in ("bedrock:InvokeModelWithResponseStream", "bedrock:CreateModelCustomizationJob",
+                           "s3:GetObject", "lambda:InvokeFunction", "ssm:GetParameter"):
+                self.assertFalse(boundary.can(action, "*", hyderabad), f"{name}: {action}")
+            for region in ("ap-southeast-1", "us-east-1", "eu-west-1"):
+                self.assertFalse(boundary.can("bedrock:InvokeModel", model.format(region), {"aws:RequestedRegion": region}),
+                                 f"{name}: {region}")
 
     def test_state_bucket_is_versioned_private_encrypted_and_kept(self):
         r = ROOT.resources

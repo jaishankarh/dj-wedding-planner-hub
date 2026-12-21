@@ -25,7 +25,11 @@ Per Guest, any of: No sugar, Low salt, Satvik (no onion or garlic), Vegan. Reach
 Per Guest, any of: Wheelchair, Can't manage stairs, Needs help walking. Steers rooms and cabs and shows on Coordinators' pickup lists.
 
 **Health Note**:
-An optional, consented note that a Guest is Diabetic, has High BP or another condition. Seen only by holders of View Health Notes, withdrawable at any time, and purged with ID Proofs after the wedding. Never part of a Headcount.
+An optional, consented note that a Guest is Diabetic, has High BP or another condition. Entered by the Guest, or on their behalf by an Enter RSVPs holder after reading them the Health Note consent. Seen only by holders of View Health Notes, each look recorded as a Health Note view; withdrawable at any time, and purged with ID Proofs after the wedding. Never part of a Headcount.
+
+**Health Note view**:
+One staff person's look at one Guest's Health Note, on the Guest's page or in the Health Notes list, recorded with who and when and readable by the Super Admin.
+_Avoid_: audit entry, access event.
 
 **Contact**:
 One way to reach a Household: a phone number (WhatsApp, Signal or Telegram), an email address or a postal address. One Contact can belong to several Households, e.g. a son handling his parents' family as well as his own.
@@ -160,10 +164,24 @@ _Avoid_: Reschedule, date change
 What sort of Ceremony it is, with a default city that only the Super Admin can change: **Marriage** (the wedding rituals, including pre-wedding rituals such as Haldi and Mehendi) defaults to Bengaluru; **Reception & Party** (the reception and other parties) defaults to Puducherry. Which Kind each Ceremony belongs to is also a setting.
 
 **Ceremony Asset**:
-An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets.
+An externally designed card, image or short video for one Ceremony. Links to things hosted elsewhere, such as a photo album or a live stream, are not Ceremony Assets. Uploaded by staff holding Manage Invitations (kind Card, Image or Video; PDF, JPEG, PNG or WebP, or a short MP4, each at most 4 MB, through the API; ADR-033) into the public bucket, and checked before it exists. Bigger media go in as External Links. Its **public address** is permanent and unguessable (`/ceremony-assets/<128-bit id>/<name>` on the wedding domain, never reused, anyone with it can open the file, so it must hold no Guest's personal details; ADR-032). An old *uploading* or *failed* leftover has no address in use and is listed for staff to remove.
+
+**Shared by default**:
+The one Ceremony Asset per Ceremony and language (any language counts as its own) that the send screens pre-select. An Admin marks it; marking another asset in the same language takes the mark off the old one. A Retired Asset can't be Shared by default.
+
+**Retired asset**:
+A Ceremony Asset an Admin has taken out of use (usually replaced by a newer card). It is hidden from every picker and send screen but listed for staff under Retired, and its public address keeps working so messages already sent still open; an Admin can restore it. Different from deleting its file, which only the Super Admin can do and which makes links already sent stop working within the hour.
+
+**External Link**:
+An address (absolute `https`, up to 2,000 characters) a Ceremony carries for something hosted elsewhere: at most one **Photo Album** and one **Live Stream** per Ceremony. An Admin sets, changes and clears them; the app stores and shows them but never fetches, previews or checks them. Not a Ceremony Asset.
+_Avoid_: Ceremony Link, media link
 
 **Invitation**:
 Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). Every Guest added to a Household later, by staff or by the Household itself, is covered by its Household Invitations at once (minus their own Exclusions), never by anyone's Individual Invitation. One Guest is invited to a Ceremony for one reason at a time: an Individual Invitation can't be made for a Guest the Household Invitation covers or who is Excluded, and an Exclusion can't be made for a Guest with an Individual Invitation. Only accepted Households can be invited, and a removed Household or Guest is never invited.
+
+**Default Invitation**:
+A Ceremony every Household accepted from then on is automatically invited to, through a Household Invitation. Turning it off uninvites no one.
+_Avoid_: auto-invite, open Ceremony
 
 **Exclusion**:
 A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi. It ends with its Household Invitation. A Guest added after an Invitation that has Exclusions is flagged **added after the Invitation** until an Admin has looked.
@@ -277,8 +295,16 @@ A Guest's arrival and departure dates, or "same day".
 ## Travel, Stay & Booking
 
 **Place**:
-A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled. A pin from Google search is refreshed from Google every 25 days; a hand-dropped pin is the families' own.
+A named location with a map pin and a city, such as a station, airport, hotel, Ceremony venue or a relative's home. Every Required Leg, Required Transfer and booking starts and ends at a Place. Chosen from map search wherever a good match exists; otherwise someone types the address and drops the pin by hand. A Place with no pin is **Unpinned** until an Admin pins it, and an Unpinned Place cannot be pooled. A pin from Google search is refreshed from Google every 25 days; a hand-dropped pin is the families' own. A Place is **shared** (offered for reuse; one per Google place ID, so the same station is one Place) or belongs to one Household (a relative's home typed on a link page: never offered to anyone else and erased with the Household). Duplicates are merged by the Super Admin or a Manage Setup holder; the merged Place is kept as *merged into* the other.
 _Avoid_: Location, address, point
+
+**Pin source**:
+Where a Place's pin came from: **Google** (chosen from place search; refreshed from Google every 25 days and deleted at Archived) or **hand** (pasted from a Google Maps link or typed as latitude and longitude: the families' own, never overwritten). Moving a Google pin by hand makes it hand.
+_Avoid_: geocode, location source
+
+**Unpinned queue**:
+The Admins' list of Places with no pin, each waiting to be pinned by search or a pasted link. An Unpinned Place cannot be pooled.
+_Avoid_: pin backlog
 
 **Required Night**:
 One night a Guest must be lodged in a particular city, derived from their Stay Window and the Ceremonies they attend, once their Stay Need's Assistance Request is Approved.
@@ -309,7 +335,7 @@ A kind of cab the families hire, with its seats, usual price and whether it is s
 _Avoid_: Trip, ride
 
 **Room Block**:
-Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** after which unconfirmed ones go back to the Hotel. A room booked beyond the block is **outside the block**.
+Rooms of one Room Type a Hotel holds for the wedding on one night, with a **release date** (never after the night) after which unconfirmed ones go back to the Hotel. It is entered for a **run of nights** in one step (one rooms-held figure and one release date) but stored **per night**, one row per Room Type and night, and each night can then be edited alone. A room booked beyond the block is **outside the block**.
 _Avoid_: Allotment, hold, inventory
 
 **Lodging Allocation**:
@@ -376,6 +402,14 @@ A permanent, timestamped fact a Coordinator records, such as picked up, no-show,
 The web app added to a phone's home screen from the browser, so it opens like an app and its Coordinator screens work without signal. The same app as in the browser, with every feature; a Capacitor Android build is deferred (ADR-003).
 _Avoid_: PWA, native app, mobile app
 
+**This phone**:
+The screen at `/this-phone` where a staff person checks, where they have signal, that the app opens without signal, that the phone keeps the app's saved data, and whether the app runs from the home screen or from a browser. Reads only the browser, so it works offline; shows how to add the app to the home screen when it isn't there yet.
+_Avoid_: Device check, readiness
+
+**Update banner**:
+The bar on every staff screen that appears when a new version of the app is waiting. The app reloads only when **Update** is tapped, never by itself; **Later** hides it until the next new version. Never shown on Guest screens, which take the new version the next time their link is opened.
+_Avoid_: Notification, update prompt
+
 **Offline Action Queue**:
 Ops Events recorded without signal, held on the Coordinator's phone (in the browser's storage) until they reconnect.
 
@@ -383,7 +417,7 @@ Ops Events recorded without signal, held on the Coordinator's phone (in the brow
 Ops Events that contradict each other for the same Guest and booking. Flagged for an Admin; never resolved automatically.
 
 **Hot Period**:
-A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are offered as Hot Periods by default.
+A stretch of time an Admin marks as busy, such as a Bulk send evening or Ceremony days, during which the app is kept ready so the first visitor waits no longer than anyone else. Any other time is cold, when the first visit after a quiet spell can take a few seconds. Ceremony days are Hot Periods by default: each dated Ceremony has one (6:00 am to 11:59 pm, on) that follows its date and can be switched off or given other hours. Each Hot Period shows whether its **schedule is in place** (the app's warm pings are set up) or **not in place** (saved, but the scheduler didn't answer: press Retry). A Hot Period is *Upcoming*, *Active now*, *Ended*, or *Switched off*.
 
 ## Messages & Documents
 
@@ -419,7 +453,7 @@ What an Admin needs to book a Host-arranged train or flight for a Guest: name as
 Where the app stands after the wedding, moved on only by the Super Admin, never automatically: **Live** (everything works), **Archived** (links show a thank-you page, nothing is sent, cost holders keep read-only access until the Settlement is closed) or **Closed** (final export taken, all data deleted).
 
 **Import Batch**:
-One spreadsheet of Households loaded at once, previewed before it is applied, so reloading an updated sheet never duplicates anyone. Every row names the proposer whose Invitation Quota it counts against; rows that would exceed that Quota are rejected in the preview. A status column sets each row to Proposed (the default when blank) or Accepted; Accepted rows apply only if the uploader may accept for that proposer.
+One spreadsheet (CSV or Excel) of Households loaded at once. The uploader says which column means what, reads a **preview** (every Household as Create, Update, Skip or Error, with old → new for each change) and only then presses Apply, which writes all of it or nothing. The file is never stored, nor any column the uploader left out; the mapped values and the preview are deleted when the batch is applied, cancelled or 24 hours old (statuses: uploaded, previewed, applied, cancelled, expired). Uploading an updated sheet again matches each Household by its name and a shared Contact, so reloading never duplicates anyone and never deletes anyone; a preview the guest list has outgrown is refused and made again. Every Household, Guest and Contact it writes records which Import Batch it came from. Coming with Spec 2.2 (ticket #146, not built yet): every row names the proposer whose Invitation Quota it counts against, rows that would exceed that Quota are rejected in the preview, and a status column sets each row to Proposed (the default when blank) or Accepted, Accepted rows applying only if the uploader may accept for that proposer.
 
 ## Build & Deploy
 
@@ -451,8 +485,23 @@ _Avoid_: Mailing list, channel (Email itself is the Channel)
 Where the app's email goes out from, chosen by the Super Admin and switchable at any time: the **Wedding domain** (Amazon SES Mumbai, one address per Email Stream, delivery and bounce status, replies into the Triage Inbox) or a **Gmail account** (the Gmail API with a send-only grant, all Streams from one address, a daily budget with the rest queued for the next day, no delivery status, replies read in Gmail). ADR-029.
 _Avoid_: Mail server, from-address, mailbox
 
+**Grant refused**:
+The state of the Gmail connection once Google answers `invalid_grant`: the app can no longer send from that Gmail account (it was removed in Google's settings, the password changed, or the grant expired). Settings → Email says so, the Gmail account can't be chosen, its emails wait in the Email Queue, a One-Time Code goes from the Wedding domain instead, and the failed-send event is raised at most once an hour. **Reconnect Gmail** clears it. _Avoid_: Token expired, Gmail down
+
+**Email Queue**:
+Where every email except a One-Time Code waits until the worker hands it over, oldest first. A queued row holds a message reference (kind and id), never a rendered body or a Magic Link token; the kind's renderer builds the message when it goes. On the Wedding domain it empties at SES's per-second rate; on a Gmail account it empties within the Daily Budget. A refused Gmail grant holds it and nothing is lost. The queue summary (counts only) is for Bulk Send, Manage Settings and Manage Hot Periods holders.
+_Avoid_: Outbox (that is the Dev Outbox), mail queue, send list
+
+**Daily Budget**:
+The most recipients the app emails through a Gmail account in any rolling 24 hours: a Super Admin setting from 1 to 2000, default 400, in the settings history. One-Time Codes always go at once and count against it; everything else waits in the Email Queue when it is used up. The Wedding domain has none.
+_Avoid_: Quota (that is an Inviter's Invitation Quota), limit, daily cap
+
+**Email record**:
+The row kept for every email the app sends, whatever its Email Stream: stream, priority (`code` or `normal`), recipient, the Sending Account that sent it, provider and provider message id, status (**Handed over** or **Failed** for now), error code and times. It never holds the body or a Magic Link token. Written by the Sending Account's `submit`, the only way the app sends email.
+_Avoid_: Mail log, sent folder
+
 **Dev Outbox**:
-Where the fake email sender keeps every message it would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. Exists only in dev.
+Where the fake email senders keep every message they would have sent, readable by tests and on the dev-only page `/api/dev/outbox`. It shows which Sending Account sent each one: `fake` stands in for the Wedding domain and `fake-gmail` for a Gmail account. Exists only in dev.
 _Avoid_: Mail log, sent folder
 
 **Release**:

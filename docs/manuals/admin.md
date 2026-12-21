@@ -42,6 +42,43 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
 - *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
 
+## Installing the app
+
+**What it's for:** putting the app on your phone's home screen, so it opens like an app, full screen, with the wedding's name and icon, and opens even with no signal.
+
+**Who can do it:** anyone (Admins). Nothing to download from an app store; it is the same app you use in the browser, with every screen.
+
+**Steps on Android (Chrome)**
+
+1. Open the app's address in Chrome and sign in.
+2. Tap the browser menu (⋮), then **Install app** (or **Add to Home screen**), then **Install**.
+3. Open the app from the new **DJ Wedding** icon from now on.
+
+**Steps on iPhone or iPad (Safari)**
+
+1. Open the app's address in **Safari** (not another browser) and sign in.
+2. Tap **Share** (the square with an arrow), then **Add to Home Screen**, then **Add**.
+3. Open the app from the new **DJ Wedding** icon from now on. On iPhone this matters: an app opened from the home screen keeps what it saves; a Safari tab may lose it after a few days unused.
+
+**Check it: This phone**
+
+On the home screen of the app, tap **This phone**. It shows:
+
+- **Opens without signal**: **Yes** once the app has saved itself to the phone (keep it open for a minute where there is signal the first time). **Not yet** means wait and check again.
+- **Keeps the app's saved data**: **Yes** when the browser agreed to keep the app's storage. **No** shows a red warning: add the app to your home screen and open it from there.
+- **Opened from**: **Home screen** or **Browser**. In a browser on a phone it also tells you how to install, as above.
+
+**Updates**
+
+When a new version of the app is out, a dark bar says **A new version of the app is ready.** Tap **Update** when you're free; the app reloads once. Tap **Later** to keep working; the app never reloads by itself in the middle of something.
+
+**If something goes wrong**
+
+- *No Install or Add to Home Screen option*: on iPhone use Safari, not Chrome or another browser. On Android update Chrome. A private or incognito tab can't install apps.
+- *This phone says Opens without signal: Not yet*: open the app where there is signal and keep it open for a minute, then check again. If it stays Not yet, tell the Super Admin or a Tech Deputy.
+- *The app doesn't open with no signal*: open it once with signal after installing (or after an update) so it can save itself, then try again.
+- *Keeps the app's saved data: No*: install the app to the home screen and open it from there; on Android, Chrome usually agrees once the app is installed.
+
 ## Reading the manuals
 
 **What it's for:** reading these manuals on the docs site.
@@ -217,7 +254,7 @@ Every change is kept in the Household's **Household history**: who changed what,
 2. Tap **Edit** under the Guest.
 3. **Diet**: Veg, Non-veg or Jain. Leave it **Not answered** if the family hasn't said: "not answered" is never counted as Veg.
 4. **Food Needs**: tick any of No sugar, Low salt, Satvik, Vegan. **Access Needs**: tick any of Wheelchair, Can't manage stairs, Needs help walking. Untick to clear.
-5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, which comes later with its own consent and tighter access.
+5. **Staff Note** (at most 200 characters): practical arrangements only, e.g. "travels with a helper" or "prefers lower berth". **Never write a diagnosis or medical condition here**: those belong in a Health Note, with its own consent and tighter access (see [Health Notes](#health-notes)).
 6. Say **How was this given?** (typed in by you, by phone, in person, or from the family's list) and tap **Save**. The Guest's "Last entered by" line and the Household history now show you, how and when.
 7. You can also fill these in when adding a Guest, in **Add a Guest**.
 
@@ -352,6 +389,41 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If it goes wrong:** *"This would take the proposer over their Invitation Quota"*: nothing changed; ask the Super Admin to raise their Quota or choose someone else. *"They are already the Proposer"*: pick another person.
 
+## Health Notes
+
+A **Health Note** tells the few people looking after a Guest on the wedding days (a Coordinator at a pickup, the hotel desk lead) that the Guest is Diabetic, has High BP or another condition, with a short note. It is health data, so it is kept apart from everything else, shown only to people the Super Admin trusts with it (**View Health Notes**), and every look is recorded.
+
+### Recording a Health Note on a Guest's behalf
+
+**What it's for:** a relative phones and tells you about a condition. Until Guests can add their own on their link (later this year), you record it for them.
+
+**Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see (Admins: every Household).
+
+**Steps**
+
+1. Open the Household and find the Guest. Tap **Add or replace Health Note**. Every Guest shows this button, whether or not they already have a note, so the screen never gives anything away.
+2. The **Health Note consent** appears first. **Read it to the Guest before they tell you anything about their health.**
+3. Say who agreed: the Guest themself if they're an adult; for a child, pick the parent or other adult of the same Household who agreed for them. Tick that you read it and they agreed. The form opens only then.
+4. Tick Diabetic, High BP and/or Other, and write a short note (up to 4,096 characters; Other needs a note). Practical words help most, e.g. "needs a snack by 11 if lunch runs late".
+5. Tap **Save**. You see **Health Note saved** once. You won't see the note again, unless the Super Admin has given you View Health Notes.
+
+To change a note, record it again: the new one replaces the old one, with a fresh consent.
+
+**Don't** put conditions in the Guest's Staff Note or anywhere else: only here are they protected.
+
+**If it goes wrong:** "The consent wording changed" means the screen is out of date: reload and read the new wording. "A child can't agree for themself" or "Choose an adult of this Household": pick the right person. If the Guest isn't found, the Household may be outside what you can see; ask an Admin.
+
+### Withdrawing a Health Note when a Guest asks
+
+**What it's for:** a Guest can take their Health Note back at any time; until they can do it on their link, they ask you.
+
+**Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see.
+
+**Steps:** open the Household, tap **Withdraw any Health Note** on the Guest, and confirm. Any note is deleted at once. You see the same "Done" message whether or not there was one, because nobody without View Health Notes may know whether a Guest had a note.
+
+### What holders of View Health Notes see
+
+People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Invitations: who is asked to which Ceremony
 
 **What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.
@@ -396,6 +468,34 @@ A Guest added to an invited Household, by you or (later) by the family through i
 
 If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
 
+### Who is invited to a Ceremony, and inviting many at once
+
+**What it's for:** checking the guest list per Ceremony, giving the venue a number, and "everyone on the Bride's Side to the Reception" in one go.
+
+1. Open **Ceremonies**, tap a Ceremony, then **Who is invited**.
+2. The top shows how many Households and Guests are invited, by Side, and how many are left out or invited alone. This is a **ceiling, not a Headcount**: it is everyone asked, before anyone answers. It counts only Households you can reach.
+3. Below, **Invited Households** lists each with how many of its Guests are invited; tap one to open it. A Household whose invitation the Super Admin set shows **Set by the Super Admin** with the date: you can't change that row here (see below).
+4. To change many: under **Invite or uninvite many** choose **Invite** or **Uninvite**, then narrow by **Side**, **Home city** and/or **Only Households invited to no Ceremony yet**. Tap **Preview**.
+5. The preview says what will happen ("42 Households, 156 Guests; 3 already invited") and names the Households it skips. Tap **Invite 42 Households** (or **Uninvite**) to do it, or **Cancel**.
+6. It all happens or none of it does. Each Household gets its own history entry. Uninviting in bulk also ends those Households' Exclusions, as a single uninvite does.
+
+**If it goes wrong:** *"Something changed since the preview, so nothing was done"*: someone changed one of those Households in between; tap **Preview** again. To find accepted Households nobody has invited anywhere, tick **Only those not invited to any Ceremony** on the Households list.
+
+### Default Invitations
+
+**What it's for:** a Ceremony everyone gets (most often the Reception), so nobody has to remember to invite each newly accepted family.
+
+1. Open the Ceremony's **Who is invited** screen. Under **Default Invitation**, tap **Turn on Default Invitation**.
+2. Choose **Turn on and preview the others** to also invite the Households already accepted: you see the usual preview ("42 Households, 156 Guests; 3 already invited") and tap **Invite** to apply it all at once. Or choose **Turn on for new ones only**.
+3. From now on every Household accepted (from the Acceptance Queue, or one you add directly) is invited to this Ceremony at once. Its history says "Invited to a Ceremony" by Default Invitation.
+4. **Turn off** stops that for families accepted later. Nobody already invited is uninvited.
+
+It is off for every Ceremony until someone turns it on.
+
+### "Set by the Super Admin"
+
+An Invitation, an Exclusion or someone invited alone can show **Set by the Super Admin** with a date. The Super Admin decided it: the control is read-only for you ("Only the Super Admin can change this"), ending the Household's Invitation is refused while one of its Exclusions is set by them, and a bulk change skips that Household and lists it as overridden. Ask the Super Admin if it should change.
+
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
 ## The Triage Inbox (replies by email)
@@ -421,6 +521,96 @@ If that Ceremony has Exclusions, the new Guest is marked **Added after the Invit
 - *A Reply says "This reply was longer than 100 KB; the rest was cut"*: the start is kept; ask the family by phone for anything missing.
 - *An Unmatched Reply*: attaching it to a Household by hand comes in a later update; for now, find the family under **Households**, record what it says, then mark the Reply Resolved.
 - *The Inbox stays empty*: replies arrive only once the wedding domain receives email (a later update) and only while the Sending Account is the Wedding domain.
+
+## Importing a guest list
+
+**What it's for:** to load a family's guest list from a spreadsheet instead of typing hundreds of Guests one at a time. You upload a file, read a **preview** of exactly what would be created, and only then press **Apply**. Nothing is saved before that.
+
+**Who can do it:** you, an Admin, and the Super Admin, with **Import Households**. Inviters and Coordinators don't see **Import a guest list**; if the Super Admin has granted it to one of them they do.
+
+**Steps**
+
+1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The template's first row holds the headings: `Household name`, `Guest name`, `Side`, `phone`, `email`, then the optional `phone 2`, `phone 3`, `email 2`, `address`, `city`, `postal code`, `country`, `preferred channel`, `preferred language`, `diet`, `food needs`, `access needs`, `birth date`, `age`; a family's own sheet with other headings works too (step 3).
+2. Fill it in with **one row per Guest**. Rows with the same Household name become one Household (capitals and extra spaces don't matter). **Side** is `bride` or `groom` (also "Bride's side" and the like); the Household's default Side is the first Side given in its rows. Put a phone number or email on any row of the Household: the same number typed twice is one Contact. Phones can be typed any way (`98450 12345`, `+91-9845012345`, `09845012345`); a number abroad needs its `+` country code. Up to three phones and two emails a row. Household-level columns (`preferred channel`, `preferred language`, the address) can be filled on any one row of the Household; if two rows of one Household disagree it is an error. Per-Guest columns: `diet` (veg, non veg, jain), `food needs` (no sugar, low salt, satvik, vegan), `access needs` (wheelchair, no stairs, walking help), several in one cell separated by commas, usual spellings accepted ("vegetarian", "sugar free", "ground floor"…). Give a `birth date` (`15/03/2010` or `2010-03-15`) or an `age` in whole years, not both: the preview shows the Age Group (Infant, Child, Teen, Adult) that follows. Only someone holding **Enter RSVPs** can import birth dates or ages. Blank cells take the usual defaults (no Diet, English, no Preferred Channel).
+3. Back on **Import a guest list** choose the file: an Excel workbook (`.xlsx`) as it is, or a CSV saved as **UTF-8** (commas or semicolons). Up to 5,000 rows, 60 columns and 4 MB (a bigger file is refused before it is sent; save fewer columns or split the sheet); the first row of the sheet must be its headings. Excel's cached values are read: a formula shows what Excel last calculated, and a formula Excel never calculated is blank. Dates come in as dates. Macro-enabled (`.xlsm`), old `.xls` and password-protected files are refused: save a plain `.xlsx` without a password.
+   - **Several sheets:** the app asks **Which sheet?** (hidden sheets are marked). Import one sheet at a time; upload the file again for the next.
+   - **What is in each column?** The app guesses from English headings ("Family", "Name", "Mobile", "E-mail", "Side of family", …) and shows an example from each column. Change any column with its menu, or leave it on **Ignore**. A field has one column, and **Household name** and **Guest name** are needed before **Show the preview** works. Columns left on Ignore are dropped and never saved. Your choices are remembered for sheets with exactly the same headings, so uploading the master sheet again needs one tap. A sheet in the template's own headings skips this step. The app keeps no copy of your file: your phone or computer sends it again when you tap **Show the preview**, so don't change or replace the file in between (the app refuses a different file with "That isn't the file you uploaded a moment ago").
+4. Read the preview. The summary says how many Households will be created and how many Guests are in them. **Households with errors come first**, each saying the sheet row and what is wrong ("Row 14: Phone isn't a valid phone number"). Use **All**, **Error**, **Create**, **Update** or **Skip** (each with its count) to filter. A phone or email two Households in the file share is shown as an amber warning, not an error: check it is meant (one family's number on two Households, say), then Apply as usual. A Household with any error is left out as a whole; the others are still applied.
+5. Tap **Apply** to create the Households (all or none: if anything fails nothing is saved), or **Cancel** to throw the preview away. A preview you leave alone is deleted after 24 hours.
+
+**If it goes wrong**
+
+- A Household in error: fix the row in your sheet and upload it again. An error never half-creates a Household.
+- A Household over the **Household Size Cap** is an error too ("has more Guests than the Household Size Cap allows").
+- "Nothing was saved because a Household couldn't be added": something changed since the preview (for example the Size Cap was lowered). Upload the file again.
+- "This preview has expired or was already used": upload the file again.
+- Uploading the same sheet twice is safe: the second preview shows every Household as **Skip** (see *Re-uploading an updated sheet*).
+- "The guest list changed after this preview was made": press **Preview again**, check the new preview and then Apply.
+- A file is refused with its reason: "has macros" (save as `.xlsx`), "old Excel file" (save as `.xlsx`), "password-protected or encrypted" (remove the password and save again), "far bigger than it looks once opened" (a corrupt or hostile file), "more than 5,000 rows" or "more than 60 columns" (split the sheet), "over 4 MB".
+- "Still needed: Household name and Guest name": point a column at each before the preview can be shown.
+- Health notes in a family sheet are never read: there is no health field to map to, a column headed "Health" or "Medical" is never guessed (leave it on Ignore), and every column left on Ignore is dropped and never stored. The file itself is never kept, and neither is any column you left on Ignore: the app holds only the columns you matched, until you Apply or Cancel (or 24 hours pass).
+
+Imported Households show in each one's **Household history** as "From the family's list".
+
+### Re-uploading an updated sheet
+
+**What it's for:** the family keeps one master sheet and fixes it as things change (a new phone number, a newborn, a changed Diet). Upload the whole sheet again; the app finds the Households already in the app and **updates** them. It never makes copies and never deletes anyone.
+
+**Who can do it:** the same people as importing (**Import Households**).
+
+**How a row is matched**
+
+- A group of rows (the rows with one Household name) is the Household already in the app when it has the **same name** (capitals and extra spaces don't matter) **and at least one Contact in common** (the same phone number, email address or postal address). A sheet cannot rename a Household: rename it in the app first. The same name with no Contact in common is a different family, so it is a new Household, and the preview warns "A Household with this name already exists but shares no phone or email" so you can check it isn't the same family.
+- **If a Household's only Contact changed in your sheet** (a new phone and no old phone, email or address left on any of its rows), the app can't tell it is the same Household, so it previews as a **Create** with that warning and Apply would make a duplicate. Fix it before you Apply: keep one old Contact on the family's rows for this upload (the new phone is added beside it), or change the Contact in the app first and then upload.
+- Only Households you can change in the app (your **reach** for Manage Households: every accepted Household for an Admin) are matched. A **Proposed** Household still waiting in an Acceptance Queue is not: a sheet row with its name and phone comes in as a new, accepted Household beside it, so accept or reject waiting proposals first. Merging into a Proposed Household comes with the proposer column (#146).
+- Inside that Household a row is the same Guest when the **name** is the same (capitals and extra spaces ignored). A name that isn't there yet is a **new Guest**.
+
+**What you see in the preview**
+
+- **Skip**: the Household is already in the app exactly like this. Nothing will change.
+- **Update**: the card lists each change as **old → new**: a Household field (Side, Preferred Channel, Preferred Language), each new phone, email or address, each changed Guest field (Side, Diet, Food Needs, Access Needs, birth date or age), and each new Guest ("New Guest: …"). Look for a wrong column here before you press Apply.
+- **Error**: a group that matches **more than one** Household in the app is an Error that names them (the app never guesses which one you meant; fix or merge one of them in the app, then upload again).
+
+**What never happens**
+
+- A **blank cell never erases**: an empty Diet, phone or Preferred Language leaves what the app has. To clear something, change it in the app.
+- Nothing is **deleted**: a Household, Guest or Contact missing from the sheet stays as it is, and an old phone number you replaced in the sheet stays on the Household next to the new one (remove it in the app if it is wrong).
+- A birth date in the sheet replaces what the app has; an age never replaces a birth date the app already has.
+- A Household that would pass the **Household Size Cap** with the sheet's new Guests is an Error.
+
+**If the preview goes stale:** when someone changes one of the matched Households in the app (or adds a Household with the same name) after you made the preview, **Apply** refuses with "The guest list changed after this preview was made, so nothing was saved" and shows **Preview again**. Press it: the same sheet is checked again against the guest list as it is now. Nothing is saved until you press Apply on the new preview.
+
+Updates show in each Household's **Household history** as "From the family's list" with the old and new values and the **Import Batch** they came from.
+
+### Past imports
+
+**What it's for:** to see what was loaded, when and by whom.
+
+**Steps:** on **Import a guest list** tap **Past imports** (it is also on the "Done" screen). Each entry shows the file name, its status (Waiting, Applied, Cancelled, Expired), who uploaded it, when, and the counts (to create, to update, unchanged, with errors; after Apply, how many Households were created and updated and how many Guests written). You see your own imports only; another Admin's are theirs alone, and the Super Admin sees everyone's. The list holds counts only: no Guest, phone or email.
+
+### What the preview's errors mean
+
+Each error names the **row** in your sheet and the **column**. Fix that cell and upload again; the Household stays out until every error in it is fixed.
+
+| The preview says | What it means and what to do |
+| :-- | :-- |
+| *Phone isn't a valid phone number* (also Phone 2, Phone 3) | Not 10 digits (after `0`, `91` or `+91`) for India, or a number abroad without its `+` country code and 8 to 15 digits. The value isn't repeated here: look at the cell. |
+| *Email isn't a valid email address* | Needs something@something.tld; capitals and spaces around it are fine. |
+| *Diet / Food needs / Access needs / Preferred channel / Preferred language isn't one of: …* | A word the app doesn't know. The message lists the allowed ones; use one of them or a usual synonym. |
+| *Preferred channel / Preferred language differs from an earlier row of this Household* | Two rows of one Household give different answers. Keep one, or blank the other. |
+| *Birth date isn't a date* / *is in the future* / *is more than 120 years ago* | Write day/month/year with a four-digit year, or 2010-03-15. |
+| *Age isn't an age in whole years* | A number from 0 to 120. |
+| *Age is given together with a birth date* | One or the other, on the same row. |
+| *can only be imported by someone with the Enter RSVPs Permission* | Birth dates and ages need Enter RSVPs. Remove those cells, or ask the Super Admin. |
+| *matches more than one Household already in the app* | Two Households in the app have this name and share a Contact with the group, so the app won't guess. Fix or merge one of them in the app, then upload again. |
+| *would make a Guest who owns a Contact a minor* | The new birth date or age makes a Guest a minor, and minors can't own a Contact. Change who owns the Contact in the app first, then upload again. |
+| *is the name of more than one Guest already in the matching Household* | Two Guests of the Household in the app have the same name. Rename one in the app, then upload again. |
+| *Postal code isn't a 6-digit PIN code* / *Address, City is missing* / *Country isn't a country code like IN* | A postal address needs an address, a city and a PIN (India, the default) or a country code (`IN`, `GB`, `US`). All blank means no address. |
+| *Side isn't bride or groom* / *Side is missing* | Every Household needs a Side on at least one row. |
+| *Guest name repeats a Guest already in this Household* | The same Guest twice in one Household. Delete one row. |
+| *has more Guests than the Household Size Cap allows* | Split the Household or ask the Super Admin about the cap. |
+
+The amber **warnings** *Phone/Email is also used by another Household in this file* and *A Household with this name already exists but shares no phone or email* never stop an import: check they are meant, then Apply as usual.
 
 ## "Something went wrong"
 
@@ -519,6 +709,52 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *The proof opens the test site*: the artwork came from staging. Download it again from the real app.
 - *You can't see Card QR in Setup*: you need Manage Setup; ask the Super Admin.
 
+## Places and the Unpinned queue
+
+**What it's for:** every ride, room and journey starts and ends at a **Place**: a station, airport, hotel, venue or someone's home. A Place has a name, a city and a **pin** on the map, so cabs can be pooled by how close pickups are. You add Places by searching (so a station is one Place however many times it is picked) or, when search can't find it, by typing it. A Place with no pin is **Unpinned** and waits in the **Unpinned queue** until someone pins it; Cab Pooling skips it until then.
+
+**Who can do it:** anyone with **Manage Bookings** (every Admin) can search, add, edit and pin Places, and sees **Setup** → **Unpinned queue**. Seeing the full **Places** list and **merging** a duplicate need **Manage Setup**, which the Super Admin grants to the Admins who do setup. Inviters and Coordinators have neither screen.
+
+**Steps**
+
+1. **Add a Place by search:** **Setup** → **Places** → **Add a place**, type part of its name (for example *Chennai Cen*) and tap the match. Nothing to pin: it comes with Google's pin. Picking the same place again just returns the one you already have.
+2. **Add a Place Google can't find** (a village home, a new venue): **Add a place** → **Can't find it**, type the name, city and optionally the address, choose the kind, and optionally paste a **Google Maps link** or type **latitude, longitude** (for example `12.97, 77.59`). Without a pin it joins the Unpinned queue.
+3. **Pin an Unpinned Place:** **Setup** → **Unpinned queue**, tap **Edit or pin** on the Place, then either paste a Google Maps link (open the place in Google Maps, tap Share → Copy link; the long `google.com/maps` form works, the short `maps.app.goo.gl` form does not) or type latitude, longitude and tap **Pin from link**, or search under **Or pin by searching**.
+4. **See where a pin came from:** each Place shows **Google pin** (refreshed from Google every 25 days) or **Hand pin** (ours: Google never overwrites it). If Google has a pin in the wrong spot, paste the right one; it becomes a hand pin.
+5. **Rename, fix the city or change the kind:** **Edit or pin** → change the fields → **Save**.
+6. **Merge a duplicate** (Manage Setup only): **Edit or pin** on the duplicate → **Merge into** → pick the Place to keep → **Merge** → **Yes, merge**. Everything that used the duplicate uses the kept Place; the duplicate disappears from the lists.
+
+**If something goes wrong**
+
+- *"We couldn't read that pin"*: paste the long Google Maps link, or type two numbers like `12.97, 77.59`. A short `maps.app.goo.gl` link can't be read.
+- *"Place search isn't available right now"*: use **Can't find it** and type the place; ask the Super Admin to check the Google Maps key.
+- *"Another Place already uses that map place"*: you picked a search result that is already a Place. Merge the two instead.
+- *You can't see Places or Merge*: you need Manage Setup; ask the Super Admin. The Unpinned queue needs only Manage Bookings.
+
+## Hotels, Room Types and Room Blocks
+
+**What it's for:** a **Hotel** is a Place the families hold rooms at. Each Hotel has **Room Types** (for example *Deluxe Double*) saying how many each sleeps and what it offers, and **Room Blocks**: how many rooms of a Room Type the Hotel holds on each night, and the **release date** after which it takes back rooms nobody confirmed. Nothing here books a room; it is what booking and room drafting later work from.
+
+**Who can do it:** **Manage Setup** (which the Super Admin grants) adds and changes Hotels, Room Types and Room Blocks, from **Setup** → **Hotels**. **Manage Bookings** holders (every Admin) can read the same screen but not change it. **Usual prices** are shown and set only with **View Costs**; without it you never see them and the app refuses to save one. Inviters and Coordinators have no Hotels screen.
+
+**Steps**
+
+1. **Add a Hotel:** **Hotels** → **Add a Hotel**, search for the Place (or **Can't find it** and type it), tap it. A Place can have only one Hotel.
+2. **Set the Hotel's details:** tap **Open** on the Hotel, tick **ID required at check-in** if the Hotel asks every Guest for ID (ID Proofs are collected only for Hotels that need them), optionally choose the **Vendor** that runs the Hotel (add it first under **Setup** → **Vendors**), set the check-in and check-out times and a note, then **Save Hotel**.
+3. **Add a Room Type:** **Add a Room Type**, give it a name, how many it **sleeps** and its **Max occupancy** with extra beds (never lower than sleeps), tick its **features** (ground floor or lift access, accessible bathroom, western toilet, AC, extra bed allowed) and, with View Costs, the usual price per night and the extra-bed price in rupees, then **Add Room Type**. The features are what room drafting matches Guests' Access Needs against, so tick what the Hotel really offers.
+4. **Change or retire a Room Type:** **Edit** → change the fields → **Save Room Type**. To stop using one, untick **Active**; Room Types are never deleted, so old bookings keep pointing at them.
+5. **Hold rooms for a run of nights:** **Room Block** on the Room Type, then under *Hold rooms for a run of nights* enter the **first night** and **last night** (the night you sleep, so 11 to 13 Feb is three nights), **rooms held each night** and the **release date**, then **Hold these nights**. Each night is saved on its own. Entering a run that overlaps nights already held overwrites those nights.
+6. **Change one night:** in the same list tap **Edit** on the night, change rooms held or its release date, **Save this night**. The other nights don't change.
+
+**If something goes wrong**
+
+- *"Max occupancy can't be lower than how many it sleeps"*: raise Max occupancy or lower sleeps.
+- *"The release date can't be after the night"*: the Hotel's release date is on or before the first night of the run; set an earlier date.
+- *"You need the View Costs permission to set prices"*: leave the price fields alone, or ask the Super Admin for View Costs.
+- *"That Place already has a Hotel"*: open the existing Hotel instead.
+- *"Both Places have a Hotel"* when merging Places: only one Hotel can stay on a Place; resolve the Hotels first.
+- *You can't see Hotels or Add a Hotel*: Hotels need Manage Setup to change (Manage Bookings only to read); ask the Super Admin.
+
 ## Proposing a Schedule Change
 
 **What it's for:** when the families decide a date, start time, venue or city (for example "the priest has fixed the Muhurtham for the 14th, 7:30 am"), you put it forward for the Super Admin to confirm. Nothing changes until they do.
@@ -538,6 +774,50 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *"That date has already passed. Check the year."*: dates must be today or later.
 - *"A start time needs a date."*: set a date, or clear the time too.
 - *"Nothing has changed."*: change at least one field.
+
+## Hot Periods (keeping the app ready)
+
+**What it's for:** the app sleeps when nobody uses it, so the first person to open a link after a quiet spell can wait a few seconds. A **Hot Period** tells the app to stay awake between two times: while one lasts, the app pings itself every 5 minutes, so relatives opening their links on a Bulk send evening or a wedding day are served at once. Outside Hot Periods nothing runs and nothing is paid for. Times are India time.
+
+**Who can do it:** every Admin (the **Manage Hot Periods** Permission, which Admins hold by Role), and the Super Admin. Nobody else sees it.
+
+**Steps**
+
+1. Tap **Hot Periods** on the home screen. Each Hot Period shows its name, its times, a state (**Upcoming**, **Active now**, **Ended** or **Switched off**) and whether its schedule is in place (*Schedule in place: a ping every 5 minutes*).
+2. To add one, fill in **Name** (for example *Bulk send evening*), **Starts** and **Ends** under **Add a Hot Period** and tap **Add Hot Period**. Start it an hour or so before people are expected; it can last up to 14 days.
+3. To change one, tap **Edit**, change the name or times and tap **Save changes**. **Switch off** keeps it but stops the pings; **Switch on** starts them again. **Delete** asks first and removes it.
+4. **Ceremony days** are listed first, apart from the ones you added, each under its Ceremony's name. Every Ceremony with a date has one on its day, 6:00 am to 11:59 pm, already on. You don't add or delete these: **Switch off** to skip a day, or **Edit** to change the hours. They follow the Ceremony: when the Super Admin confirms a Schedule Change to the date, the Hot Period and its pings move too (a proposed change moves nothing). A Ceremony put back to *Date to be announced*, or removed, loses its Hot Period. A day you switched off, or hours you changed, stay that way when the date moves.
+5. A Hot Period that has **ended** stays in the list as a record; it can't be changed any more and no longer pings.
+
+**If something goes wrong**
+
+- *It says **Schedule not in place** (an amber box with **Retry**)*: the Hot Period is saved, but the app couldn't set up its pings, so it is **not** being kept ready. Tap **Retry**. If it still says not in place after two or three tries, tell a Tech Deputy and check again before the evening; the app still works, it is just cold at first.
+- *"That has already ended."* or *"It has to end after it starts."*: fix the times and save again.
+- *"The scheduler didn't answer, so it was switched off and not deleted."*: tap **Retry** on it, then **Delete** again.
+- *A Ceremony day says Schedule not in place right after a re-seed or a date change*: tap **Retry** on it.
+- *There is no Hot Periods link*: you don't hold the Permission; ask the Super Admin.
+
+**Before a Bulk send evening:** open **Hot Periods** a few hours before and check the evening's Hot Period says **Schedule in place**.
+
+## Vendors and Vehicle Types
+
+**What it's for:** a list of the businesses the families hire (caterers, event organizers, decorators, hotels, cab agencies) and of the kinds of cab (Sedan, SUV, Tempo Traveller), so bookings and later costs can name them. Nothing is booked from here.
+
+**Who can:** anyone holding **Manage Setup** (the Super Admin grants it). Holders of **Manage Bookings** can read these lists elsewhere in the app but not change them. The usual price per trip is shown and typed only by someone who also holds **View Costs**; without it you never see a price.
+
+**Steps:**
+
+1. On the home screen tap **Setup**, then **Vendors** or **Vehicle Types**.
+2. Tap **Add a vendor** (name, kind, the cities it serves or **All cities**, a business phone and email, a note) or **Add a vehicle type** (name, seats, step-free, wheelchair-ready, cities, and the usual price per trip if you may see costs). Tap the add button at the bottom of the form.
+3. To change one, tap **Edit** on its card, change it and tap **Save**.
+4. To stop using one, tap **Edit**, then **Deactivate**. It stays on record (marked Inactive) and **Reactivate** brings it back. Nothing is ever deleted.
+
+**If it goes wrong:**
+
+- *"A vehicle needs at least 1 seat."* Type a seat count of 1 or more.
+- *"A wheelchair-ready vehicle must also be step-free."* Tick Step-free as well, or untick Wheelchair-ready.
+- *"Only people who can see costs may set a price."* Leave the price empty, or ask the Super Admin for View Costs.
+- *"You don't have permission to do this."* You don't hold Manage Setup. Ask the Super Admin.
 
 ## Correcting a translation
 
@@ -563,3 +843,58 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
 - *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
 - A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has its own invitation, designed outside the app: a card (a PDF or an image), sometimes extra images, and a short video. Upload them here so everyone sends the same, current files, and so each has a permanent address you can paste into a message.
+
+**Who can do it:** anyone holding **Manage Invitations** (every Admin and the Super Admin) uploads. Inviters can see and copy; Coordinators see nothing.
+
+**Allowed files:** PDF, JPEG, PNG or WebP for a Card or an Image, or a short MP4 for a Video, each **no bigger than 4 MB**. SVG, web pages and everything else are refused. **A longer video or a whole album doesn't go here**: put it online (a shared album or a video link) and add it as the Ceremony's **Photo Album** or **Live Stream** External Link, just below.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
+2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
+3. Tap **Upload**. When the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
+4. To use it, tap **Copy address** on the asset and paste the address into a message.
+
+**Read this first: assets are public.** Anyone who has an asset's address can open the file, without signing in. The address is long and can't be guessed, but once it is in a message it can be forwarded. **Never upload anything that holds a Guest's personal details**, such as a guest list, an ID or a phone number. The screen reminds you.
+
+**If something goes wrong**
+
+- *"That kind of file can't be used here"*: the app refused it before uploading. Export the file as a PDF, JPEG, PNG, WebP (or an MP4 video).
+- *"That file is over 4 MB…"*: nothing was sent. Make the file smaller (export the image at a lower quality, or the PDF at screen size). For a video or an album, add an **External Link** instead.
+- *"The upload didn't finish. Check your connection…"*: the file didn't arrive and nothing was kept. Try again on a better connection.
+- *"The file's contents don't match its type"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again.
+- A finished asset can't be removed with **Remove**: **Retire** it. If a card must disappear for good (wrong date, wrong names), ask the Super Admin to delete its file.
+- *"That file was deleted for good…"*: the Super Admin deleted that file. It can't be edited or restored; upload it again.
+- *"Only a finished asset that isn't retired can be Shared by default"*: restore it, or wait for its upload to finish.
+
+**Keeping assets right** (language, order, Shared by default, retire and restore)
+
+Each asset has **Edit**, **Move up**, **Move down**, **Make Shared by default** and **Retire** buttons (you need **Manage Invitations**).
+
+- **Language.** When you upload, or later under **Edit**, choose **English, Kannada, Tamil, Hindi** or **Any language**. A card in a language is offered to Households whose Preferred Language it is; an *Any language* card suits everyone. **Edit** also changes the **Label** and **Kind**. A Video stays an MP4, and a Card or Image can't become a Video.
+- **Order.** **Move up** and **Move down** change where the asset sits in the list, and so where it is offered first.
+- **Shared by default.** Tap **Make Shared by default** on the one asset for each language that the send screens should pre-select. Setting it on another asset in the same language and Ceremony takes the mark off the old one, and *Any language* counts as its own language. **Clear Shared by default** takes it off again. Only a finished, not retired asset can be Shared by default; changing an asset's language moves it out of the old language's default.
+- **Replacing a card.** Upload the new card first (same language), tap **Make Shared by default** on it, then **Retire** the old one. New sends use the new card; messages already sent keep opening the old one, because a retired asset's address still works.
+- **Retire and restore.** **Retire** hides an asset from every picker but keeps its address working, and moves it under **Retired**. **Restore** brings it back (it comes back without Shared by default). Retire is the normal way to take an asset away. You can't delete a file for good: only the Super Admin can, and only when a file must really disappear.
+- **Uploaded before the latest schedule change.** When the Super Admin confirms a Schedule Change for a Ceremony (new date, time, venue or city), assets uploaded before it carry this flag. It is advice only: it blocks nothing. Upload the corrected card, retire the old one, then send the Ceremony Update.
+
+### Photo album and live stream links
+
+**What it's for:** each Ceremony has an **Assets & links** section. It holds the Ceremony's **External Links**: one **Photo album** link and one **Live stream** link (for example a Google Photos album and a YouTube or Zoom address), so anyone who asks "where's the stream?" gets one answer.
+
+**Who can do it:** you (**Manage Invitations**) set, change and clear the links. Inviters see them read-only with a copy button; Coordinators don't see the section.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony, and find **Assets & links**.
+2. Paste the full address (it must start with `https://`) into **Photo album link** or **Live stream link** and tap **Set**. A second address of the same kind replaces the first.
+3. To take a link away, tap **Clear**. Changing a stream address on the day works the same way: paste the new one and tap **Set**.
+
+The app never opens, previews or checks a link, and anyone who has an address can open it, so don't use one that must stay private.
+
+**If something goes wrong:** *"Use a full address that starts with https://…"*: you pasted something else (a link starting `http://`, a bare name, or one over 2,000 characters); copy the address again from the album or stream's Share button. *Guests say the link doesn't open*: the app doesn't check links, so open the saved address yourself on a phone; if it fails, fix the sharing setting on the album or stream, or paste a new address.
+

@@ -12,6 +12,8 @@ migrations and seed as `wedding_migrator`, as in every Environment.
 
 import json
 import os
+import shutil
+import tempfile
 import re
 import pathlib
 import uuid
@@ -120,7 +122,9 @@ def app_env(monkeypatch):
         "PRIVATE_BUCKET", "PUBLIC_BUCKET", "EMAIL_FROM", "FAKE_PROVIDER_DIR",
         "CODE_HASH_KEY", "CLIENT_ERRORS_PER_MINUTE", "HELP_NUMBER_READS_PER_MINUTE", "DOCS_PASS_KEY", "LINK_HASH_KEY", "APP_ORIGIN", "DOCS_ORIGIN", "DOCS_COOKIE_DOMAIN", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_NAME",
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
-        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY",
+        "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY", "PLACE_SEARCH_PROVIDER", "GOOGLE_MAPS_KEY",
+        "SCHEDULER_PROVIDER", "SCHEDULE_GROUP", "SCHEDULER_ROLE_ARN", "WARM_PING_TARGET_ARN",
+        "BILL_READER_PROVIDER", "BILL_READER_PROFILE_ID",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -201,7 +205,15 @@ FAKE_GOOGLE_KEY = json.dumps(
         "token_uri": "https://oauth2.googleapis.com/token",
     }
 )
-GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY}
+GOOGLE_SETTINGS = {"google_project_id": "wedding-test", "google_translation_key": FAKE_GOOGLE_KEY, "google_maps_key": "test-maps-key"}
+# The warm-ping schedules' settings: staging and production need all three to start (Spec 4.5, #185).
+SCHEDULER_SETTINGS = {
+    "schedule_group": "wedding-test-schedules",
+    "scheduler_role_arn": "arn:aws:iam::111122223333:role/wedding-test-scheduler",
+    "warm_ping_target_arn": "arn:aws:lambda:ap-south-1:111122223333:function:wedding-test-api",
+}
+# Bedrock's India inference profile (Spec 7.2, #256): staging and production need it (or `unset`) to start.
+BILL_READER_SETTINGS = {"bill_reader_profile_id": "in.anthropic.claude-test-v1:0"}
 
 
 @pytest.fixture(params=["fake", "google"])
@@ -211,3 +223,62 @@ def translator(request, tmp_path, app_env):
     from translator_harness import build
 
     return build(request.param, tmp_path)
+
+
+def _ops():
+    from wedding_api import ops
+
+    return ops
+
+
+# template database name -> the folder the seed wrote its fake provider files into
+TEMPLATE_FAKES: dict[str, str] = {}
+
+
+@pytest.fixture(scope="session")
+def seeded_template():
+    """One database, migrated and seeded once per test run (once per xdist worker). Every
+    `dev_db` is a copy of it, which takes milliseconds, instead of running every migration
+    and the seed again for each test. Nothing may connect to it or change it."""
+    name = f"tmpl_{uuid.uuid4().hex[:10]}"
+    base = ADMIN_URL.rsplit("/", 1)[0]
+    _admin(f'CREATE DATABASE "{name}"')
+    url = f"{base}/{name}"
+    apply_roles(url)
+    saved = dict(os.environ)
+    try:
+        for key in list(os.environ):
+            if key in ("DATABASE_URL", "MIGRATOR_DATABASE_URL", "FAKE_PROVIDER_DIR"):
+                del os.environ[key]
+        os.environ.update(APP_ENV="dev", DATABASE_URL=roles_env(url)["database_url"], MIGRATOR_DATABASE_URL=roles_env(url)["migrator_database_url"])
+        # The seed also writes files (sealed Health Note keys, the sample Ceremony Assets) into the
+        # fake providers' folder; keep it so every `dev_db` can start from a copy of it.
+        fakes = tempfile.mkdtemp(prefix="seed-fakes-")
+        TEMPLATE_FAKES[name] = fakes
+        os.environ["FAKE_PROVIDER_DIR"] = fakes
+        assert _ops().main(["migrate"]) == 0
+        assert _ops().main(["seed"]) == 0
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    yield name
+    _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    shutil.rmtree(TEMPLATE_FAKES.pop(name, ""), ignore_errors=True)
+
+
+@pytest.fixture(params=["fake", "google"])
+def place_search(request, tmp_path, app_env):
+    """Each place search implementation in turn, for the place search contract suite (Spec 6.1, #301).
+    The fake is reached the way the app reaches it (the registry, inside a dev app)."""
+    from place_search_harness import build
+
+    return build(request.param, tmp_path)
+
+
+@pytest.fixture(params=["fake", "bedrock"])
+def bill_reader(request, tmp_path, monkeypatch, app_env):
+    """Each Bill Reader in turn, for the Bill Reader contract suite (Spec 7.2, #256): the fake
+    through the registry, and the Bedrock adapter on a boto3 client answered by `ModelStandIn`."""
+    from bill_reader_harness import build
+
+    return build(request.param, tmp_path, monkeypatch)

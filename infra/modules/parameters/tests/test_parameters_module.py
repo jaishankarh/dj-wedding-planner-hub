@@ -64,7 +64,9 @@ class Origins(unittest.TestCase):
     def test_email_from_domain_is_always_written(self):
         # EMAIL_PROVIDER=aws refuses to start without EMAIL_FROM_DOMAIN (providers/registry.py).
         email = self.parameters["email_from_domain"]
-        self.assertEqual(unquote(email["name"]), "${local.prefix}/email-from-domain")
+        # Both paths: the ops function reads its copy for the Email Queue worker (Spec 4.5).
+        self.assertEqual(unquote(email["name"]), "${each.value}/email-from-domain")
+        self.assertIn("${local.prefix}/ops", str(email["for_each"]))
         self.assertEqual(unquote(email["type"]), "String")
         self.assertNotIn("count", email)
 
@@ -94,6 +96,24 @@ class DataKeyArns(unittest.TestCase):
         self.assertEqual(parameters["health_notes_key_arn"], "${module.keys.health_notes_key_arn}")
 
 
+
+class BillReaderProfileId(unittest.TestCase):
+    """Spec 7.2 (#256): the India profile id, the placeholder `unset` until model access is enabled (#258)."""
+
+    def setUp(self):
+        self.parameters = ssm_parameters()
+
+    def test_the_profile_id_is_a_plain_string_with_the_placeholder_on_the_api_path(self):
+        profile = self.parameters["bill_reader_profile_id"]
+        self.assertEqual(unquote(profile["type"]), "String")
+        self.assertEqual(unquote(profile["value"]), "unset")
+        self.assertEqual(unquote(profile["name"]), "${local.prefix}/bill-reader-profile-id")
+
+    def test_the_value_set_by_hand_is_never_overwritten(self):
+        lifecycle = self.parameters["bill_reader_profile_id"]["lifecycle"]
+        lifecycle = lifecycle[0] if isinstance(lifecycle, list) else lifecycle
+        self.assertIn("value", str(lifecycle["ignore_changes"]))
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -121,3 +141,48 @@ class GoogleTranslation(unittest.TestCase):
         for name, body in self.parameters.items():
             self.assertNotEqual(unquote(body.get("type")), "SecureString", name)
             self.assertNotIn("translation-key", str(body.get("name")), name)
+
+
+class WarmPingSchedules(unittest.TestCase):
+    """Spec 4.5 (#185): the API refuses to start without the schedule group, the scheduler role and
+    its own ARN; the stack writes all three as plain strings."""
+
+    def test_each_is_written_as_a_plain_string(self):
+        parameters = ssm_parameters()
+        for name, path in (
+            ("schedule_group", "schedule-group"),
+            ("scheduler_role_arn", "scheduler-role-arn"),
+            ("warm_ping_target_arn", "warm-ping-target-arn"),
+        ):
+            self.assertEqual(unquote(parameters[name]["name"]), "${local.prefix}/" + path)
+            self.assertEqual(unquote(parameters[name]["type"]), "String")
+            self.assertNotIn("count", parameters[name])
+
+    def test_the_stack_passes_the_schedulers_and_the_api_functions_names(self):
+        parameters = module_call("parameters")
+        self.assertEqual(parameters["schedule_group"], "${module.scheduler.schedule_group}")
+        self.assertEqual(parameters["scheduler_role_arn"], "${module.scheduler.role_arn}")
+        self.assertEqual(parameters["warm_ping_target_arn"], "${module.app.api_function_arn}")
+        app = module_call("app")
+        self.assertEqual(app["schedule_group"], "${module.scheduler.schedule_group}")
+        self.assertEqual(app["scheduler_role_arn"], "${module.scheduler.role_arn}")
+        self.assertEqual(app["scheduler_role_name"], "${module.scheduler.role_name}")
+
+
+class GoogleMapsKey(unittest.TestCase):
+    """Spec 6.1 (#301): the stack declares the Google Maps key with a placeholder for the API alone, so the
+    API starts before the human setup; the real key is entered by hand and never overwritten."""
+
+    def setUp(self):
+        self.key = ssm_parameters()["google_maps_key"]
+
+    def test_the_key_has_the_placeholder_at_the_api_path_only(self):
+        self.assertEqual(unquote(self.key["name"]), "${local.prefix}/google-maps-key")
+        self.assertEqual(unquote(self.key["value"]), "unset")
+        self.assertNotIn("for_each", self.key)  # not under ops/: the ops function never searches places
+
+    def test_the_value_and_type_set_by_hand_are_never_overwritten(self):
+        lifecycle = self.key["lifecycle"]
+        lifecycle = lifecycle[0] if isinstance(lifecycle, list) else lifecycle
+        self.assertIn("value", str(lifecycle["ignore_changes"]))
+        self.assertIn("type", str(lifecycle["ignore_changes"]))

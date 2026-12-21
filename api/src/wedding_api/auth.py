@@ -27,7 +27,7 @@ from . import logs
 from . import docs_pass
 from . import one_time_codes as codes
 from .one_time_codes import OneTimeCodes
-from .providers import EmailSender
+from .sending_account import PlainMessage, SendingAccount
 from .settings import Settings
 from .staff_sessions import SESSION_LIFE, Sessions, SignedInUser, device_label
 
@@ -91,7 +91,7 @@ def auth_router(
     engine: sa.Engine,
     one_time_codes: OneTimeCodes,
     sessions: Sessions,
-    email: EmailSender,
+    sending: SendingAccount,
     settings: Settings | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> APIRouter:
@@ -121,19 +121,23 @@ def auth_router(
         user = find_active_user(address)
         if user is not None:
             code = one_time_codes.issue(PURPOSE, str(user.id))
-            try:
-                email.send(
-                    "codes",
-                    user.email,
+            record = sending.submit(
+                "codes",
+                user.email,
+                PlainMessage(
                     "Your sign-in code",
                     f"Your sign-in code is {code}\n\n"
                     "It works once and expires in 10 minutes.\n"
                     "If you didn't ask for it, ignore this email.\n",
-                )
+                ),
+                "code",
+                "sign_in_code",
+            )
+            if record.sent:
                 logs.event("sign-in code sent", user=user.id)
-            except Exception as failure:
+            else:
                 # The caller must not learn whether this address has an account.
-                logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
+                logs.event("sign-in code not sent", level="warning", user=user.id)
         return {"ok": True}
 
     @router.post("/verify")

@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data) or `google` (translation). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`, `PLACE_SEARCH_PROVIDER`, `BILL_READER_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`aws` (storage, email, sealed data, inbound, scheduler), `google` (translation, place search) or `bedrock` (Bill Reader). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..settings import Settings
-from . import EmailSender, InboundMail, ObjectStorage, SealedData, Translator
+from . import BillReader, EmailSender, InboundMail, ObjectStorage, PlaceSearch, ProviderError, Scheduler, SealedData, Translator
 
 
 class ProviderConfigError(RuntimeError):
@@ -105,6 +105,52 @@ def _ses_inbound(settings):
     return NotSetUpInbound()
 
 
+def _fake_scheduler(settings):
+    from .fake import FakeScheduler
+
+    return FakeScheduler(_fake_dir(settings))
+
+
+def _eventbridge_scheduler(settings):
+    from .aws import build_scheduler
+
+    return build_scheduler(settings.schedule_group, settings.warm_ping_target_arn, settings.scheduler_role_arn)
+
+
+def _fake_place_search(settings):
+    from .fake import FakePlaceSearch
+    from .place_log import LoggingPlaceSearch
+
+    return LoggingPlaceSearch(FakePlaceSearch(_fake_dir(settings)))
+
+
+def _google_place_search(settings):
+    from .google_places import build_google_place_search
+    from .place_log import LoggingPlaceSearch
+
+    return LoggingPlaceSearch(build_google_place_search(settings.google_maps_key))  # the placeholder `unset` starts the API
+
+
+def _fake_bill_reader(settings):
+    from .bill_reader_log import LoggedBillReader
+    from .fake import FakeBillReader
+
+    return LoggedBillReader(FakeBillReader(_fake_dir(settings)))
+
+
+def _bedrock_bill_reader(settings):
+    """India profile only, no fallback (ADR-025); `unset` until model access is enabled (#258)."""
+    from .bedrock import NOT_SET_UP, NotSetUpBillReader, build_bedrock_bill_reader
+    from .bill_reader_log import LoggedBillReader
+
+    if settings.bill_reader_profile_id == NOT_SET_UP:
+        return LoggedBillReader(NotSetUpBillReader())
+    try:
+        return LoggedBillReader(build_bedrock_bill_reader(settings.bill_reader_profile_id))
+    except ProviderError as error:
+        raise ProviderConfigError(f"refusing to start: bill_reader=bedrock: {error}") from None
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -121,7 +167,62 @@ KINDS = (
         {"google": ("google_project_id",)},  # and GOOGLE_TRANSLATION_KEY once the project id is set
     ),
     Kind("inbound", {"fake": _fake_inbound, "aws": _ses_inbound}),
+    Kind(
+        "scheduler", {"fake": _fake_scheduler, "aws": _eventbridge_scheduler},
+        {"aws": ("schedule_group", "scheduler_role_arn", "warm_ping_target_arn")},
+    ),
+    Kind(
+        "place_search",
+        {"fake": _fake_place_search, "google": _google_place_search},
+        {"google": ("google_maps_key",)},  # the stack writes the placeholder `unset` until the setup is done
+    ),
+    Kind(
+        "bill_reader",
+        {"fake": _fake_bill_reader, "bedrock": _bedrock_bill_reader},
+        {"bedrock": ("bill_reader_profile_id",)},
+    ),
 )
+
+
+@dataclass(frozen=True)
+class GmailParts:
+    """The Gmail account's three pieces: its sender, Google's OAuth and where the refresh token lives."""
+
+    sender: object | None = None
+    oauth: object | None = None
+    tokens: object | None = None
+
+
+def check_gmail_settings(settings: Settings) -> None:
+    """Staging and production: the OAuth client id and secret are both set or both missing (the Gmail
+    account is then not available). Half of it would only fail later, at the first Connect."""
+    if settings.app_env == "dev":
+        return
+    if bool(settings.google_oauth_client_id) != bool(settings.google_oauth_client_secret):
+        missing = "GOOGLE_OAUTH_CLIENT_SECRET" if settings.google_oauth_client_id else "GOOGLE_OAUTH_CLIENT_ID"
+        raise ProviderConfigError(f"refusing to start: Gmail is half configured: {missing} is missing")
+    if settings.google_oauth_client_id and not settings.gmail_refresh_token_parameter:
+        raise ProviderConfigError("refusing to start: Gmail is half configured: GMAIL_REFRESH_TOKEN_PARAMETER is missing")
+
+
+def _gmail(settings: Settings) -> GmailParts:
+    """The fakes in dev (`fake-gmail`); the Gmail adapter in staging and production once the OAuth client is
+    set up; nothing before. No sender makes `SendingAccount` record a Gmail send as failed (`account_not_ready`)."""
+    if settings.app_env == "dev":
+        from .fake import FakeGmailSender, FakeGoogleOAuth, FakeRefreshTokenStore
+
+        root = _fake_dir(settings)
+        return GmailParts(FakeGmailSender(root), FakeGoogleOAuth(root), FakeRefreshTokenStore(root))
+    check_gmail_settings(settings)
+    if not settings.google_oauth_client_id:
+        return GmailParts()
+    from .aws import build_refresh_token_store
+    from .email_failures import FailureLoggingEmailSender
+    from .gmail import GmailSender, GoogleOAuth
+
+    tokens = build_refresh_token_store(settings.gmail_refresh_token_parameter)
+    sender = FailureLoggingEmailSender(GmailSender(settings.google_oauth_client_id, settings.google_oauth_client_secret, tokens))
+    return GmailParts(sender, GoogleOAuth(settings.google_oauth_client_id, settings.google_oauth_client_secret), tokens)
 
 
 def _guarded_email(settings: Settings, email: object) -> object:
@@ -136,10 +237,16 @@ def _guarded_email(settings: Settings, email: object) -> object:
 @dataclass(frozen=True)
 class Providers:
     storage: ObjectStorage
-    email: EmailSender
+    email: EmailSender  # the Wedding domain's sender (SES; the fake in dev)
     sealed_data: SealedData
     translation: Translator
     inbound: InboundMail
+    scheduler: Scheduler
+    place_search: PlaceSearch
+    bill_reader: BillReader
+    gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
+    gmail_oauth: object | None = None  # Google's OAuth for Connect Gmail
+    gmail_tokens: object | None = None  # where the refresh token lives (SSM; a file in dev)
 
 
 def check_choices(settings: Settings, kinds: tuple[Kind, ...] = KINDS) -> dict[str, str]:
@@ -169,6 +276,9 @@ def build_providers(settings: Settings) -> Providers:
     choices = check_choices(settings)
     built = {kind.name: kind.build[choices[kind.name]](settings) for kind in KINDS}
     built["email"] = _guarded_email(settings, built["email"])
+    gmail = _gmail(settings)
+    built["gmail_email"] = _guarded_email(settings, gmail.sender) if gmail.sender is not None else None
+    built["gmail_oauth"], built["gmail_tokens"] = gmail.oauth, gmail.tokens
     return Providers(**built)
 
 
@@ -177,3 +287,14 @@ def build_translator(settings: Settings) -> Translator:
     (kind,) = [k for k in KINDS if k.name == "translation"]
     choice = check_choices(settings, (kind,))["translation"]
     return kind.build[choice](settings)
+
+
+def build_email_senders(settings: Settings) -> dict[str, object | None]:
+    """Only the email senders, checked alone: for the ops function's `send-queue` worker.
+
+    Maps each Sending Account to its sender (None where it can't send here), as `SendingAccount` takes them."""
+    (kind,) = [k for k in KINDS if k.name == "email"]
+    choice = check_choices(settings, (kind,))["email"]
+    wedding = _guarded_email(settings, kind.build[choice](settings))
+    gmail = _gmail(settings).sender
+    return {"wedding_domain": wedding, "gmail": _guarded_email(settings, gmail) if gmail is not None else None}

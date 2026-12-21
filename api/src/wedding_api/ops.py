@@ -18,6 +18,11 @@ the API function doesn't).
                                  machine-translate new and changed Catalogue strings into
                                  kn, ta and hi (Spec 4.2); idempotent; a provider failure
                                  leaves strings pending and still succeeds; reports counts
+    wedding-ops send-queue       one pass of the Email Queue worker (Spec 4.5): hands waiting emails
+                                 over, oldest first, within the daily budget on Gmail; idempotent;
+                                 reports counts only; the ops function runs it every 5 minutes
+    wedding-ops expire-imports   the Bulk Import expiry sweep on its own (the API also sweeps at the start of
+                                 every import call); reports a count only
     wedding-ops sign-out-person --email <address>
                                  end every session of that person; safe to repeat;
                                  the report carries a count only, never the address
@@ -26,6 +31,12 @@ the API function doesn't).
                                  (or one of its Guests) and print it; refuses unless
                                  APP_ENV and the environment marker both say dev, so
                                  no token is ever printed in staging or production;
+                                 not offered by the ops function
+    wedding-ops purge-health-notes [--confirm-super-admin]
+                                 delete every Health Note and mark every Consent withdrawn
+                                 by purge (Spec 2.4, for Spec 9.1's purge with ID Proofs);
+                                 safe to repeat; in production refuses without the flag,
+                                 the Super Admin's explicit confirmation; reports a count;
                                  not offered by the ops function
 
 Each command prints one JSON line (no connection URLs, no personal data) and
@@ -216,6 +227,40 @@ def translate_catalogue(engine: sa.Engine, app_env: str, settings: Settings | No
     return {"command": "translate-catalogue", "result": "synced", **report, **owner}
 
 
+def purge_health_notes(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, confirm: bool = False) -> dict:
+    """Every Health Note deleted and every Consent still live marked withdrawn by `purged`, in one
+    transaction (`health_notes.purge_all`). The view log is kept until Closed (Spec 9.2)."""
+    from . import health_notes
+
+    if app_env == "production" and not confirm:
+        raise Refused("purge-health-notes in production needs the Super Admin's confirmation (--confirm-super-admin)")
+    with engine.begin() as conn:
+        count = health_notes.purge_all(conn, by=None, now=datetime.now(UTC))
+    return {"command": "purge-health-notes", "result": "purged", "count": count}
+
+
+def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    """One pass of the Email Queue worker (Spec 4.5, #189): the ops function runs it every 5 minutes.
+
+    Hands waiting emails over, oldest first, within the daily budget on Gmail; idempotent, and an
+    overlapping run answers `busy`. The report holds counts only."""
+    from . import email_queue
+    from .providers.registry import build_email_senders
+    from .sending_account import SendingAccount
+
+    settings = settings or load_settings()
+    sending = SendingAccount(engine, build_email_senders(settings), app_origin=settings.app_origin)
+    return email_queue.run_once(sending)
+def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
+    """Bulk Import's expiry sweep (Spec 2.3): previews not applied within 24 hours lose their rows. The API
+    already does this at the start of every import call; this is the same sweep run on its own."""
+    from .households import Households
+    from .imports import Imports
+
+    clock = lambda: datetime.now(UTC)  # noqa: E731
+    return {"command": "expire-imports", "result": "swept", **Imports(engine, Households(engine, clock), clock).expire()}
+
+
 COMMANDS = {
     "migrate": migrate,
     "seed": seed,
@@ -224,8 +269,11 @@ COMMANDS = {
     "sign-out-person": sign_out_person,
     "issue-link": issue_link,
     "translate-catalogue": translate_catalogue,
+    "purge-health-notes": purge_health_notes,
+    "send-queue": send_queue,
+    "expire-imports": expire_imports,
 }
-CLI_ONLY = frozenset({"issue-link"})  # never through the ops function (it runs only in staging and production)
+CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 
 
 def run(command_name: str, **params: str) -> tuple[int, dict]:
@@ -256,6 +304,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--email", help="sign-out-person: the person's address")
     parser.add_argument("--household", help="issue-link: the seed Household's key (household-001, ...)")
     parser.add_argument("--guest", help="issue-link: a seed Guest's key in that Household, for a Guest Link")
+    parser.add_argument(
+        "--confirm-super-admin", action="store_true",
+        help="purge-health-notes: the Super Admin's explicit confirmation (required in production)",
+    )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     params = {}
     if args.command == "sign-out-person":
@@ -268,6 +320,9 @@ def main(argv: list[str] | None = None) -> int:
         params["household"] = args.household
         if args.guest:
             params["guest"] = args.guest
+
+    if args.command == "purge-health-notes" and args.confirm_super_admin:
+        params["confirm"] = True
 
     with logs.request_context(None):  # a fresh request ID for this run's lines
         code, report = run(args.command, **params)

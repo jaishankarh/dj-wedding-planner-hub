@@ -8,10 +8,14 @@
 - `GET /api/dev/public/{key}`: a public asset at its permanent address, with the headers
   CloudFront's `/ceremony-assets/*` behaviour adds (noindex, sandbox CSP, nosniff).
 - `GET /api/dev/outbox`: a page listing every email the fake sender "sent".
-- `GET /api/dev/outbox.json`: the same, for tests and scripts.
+- `GET /api/dev/outbox.json`: the same, for tests and scripts. Each message names its `provider`
+  (`fake` for the Wedding domain, `fake-gmail` for the Gmail account), so it shows which Sending Account sent it.
 - `POST /api/dev/inbound`: "Receive an email" (Spec 5.3, #287): a raw email (JSON `{"raw",
   "message_id"?, "verdicts"?}`, or the outbox page's form: from, subject, text) is stored by the fake
   inbound provider and filed by the Triage module, as SES and the `triage-inbound` job will.
+- `GET /api/dev/google/authorize`: the fake Google's consent screen for Connect Gmail (Spec 4.5, #188): approves at
+  once and redirects back with a code and the state (an address containing `deny` is declined, like Cancel).
+- `POST /api/dev/google/revoke`: the fake Google revokes the grant, so the next Gmail send is refused (`invalid_grant`).
 """
 
 from __future__ import annotations
@@ -21,7 +25,9 @@ from datetime import datetime
 from email.message import EmailMessage
 from email.utils import format_datetime
 from html import escape
+from urllib.parse import urlencode
 
+import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
@@ -29,6 +35,7 @@ from . import logs
 from .triage import Triage
 from .providers import ObjectNotFound, ProviderError, check_public_asset
 from .providers.registry import Providers
+from .sending_account import SendingAccount
 
 
 # What CloudFront adds to every asset it serves (infra/modules/cdn, the asset behaviour).
@@ -60,7 +67,12 @@ def _form_email(fields: dict, now: datetime) -> bytes:
     return bytes(message)
 
 
-def dev_router(providers: Providers, engine=None, clock: Callable[[], datetime] | None = None) -> APIRouter:
+def dev_router(
+    providers: Providers,
+    engine: sa.Engine | None = None,
+    clock: Callable[[], datetime] | None = None,
+    sending: SendingAccount | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/dev")
     storage, email = providers.storage, providers.email
     inbound = getattr(providers, "inbound", None)
@@ -104,6 +116,31 @@ def dev_router(providers: Providers, engine=None, clock: Callable[[], datetime] 
                 raise HTTPException(404, "no such file") from None
             return Response(data, media_type=storage.content_type("public", key), headers=ASSET_HEADERS)
 
+    google = providers.gmail_oauth
+    if google is not None and hasattr(google, "authorize"):
+
+        @router.get("/google/authorize")
+        def fake_google_consent(request: Request):
+            """The fake Google's consent screen: approves at once and sends the browser back with a code and the
+            state, unless the address asked for contains `deny` (then it answers `access_denied`, like Cancel)."""
+            params = dict(request.query_params)
+            redirect = params.get("redirect_uri", "")
+            if not redirect.startswith(("http://", "https://")):
+                raise HTTPException(400, "redirect_uri is missing")
+            joiner = "&" if "?" in redirect else "?"
+            if "deny" in params.get("login_hint", ""):
+                return RedirectResponse(f"{redirect}{joiner}{urlencode({'error': 'access_denied', 'state': params.get('state', '')})}", status_code=303)
+            code = google.authorize(params)
+            if code is None:
+                raise HTTPException(400, "the fake Google refuses this request (scope, PKCE)")
+            return RedirectResponse(f"{redirect}{joiner}{urlencode({'code': code, 'state': params.get('state', '')})}", status_code=303)
+
+        @router.post("/google/revoke")
+        def fake_google_revoke():
+            google.revoke()
+            logs.event("dev google grant revoked")
+            return {"ok": True}
+
     if hasattr(email, "messages"):
 
         @router.get("/outbox.json")
@@ -113,15 +150,15 @@ def dev_router(providers: Providers, engine=None, clock: Callable[[], datetime] 
         @router.get("/outbox", response_class=HTMLResponse)
         def outbox_page():
             rows = "".join(
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td><pre>{}</pre></td></tr>".format(
-                    escape(m["stream"]), escape(", ".join(m["to"])), escape(m["subject"]), escape(m["text"])
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><pre>{}</pre></td></tr>".format(
+                    escape(m["provider"]), escape(m["stream"]), escape(", ".join(m["to"])), escape(m["subject"]), escape(m["text"])
                 )
                 for m in reversed(email.messages())
             )
             return (
                 "<!doctype html><meta name=viewport content='width=device-width'>"
                 "<title>Dev outbox</title><h1>Dev outbox (fake email)</h1>"
-                "<table border=1 cellpadding=4><tr><th>Stream</th><th>To</th><th>Subject</th><th>Text</th></tr>"
+                "<table border=1 cellpadding=4><tr><th>Sent by</th><th>Stream</th><th>To</th><th>Subject</th><th>Text</th></tr>"
                 f"{rows}</table>"
                 + (RECEIVE_FORM if inbound is not None and hasattr(inbound, "receive") and engine is not None else "")
             )

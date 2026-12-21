@@ -81,6 +81,21 @@ variable "backup_parameter_path" {
   type        = string
 }
 
+variable "schedule_group" {
+  description = "The stack's schedule group (modules/scheduler): the API manages Hot Period schedules in it, named hot-period-*, and no others."
+  type        = string
+}
+
+variable "scheduler_role_arn" {
+  description = "The scheduler role the API passes to each Hot Period schedule."
+  type        = string
+}
+
+variable "scheduler_role_name" {
+  description = "The scheduler role's name: it is granted invoke on the API function only."
+  type        = string
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30
@@ -93,6 +108,11 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   region     = data.aws_region.current.region
   ssm_arn    = "arn:aws:ssm:${local.region}:${local.account_id}:parameter"
+  # The Gmail account's refresh token (Spec 4.5, #188): one SecureString the Super Admin's Connect Gmail writes and
+  # Disconnect deletes. Not created here (so the token never reaches code or state); only these two roles touch it.
+  gmail_refresh_token_parameter = "${var.api_parameter_path}/gmail/refresh-token"
+  # Bedrock's India geographic inference profiles (ADR-025); they run in ap-south-1 and ap-south-2.
+  india_profiles = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/in.anthropic.*"
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -153,6 +173,13 @@ data "aws_iam_policy_document" "api" {
     resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
   }
 
+  # Connect Gmail writes the refresh token and Disconnect deletes it: exactly this one parameter, nothing else.
+  statement {
+    sid       = "PutAndDeleteTheGmailRefreshToken"
+    actions   = ["ssm:PutParameter", "ssm:DeleteParameter"]
+    resources = ["${local.ssm_arn}${local.gmail_refresh_token_parameter}"]
+  }
+
   statement {
     sid       = "Buckets"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"]
@@ -190,9 +217,48 @@ data "aws_iam_policy_document" "api" {
   }
 
   statement {
+    sid       = "ManageHotPeriodSchedules"
+    actions   = ["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"]
+    resources = ["arn:aws:scheduler:${local.region}:${local.account_id}:schedule/${var.schedule_group}/hot-period-*"]
+  }
+
+  # The role Scheduler assumes to invoke the API function, and only handed to Scheduler.
+  statement {
+    sid       = "PassTheSchedulerRole"
+    actions   = ["iam:PassRole"]
+    resources = [var.scheduler_role_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["scheduler.amazonaws.com"]
+    }
+  }
+
+  statement {
     sid       = "SendMail"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
     resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+  }
+
+  # Bill Reading (Spec 7.2, #256; ADR-025): Claude only through Bedrock's India inference profile
+  # (in.anthropic.*), called in Mumbai. The profile runs its model in Mumbai or Hyderabad, so the
+  # model ARNs in both are allowed, but only when the call came through an India profile: never a
+  # model called directly, another profile or another region. Converse is authorized as InvokeModel.
+  statement {
+    sid       = "BillReadingIndiaProfile"
+    actions   = ["bedrock:InvokeModel"]
+    resources = [local.india_profiles]
+  }
+
+  statement {
+    sid       = "BillReadingIndiaModels"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:ap-south-1::foundation-model/anthropic.*", "arn:aws:bedrock:ap-south-2::foundation-model/anthropic.*"]
+    condition {
+      test     = "StringLike"
+      variable = "bedrock:InferenceProfileArn"
+      values   = [local.india_profiles]
+    }
   }
 }
 
@@ -238,6 +304,20 @@ data "aws_iam_policy_document" "ops" {
     actions   = ["ssm:*"]
     resources = ["${local.ssm_arn}${var.backup_parameter_path}", "${local.ssm_arn}${var.backup_parameter_path}/*"]
   }
+
+  # The Email Queue worker sends through the Gmail account, so it reads the refresh token (this one parameter).
+  statement {
+    sid       = "ReadTheGmailRefreshToken"
+    actions   = ["ssm:GetParameter"]
+    resources = ["${local.ssm_arn}${local.gmail_refresh_token_parameter}"]
+  }
+
+  # The Email Queue worker (Spec 4.5) hands queued emails over from here, as the API does.
+  statement {
+    sid       = "SendMail"
+    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "ops" {
@@ -263,6 +343,10 @@ resource "aws_lambda_function" "api" {
       APP_ENV    = var.environment
       RELEASE    = "unreleased"
       SSM_PREFIX = "${var.api_parameter_path}/"
+      # Where Connect Gmail keeps the refresh token (the API role may put and delete exactly this parameter).
+      GMAIL_REFRESH_TOKEN_PARAMETER = local.gmail_refresh_token_parameter
+      # Warm pings (Spec 4.5) arrive as non-HTTP events; the Web Adapter forwards them here (api/src/wedding_api/events.py).
+      AWS_LWA_PASS_THROUGH_PATH = "/events"
     }
   }
 
@@ -295,9 +379,10 @@ resource "aws_lambda_function" "ops" {
 
   environment {
     variables = {
-      APP_ENV    = var.environment
-      RELEASE    = "unreleased"
-      SSM_PREFIX = "${var.ops_parameter_path}/"
+      APP_ENV                       = var.environment
+      RELEASE                       = "unreleased"
+      SSM_PREFIX                    = "${var.ops_parameter_path}/"
+      GMAIL_REFRESH_TOKEN_PARAMETER = local.gmail_refresh_token_parameter
       # The Web Adapter turns the ops server's 500 into a failed invocation (FunctionError),
       # so a failed command stops the deploy. Ops only: on the API it would turn every
       # 500 into a Lambda error, which CloudFront shows as a 502.
@@ -324,8 +409,32 @@ resource "aws_lambda_function_url" "api" {
   authorization_type = "AWS_IAM"
 }
 
+# The scheduler role may invoke the API function and nothing else here (the backup function has its own, modules/backup).
+data "aws_iam_policy_document" "scheduler_invoke" {
+  statement {
+    sid       = "InvokeTheApiForWarmPings"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.api.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "scheduler_invoke" {
+  name   = "invoke-api"
+  role   = var.scheduler_role_name
+  policy = data.aws_iam_policy_document.scheduler_invoke.json
+}
+
+output "api_function_arn" {
+  description = "The API function's ARN: what the Hot Periods' warm-ping schedules invoke."
+  value       = aws_lambda_function.api.arn
+}
+
 output "api_function_name" {
   value = aws_lambda_function.api.function_name
+}
+
+output "ops_function_arn" {
+  value = aws_lambda_function.ops.arn
 }
 
 output "ops_function_name" {

@@ -21,19 +21,44 @@ export type Route =
       thenClick?: string[];
       link?: { household: string; guest?: string };
       fail?: boolean;
+      upload?: { name: string; mimeType: string; text: string };
+      pickFile?: { label: string; name: string; text?: string; file?: string; expect?: string; then?: string[] };
+      gmail?: "not_connected" | "connected" | "grant_refused";
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
-// `click` presses each button (or tab) whose name contains the given text, in order, before the screenshot.
+// `click` presses each button (or tab) whose name contains the given text (or ticks a checkbox of that label), in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
+// `gmail` first puts Settings → Email's Gmail account in that state through the real Connect flow against the fake Google (signedIn only).
+// `pickFile` picks a file in the file field with that label, after `click` and before the screenshot: a text file (name, `text`) or a
+// fixture under e2e/fixtures (`file`), then waits for the test id `expect` (default `summary`) and presses the buttons in `then` (Import, #142, #144).
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
+// `upload` picks a file in the screen's file input (before the `click`s), e.g. to show a refused upload.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
 
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
+// The 2nd seed Household (uuid5 of "household:household-002"); its first Guest has a seed Health Note (dev only).
+export const SECOND_SEED_HOUSEHOLD_ID = "de628070-bbd6-582f-b48e-1b0761e05905";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
+
+export const IMPORT_SHEET = [
+  "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age",
+  'Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,12 Temple Rd,Mysuru,570002,WhatsApp,Kannada,veg,"no sugar, low salt",,,',
+  "Rao family Mysuru,Padma Rao,bride,,,09845012345,,,,,,vegetarian,,wheelchair,,",
+  "Iyer household,Gopal Iyer,groom,12345,,,,,,pigeon,,carnivore,,,31/02/2010,",
+  "Menon family,Latha Menon,groom,+91 98450 12345,,,,,,,,,,,,",
+].join("\n");
+
+// Spec 2.3 (#145): a re-upload of the seed Household "Testwani family, Bengaluru" (matched by its name and phone):
+// a changed language and Guest detail, a second phone, and a new Guest, so the preview shows an Update with old -> new.
+export const IMPORT_UPDATE_SHEET = [
+  "Household name,Guest name,Side,phone,phone 2,preferred language,diet",
+  '"Testwani family, Bengaluru",Priya Testwani,groom,90000 00001,98450 77777,Kannada,jain',
+  '"Testwani family, Bengaluru",Ravi Testwani,groom,,,,veg',
+].join("\n");
 
 // The seeded Proposed Household waiting in `admin-1`'s Acceptance Queue (Spec 2.2, #127).
 export const PROPOSED_SEED_HOUSEHOLD_ID = "a746a524-7e06-58b3-b7a0-e43e169bd720";
@@ -43,6 +68,11 @@ export const MERGED_SEED_HOUSEHOLD_ID = "0f77870d-7a9d-5278-9996-223190148403";
 // The seeded Replies (seed_replies.py; uuid5 of "reply:<key>"): one matched to the Known Seed Guest's Household, one Unmatched.
 export const SEED_REPLY_MATCHED_ID = "5094f3dc-c796-5846-bb91-e45b2d7835ba";
 export const SEED_REPLY_UNMATCHED_ID = "b2d8f469-4d76-5bec-bbd2-1575f22beb00";
+/** A time `days` from now at `hour`:00 in India, as a datetime-local value (Hot Periods are always in the future). */
+export const hotPeriodTime = (days: number, hour: number): string => {
+  const india = new Date(Date.now() + 330 * 60_000 + days * 86_400_000);
+  return `${india.toISOString().slice(0, 10)}T${String(hour).padStart(2, "0")}:00`;
+};
 
 export const routes: Record<string, Route> = {
   status: "/status",
@@ -106,10 +136,28 @@ export const routes: Record<string, Route> = {
   "household-exclusions": { path: "/households/6f20ba7d-91c7-55ea-a77a-d6e0d5b61d8c", signedIn: true, as: "admin-1" },
   // #172: a seed Household whose first Guest is invited to the Muhurtham alone (seed_invitations.INDIVIDUAL_HOUSEHOLD).
   "household-individual-invitation": { path: "/households/de628070-bbd6-582f-b48e-1b0761e05905", signedIn: true, as: "admin-1" },
+  // #176: the Super Admin's Override form on a Household Invitation.
+  "household-invitation-override": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Override the Invitation to Haldi"] },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
   },
+  // Spec 2.3 (#142): Import a guest list; the preview of a small sheet with one Household in error.
+  import: { path: "/imports", signedIn: true },
+  "import-preview": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "guest-list.csv", text: IMPORT_SHEET } },
+  // Spec 2.3 (#144): an Excel workbook with three sheets (one hidden), then its mapping with a Health column left on Ignore.
+  "import-sheets": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice" } },
+  "import-mapping": {
+    path: "/imports", signedIn: true,
+    pickFile: { label: "Guest list (CSV or Excel file)", name: "family.xlsx", file: "family.xlsx", expect: "sheet-choice", then: ["Groom's side"] },
+  },
+  // Spec 2.3 (#145): an Update with old -> new, and the Past imports list (reached by cancelling a preview, which keeps nothing).
+  "import-update": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "updated-list.csv", text: IMPORT_UPDATE_SHEET } },
+  "import-past": {
+    path: "/imports", signedIn: true,
+    pickFile: { label: "Guest list (CSV or Excel file)", name: "master-list.csv", text: IMPORT_SHEET, then: ["Cancel", "Past imports"] },
+  },
+  "import-admin": { path: "/households", signedIn: true, as: "admin-1" },
   "something-went-wrong": { path: "/status", fail: true },
   // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h", link: { household: "household-001" } },
@@ -117,6 +165,10 @@ export const routes: Record<string, Route> = {
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
+  "settings-email": { path: "/settings/email", signedIn: true, gmail: "not_connected" }, // with the daily budget and the Email Queue summary (#189)
+  // Spec 4.5 (#188): Connect Gmail. Connected (not in use), and a refused grant (Gmail chosen, Google revoked it).
+  "settings-email-connected": { path: "/settings/email", signedIn: true, gmail: "connected" },
+  "settings-email-grant-refused": { path: "/settings/email", signedIn: true, gmail: "grant_refused" },
   "planning-rules": { path: "/my-access", signedIn: true, as: "coordinator-1" },
   "my-quota": { path: "/my-access", signedIn: true, as: "inviter-1" },
   "settings-quota": { path: "/settings", signedIn: true, click: ["Set Quota for Nikhil Fakename"] },
@@ -134,10 +186,62 @@ export const routes: Record<string, Route> = {
   "card-qr": { path: "/card-qr", signedIn: true }, // Spec 5.1 (#280)
   // The seed's Muhurtham (dated) and the Haldi's waiting first date (seed_ceremonies.py).
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
+  // Spec 3.3 (#173): the Muhurtham's Invited screen, and a bulk preview of the Bride's Side for the Haldi.
+  "ceremony-invited": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/invited", signedIn: true, as: "admin-1" },
+  "ceremony-invited-preview": {
+    path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f/invited", signedIn: true, as: "admin-1", select: [["Side", "bride"]], thenClick: ["Preview"],
+  },
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  // External Links on the seed's Muhurtham (#180): the Admin's form and the Inviter's read-only view.
+  "external-links-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "external-links-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  // Assets & links (Spec 3.2, #178) on the seed's Muhurtham, which has a sample card and clip. The refused one is a web page
+  // renamed .jpg: the API checks its first bytes and refuses it (nothing is listed).
+  "assets-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "assets-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  "assets-failed": {
+    path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Upload"],
+    upload: { name: "card.jpg", mimeType: "image/jpeg", text: "<!doctype html><title>not a picture</title>" },
+  },
+  // Keeping assets right (#179): the Retired list (the seed's card after Retire), the Super Admin's delete warning
+  // (Delete file on the seed's card) and the schedule-change flag (a card uploaded, then a confirmed Schedule Change; see e2e).
+  // `assets-retired` really retires the seed card: to take it again, run `uv run --project api wedding-ops reset-and-seed` first.
+  "assets-retired": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Retire Muhurtham card (sample)"] },
+  "assets-delete-warning": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, click: ["Delete file Muhurtham card (sample)"] },
+  "schedule-propose-venue": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1", fillFirst: [["Choose the venue on the map", "Seed"]] },
+  // Spec 6.1 (#303): Places by city, an open Place, the add-by-search and typed forms, and the Unpinned queue.
+  places: { path: "/places", signedIn: true, as: "admin-2" },
+  "place-edit": { path: "/places", signedIn: true, as: "admin-2", click: ["Edit Chennai Central"] },
+  "place-add-search": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place"], fill: [["Search for a place", "Chennai"]] },
+  "place-add-typed": { path: "/places", signedIn: true, as: "admin-2", click: ["Add a place", "Can't find it"] },
+  "places-unpinned": { path: "/places/unpinned", signedIn: true, as: "admin-1" },
+  // Spec 6.1 (#305): Hotels by city, an open Hotel with its Room Types (prices for the Super Admin), the block entry and the add form.
+  hotels: { path: "/hotels", signedIn: true, as: "admin-2" },
+  "hotel-open": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel"] },
+  "hotel-room-block": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel", "Room Block for Deluxe Double"] },
+  "hotel-room-type-costs": { path: "/hotels", signedIn: true, click: ["Open Promenade Heritage Hotel", "Edit Garden Suite"] },
+  "hotel-add": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Add a Hotel"] },
+  // Spec 6.1 (#306): Vendors and Vehicle Types (admin-2 holds Manage Setup but not View Costs; the Super Admin sees prices).
+  vendors: { path: "/vendors", signedIn: true, as: "admin-2" },
+  "vendor-add": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Add a vendor"] },
+  "vehicle-types": { path: "/vehicle-types", signedIn: true, as: "admin-2" },
+  "vehicle-types-costs": { path: "/vehicle-types", signedIn: true },
+  "vehicle-type-edit": { path: "/vehicle-types", signedIn: true, click: ["Edit Tempo Traveller"] },
+  "setup-bookings": { path: "/setup", signedIn: true, as: "admin-1" },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
+  // Spec 4.5 (#185): Hot Periods. `hot-periods-add` adds one through the form (admin-1 holds Manage Hot Periods
+  // by Role), so list it before the screens that need one; the others show the list and the edit form.
+  "hot-periods-add": {
+    path: "/hot-periods", signedIn: true, as: "admin-1",
+    fillFirst: [["Name", "Bulk send evening"], ["Starts", hotPeriodTime(2, 18)], ["Ends", hotPeriodTime(2, 23)]],
+    click: ["Add Hot Period"],
+  },
+  "hot-periods": { path: "/hot-periods", signedIn: true, as: "admin-1" },
+  "hot-periods-edit": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Edit Bulk send evening"] },
+  "hot-periods-delete": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Delete Bulk send evening"] },
+  "hot-periods-coordinator": { path: "/hot-periods", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",
   "guest-text-kn": "/dev/guest-text?lang=kn",
@@ -155,8 +259,26 @@ export const routes: Record<string, Route> = {
     thenClick: ["Save Kannada"],
   },
   "translations-super-admin": { path: "/translations", signedIn: true },
+  // Spec 2.4: Health Notes. Enter, withdraw and show as the Super Admin (holds every Permission; the 2nd seed Household's first Guest has a seed note); the list as coordinator-2 (View Health Notes).
+  "health-note-consent": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Add or replace Health Note for Priya Testwani"] },
+  "health-note-form": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true,
+    click: ["Add or replace Health Note for Priya Testwani", "I read this and they agreed", "Continue"],
+  },
+  "health-note-saved": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true,
+    click: ["Add or replace Health Note for Priya Testwani", "I read this and they agreed", "Continue", "Diabetic"],
+    thenClick: ["Save Health Note"],
+  },
+  "health-note-withdraw": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Withdraw any Health Note for Priya Testwani"] },
+  "health-note-show": { path: `/households/${SECOND_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Show Health Note"] },
+  "health-notes": { path: "/health-notes", signedIn: true, as: "coordinator-2" },
+  "health-note-views": { path: "/health-notes/views", signedIn: true },
   // #170: Ceremony names, translated when an Admin saves them.
   "translations-ceremony-names": { path: "/translations?origin=ceremony", signedIn: true, as: "admin-1" },
+  // Spec 8.2 (#259): the Installable Web App's readiness screen. The Update banner and an offline
+  // reload are photographed by e2e/install.e2e.ts (they need a live service worker), into test-results/.
+  "this-phone": { path: "/this-phone", signedIn: true },
 };
 
 // The TEST banner as staging shows it, and production's absence of one.

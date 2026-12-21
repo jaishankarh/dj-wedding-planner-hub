@@ -19,7 +19,7 @@ All from the repo root. Each is safe to run again.
 | `scripts/dev/scan.sh install\|dependency\|image\|secret` | The scan checks locally (not part of `test-all.sh`: they need Go, Docker and a vulnerability database download). See [security-baseline.md](security-baseline.md#scans). |
 | `scripts/dev/status.sh [--all]` | Where the build stands, read live from GitHub (`gh` and `git` only): per epic and spec, tickets done, building, in a PR, ready or blocked (and by what), human work, open PRs with their checks, and next steps. A spec counts as building once it has the `in-progress` label, a `claude/spec-<x>-<y>` branch or an open PR. The `/status` skill (`.claude/skills/status/`) runs it and reports the next step. |
 | `scripts/dev/pg.sh start\|stop\|status\|url [db]` | The local cluster: data in `/tmp/wedding-pg-<port>`, port `54316` (`WEDDING_PG_PORT` to change), trust auth on `127.0.0.1` only. |
-| `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|translate-catalogue\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
+| `uv run wedding-ops migrate\|seed\|reset-and-seed\|ensure-super-admin\|translate-catalogue\|expire-imports\|sign-out-person --email <address>` | The ops entrypoint, run from `api/` (or with `UV_PROJECT=api`). `sign-out-person` ends every session of one person (count-only report). |
 | `uv run wedding-ops issue-link --household <seed key> [--guest <seed key>]` | Dev only: (re)issues a Magic Link for a seed Household (or one of its Guests) and prints it (`http://127.0.0.1:5173/h#<token>`); refuses unless `APP_ENV` and the Environment Marker say `dev`. See [magic-links.md](magic-links.md). |
 
 ## How it works
@@ -90,7 +90,7 @@ The health endpoint is public by design and returns no personal data. Staff sign
 
 ## Tests
 
-Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABASE_URL`, an admin URL; each test gets a new database) and moto for SSM, never a mock database.
+Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABASE_URL`, an admin URL; each test that asks for `empty_db` gets a new, empty database; `dev_db` is a copy of one database migrated and seeded once per run, so tests that only need the seed wedding start in milliseconds; the API tests run in parallel with `pytest -n auto`, so parametrize ids must not hold run-time values: give them fixed `ids`) and moto for SSM, never a mock database.
 
 - `api/tests/test_health.py`: the health fields through an ASGI client against a migrated database; unreachable database; empty database.
 - `api/tests/test_settings.py`: `APP_ENV` values; staging and production read their SSM path; dev never reads SSM; URLs never shown.

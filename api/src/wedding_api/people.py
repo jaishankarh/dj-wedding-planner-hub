@@ -21,8 +21,8 @@ from . import logs
 from .auth import normalise_email
 from .permissions import ASSIGNABLE_ROLES
 from .people_manage import check_reporting_admin, manage_router
-from .providers import EmailSender
 from .route_policy import require
+from .sending_account import MessageRef, SendingAccount
 from .settings import Settings
 
 
@@ -59,7 +59,7 @@ def welcome_text(name: str, app_origin: str | None) -> str:
     )
 
 
-def people_router(engine: sa.Engine, email: EmailSender, settings: Settings) -> APIRouter:
+def people_router(engine: sa.Engine, sending: SendingAccount, settings: Settings) -> APIRouter:
     router = APIRouter()
 
     @router.post("/api/people", status_code=201)
@@ -84,11 +84,9 @@ def people_router(engine: sa.Engine, email: EmailSender, settings: Settings) -> 
                 ).one()
         except sa.exc.IntegrityError:  # the unique index on lower(email)
             return JSONResponse({"error": "email_taken"}, status_code=409)
-        welcome_sent = True
-        try:
-            email.send("updates", address, "You've been added to the wedding planner", welcome_text(name, settings.app_origin))
-        except Exception:
-            welcome_sent = False
+        welcome = sending.submit("updates", address, MessageRef("welcome", person_id), "normal", "welcome_email")
+        sending.nudge()  # queued, and on its way at once unless the Gmail budget holds it
+        welcome_sent = sending.status_of(welcome.id) in ("queued", "handed_over")
         logs.event("person added", person=person_id, role=body.role, by=actor.id, welcome_sent=welcome_sent)
         return JSONResponse({**person_json(row), "welcome_sent": welcome_sent}, status_code=201)
 

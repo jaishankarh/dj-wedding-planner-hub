@@ -1,0 +1,275 @@
+"""The planner (Spec 2.3): normalized rows in, the dry-run preview out.
+
+Pure. Rows are grouped into Households by normalized Household name (sheet order); each Household
+becomes `create` or `error`. Then `reconcile` takes the matcher's answer (`import_match`): a Household
+that is an existing one becomes `update` (with field-level old -> new `changes`) or `skip` (nothing
+changes), and one that matches several becomes an `error` naming them. Every error names the sheet row
+and field and a fixed code, never the value. A Household with any error is an error as a whole and is
+never applied; the rest of the batch still is. Nothing is ever deleted and a blank cell never
+overwrites.
+
+    plan(rows, size_cap)                        -> [one dict per Household]
+    reconcile(planned, matches, size_cap, ...)  -> the same list, matched Households now update, skip or error
+    summarise(planned)                          -> {"households": {...}, "guests": n, "guest_actions": {...}}
+
+A matched Household carries `match` ({id, name}) and `changes`:
+    {"household": {field: [old, new]},          # default_side, preferred_channel, preferred_language
+     "contacts": [new Contacts, as in `contacts`],
+     "guests": [{"action": "create" | "update", "id"?, "name", "row", "changes": {field: [old, new]}}]}
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from .age_groups import age_group
+from .import_match import contact_identity
+from .import_normalise import ALLOWED, NormalRow, name_key
+
+ACTIONS = ("create", "update", "skip", "error")
+HOUSEHOLD_LEVEL = ("preferred_channel", "preferred_language")  # one value per Household: rows that disagree are an Error
+
+
+def plan(rows: list[tuple[int, NormalRow]], size_cap: int, edges: dict | None = None, reference: date | None = None) -> list[dict]:
+    """`rows` are (sheet row number, normalized row); `edges` and `reference` (the Age Group bands and the
+    reference date) give each Guest with a birth date or age their Age Group. Returns one dict per
+    Household, in sheet order:
+    {"key", "name", "action", "default_side", "preferred_channel", "preferred_language",
+     "guests": [{"name", "side", "row", "diet", "food_needs", "access_needs", "birth_date", "stated_age", "age_group"}],
+     "contacts": [{"kind", "value", "row", "field", ...postal fields}],
+     "errors": [{"row", "field", "code", "allowed"?}], "warnings": [{"row", "field", "code"}]}."""
+    groups: dict[str, list[tuple[int, NormalRow]]] = {}
+    for number, row in rows:
+        groups.setdefault(name_key(row.household_name), []).append((number, row))
+    planned = [_household(key, group, size_cap, edges, reference) for key, group in groups.items()]
+    _warn_shared_contacts(planned)
+    return planned
+
+
+def _error(row: int, field: str, code: str) -> dict:
+    error = {"row": row, "field": field, "code": code}
+    if code in ALLOWED:
+        error["allowed"] = ALLOWED[code]
+    return error
+
+
+def _household(key: str, group: list[tuple[int, NormalRow]], size_cap: int, edges, reference) -> dict:
+    errors = [_error(n, f, c) for n, r in group for f, c in r.errors]
+    default_side = next((r.side for _, r in group if r.side), None)
+    if default_side is None and not any(e["field"] == "side" for e in errors):
+        errors.append(_error(group[0][0], "side", "required"))
+    level: dict[str, str | None] = {}
+    for name in HOUSEHOLD_LEVEL:
+        for number, row in group:
+            value = getattr(row, name)
+            if value is None:
+                continue
+            if level.setdefault(name, value) != value:
+                errors.append(_error(number, name, "conflicting_value"))
+    guests, seen = [], set()
+    for number, row in group:
+        if not row.guest_name or any(f == "guest_name" for f, _ in row.errors):
+            continue
+        if name_key(row.guest_name) in seen:
+            errors.append(_error(number, "guest_name", "duplicate_guest"))
+            continue
+        seen.add(name_key(row.guest_name))
+        guests.append(_guest(number, row, default_side, edges, reference))
+    if len(guests) > size_cap:
+        errors.append(_error(group[0][0], "guests", "household_full"))
+    errors.sort(key=lambda e: (e["row"], e["field"]))
+    return {
+        "key": key,
+        "row": group[0][0],
+        "name": group[0][1].household_name,
+        "action": "error" if errors else "create",
+        "default_side": default_side,
+        "preferred_channel": level.get("preferred_channel"),
+        "preferred_language": level.get("preferred_language") or "en",
+        "language_given": level.get("preferred_language"),
+        "guests": guests,
+        "contacts": _contacts(group),
+        "errors": errors,
+        "warnings": [],
+    }
+
+
+def _guest(number: int, row: NormalRow, default_side: str | None, edges, reference) -> dict:
+    grouped = None
+    if edges is not None and (row.birth_date is not None or row.stated_age is not None):
+        grouped = age_group(edges, row.birth_date, row.stated_age, reference)
+    return {
+        "name": row.guest_name, "side": row.side or default_side, "side_given": row.side, "row": number, "diet": row.diet,
+        "food_needs": row.food_needs, "access_needs": row.access_needs,
+        "birth_date": row.birth_date.isoformat() if row.birth_date else None, "stated_age": row.stated_age, "age_group": grouped,
+    }
+
+
+def _contacts(group: list[tuple[int, NormalRow]]) -> list[dict]:
+    """The Household's Contacts in sheet order; the same number, email or address typed twice is one Contact."""
+    contacts, taken = [], set()
+    for number, row in group:
+        found = [("phone", f, v) for f, v in row.phones] + [("email", f, v) for f, v in row.emails]
+        for kind, column, value in found:
+            if (kind, value) not in taken:
+                taken.add((kind, value))
+                contacts.append({"kind": kind, "value": value, "row": number, "field": column})
+        postal = row.postal
+        if postal:
+            line = ", ".join(p for p in (" ".join(postal["address_lines"].split()), postal["city"], postal["postal_code"]) if p)
+            identity = ("postal", " ".join(postal["address_lines"].split()).casefold(), postal["postal_code"], postal["country"])
+            if identity not in taken:
+                taken.add(identity)
+                contacts.append({"kind": "postal", "value": line, "row": number, "field": "address", **postal})
+    return contacts
+
+
+def _warn_shared_contacts(planned: list[dict]) -> None:
+    """A phone or email two Households in the sheet both carry is a warning on each, never an error."""
+    owners: dict[tuple[str, str], set[str]] = {}
+    for household in planned:
+        for contact in household["contacts"]:
+            if contact["kind"] != "postal":
+                owners.setdefault((contact["kind"], contact["value"]), set()).add(household["key"])
+    for household in planned:
+        household["warnings"] = [
+            {"row": c["row"], "field": c["field"], "code": "shared_contact"}
+            for c in household["contacts"]
+            if c["kind"] != "postal" and len(owners[(c["kind"], c["value"])]) > 1
+        ]
+
+
+def summarise(planned: list[dict]) -> dict:
+    counts = {action: 0 for action in ACTIONS}
+    guests = 0
+    actions = {"create": 0, "update": 0, "skip": 0}
+    for household in planned:
+        counts[household["action"]] += 1
+        if household["action"] == "error":
+            continue
+        guests += len(household["guests"])
+        if household["action"] == "create":
+            actions["create"] += len(household["guests"])
+            continue
+        made = sum(1 for g in household["changes"]["guests"] if g["action"] == "create")
+        updated = sum(1 for g in household["changes"]["guests"] if g["action"] == "update")
+        actions["create"] += made
+        actions["update"] += updated
+        actions["skip"] += len(household["guests"]) - made - updated
+    return {"households": counts, "guests": guests, "guest_actions": actions}
+
+
+# --- re-upload: matched Households (Update / Skip) ---------------------------------------------------
+
+GUEST_FIELDS = ("side", "diet", "food_needs", "access_needs", "birth_date", "stated_age")
+MINOR_DETAILS = ("diet", "food_needs", "access_needs", "birth_date", "stated_age")  # a minor's need Enter RSVPs (Spec 2.1)
+SKIPPED_ERRORS = (("guests", "household_full"), ("side", "required"))  # judged again against the existing Household
+
+
+def reconcile(
+    planned: list[dict], matches: dict[str, dict], size_cap: int, edges: dict | None = None,
+    reference: date | None = None, may_enter_rsvps: bool = True,
+) -> list[dict]:
+    """Turn each Household the matcher found into `update`, `skip` or `error` (in place; returns `planned`)."""
+    for household in planned:
+        found = matches.get(household["key"])
+        if found is None:
+            continue
+        if found.get("same_name"):
+            if household["action"] == "create":
+                household["warnings"].append({"row": household["row"], "field": "household_name", "code": "same_name_exists"})
+            continue
+        if "ambiguous" in found:
+            household["errors"].append({"row": household["row"], "field": "household", "code": "ambiguous_match", "matches": found["ambiguous"]})
+            household["errors"].sort(key=lambda e: (e["row"], e["field"]))
+            household["action"] = "error"
+            continue
+        _match(household, found["household"], size_cap, edges, reference, may_enter_rsvps)
+    return planned
+
+
+def _match(household: dict, existing: dict, size_cap: int, edges, reference, may_enter_rsvps: bool) -> None:
+    household["errors"] = [e for e in household["errors"] if (e["field"], e["code"]) not in SKIPPED_ERRORS]
+    household["match"] = {"id": existing["id"], "name": existing["name"]}
+    changes = {"household": _household_changes(household, existing), "contacts": [], "guests": []}
+    known = {contact_identity(c) for c in existing["contacts"]}
+    changes["contacts"] = [c for c in household["contacts"] if contact_identity(c) not in known]
+    by_name: dict[str, list[dict]] = {}
+    for guest in existing["guests"]:
+        by_name.setdefault(name_key(guest["name"]), []).append(guest)
+    creating = 0
+    for guest in household["guests"]:
+        found = by_name.get(name_key(guest["name"]), [])
+        if len(found) > 1:
+            household["errors"].append(_error(guest["row"], "guest_name", "ambiguous_guest"))
+        elif found:
+            diff = _guest_changes(guest, found[0])
+            if diff:
+                household["errors"].extend(_needs_rsvps(guest, found[0], diff, edges, reference, may_enter_rsvps))
+                household["errors"].extend(_minor_owner(guest, found[0], diff, edges, reference))
+                changes["guests"].append({"action": "update", "id": found[0]["id"], "name": found[0]["name"], "row": guest["row"], "changes": diff})
+        else:
+            creating += 1
+            side = guest["side_given"] or household["default_side"] or existing["default_side"]
+            values = {"name": guest["name"], "side": side, **{k: guest[k] for k in ("diet", "food_needs", "access_needs", "birth_date", "stated_age")}}
+            changes["guests"].append(
+                {"action": "create", "name": guest["name"], "row": guest["row"],
+                 "changes": {k: [None, v] for k, v in values.items() if v not in (None, [])}}
+            )
+    if creating and len(existing["guests"]) + creating > size_cap:
+        household["errors"].append(_error(household["row"], "guests", "household_full"))
+    household["errors"].sort(key=lambda e: (e["row"], e["field"]))
+    household["changes"] = changes
+    changed = changes["household"] or changes["contacts"] or changes["guests"]
+    household["action"] = "error" if household["errors"] else ("update" if changed else "skip")
+
+
+def _household_changes(household: dict, existing: dict) -> dict:
+    given = {
+        "default_side": household["default_side"],
+        "preferred_channel": household["preferred_channel"],
+        "preferred_language": household["language_given"],
+    }
+    return {k: [existing[k], v] for k, v in given.items() if v is not None and v != existing[k]}
+
+
+def _guest_changes(guest: dict, existing: dict) -> dict:
+    """Field-level old -> new for one matched Guest. Blank cells never erase; an age never replaces a birth date."""
+    out: dict[str, list] = {}
+    for field in ("side", "diet"):
+        new = guest["side_given"] if field == "side" else guest[field]
+        if new is not None and new != existing[field]:
+            out[field] = [existing[field], new]
+    for field in ("food_needs", "access_needs"):
+        if guest[field] and sorted(guest[field]) != sorted(existing[field]):
+            out[field] = [existing[field], sorted(guest[field])]
+    if guest["birth_date"] is not None:
+        if guest["birth_date"] != existing["birth_date"]:
+            out["birth_date"] = [existing["birth_date"], guest["birth_date"]]
+            if existing["stated_age"] is not None:
+                out["stated_age"] = [existing["stated_age"], None]
+    elif guest["stated_age"] is not None and existing["birth_date"] is None and guest["stated_age"] != existing["stated_age"]:
+        out["stated_age"] = [existing["stated_age"], guest["stated_age"]]
+    return out
+
+
+def _needs_rsvps(guest: dict, existing: dict, diff: dict, edges, reference, may_enter_rsvps: bool) -> list[dict]:
+    """Spec 2.1: a minor's details (and anyone's age) change only with Enter RSVPs; same rule as editing the Guest."""
+    if may_enter_rsvps or edges is None:
+        return []
+    was = age_group(edges, date.fromisoformat(existing["birth_date"]) if existing["birth_date"] else None, existing["stated_age"], reference)
+    if was != "adult" and any(k in MINOR_DETAILS for k in diff):
+        return [_error(guest["row"], next(k for k in MINOR_DETAILS if k in diff), "needs_enter_rsvps")]
+    return []
+
+
+def _minor_owner(guest: dict, existing: dict, diff: dict, edges, reference) -> list[dict]:
+    """Spec 2.1: a minor never owns a Contact. A re-upload that would make an owning Guest a minor is a row
+    Error here, so Apply never has to refuse the whole batch (same code as editing the Guest in the app)."""
+    if edges is None or not existing.get("owns_contact") or not ("birth_date" in diff or "stated_age" in diff):
+        return []
+    birth = date.fromisoformat(diff["birth_date"][1]) if "birth_date" in diff else (date.fromisoformat(existing["birth_date"]) if existing["birth_date"] else None)
+    age = diff["stated_age"][1] if "stated_age" in diff else existing["stated_age"]
+    if age_group(edges, birth, age, reference) == "adult":
+        return []
+    return [_error(guest["row"], "birth_date" if "birth_date" in diff else "age", "minor_cannot_own_contact")]

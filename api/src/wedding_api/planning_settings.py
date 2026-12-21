@@ -51,6 +51,8 @@ LABELS = {
     "teen_from": "Teen from (age)",
     "adult_from": "Adult from (age)",
     "person_quota": "Invitation Quota",
+    "sending_account": "Sending Account",
+    "daily_budget": "Daily email budget",
     **{f"default_quota_{role}": f"Default Quota ({label})" for role, label in ROLE_LABELS.items()},
     "help_number_name": "Help Number name",  # text settings (Spec 5.1, #273): old_text / new_text
     "help_number_phone": "Help Number phone",
@@ -169,6 +171,16 @@ def _record(conn: sa.Connection, setting: str, old, new, by, person_id=None) -> 
             " VALUES (:s, :p, :old, :new, :by)"
         ),
         {"s": setting, "p": person_id, "old": old, "new": new, "by": by.id},
+    )
+
+
+def record_text_change(conn: sa.Connection, setting: str, old: str | None, new: str | None, by) -> None:
+    """One `settings_history` row for a setting that is a choice, not a number (the Sending Account, Spec 4.5)."""
+    conn.execute(
+        sa.text(
+            "INSERT INTO settings_history (setting, old_text, new_text, changed_by) VALUES (:s, :old, :new, :by)"
+        ),
+        {"s": setting, "old": old, "new": new, "by": by.id},
     )
 
 

@@ -231,6 +231,43 @@ Guest pages and messages are machine-translated into Kannada, Tamil and Hindi by
 
 Once the project id is a real one, the API **refuses to start** without `google-translation-key` (or with a value that isn't a service account JSON key), naming the setting, never the value. Dev never calls Google: it uses the fake translator.
 
+### Gmail OAuth client
+
+Only when the Gmail account is to be a Sending Account (Spec 4.5, ADR-029; optional, the Wedding domain works without it). A human step ([#194](https://github.com/jaishankarh/dj-wedding-planner-hub/issues/194)); the code never creates it.
+
+1. In the Google Cloud console (a project of your own; the Translation one works), **APIs & Services → Library → Gmail API → Enable.**
+2. **OAuth consent screen:** External, app name "Wedding planner", the Super Admin's address as test user (Testing mode is enough for one wedding; add the wedding Gmail address as a test user too). Scope: `https://www.googleapis.com/auth/gmail.send` only.
+3. **Credentials → Create credentials → OAuth client ID → Web application.** Authorised redirect URI, one per Environment: `https://<app origin>/api/settings/sending-account/gmail/callback` (staging: `https://staging.<domain>/...`).
+4. In SSM Parameter Store (Mumbai), for each Environment:
+
+    | Parameter | Type | Value |
+    | :-- | :-- | :-- |
+    | `/wedding/<env>/google-oauth-client-id` | String | the client id |
+    | `/wedding/<env>/google-oauth-client-secret` | **SecureString** | the client secret |
+    | `/wedding/<env>/ops/google-oauth-client-id` | String | the same client id |
+    | `/wedding/<env>/ops/google-oauth-client-secret` | **SecureString** | the same client secret |
+
+    The ops function runs the queue worker, so it needs both copies. Both parameters or neither: the API **refuses to start** with one of them (naming the setting, never the value). Never enter the refresh token: Connect Gmail on Settings → Email writes it (`/wedding/<env>/gmail/refresh-token`).
+5. Open Settings → Email as the Super Admin, type the wedding Gmail address and tap **Connect Gmail**. A Testing-mode grant expires after 7 days (`invalid_grant`): publish the consent screen to Production (no verification is needed for a send-only app used by one account) before relying on it, or reconnect weekly.
+
+Dev never calls Google: `GET /api/dev/google/authorize` is a fake consent screen and `fake-gmail` the sender.
+
+### Google Maps Platform (place search)
+
+Staff and Guests pick stations, airports, hotels and venues from Google place search (Spec 6.1, #301; the one human step is its own ticket, #302). Until the key exists the API still starts: the stack writes `/wedding/<env>/google-maps-key` as a plain String with the placeholder `unset`, and every place search raises `place_search_unavailable` (`not_set_up`), so a screen can say search isn't set up and offer typing the address. Dev never calls Google: it uses the fake place search (a fixed list of the seed cities' places).
+
+To set it up, once per wedding (one key per Environment is cleaner): in the Google Cloud console create or pick a project with billing, **enable Places API (New)**, create an **API key**, restrict it to that one API (and, once the API's egress address is known, to that), and set a daily quota cap. Then in AWS SSM Parameter Store (Mumbai), for each `<env>`, **edit `/wedding/<env>/google-maps-key`**, change its type to **SecureString** and replace `unset` with the key. OpenTofu never overwrites its value or type. Only the API path holds it: the ops function never searches places. The key is never pasted into chat, an issue or the repo, and is never logged. A search sends Google only the typed text and a session token, never a Guest or Household identity.
+
+### Bill Reading (Bedrock India profile)
+
+Bills are read by Claude on Amazon Bedrock's India inference profile, never anywhere else (Spec 7.2, [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md)). Until this is done the API still starts (the stack writes the placeholder profile id `unset`) and every bill waits for entry by hand. A person with the wedding's AWS login, once per account (ticket #258 tracks it):
+
+1. Apply the bootstrap from CloudShell in Mumbai, as in [Bootstrap the AWS account](#bootstrap-the-aws-account), so the region guard allows model calls in Hyderabad (`ModelCallsOnlyInIndia`, [bill-reading](features/bill-reading.md#iam-opentofu)).
+2. **Amazon Bedrock (Mumbai) → Model access**: request access to the Anthropic Claude model to use (Anthropic asks for a short use-case form once per account).
+3. **Amazon Bedrock → Cross-region inference**: copy the **India** profile's id for that model. It starts with `in.anthropic.`; never use an `apac.` or `global.` one (the API refuses to start with them).
+4. In SSM Parameter Store (Mumbai), edit `/wedding/<env>/bill-reader-profile-id` (String, created by the stack with `unset`) and replace `unset` with that id, for each Environment. OpenTofu never overwrites it.
+5. Deploy. Check with a seed bill on staging once submitting bills exists (#267); a refusal shows in Read logs as a `bill reading` line with `error_kind`.
+
 ### Repository variables
 
 GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.

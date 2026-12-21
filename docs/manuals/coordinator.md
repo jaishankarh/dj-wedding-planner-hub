@@ -42,6 +42,43 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
 - *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
 
+## Installing the app
+
+**What it's for:** putting the app on your phone's home screen, so it opens like an app, full screen, with the wedding's name and icon, and opens even with no signal. Coordinators need it most: on the wedding days you'll work on platforms, in arrival halls and basements with no signal. (Recording pickups and check-ins without signal arrives with the Ops Events screens.)
+
+**Who can do it:** anyone (Coordinators). Nothing to download from an app store; it is the same app you use in the browser, with every screen.
+
+**Steps on Android (Chrome)**
+
+1. Open the app's address in Chrome and sign in.
+2. Tap the browser menu (⋮), then **Install app** (or **Add to Home screen**), then **Install**.
+3. Open the app from the new **DJ Wedding** icon from now on.
+
+**Steps on iPhone or iPad (Safari)**
+
+1. Open the app's address in **Safari** (not another browser) and sign in.
+2. Tap **Share** (the square with an arrow), then **Add to Home Screen**, then **Add**.
+3. Open the app from the new **DJ Wedding** icon from now on. On iPhone this matters: an app opened from the home screen keeps what it saves; a Safari tab may lose it after a few days unused.
+
+**Check it: This phone**
+
+On the home screen of the app, tap **This phone**. It shows:
+
+- **Opens without signal**: **Yes** once the app has saved itself to the phone (keep it open for a minute where there is signal the first time). **Not yet** means wait and check again.
+- **Keeps the app's saved data**: **Yes** when the browser agreed to keep the app's storage. **No** shows a red warning: add the app to your home screen and open it from there.
+- **Opened from**: **Home screen** or **Browser**. In a browser on a phone it also tells you how to install, as above.
+
+**Updates**
+
+When a new version of the app is out, a dark bar says **A new version of the app is ready.** Tap **Update** when you're free; the app reloads once. Tap **Later** to keep working; the app never reloads by itself in the middle of something.
+
+**If something goes wrong**
+
+- *No Install or Add to Home Screen option*: on iPhone use Safari, not Chrome or another browser. On Android update Chrome. A private or incognito tab can't install apps.
+- *This phone says Opens without signal: Not yet*: open the app where there is signal and keep it open for a minute, then check again. If it stays Not yet, tell the Super Admin or a Tech Deputy.
+- *The app doesn't open with no signal*: open it once with signal after installing (or after an update) so it can save itself, then try again.
+- *Keeps the app's saved data: No*: install the app to the home screen and open it from there; on Android, Chrome usually agrees once the app is installed.
+
 ## Reading the manuals
 
 **What it's for:** reading these manuals on the docs site.
@@ -97,6 +134,21 @@ If you open a page while signed out, you are sent to sign in and then back to th
 ## Households
 
 The Households screens are for Admins and the Super Admin. You'll see the Guests you look after through your Posts in a later update (Spec 8.1). If a family's details need fixing now, tell your Admin.
+
+## Showing a Health Note
+
+**What it's for:** a Health Note tells you a Guest is Diabetic, has High BP or another condition, so you can look out for them if a pickup runs late or a meal is delayed.
+
+**Who can do it:** only people the Super Admin has given **View Health Notes** (and, for now, Reach every Household). Without it you see no sign that a Guest has a note.
+
+**Steps**
+
+1. Before a Ceremony day, open **Health Notes** from the home screen: the list of everyone with a note, with Guest, Household, conditions and note, who agreed and when, and who entered it on the Guest's behalf.
+2. Where you can open a Household's page, each Guest also has a **Show Health Note** button that shows just that Guest's note (or says there is none). Your day view for your Posts will show them too, later.
+
+**Every view is recorded**: each tap, and each note in the list, with your name and the time. The Super Admin reads that record. Open notes only when you need them, and never copy one into a message, a spreadsheet or a WhatsApp group.
+
+**If it goes wrong:** "You don't have permission" means you don't hold View Health Notes (or it was taken back); ask the Super Admin.
 
 ## The Triage Inbox (replies by email)
 

@@ -42,6 +42,43 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't open the app on any device, or no device is in your hand*: ask the Super Admin or a Tech Deputy to sign you out of everywhere (a command they run); then sign in again with a new code.
 - *The list shows a device you don't know even after signing out others*: someone else may have your email. Tell the Super Admin.
 
+## Installing the app
+
+**What it's for:** putting the app on your phone's home screen, so it opens like an app, full screen, with the wedding's name and icon, and opens even with no signal.
+
+**Who can do it:** anyone (Inviters). Nothing to download from an app store; it is the same app you use in the browser, with every screen.
+
+**Steps on Android (Chrome)**
+
+1. Open the app's address in Chrome and sign in.
+2. Tap the browser menu (⋮), then **Install app** (or **Add to Home screen**), then **Install**.
+3. Open the app from the new **DJ Wedding** icon from now on.
+
+**Steps on iPhone or iPad (Safari)**
+
+1. Open the app's address in **Safari** (not another browser) and sign in.
+2. Tap **Share** (the square with an arrow), then **Add to Home Screen**, then **Add**.
+3. Open the app from the new **DJ Wedding** icon from now on. On iPhone this matters: an app opened from the home screen keeps what it saves; a Safari tab may lose it after a few days unused.
+
+**Check it: This phone**
+
+On the home screen of the app, tap **This phone**. It shows:
+
+- **Opens without signal**: **Yes** once the app has saved itself to the phone (keep it open for a minute where there is signal the first time). **Not yet** means wait and check again.
+- **Keeps the app's saved data**: **Yes** when the browser agreed to keep the app's storage. **No** shows a red warning: add the app to your home screen and open it from there.
+- **Opened from**: **Home screen** or **Browser**. In a browser on a phone it also tells you how to install, as above.
+
+**Updates**
+
+When a new version of the app is out, a dark bar says **A new version of the app is ready.** Tap **Update** when you're free; the app reloads once. Tap **Later** to keep working; the app never reloads by itself in the middle of something.
+
+**If something goes wrong**
+
+- *No Install or Add to Home Screen option*: on iPhone use Safari, not Chrome or another browser. On Android update Chrome. A private or incognito tab can't install apps.
+- *This phone says Opens without signal: Not yet*: open the app where there is signal and keep it open for a minute, then check again. If it stays Not yet, tell the Super Admin or a Tech Deputy.
+- *The app doesn't open with no signal*: open it once with signal after installing (or after an update) so it can save itself, then try again.
+- *Keeps the app's saved data: No*: install the app to the home screen and open it from there; on Android, Chrome usually agrees once the app is installed.
+
 ## Reading the manuals
 
 **What it's for:** reading these manuals on the docs site.
@@ -181,6 +218,41 @@ The Households list is for Admins and the Super Admin. You put families forward 
 
 **If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
 
+## Health Notes
+
+A **Health Note** tells the few people looking after a Guest on the wedding days (a Coordinator at a pickup, the hotel desk lead) that the Guest is Diabetic, has High BP or another condition, with a short note. It is health data, so it is kept apart from everything else, shown only to people the Super Admin trusts with it (**View Health Notes**), and every look is recorded.
+
+### Recording a Health Note on a Guest's behalf
+
+**What it's for:** a relative phones and tells you about a condition. Until Guests can add their own on their link (later this year), you record it for them.
+
+**Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see (Inviters: the Households in your Circle only).
+
+**Steps**
+
+1. Open the Household and find the Guest. Tap **Add or replace Health Note**. Every Guest shows this button, whether or not they already have a note, so the screen never gives anything away.
+2. The **Health Note consent** appears first. **Read it to the Guest before they tell you anything about their health.**
+3. Say who agreed: the Guest themself if they're an adult; for a child, pick the parent or other adult of the same Household who agreed for them. Tick that you read it and they agreed. The form opens only then.
+4. Tick Diabetic, High BP and/or Other, and write a short note (up to 4,096 characters; Other needs a note). Practical words help most, e.g. "needs a snack by 11 if lunch runs late".
+5. Tap **Save**. You see **Health Note saved** once. You won't see the note again, unless the Super Admin has given you View Health Notes.
+
+To change a note, record it again: the new one replaces the old one, with a fresh consent.
+
+**Don't** put conditions in the Guest's Staff Note or anywhere else: only here are they protected.
+
+**If it goes wrong:** "The consent wording changed" means the screen is out of date: reload and read the new wording. "A child can't agree for themself" or "Choose an adult of this Household": pick the right person. If the Guest isn't found, the Household may be outside your Circle; ask an Admin.
+
+### Withdrawing a Health Note when a Guest asks
+
+**What it's for:** a Guest can take their Health Note back at any time; until they can do it on their link, they ask you.
+
+**Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see.
+
+**Steps:** open the Household, tap **Withdraw any Health Note** on the Guest, and confirm. Any note is deleted at once. You see the same "Done" message whether or not there was one, because nobody without View Health Notes may know whether a Guest had a note.
+
+### What holders of View Health Notes see
+
+People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Seeing your Circle's Invitations
 
 **What it's for:** a family calls and asks "are we invited to the Haldi?". You can answer on the spot.
@@ -193,6 +265,10 @@ The Households list is for Admins and the Super Admin. You put families forward 
 3. Under a Ceremony, **Left out** names anyone not asked to it (for example the men of a family for a women-only Haldi), and **Invited alone** names anyone asked without the rest of the family. Don't promise those people a place.
 
 **If it goes wrong:** you can't change Invitations: only an Admin can. If something is wrong, ask your Reporting Admin. A Household that isn't in your Circle won't open.
+
+## Imported Households
+
+An Admin may load a family's guest list from a spreadsheet (see the Admin manual, "Importing a guest list"). You have no Import screen and the app refuses imports from you. For now each imported Household is proposed and accepted by the Admin who uploaded it, so it is in that Admin's Quota and not in your Circle or your proposals. A later version adds a proposer column so a sheet can name you, and those Households will appear among your proposals as if you had proposed them.
 
 ## "Something went wrong"
 
@@ -266,3 +342,31 @@ The Households list is for Admins and the Super Admin. You put families forward 
 - *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
 - *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
 - A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has its own invitation card, sometimes extra images, and a short video, uploaded by the Admins. You can see them, check what a Household will receive and copy an asset's address into a message.
+
+**Who can do it:** you can see and copy, with **Send to Circle**. Only Admins (Manage Invitations) upload, edit, retire or restore; only the Super Admin deletes a file.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**.
+2. Look at each asset's preview: a picture, a video you can play, or a PDF that opens in a new tab. Its kind, size, who uploaded it and when are shown.
+3. Tap **Copy address** to copy its permanent address, then paste it into your message.
+4. You see the **current** assets only. An asset an Admin has **retired** (replaced by a newer card) is not offered to you, although messages already sent with its address still open. Each asset shows its **language** (Kannada, Tamil, Hindi, English or Any language); the one marked **Shared by default** is the card the send screens pre-select for that language. If an asset says **Uploaded before the latest schedule change**, ask an Admin whether a corrected card is coming before you send it.
+
+**Read this first: assets are public.** Anyone with an address can open the file without signing in. Send an address only to the people it is meant for, and never add a Guest's personal details to anything you share.
+
+**If something goes wrong:** *no Assets & links section or no assets*: an Admin hasn't uploaded one yet, ask them. *An asset says "Not finished" or "Failed"*: an old upload that never completed; it is not usable, tell an Admin. *The address doesn't open*: check you pasted all of it; if it still fails, tell an Admin.
+
+### Photo album and live stream links
+
+**What it's for:** when a relative asks "where's the photo album?" or "where can I watch the stream?", open the Ceremony and read its **External Links**.
+
+**Who can do it:** you can see them (**Send to Circle**) but not change them; an Admin sets them. Coordinators don't see this section.
+
+**Steps:** tap **Ceremonies**, open the Ceremony, and look under **Assets & links** for **Photo album** and **Live stream**. Tap **Copy** to copy an address, then paste it into your message. If a link isn't there yet it says *No … link has been added*.
+
+**If something goes wrong:** *a link is missing or doesn't open*: tell an Admin; they can change it at any time.
+

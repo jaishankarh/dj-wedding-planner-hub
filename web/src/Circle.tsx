@@ -2,10 +2,12 @@ import { HouseholdInvitations } from "./HouseholdInvitations";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import type { Contact } from "./Households";
+import { HealthNoteActions } from "./HealthNoteActions";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
 import { Link } from "./householdUi";
 import { NoPermission } from "./NoPermission";
+import { useMyAccess } from "./useMyAccess";
 
 // My Circle (Spec 2.2, #130): /circle lists the Households an Inviter may help (those accepted under
 // them) with why each is there; /circle/<id> shows one (name, Contacts, Preferred Channel and
@@ -23,7 +25,7 @@ const REASON_LABELS: Record<string, string> = {
 type Row = { id: string; name: string; default_side: string; guest_count: number; reasons: string[] };
 type View = {
   id: string; name: string; default_side: string; preferred_language: string; preferred_channel: string | null; reasons: string[];
-  guests: { id: string; name: string; side: string }[]; contacts: Contact[];
+  guests: { id: string; name: string; side: string; age_group?: string }[]; contacts: Contact[];
 };
 
 function Reasons({ reasons }: { reasons: string[] }) {
@@ -84,6 +86,9 @@ export function MyCircle() {
 export function CircleHousehold({ id }: { id: string }) {
   const [view, setView] = useState<View | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "missing" | "refused">("loading");
+  const access = useMyAccess();
+  const canEnter = !!access?.permissions.includes("enter_rsvps");
+  const canView = !!access?.permissions.includes("view_health_notes");
   useEffect(() => {
     let live = true;
     (async () => {
@@ -125,9 +130,12 @@ export function CircleHousehold({ id }: { id: string }) {
             ) : (
               <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
                 {view.guests.map((g) => (
-                  <li key={g.id} data-testid="circle-guest" className="flex items-center justify-between gap-3 px-4 py-3">
-                    <span className="break-words text-base font-medium text-stone-900">{g.name}</span>
-                    <span className="shrink-0 text-sm text-stone-500">{SIDE_LABELS[g.side]}</span>
+                  <li key={g.id} data-testid="circle-guest" className="flex flex-col gap-2 px-4 py-3">
+                    <p className="flex items-center justify-between gap-3">
+                      <span className="break-words text-base font-medium text-stone-900">{g.name}</span>
+                      <span className="shrink-0 text-sm text-stone-500">{SIDE_LABELS[g.side]}</span>
+                    </p>
+                    <HealthNoteActions guest={g} guests={view.guests} canEnter={canEnter} canView={canView} />
                   </li>
                 ))}
               </ul>

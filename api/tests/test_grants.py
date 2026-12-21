@@ -468,7 +468,7 @@ def test_the_seed_wedding_has_example_grants_live_and_revoked_and_seeding_twice_
     assert query(dev_db, "SELECT count(*) FROM grants") == [(0,)]
     assert ops.main(["seed"]) == 0
     before = query(dev_db, "SELECT id FROM grants ORDER BY id")
-    assert len(before) == 4
+    assert len(before) == 6  # four examples, plus coordinator-1's Health Notes pair (Spec 2.4)
     assert ops.main(["seed"]) == 0
     assert query(dev_db, "SELECT id FROM grants ORDER BY id") == before
 

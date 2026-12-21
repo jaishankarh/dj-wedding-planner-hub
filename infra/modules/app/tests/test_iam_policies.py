@@ -76,6 +76,28 @@ class ApiNeverTheMigratorCredential(unittest.TestCase):
         self.assertFalse(ops.can("ssm:GetParameter", f"{SSM}{API_PATH}/database-url"))
 
 
+class GmailRefreshToken(unittest.TestCase):
+    """Connect Gmail (#188): the API may put and delete exactly one parameter; the queue worker may read it."""
+
+    TOKEN = f"{SSM}{API_PATH}/gmail/refresh-token"
+
+    def test_the_api_may_put_and_delete_that_one_parameter(self):
+        for action in ("ssm:PutParameter", "ssm:DeleteParameter"):
+            self.assertTrue(FUNCTION_ROLES["api"].can(action, self.TOKEN), action)
+
+    def test_the_api_may_put_and_delete_nothing_else(self):
+        for resource in (f"{SSM}{API_PATH}/code-hash-key", f"{SSM}{API_PATH}/gmail/other", f"{SSM}{API_PATH}/gmail", f"{SSM}{API_PATH}/*"):
+            for action in ("ssm:PutParameter", "ssm:DeleteParameter"):
+                self.assertFalse(FUNCTION_ROLES["api"].can(action, resource), f"{action} {resource}")
+
+    def test_the_ops_function_reads_that_one_parameter_and_cannot_write_it(self):
+        ops = FUNCTION_ROLES["ops"]
+        self.assertTrue(ops.can("ssm:GetParameter", self.TOKEN))
+        self.assertFalse(ops.can("ssm:PutParameter", self.TOKEN))
+        self.assertFalse(ops.can("ssm:DeleteParameter", self.TOKEN))
+        self.assertFalse(ops.can("ssm:GetParameter", f"{SSM}{API_PATH}/gmail/other"))
+
+
 class NoWildcardsOnData(unittest.TestCase):
     def test_no_function_allows_a_wildcard_action_on_a_data_service(self):
         for name, role in FUNCTION_ROLES.items():
@@ -104,6 +126,62 @@ class NoWildcardsOnData(unittest.TestCase):
         for name, role in FUNCTION_ROLES.items():
             self.assertTrue((role.permissions_boundary or "").endswith(":policy/wedding-boundary-staging"), name)
 
+
+
+BEDROCK = f"arn:aws:bedrock:{REGION}:{ACCOUNT_ID}:inference-profile"
+INDIA_PROFILE = f"{BEDROCK}/in.anthropic.claude-test-v1:0"
+
+
+def model(region, name="anthropic.claude-test-v1:0"):
+    return f"arn:aws:bedrock:{region}::foundation-model/{name}"
+
+
+class BillReadingOnlyThroughTheIndiaProfile(unittest.TestCase):
+    """ADR-025, Spec 7.2 (#256): Claude only through the India inference profile, whose models run
+    in Mumbai or Hyderabad; never a model called directly, another profile or another region."""
+
+    def setUp(self):
+        self.api = FUNCTION_ROLES["api"]
+
+    def test_the_api_invokes_the_india_profile(self):
+        self.assertTrue(self.api.can("bedrock:InvokeModel", INDIA_PROFILE))
+
+    def test_the_profile_reaches_its_models_in_mumbai_and_hyderabad(self):
+        via_india = {"bedrock:InferenceProfileArn": INDIA_PROFILE}
+        for region in ("ap-south-1", "ap-south-2"):
+            self.assertTrue(self.api.can("bedrock:InvokeModel", model(region), via_india), region)
+
+    def test_no_model_is_called_directly(self):
+        for region in ("ap-south-1", "ap-south-2"):
+            self.assertFalse(self.api.can("bedrock:InvokeModel", model(region)), region)
+
+    def test_no_other_profile_or_region(self):
+        for profile in ("apac", "global", "us", "eu", "jp", "au"):
+            arn = f"{BEDROCK}/{profile}.anthropic.claude-test-v1:0"
+            self.assertFalse(self.api.can("bedrock:InvokeModel", arn), profile)
+            self.assertFalse(
+                self.api.can("bedrock:InvokeModel", model("ap-south-1"), {"bedrock:InferenceProfileArn": arn}), profile
+            )
+        for region in ("ap-southeast-1", "ap-northeast-1", "us-east-1"):
+            via_india = {"bedrock:InferenceProfileArn": INDIA_PROFILE}
+            self.assertFalse(self.api.can("bedrock:InvokeModel", model(region), via_india), region)
+        self.assertFalse(self.api.can("bedrock:InvokeModel", f"{BEDROCK}/in.openai.gpt-test"))
+
+    def test_the_only_bedrock_action_is_invoke_model(self):
+        actions = {a for s in allows(self.api) for a in s.actions if a.startswith("bedrock:")}
+        self.assertEqual(actions, {"bedrock:InvokeModel"})
+        for statement in allows(self.api):
+            if "bedrock:InvokeModel" in statement.actions:
+                for resource in statement.resources:
+                    self.assertRegex(
+                        resource,
+                        r"^arn:aws:bedrock:(ap-south-1:\d{12}:inference-profile/in\.anthropic\.|ap-south-[12]::foundation-model/anthropic\.)",
+                    )
+
+    def test_the_ops_function_never_calls_a_model(self):
+        ops = FUNCTION_ROLES["ops"]
+        self.assertFalse(ops.can("bedrock:InvokeModel", INDIA_PROFILE))
+        self.assertFalse(ops.can("bedrock:InvokeModel", model("ap-south-1"), {"bedrock:InferenceProfileArn": INDIA_PROFILE}))
 
 class SchedulerOnlyInvokesItsTargets(unittest.TestCase):
     def setUp(self):

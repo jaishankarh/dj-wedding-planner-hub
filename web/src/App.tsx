@@ -5,13 +5,16 @@ import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
+import { HealthNotes, HealthNoteViews } from "./HealthNotesScreens";
 import { HelpNumberSetup } from "./HelpNumberSetup";
 import { Home } from "./Home";
+import { HotPeriods } from "./HotPeriods";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
 import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
 import { CircleHousehold, MyCircle } from "./Circle";
 import { IdProofs } from "./IdProofs";
+import { Imports } from "./Imports";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
@@ -20,13 +23,19 @@ import { QuotaUsage } from "./Quotas";
 import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
+import { SendingAccountSettings } from "./SendingAccount";
 import { Settings } from "./Settings";
+import { Hotels } from "./Hotels";
+import { Places } from "./Places";
+import { VehicleTypes, Vendors } from "./Vendors";
 import { Setup } from "./Setup";
 import { Shell } from "./Shell";
 import { SignIn } from "./SignIn";
 import { ErrorBoundary } from "./SomethingWentWrong";
+import { ThisPhone } from "./ThisPhone";
 import { Translations } from "./Translations";
 import { TriageInbox, TriageReply } from "./Triage";
+import { UpdateBanner } from "./UpdateBanner";
 import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
@@ -42,13 +51,22 @@ const SCREENS: Record<string, () => ReactNode> = {
   "rsvp-access": () => <RsvpAccessAdmin />,
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
+  "settings-email": () => <SendingAccountSettings />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
+  imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   "help-number": () => <HelpNumberSetup />,
   "card-qr": () => <CardQrSetup />,
+  "hot-periods": () => <HotPeriods />,
   translations: () => <Translations />,
+  "health-notes": () => <HealthNotes />,
+  "health-note-views": () => <HealthNoteViews />,
+  vendors: () => <Vendors />,
+  "vehicle-types": () => <VehicleTypes />,
+  hotels: () => <Hotels />,
+  "this-phone": () => <ThisPhone />,
   // Guest pages sit in their own frame (language, fonts), never in the staff chrome.
   "guest-text": () => <GuestTextPreview />, // dev only: Guest text through the translation layer
 };
@@ -85,12 +103,16 @@ function TriageScreen({ path }: { path: string }) {
   return <TriageReply key={path} id={path.slice("/triage/".length)} />;
 }
 
+// Guest pages never show the Update banner (#259): installing is never something a Guest thinks about.
+const GUEST_SCREENS = new Set(["link-household", "link-guest", "guest-text"]);
+
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
   const name = screenFor(path);
   const screen =
     name === "ceremonies" ? () => <Ceremonies path={path} />
+    : name === "places" ? () => <Places path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
     : name === "proposals" ? () => <ProposalsScreen path={path} />
@@ -101,6 +123,7 @@ export function App() {
   return (
     <>
       <EnvBanner />
+      {!GUEST_SCREENS.has(name) && <UpdateBanner />}
       <ErrorBoundary>{screen()}</ErrorBoundary>
     </>
   );

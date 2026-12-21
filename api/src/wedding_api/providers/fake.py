@@ -5,8 +5,12 @@ Layout under the fake directory (`FAKE_PROVIDER_DIR`):
     storage/<bucket>/<key>      stored files (each with .~content-type, and .~purpose when put for one)
     sealed-keys/<purpose>       the fake sealed data's local key per purpose (made on first use)
     outbox/<seq>-<id>.json      one file per email "sent"
+    scheduler/schedules.json    the schedules the fake scheduler holds (Hot Periods)
     translator/calls.jsonl      one line per translate() call: language and texts (the privacy guard reads it)
     inbound/<id>.eml            one raw email "received" (with <id>.json: its verdicts), Spec 5.3
+    place-search/refresh-fails  one place ref per line: refresh() raises PlaceNotFound for these (tests)
+    bill-reader/calls.jsonl     one line per Bill Reader read(): each file's type and SHA-256, the pages
+    bill-reader/unavailable     present while the fake Bill Reader is "down" (`make_unavailable()`)
     link-secret                 signs time-limited links (made on first use)
 
 Links point at the dev-only route `/api/dev/files/...`, which checks the
@@ -18,9 +22,11 @@ CloudFront adds to them. Only `create_app` in dev mounts those routes.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 import uuid
@@ -32,23 +38,33 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import (
+    SCHEDULE_EXPRESSION,
+    SCHEDULE_TIMEZONE,
+    GmailGrant,
+    GrantRefused,
+    BILL_FIELDS,
     UPLOAD_FORM_SECONDS,
+    BillReaderUnavailable,
     ObjectInfo,
     VERDICTS,
     ObjectNotFound,
     ReceivedEmail,
+    ProviderError,
     SealRefused,
     SentEmail,
     UploadForm,
     check_bucket,
     check_key,
     check_public_asset,
+    link_seconds,
+    check_schedule,
     check_storage_purpose,
     check_stream,
     check_translation,
 )
 from . import sealed_format
 
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 FILES_ROUTE = "/api/dev/files"
 UPLOADS_ROUTE = "/api/dev/uploads"
 PUBLIC_ROUTE = "/api/dev/public"
@@ -104,7 +120,7 @@ class FakeStorage:
 
     def link(self, bucket, key, expires_in=900):
         self._path(bucket, key)
-        expires = int(self._now()) + int(expires_in)
+        expires = int(self._now()) + link_seconds(bucket, key, expires_in)
         query = urlencode({"expires": expires, "signature": self._sign(bucket, key, expires)})
         return f"{FILES_ROUTE}/{bucket}/{quote(key)}?{query}"
 
@@ -217,12 +233,22 @@ class FakeSealedData:
         return path.read_bytes()
 
 
-class FakeEmailSender:
-    provider = "fake"
+GMAIL_FAKE_ADDRESS = "wedding.dev@gmail.invalid"
 
-    def __init__(self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time):
+
+class FakeEmailSender:
+    """Stands in for the Wedding domain (`provider="fake"`, one address per Stream) and, built with
+    `from_address` and `provider="fake-gmail"`, for a Gmail account (all Streams from its one address).
+    Both write to the same outbox, so the Dev Outbox shows which account sent each message."""
+
+    def __init__(
+        self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time,
+        provider: str = "fake", from_address: str | None = None,
+    ):
+        self.provider = provider
         self.outbox = Path(root) / "outbox"
         self._domain = from_domain
+        self._from_address = from_address
         self._now = now
 
     def send(self, stream, to, subject, text, html=None):
@@ -235,7 +261,7 @@ class FakeEmailSender:
             "provider_message_id": message_id,
             "sent_at": self._now(),
             "stream": stream,
-            "from": f"{stream}@{self._domain}",
+            "from": self._from_address or f"{stream}@{self._domain}",
             "to": [to],
             "subject": subject,
             "text": text,
@@ -278,6 +304,84 @@ class FakeInbound:
         return ReceivedEmail(provider_message_id, raw.read_bytes(), json.loads(meta.read_text())["verdicts"])
 
 
+class FakeGmailSender(FakeEmailSender):
+    """The Gmail account in dev (`provider="fake-gmail"`, one address). Like Google, it refuses (`GrantRefused`)
+    once the fake grant has been revoked (`POST /api/dev/google/revoke`) and works again after a new Connect."""
+
+    def __init__(self, root: Path, now: Callable[[], float] = time.time):
+        super().__init__(root, now=now, provider="fake-gmail", from_address=GMAIL_FAKE_ADDRESS)
+        self._google = FakeGoogleOAuth(root)
+
+    def send(self, stream, to, subject, text, html=None):
+        if self._google.revoked:
+            raise GrantRefused("the fake grant is revoked")
+        return super().send(stream, to, subject, text, html)
+
+
+class FakeRefreshTokenStore:
+    """The refresh token in one file under the fake directory, standing in for the SSM parameter."""
+
+    def __init__(self, root: Path):
+        self._file = Path(root) / "gmail" / "refresh-token"
+
+    def put(self, token: str) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        self._file.write_text(token)
+
+    def get(self) -> str | None:
+        return self._file.read_text() if self._file.is_file() else None
+
+    def delete(self) -> None:
+        self._file.unlink(missing_ok=True)
+
+
+class FakeGoogleOAuth:
+    """A stand-in for Google's OAuth in dev: `/api/dev/google/authorize` (dev_routes.py) is its consent
+    screen, which approves at once (an address containing `deny` is declined, to try that path). It checks
+    what Google checks: the scope is `gmail.send` alone, PKCE is S256, and the code goes with its verifier."""
+
+    def __init__(self, root: Path):
+        self._dir = Path(root) / "google"
+
+    @property
+    def revoked(self) -> bool:
+        return (self._dir / "revoked").exists()
+
+    def revoke(self) -> None:
+        self._dir.mkdir(parents=True, exist_ok=True)
+        (self._dir / "revoked").write_text("1")
+
+    def authorization_url(self, redirect_uri: str, state: str, code_challenge: str, login_hint: str | None) -> str:
+        params = {
+            "redirect_uri": redirect_uri, "response_type": "code", "scope": GMAIL_SCOPE, "state": state,
+            "code_challenge": code_challenge, "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent",
+        }
+        if login_hint:
+            params["login_hint"] = login_hint
+        return "/api/dev/google/authorize?" + urlencode(params)
+
+    def authorize(self, params: dict[str, str]) -> str | None:
+        """The consent screen: a code bound to the challenge, or None when the request is one Google would refuse."""
+        if params.get("scope") != GMAIL_SCOPE or params.get("code_challenge_method") != "S256" or not params.get("code_challenge"):
+            return None
+        code = f"fake-code-{uuid.uuid4().hex}"
+        self._dir.mkdir(parents=True, exist_ok=True)
+        (self._dir / f"code-{code}").write_text(params["code_challenge"])
+        return code
+
+    def exchange(self, code: str, code_verifier: str, redirect_uri: str) -> GmailGrant:
+        path = self._dir / f"code-{code}"
+        if not re.fullmatch(r"fake-code-[0-9a-f]{32}", code) or not path.is_file():
+            raise GrantRefused("unknown code")
+        challenge = path.read_text()
+        path.unlink()
+        digest = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).rstrip(b"=").decode()
+        if digest != challenge:
+            raise GrantRefused("PKCE verifier mismatch")
+        (self._dir / "revoked").unlink(missing_ok=True)  # a new grant works
+        return GmailGrant(refresh_token=f"fake-refresh-{uuid.uuid4().hex}{uuid.uuid4().hex}")
+
+
 # The target script's first letter, so dev screenshots show which strings went through the layer.
 SCRIPT_MARKS = {"kn": "ಕ", "ta": "த", "hi": "ह"}
 
@@ -304,3 +408,212 @@ class FakeTranslator:
         if not self._log.is_file():
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines() if line]
+
+
+# --- Bill Reader (Spec 7.2, #256) ------------------------------------------------------------------
+
+def _seed_answers() -> dict[str, dict]:
+    """The model's answer for each seed bill (`seed_bills.py`), keyed by the file's SHA-256: what a
+    good reading of the invented files looks like. The Bedrock contract tests' stand-in model gives
+    the same answers, so the fake and the adapter are held to one contract."""
+    from ..seed_bills import SEED_BILLS, sha256
+
+    sure = {name: "sure" for name in BILL_FIELDS}
+    folio = {
+        "readable": True,
+        "vendor_name": "Hotel Invented Residency",
+        "invoice_number": "HIR-0042",
+        "invoice_date": "2027-02-14",
+        "gstin": "29AAACI1234F1Z5",
+        "base": 18000, "extras": 1000, "tax": 2280, "total": 21280,
+        "line_items": [
+            {"description": "Room 204, 2 nights", "quantity": 2, "rate": 4500, "amount": 9000,
+             "dates": ["2027-02-13", "2027-02-14"], "room_numbers": ["204"], "vehicle_numbers": []},
+            {"description": "Room 205, 2 nights", "quantity": 2, "rate": 4500, "amount": 9000,
+             "dates": ["2027-02-13", "2027-02-14"], "room_numbers": ["205"], "vehicle_numbers": []},
+            {"description": "Extra mattress", "quantity": 2, "rate": 500, "amount": 1000,
+             "dates": [], "room_numbers": ["205"], "vehicle_numbers": []},
+            {"description": "GST 12%", "quantity": None, "rate": None, "amount": 2280,
+             "dates": [], "room_numbers": [], "vehicle_numbers": []},
+        ],
+        "suggested_category": "accommodation",
+        "confidence": {**sure, "gstin": "unsure"},
+    }
+    cab = {
+        "readable": True,
+        "vendor_name": "Invented Cabs",
+        "invoice_number": None,
+        "invoice_date": "2027-02-13",
+        "gstin": None,
+        "base": 3200, "extras": 300, "tax": 175, "total": 3675,
+        "line_items": [
+            {"description": "Airport to hotel, Innova", "quantity": 1, "rate": 3200, "amount": 3200,
+             "dates": ["2027-02-13"], "room_numbers": [], "vehicle_numbers": ["KA01AB1234"]},
+            {"description": "Toll and parking", "quantity": None, "rate": None, "amount": 300,
+             "dates": [], "room_numbers": [], "vehicle_numbers": []},
+        ],
+        "suggested_category": "transport",
+        "confidence": {**sure, "invoice_number": "unsure", "gstin": "unsure"},
+    }
+    unreadable = {"readable": False, "line_items": [], "confidence": {}}
+    answers = {"hotel-folio.pdf": folio, "cab-bill.png": cab, "unreadable-photo.png": unreadable}
+    return {sha256(SEED_BILLS[name][1]): answer for name, answer in answers.items()}
+
+
+SEED_ANSWERS: dict[str, dict] = _seed_answers()
+# A file the fake doesn't know: a reading with nothing filled in, every field unsure.
+UNKNOWN_BILL_ANSWER = {"readable": True, "line_items": [], "confidence": {}}
+
+
+class FakeBillReader:
+    """Deterministic Bill Reading for dev and tests: the seed bills read to fixed answers (the
+    unreadable photo raises `BillUnreadable`), any other bill to an empty, all-unsure reading.
+    `make_unavailable()` makes every later read raise `BillReaderUnavailable`, as Bedrock does when
+    throttled or down. Each read is logged to `bill-reader/calls.jsonl` (types and hashes only)."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._dir = Path(root) / "bill-reader"
+
+    def make_unavailable(self, unavailable: bool = True) -> None:
+        flag = self._dir / "unavailable"
+        if unavailable:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+        else:
+            flag.unlink(missing_ok=True)
+
+    def read(self, files):
+        from .bill_files import check_bill_files
+        from .bill_reading_prompt import parse_answer
+
+        pages = check_bill_files(files)
+        hashes = [hashlib.sha256(data).hexdigest() for _, data in files]
+        self._dir.mkdir(parents=True, exist_ok=True)
+        with (self._dir / "calls.jsonl").open("a", encoding="utf-8") as log:
+            call = {"files": [{"content_type": t, "sha256": h} for (t, _), h in zip(files, hashes)], "pages": pages}
+            log.write(json.dumps(call) + "\n")
+        if (self._dir / "unavailable").exists():
+            raise BillReaderUnavailable("throttled")
+        answer = next((SEED_ANSWERS[h] for h in hashes if h in SEED_ANSWERS), UNKNOWN_BILL_ANSWER)
+        return parse_answer(answer, input_tokens=1100 * pages, output_tokens=350, pages=pages)
+
+    def calls(self) -> list[dict]:
+        log = self._dir / "calls.jsonl"
+        if not log.is_file():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+
+
+class FakeScheduler:
+    """Records the schedules it would create, in one JSON file under the fake directory.
+
+    `failing = True` makes every call raise `ProviderError`, to try the "not in place" paths."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._file = Path(root) / "scheduler" / "schedules.json"
+        self.failing = False
+
+    def put(self, name, starts_at, ends_at, payload):
+        check_schedule(name, starts_at, ends_at)
+        self._check_working()
+        held = self._read()
+        held[name] = {
+            "expression": SCHEDULE_EXPRESSION,
+            "timezone": SCHEDULE_TIMEZONE,
+            "starts_at": starts_at.isoformat(),
+            "ends_at": ends_at.isoformat(),
+            "payload": payload,
+        }
+        self._write(held)
+
+    def delete(self, name):
+        self._check_working()
+        held = self._read()
+        if held.pop(name, None) is not None:
+            self._write(held)
+
+    def schedules(self) -> dict[str, dict]:
+        return self._read()
+
+    def _check_working(self) -> None:
+        if self.failing:
+            raise ProviderError("the fake scheduler is set to fail")
+
+    def _read(self) -> dict:
+        return json.loads(self._file.read_text()) if self._file.exists() else {}
+
+    def _write(self, held: dict) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        self._file.write_text(json.dumps(held, indent=1, sort_keys=True))
+
+
+class FakePlaceSearch:
+    """Answers from the fixed list in `fake_places.py`, by the start of any word of a place's name, in any
+    case. Nothing leaves the process and nothing is remembered but the places tests made `refresh` fail."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._failing = Path(root) / "place-search" / "refresh-fails"
+
+    def suggest(self, text, session, near_city=None):
+        from . import PLACE_SUGGESTIONS, PlaceSuggestion, check_place_session
+        from .fake_places import PLACES
+
+        check_place_session(session)
+        wanted = " ".join(text.lower().split())
+        if not wanted:
+            return []
+        found = [place for place in PLACES if _word_starts(place.name.lower(), wanted)]
+        if near_city:
+            found.sort(key=lambda place: place.city.casefold() != near_city.strip().casefold())
+        return [PlaceSuggestion(f"fake:{p.slug}", p.name, p.secondary, p.city) for p in found[:PLACE_SUGGESTIONS]]
+
+    def details(self, place_ref, session):
+        from . import PlaceDetails, check_place_session
+
+        check_place_session(session)
+        place = self._place(place_ref)
+        return PlaceDetails(place.name, place.address, place.city, place.lat, place.lng, place_ref)
+
+    def refresh(self, google_place_id):
+        from . import PlaceNotFound, PlacePin
+
+        place = self._place(google_place_id)
+        if google_place_id in self._failing_refs():
+            raise PlaceNotFound("the fake place was made to fail its refresh")
+        return PlacePin(place.lat, place.lng)
+
+    # --- for tests (#311's refresh job): make `refresh` of one place fail, and work again ---
+
+    def fail_refresh(self, google_place_id: str) -> None:
+        self._failing.parent.mkdir(parents=True, exist_ok=True)
+        self._failing.write_text("\n".join(sorted(self._failing_refs() | {google_place_id})) + "\n", encoding="utf-8")
+
+    def restore_refresh(self, google_place_id: str | None = None) -> None:
+        """Make this place's refresh work again, or every place's when none is named."""
+        remaining = set() if google_place_id is None else self._failing_refs() - {google_place_id}
+        if self._failing.is_file():
+            self._failing.write_text("".join(f"{ref}\n" for ref in sorted(remaining)), encoding="utf-8")
+
+    def _failing_refs(self) -> set[str]:
+        return set(self._failing.read_text(encoding="utf-8").split()) if self._failing.is_file() else set()
+
+    @staticmethod
+    def _place(ref):
+        from . import PlaceNotFound
+        from .fake_places import BY_REF
+
+        place = BY_REF.get(ref)
+        if place is None:
+            raise PlaceNotFound("no such fake place")
+        return place
+
+
+def _word_starts(name: str, wanted: str) -> bool:
+    """Whether `wanted` starts at the beginning of some word of `name` (a word starts after a non-letter or digit)."""
+    return any(name.startswith(wanted, i) for i in range(len(name)) if i == 0 or not name[i - 1].isalnum())
