@@ -90,7 +90,7 @@ The health endpoint is public by design and returns no personal data. Staff sign
 
 ## Tests
 
-Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABASE_URL`, an admin URL; each test gets a new database) and moto for SSM, never a mock database.
+Run with `scripts/dev/test-all.sh`. They use a real PostgreSQL 16 (`TEST_DATABASE_URL`, an admin URL; each test that asks for `empty_db` gets a new, empty database; `dev_db` is a copy of one database migrated and seeded once per run, so tests that only need the seed wedding start in milliseconds; the API tests run in parallel with `pytest -n auto`, so parametrize ids must not hold run-time values: give them fixed `ids`) and moto for SSM, never a mock database.
 
 - `api/tests/test_health.py`: the health fields through an ASGI client against a migrated database; unreachable database; empty database.
 - `api/tests/test_settings.py`: `APP_ENV` values; staging and production read their SSM path; dev never reads SSM; URLs never shown.

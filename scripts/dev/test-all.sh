@@ -8,7 +8,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 export TEST_DATABASE_URL="$("$REPO/scripts/dev/pg.sh" url)"
 
 echo "== API (api/tests)"
-"$UV" run --frozen pytest "$REPO/api/tests" "$@"
+"$UV" run --frozen pytest -n auto "$REPO/api/tests" "$@"
 
 echo "== Backup job (ops/db-backup)"
 (cd "$REPO/ops/db-backup" && TEST_PG_URL="$TEST_DATABASE_URL" "$UV" run --frozen pytest -q -p no:cacheprovider .)

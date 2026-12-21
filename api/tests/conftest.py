@@ -12,6 +12,7 @@ migrations and seed as `wedding_migrator`, as in every Environment.
 
 import json
 import os
+import tempfile
 import re
 import pathlib
 import uuid
@@ -211,3 +212,36 @@ def translator(request, tmp_path, app_env):
     from translator_harness import build
 
     return build(request.param, tmp_path)
+
+
+def _ops():
+    from wedding_api import ops
+
+    return ops
+
+
+@pytest.fixture(scope="session")
+def seeded_template():
+    """One database, migrated and seeded once per test run (once per xdist worker). Every
+    `dev_db` is a copy of it, which takes milliseconds, instead of running every migration
+    and the seed again for each test. Nothing may connect to it or change it."""
+    name = f"tmpl_{uuid.uuid4().hex[:10]}"
+    base = ADMIN_URL.rsplit("/", 1)[0]
+    _admin(f'CREATE DATABASE "{name}"')
+    url = f"{base}/{name}"
+    apply_roles(url)
+    saved = dict(os.environ)
+    try:
+        for key in list(os.environ):
+            if key in ("DATABASE_URL", "MIGRATOR_DATABASE_URL", "FAKE_PROVIDER_DIR"):
+                del os.environ[key]
+        os.environ.update(APP_ENV="dev", DATABASE_URL=roles_env(url)["database_url"], MIGRATOR_DATABASE_URL=roles_env(url)["migrator_database_url"])
+        with tempfile.TemporaryDirectory() as fakes:
+            os.environ["FAKE_PROVIDER_DIR"] = fakes
+            assert _ops().main(["migrate"]) == 0
+            assert _ops().main(["seed"]) == 0
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    yield name
+    _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
