@@ -1,7 +1,7 @@
 """Ceremony names registered for translation (Spec 4.2, #170).
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0021
+Revises: 0020
 
 From this Release, adding or renaming a Ceremony registers its name with the translation layer
 (`translation_sources`, origin `ceremony`, key `ceremony.<id>.name`) and translates it on save. This
@@ -12,8 +12,8 @@ these rows, and a removed Ceremony is left out. The note matches `translations.O
 
 from alembic import op
 
-revision = "0017"
-down_revision = "0016"
+revision = "0021"
+down_revision = "0020"
 branch_labels = None
 depends_on = None
 

@@ -72,9 +72,9 @@ Owner text is read **only** through `text(conn, key, language)` / `render()`, fr
 3. After the transaction commits, call `translate_owner_text(engine, request.app.state.providers.translation, key)` inside a `try` so nothing can fail the save (see `ceremonies_router`).
 4. When the owner is removed, call `remove(...)`.
 5. Guest-facing reads use `text(conn, key, language_for_household(...))`.
-6. If rows of that owner may already exist, add an expand migration that inserts their `translation_sources` rows (as `0017_ceremony_name_sources` does), so the next sync translates them.
+6. If rows of that owner may already exist, add an expand migration that inserts their `translation_sources` rows (as `0021_ceremony_name_sources` does), so the next sync translates them.
 
-**Ceremony names** are wired this way: `ceremonies.add` and a rename in `ceremonies.edit` call `register_name`; the routes translate after the commit; `ceremonies.name_in(conn, id, language)` reads one; the seed registers the seed Ceremonies (and `session-start.sh`'s sync translates them); migration `0017` registered Ceremonies made before this. Venues and cities are names of places and never translated.
+**Ceremony names** are wired this way: `ceremonies.add` and a rename in `ceremonies.edit` call `register_name`; the routes translate after the commit; `ceremonies.name_in(conn, id, language)` reads one; the seed registers the seed Ceremonies (and `session-start.sh`'s sync translates them); migration `0021` registered Ceremonies made before this. Venues and cities are names of places and never translated.
 
 ### The catalogue sync
 
