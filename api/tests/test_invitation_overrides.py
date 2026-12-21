@@ -122,6 +122,27 @@ def test_an_override_that_breaks_the_rules_is_refused_and_changes_nothing(who):
     assert boss.get("/api/overrides", params={"kind": "exclusion"}).json()["overrides"] == []
 
 
+def invited_rows(person, ceremony):
+    response = person.get(f"/api/ceremonies/{ceremony}/invited", params={"limit": 200})
+    assert response.status_code == 200, response.text
+    return {h["id"]: h for h in response.json()["households"]}
+
+
+def test_the_invited_screen_shows_the_override_marker_on_that_row_only_and_read_only_for_admins(who):
+    boss, admin = who("super-admin"), who("admin-1")
+    override(boss, "household_invitation", f"{KNOWN.id}:{HALDI}", {"invited": True})
+
+    rows = invited_rows(admin, HALDI)
+    assert rows[str(KNOWN.id)]["override"] == view(admin, KNOWN.id)[HALDI]["override"]
+    assert rows[str(KNOWN.id)]["override"]["since"]
+    assert "the families agreed" not in admin.get(f"/api/ceremonies/{HALDI}/invited").text
+    assert all(h["override"] is None for hid, h in rows.items() if hid != str(KNOWN.id))
+    assert invited_rows(admin, RECEPTION)[str(BIG.id)]["override"] is None  # the same Household, another Ceremony
+    ended = admin.post(f"/api/households/{KNOWN.id}/invitations/{HALDI}/end", json={})
+    assert (ended.status_code, ended.json()) == (409, OVERRIDDEN)
+    assert invited_rows(boss, HALDI)[str(KNOWN.id)]["override"]["since"]  # the Super Admin sees the same marker
+
+
 def test_bulk_skips_and_lists_overridden_households_for_an_admin(who):
     boss, admin = who("super-admin"), who("admin-1")
     override(boss, "household_invitation", f"{BIG.id}:{HALDI}", {"invited": False})

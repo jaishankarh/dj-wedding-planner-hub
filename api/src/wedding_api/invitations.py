@@ -552,6 +552,7 @@ class Invitations:
                 ),
                 params,
             ).all()
+            marks = override_lock.status(conn, HOUSEHOLD_INVITATION, [f"{r.id}:{ceremony_id}" for r in rows])
             default = self._default(conn, ceremony_id)
         return {
             "ceremony": {"id": found["id"], "name": found["name"], "date": found["date"]},
@@ -565,6 +566,7 @@ class Invitations:
                 {
                     "id": str(r.id), "name": r.name, "default_side": r.default_side, "guests_invited": r.guests_invited,
                     "guests_total": r.guests_total, "excluded": r.excluded, "individual": r.individual,
+                    "override": marks.get(f"{r.id}:{ceremony_id}"),
                 }
                 for r in rows
             ],

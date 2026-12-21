@@ -90,7 +90,7 @@ An Individual Invitation made **before** its Household was invited stays; while 
 | `POST /households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end` | `manage_invitations`, Household-scoped | `409 not_invited` |
 | `POST /households/{household_id}/guests/{guest_id}/invitation-review` | `manage_invitations`, Household-scoped | `ceremony_id`; `409 not_flagged` |
 
-| `GET /ceremonies/{ceremony_id}/invited?limit=&offset=` | `manage_invitations` (reach joined) | counts and the invited Households in reach, paged (`limit` 1–200) |
+| `GET /ceremonies/{ceremony_id}/invited?limit=&offset=` | `manage_invitations` (reach joined) | counts and the invited Households in reach, paged (`limit` 1–200); each Household row carries `override` (`{"since"}` or `null`, the Household Invitation's `household_invitation` override from `override_lock.status`, no reason) |
 | `POST /ceremonies/{ceremony_id}/invited/preview` | `manage_invitations` (reach joined) | as `preview` above; `422` per field (`invalid_action`, `invalid_side`, `invalid_proposer_id`, `invalid_home_city`, `invalid_not_invited_anywhere`, `invalid_household_ids`) |
 | `POST /ceremonies/{ceremony_id}/invited/apply` | `manage_invitations` (reach joined) | `preview_token`; `200 {"action", "applied"}`; `409 preview_stale`; `404` unknown token |
 | `GET /households?not_invited=true\|false` | `manage_households` | Spec 2.1's list, filtered to Households invited to no Ceremony (or to some) |
