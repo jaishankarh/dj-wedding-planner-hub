@@ -123,6 +123,7 @@ def test_the_path_is_logged_without_its_query_or_fragment(client):
         FAKE_LINK,  # shaped like a Magic Link or Session token
         FAKE_JWT,
     ],
+    ids=["email", "phone", "link-token", "jwt"],  # fixed names: the tokens differ per run, and parallel workers must list the same tests
 )
 def test_an_email_phone_or_token_in_a_message_never_reaches_the_log_line(client, secret):
     with logs.capture() as lines:

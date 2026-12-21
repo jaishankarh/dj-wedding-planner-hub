@@ -7,6 +7,7 @@
 (a real code from the fake outbox, no backdoor).
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,7 +17,7 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import seed_email
 
-from conftest import roles_env
+from conftest import ADMIN_URL, _admin, roles_env
 
 
 class Clock:
@@ -36,11 +37,14 @@ def clock():
 
 
 @pytest.fixture
-def dev_db(empty_db, app_env, tmp_path):
-    app_env(app_env="dev", **roles_env(empty_db), fake_provider_dir=str(tmp_path / "fakes"))
-    assert ops.main(["migrate"]) == 0
-    assert ops.main(["seed"]) == 0
-    return empty_db
+def dev_db(seeded_template, app_env, tmp_path):
+    """A private copy of the migrated, seeded database: change it freely."""
+    name = f"t_{uuid.uuid4().hex[:10]}"
+    _admin(f'CREATE DATABASE "{name}" TEMPLATE "{seeded_template}"')
+    url = f"{ADMIN_URL.rsplit('/', 1)[0]}/{name}"
+    app_env(app_env="dev", **roles_env(url), fake_provider_dir=str(tmp_path / "fakes"))
+    yield url
+    _admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 @pytest.fixture
