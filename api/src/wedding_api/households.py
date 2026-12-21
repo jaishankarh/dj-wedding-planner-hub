@@ -629,10 +629,11 @@ class Households:
                 )
         return self.get(household_id)
 
-    def add_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
+    def add_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, correction: bool = False) -> dict:
         """Link a phone, email or postal address. A phone or email another Household already has is
         the same Contact (its apps gain any ticked here); `Conflict("already_linked")` if this
-        Household has it. Returns the Household with `contact` (the linked one, with `shared_with`)."""
+        Household has it. Returns the Household with `contact` (the linked one, with `shared_with`).
+        `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         kind = body.get("kind")
@@ -649,12 +650,17 @@ class Households:
             self._check_owner(conn, household_id, owner)
             contact_id = self._link(conn, household_id, actor_id, kind, value, apps, owner, now)
             self._record_contact_added(conn, household_id, actor_id, how, kind, value, apps, owner, now, contact_id)
+            if correction:
+                self._correction(conn, household_id, contact_id, kind, "added", actor_id, None, {**value, **({"apps": apps} if kind == "phone" else {})}, now)
         household = self.get(household_id)
         household["contact"] = next(c for c in household["contacts"] if c["id"] == str(contact_id))
         return household
 
-    def update_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
-        """Correct the value (relinks in this Household only), change a phone's apps, or the owner."""
+    def update_contact(
+        self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict, correction: bool = False
+    ) -> dict:
+        """Correct the value (relinks in this Household only), change a phone's apps, or the owner.
+        `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         now = self._clock()
@@ -695,6 +701,8 @@ class Households:
                     **changes,
                 }
                 self._record(conn, household_id, actor_id, how, "contact_corrected", changes, now, contact_id=new_id)
+                if correction:
+                    self._correction(conn, household_id, new_id, kind, "fixed", actor_id, *self._sides(changes), now)
             else:
                 if apps is not None and apps != list(row.apps):
                     conn.execute(sa.text("UPDATE contacts SET apps = :apps WHERE id = :id"), {"apps": apps, "id": contact_id})
@@ -706,10 +714,15 @@ class Households:
                     )
                 if changes:
                     self._record(conn, household_id, actor_id, how, "contact_changed", changes, now, contact_id=contact_id)
+                    if correction:
+                        self._correction(conn, household_id, contact_id, kind, "changed", actor_id, *self._sides(changes), now)
         return self.get(household_id)
 
-    def remove_contact(self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict) -> dict:
-        """Unlink a Contact from this Household only; other Households keep it."""
+    def remove_contact(
+        self, actor_id: uuid.UUID, household_id: uuid.UUID, contact_id: uuid.UUID, body: dict, correction: bool = False
+    ) -> dict:
+        """Unlink a Contact from this Household only; other Households keep it.
+        `correction=True` (an Inviter through their Circle, #130) also stores it in `contact_corrections`."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -732,7 +745,30 @@ class Households:
                 conn, household_id, actor_id, how, "contact_removed", {k: [v, None] for k, v in old.items()}, now,
                 contact_id=contact_id,
             )
+            if correction:
+                self._correction(conn, household_id, contact_id, row.kind, "removed", actor_id, old, None, now)
         return self.get(household_id)
+
+    @staticmethod
+    def _sides(changes: dict) -> tuple[dict, dict]:
+        """({field: old}, {field: new}) of a change set, leaving out the relinked Contact's id."""
+        fields = {k: v for k, v in changes.items() if k != "contact_id"}
+        return {k: v[0] for k, v in fields.items()}, {k: v[1] for k, v in fields.items()}
+
+    @staticmethod
+    def _correction(conn, household_id, contact_id, kind, action, actor_id, old: dict | None, new: dict | None, at: datetime) -> None:
+        """One row of the Contact correction record (#130): who, which Contact, the old and new value.
+        It holds the personal value itself, so it is read through the access check and never logged."""
+        conn.execute(
+            sa.text(
+                "INSERT INTO contact_corrections (id, household_id, contact_id, kind, action, actor_id, old_value, new_value, at)"
+                " VALUES (:id, :household, :contact, :kind, :action, :actor, :old, :new, :at)"
+            ).bindparams(sa.bindparam("old", type_=JSONB), sa.bindparam("new", type_=JSONB)),
+            {
+                "id": uuid.uuid4(), "household": household_id, "contact": contact_id, "kind": kind, "action": action,
+                "actor": actor_id, "old": _plain(old) if old is not None else None, "new": _plain(new) if new is not None else None, "at": at,
+            },
+        )
 
     # --- the Household Size Cap (#141) ----------------------------------------------------------
 

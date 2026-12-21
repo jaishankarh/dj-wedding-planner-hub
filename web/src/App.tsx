@@ -8,6 +8,7 @@ import { Home } from "./Home";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
 import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
+import { CircleHousehold, MyCircle } from "./Circle";
 import { IdProofs } from "./IdProofs";
 import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
@@ -67,6 +68,12 @@ function AcceptanceScreen({ path }: { path: string }) {
   return <AcceptanceDetail key={path} id={path.slice("/acceptance-queue/".length)} />;
 }
 
+/** `/circle` (My Circle) and `/circle/<id>` (a Circle Household, Fix Contacts). */
+function CircleScreen({ path }: { path: string }) {
+  if (path === "/circle") return <MyCircle />;
+  return <CircleHousehold key={path} id={path.slice("/circle/".length)} />;
+}
+
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
   const path = usePath();
@@ -76,6 +83,7 @@ export function App() {
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
     : name === "proposals" ? () => <ProposalsScreen path={path} />
+    : name === "circle" ? () => <CircleScreen path={path} />
     : name === "acceptance-queue" ? () => <AcceptanceScreen path={path} />
     : SCREENS[name] ?? (() => <Home />);
   return (

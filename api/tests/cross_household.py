@@ -120,6 +120,16 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             lambda t: Probe(_hg(t), {"staff_note": "probe"}), ids_refusal=OUTSIDE_REACH,
         ),
         Entry("POST", "/api/households/{household_id}/guests/{guest_id}/remove", lambda t: Probe(_hg(t), {}), ids_refusal=OUTSIDE_REACH),
+        # My Circle and Contact correction (Spec 2.2, #130): Fix Contacts; the list joins the same reach.
+        Entry("GET", "/api/circle", lambda t: Probe(), ok_status=200),
+        Entry("GET", "/api/circle/{household_id}", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "POST", "/api/circle/{household_id}/contacts",
+            lambda t: Probe(_h(t), {"kind": "email", "value": "circle-probe@seed.invalid"}), ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry("PATCH", "/api/circle/{household_id}/contacts/{contact_id}", lambda t: Probe(_hc(t), {"apps": ["signal"]}), ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/circle/{household_id}/contacts/{contact_id}/remove", lambda t: Probe(_hc(t), {}), ids_refusal=OUTSIDE_REACH),
+        Entry("GET", "/api/households/{household_id}/contact-corrections", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
     ]
 }
 

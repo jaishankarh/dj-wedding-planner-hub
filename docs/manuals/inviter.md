@@ -116,7 +116,7 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 ## Households
 
-The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below); seeing the Households in your Circle comes in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
+The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below), and the Households accepted under you are in **My Circle** (below), where you can fix their Contacts.
 
 ## Proposing a Household
 
@@ -152,6 +152,32 @@ The Households list is for Admins and the Super Admin. You put families forward 
 **Steps:** nothing to do; check "Used X of Y" before you propose. When it says no places are left, the **Propose Household** button is refused with *"This would take you over your Invitation Quota"*.
 
 **If it goes wrong:** over your Quota, withdraw a proposal you no longer need (it frees its place at once) or ask the Super Admin to raise your Quota. If the Super Admin lowers your Quota below what you've already used, your Households stay and only new proposals are blocked.
+## My Circle
+
+**What it's for:** to see the Households you can help, and why each is in your Circle. For now that is every Household an Admin accepted under you (**Accepted under you**); later updates add your own Household and Households an Admin adds for you.
+
+**Who can do it:** you, with **Fix Contacts** (an Inviter has it by default). Open it from **My Circle** on Home.
+
+**Steps**
+1. Tap **My Circle** on Home. Each Household shows its Side, how many Guests, and the reason it is there.
+2. Tap one to open it. You see its name, Preferred Channel and Language, the Guests' names and Sides, and its Contacts. You never see bookings, costs, ID Proofs, ages, diet or staff notes.
+3. A Household accepted a moment ago appears the next time you open My Circle.
+
+**If it goes wrong:** *"That Household isn't in your Circle"*: it isn't accepted under you (a proposal still waiting is not in your Circle yet), or the link is wrong. *"You don't have permission to do this"*: your access changed; tap **See what you can do** on Home.
+
+## Correcting a Contact
+
+**What it's for:** to fix a phone number, email or postal address of a Household in your Circle that was mistyped or has changed, so Invitations reach the family.
+
+**Who can do it:** you, with **Fix Contacts**, for Households in your Circle only.
+
+**Steps**
+1. Open the Household from **My Circle**. Its **Contacts** are listed.
+2. Tap **Correct** on a Contact, change it and tap **Save**. It changes for this Household only; another Household that had the old number keeps it. You can also change a phone's messaging apps and whose it is.
+3. To add one, use **Add a Contact**. To stop using one, tap **Remove**, then **Yes, remove it from this Household**.
+4. Every correction is recorded: who, when, the old value and the new one. Admins and the Super Admin can read that record on the Household. It is never written to the system logs.
+
+**If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
 
 ## "Something went wrong"
 

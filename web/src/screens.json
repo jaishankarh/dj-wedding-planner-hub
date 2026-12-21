@@ -19,5 +19,6 @@
   "/dev/guest-text": "guest-text",
   "/proposals": "proposals",
   "/acceptance-queue": "acceptance-queue",
-  "/quota-usage": "quota-usage"
+  "/quota-usage": "quota-usage",
+  "/circle": "circle"
 }

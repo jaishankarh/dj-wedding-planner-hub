@@ -174,3 +174,45 @@ No migration: the Quota is Spec 1.2's setting (`planning_settings.effective_quot
 ### Tests
 
 `api/tests/test_quotas.py`: usage counts; Withdrawn and Rejected free a place; Acceptance keeps the total; over-Quota proposal refused for an Inviter, Admin and Super Admin; a refusal leaves nothing behind; lowering keeps Households; Acceptance refused after a Quota is lowered; an Admin's direct create counts and is refused; two simultaneous proposals can't both take the last place; refusal log has no names or notes; the usage view per Admin, after a Reporting Admin change, for the Super Admin (totals, worst case); seeded state valid; Inviter and Coordinator `403`, signed out `401`. Web: `Quotas.test.tsx`.
+## The Inviter's Circle and Contact correction (#130)
+
+### Data (migration `0019`, phase `expand`, no downgrade)
+
+`contact_corrections`: `seq` (identity, for newest-first), `household_id`, `contact_id` (the Contact after the change; the removed one for a removal), `kind` (`phone`, `email`, `postal`), `action` (`fixed`: value changed and relinked, `added`, `removed`, `changed`: apps or owner only), `actor_id`, `old_value` and `new_value` (jsonb: `{"value": …}`, the postal fields, or `{"apps": …}` / `{"owner_guest_id": …}`; null for the missing side), `at`. It holds personal values, so it is read only through the access check and never logged. Rows are never changed or deleted.
+
+### Circle view (`circle.py`)
+
+`Circle` lists and opens Households within a `Reach` and corrects their Contacts. Every query joins `Reach.clause()`; nothing is filtered afterwards, so **the list equals what can be opened** (a removed Household is in neither). The Circle Household view is an explicit allow-list: `id`, `name`, `default_side`, `preferred_language`, `preferred_channel`, `reasons`, `guests` (`id`, `name`, `side`), `contacts`. No bookings, costs, ID Proofs, ages, diet, access needs or staff notes. Later specs (Dispatch status, RSVP status, Ceremony Updates) add their columns to `_LIST` and `view()` there, behind the same reach.
+
+**Reasons** (`access.py`): `Reach.reasons(alias)` gives a `text[]` per Household: `accepted_under_you` from `circle_reasons_sql` (next to `circle_sql`; #131 adds `own_household` and `added_by_admin` to both), or `every_household` for a holder of Reach every Household. The web maps codes to words (`REASON_LABELS`).
+
+### Contact correction
+
+`Households.add_contact`, `update_contact` and `remove_contact` take `correction=True`, which also writes the `contact_corrections` row in the same transaction. Rules, normalisation, shared Contacts, `409 already_linked` and `422` per field are Spec 2.1's, unchanged; nothing refused is recorded. `Circle` calls them only for a Household it can open (`404` otherwise). A Spec 2.1 route (an Admin's own edit) does not record a correction: it is in the Household history.
+
+### Endpoints (`circle_routes.py`)
+
+| Route | Needs | |
+| :-- | :-- | :-- |
+| `GET /api/circle` | Fix Contacts | My Circle; `limit`, `offset` |
+| `GET /api/circle/{household_id}` | Fix Contacts, Household in reach | the Circle Household view |
+| `POST /api/circle/{household_id}/contacts` | same | add; `201` with the view and `contact` |
+| `PATCH …/contacts/{contact_id}` | same | fix; `POST …/contacts/{contact_id}/remove` removes it from this Household only |
+| `GET /api/households/{household_id}/contact-corrections` | Manage Households, Household in reach | the record, newest first (Admins and the Super Admin by default) |
+
+All use `require_household`: outside reach, a Proposed Household and a missing id answer the same `404`. Logs: `contact corrected` with `household`, `id`, `outcome`, `by` only.
+
+### Web
+
+`Circle.tsx` (My Circle `/circle`, Circle Household `/circle/<id>`, reusing `HouseholdContacts` with a `base` path so the same Contact forms call the Circle routes) and `ContactCorrections.tsx` (a section of the Admin Household screen). Home shows My Circle by Permission.
+
+### Tests
+
+- `api/tests/test_circle.py`: list and reasons, list equals openable, a Household accepted under the Inviter appears on the next request, the view's allow-list, Reach every Household, outside-Circle `404` on every route, Proposed in nobody's Circle, Coordinator `403`, signed out `401`, a second proposer of a Household accepted under someone else sees only Accepted.
+- `api/tests/test_contact_corrections.py`: fix, add, remove and apps-only are recorded with old and new; Spec 2.1's rules; shared Contact fixed for this Household only; another Household's Contact `404`; the record's access; a corrected phone number and the Known Seed Guest never appear in a log line.
+- `STAFF_CATALOGUE` has an entry for every route above; `api/tests/test_migrations.py` covers `0019`; `web/src/Circle.test.tsx`, `web/src/ContactCorrections.test.tsx`.
+
+### Known issues
+
+- The record shows an Inviter's corrections only; an Admin's own Contact edit is in the Household history.
+- Two proposers on one Household (merge, #129) is simulated in tests by inserting the second `proposals` row.

@@ -76,6 +76,10 @@ _Avoid_: Manager, supervisor
 The Households an Inviter can see and send to: their own Household, every Household accepted under them, and any others an Admin or the Super Admin adds. For each one, the Inviter can fix Contacts and see Invitation Dispatch and RSVP status (who attends which Ceremony), and any Declined Assistance Requests of Households they are the Proposer of. They never see bookings, costs or ID Proofs, and see other travel, stay and transfer needs only if they hold Enter RSVPs.
 _Avoid_: My guests, my list
 
+**Contact correction**:
+An Inviter's fix, addition or removal of a Contact of a Household in their Circle, with Fix Contacts. Stored with who, when, the Household, the Contact and the old and new value; Admins and the Super Admin read it on the Household; never written to logs.
+_Avoid_: Edit history, change log
+
 **Coordinator**:
 A field helper handling pickups, arrivals and check-ins at their Posts, or escorting a Travel Group. Sees the Guests due through their Posts with their Access Needs and bookings, Health Notes only with View Health Notes, and never costs or ID Proofs.
 

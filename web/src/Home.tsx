@@ -99,6 +99,11 @@ export function Home() {
             My proposals
           </a>
         )}
+        {access?.permissions.includes("fix_contacts") && (
+          <a href="/circle" onClick={(e) => { e.preventDefault(); navigate("/circle"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            My Circle
+          </a>
+        )}
         {access?.permissions.some((p) => ["accept_households", "accept_for_anyone"].includes(p)) && (
           <a href="/acceptance-queue" onClick={(e) => { e.preventDefault(); navigate("/acceptance-queue"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Acceptance Queue

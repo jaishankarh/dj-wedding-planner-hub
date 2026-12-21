@@ -57,6 +57,11 @@ export const routes: Record<string, Route> = {
   },
   "quota-usage": { path: "/quota-usage", signedIn: true, as: "admin-1" },
   "quota-usage-super-admin": { path: "/quota-usage", signedIn: true },
+  // Spec 2.2 (#130): My Circle and a Circle Household (the Known Seed Guest's is accepted under inviter-1); the Contact correction record on the Admin's Household screen.
+  "my-circle": { path: "/circle", signedIn: true, as: "inviter-1" },
+  "circle-household": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
+  "household-contact-corrections": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-queue": { path: "/acceptance-queue", signedIn: true, as: "admin-1" },
   "acceptance-detail": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "acceptance-reject": { path: `/acceptance-queue/${PROPOSED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Reject"] },

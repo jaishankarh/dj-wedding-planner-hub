@@ -375,3 +375,19 @@ def test_the_proposals_revision_backfills_a_direct_proposal_and_history_and_is_f
     with pytest.raises(sa.exc.IntegrityError):  # one proposal per proposer per Household
         query(empty_db, f"INSERT INTO proposals (id, household_id, proposer_id) SELECT gen_random_uuid(), id, '{admin}' FROM households")
     engine.dispose()
+
+
+def test_0019_adds_the_contact_correction_record_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM contact_corrections") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0019")
+    assert revision.down_revision == "0018" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # a correction needs a real Household
+        query(
+            empty_db,
+            "INSERT INTO contact_corrections (id, household_id, contact_id, kind, action, actor_id)"
+            " VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'phone', 'fixed', gen_random_uuid())",
+        )

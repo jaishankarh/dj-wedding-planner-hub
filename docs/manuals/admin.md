@@ -299,6 +299,18 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
 
+### Seeing Contact corrections
+
+**What it's for:** an Inviter may fix, add or remove a Contact of a Household in their Circle. You can see what they changed, so a wrong number never goes unnoticed.
+
+**Who can do it:** anyone with **Manage Households**, for a Household in your reach.
+
+**Steps**
+1. Open the Household. Under **Contacts**, **Contact corrections** lists each change, newest first: *Fixed phone*, *Added email*, *Removed postal address* or *Changed phone* (apps or owner only), with **From**, **To**, who did it and when.
+2. If a correction is wrong, **Correct** the Contact yourself above (that is a normal Admin change and is in the Household history).
+
+**If it goes wrong:** *"No Inviter has corrected a Contact of this Household"* just means nothing has been changed through a Circle. A Household you can't open is outside your reach. The record is only ever shown here, never in logs.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

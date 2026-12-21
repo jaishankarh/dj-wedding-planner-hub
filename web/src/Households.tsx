@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
+import { ContactCorrections } from "./ContactCorrections";
 import { HouseholdContacts } from "./HouseholdContacts";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
@@ -598,6 +599,8 @@ export function HouseholdDetail({ id }: { id: string }) {
           </section>
 
           <HouseholdContacts household={household} onChanged={setHousehold} />
+
+          <ContactCorrections key={JSON.stringify(household.contacts)} householdId={household.id} />
 
           <section aria-label="History and removal" className="flex flex-col gap-3">
             <Link to={`/households/${household.id}/history`} className={`${secondary} text-center`}>Household history</Link>

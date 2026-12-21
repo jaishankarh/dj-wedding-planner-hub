@@ -64,11 +64,32 @@ class Reach:
             return accepted, {}
         return f"({accepted} AND {circle_sql(alias)})", {"reach_user": self.circle_of}
 
+    def reasons(self, alias: str = "h") -> tuple[str, dict]:
+        """(SQL `text[]` of why each Household is in reach, its parameters): `every_household` for a
+        holder of Reach every Household, else the Circle reasons."""
+        if self.every:
+            return f"ARRAY['{EVERY_REASON}']", {}
+        if self.nothing:
+            return "ARRAY[]::text[]", {}
+        return circle_reasons_sql(alias), {"reach_user": self.circle_of}
+
 
 def circle_sql(alias: str = "h") -> str:
     """The Circle of the User `:reach_user`, as a condition on the Household `alias` (accepted under
     them). The one definition: #131 adds live Circle entries here."""
     return f"{alias}.proposer_id = :reach_user"
+
+
+# Why a Household is in a Circle: the codes My Circle shows (#130). #131 adds "own_household" and
+# "added_by_admin" here and in `circle_reasons_sql`, next to the condition they extend.
+CIRCLE_REASONS = ("accepted_under_you",)
+EVERY_REASON = "every_household"  # a holder of Reach every Household: not a Circle entry, the whole list
+
+
+def circle_reasons_sql(alias: str = "h") -> str:
+    """A `text[]` of the reasons the Household `alias` is in the Circle of `:reach_user` (one per
+    Circle entry kind in `circle_sql`; empty when it is not in it)."""
+    return f"array_remove(ARRAY[CASE WHEN {alias}.proposer_id = :reach_user THEN 'accepted_under_you' END], NULL)"
 
 
 def _proposers_sql(users: str = "pu") -> str:
