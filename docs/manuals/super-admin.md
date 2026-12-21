@@ -594,6 +594,18 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 1. Find the person (marked **Set by the Super Admin**) and tap **Lift**, then **Confirm lift**.
 2. The value stays exactly as it is; Admins can give or take it away again from their next tap.
 
+### Overriding Invitations and Exclusions
+
+**What it's for:** where the families disagree about who is asked to a Ceremony, your decision is final (ADR-022).
+
+**Steps**
+
+1. Open the Household. In **Invitations**, under a Ceremony, tap **Override**.
+2. Add a reason if you like (only you see it), then **Set as Invited** or **Set as Not invited**. The change goes through the usual rules and is in the Household history; the row shows **Set by the Super Admin**, and Admins can no longer invite, end or bulk-change it (bulk skips it and lists it as overridden).
+3. Tap **Lift override** to make it editable again (the value stays as it is).
+
+An **Exclusion** (a Guest left out) or an **Individual Invitation** (a Guest invited alone) can be overridden too: today through the Overrides API (`POST /api/overrides` with kind `exclusion` or `individual_invitation` and target `<guest id>:<ceremony id>`), and lifted from the **Overrides** screen. While an Exclusion is overridden, nobody else can end the Household Invitation it belongs to. An override that breaks a rule (for example leaving out someone from a Ceremony the Household isn't invited to) is refused and changes nothing. Your everyday invites and ends follow the same rules as everyone's.
+
 ### The Overrides screen and history
 
 **What it's for:** your final words in one place. **Overrides** on the home screen lists every value overridden right now (what, which item, its value, since when, your reason) and the full history of overrides, changes and lifts, newest first.

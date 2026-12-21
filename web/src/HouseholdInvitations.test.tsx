@@ -26,6 +26,7 @@ function serve(...responses: unknown[]) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const queue = [...responses];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/my-access")) return new Response(JSON.stringify({ role: "admin", permissions: [] }), { status: 200 });
     calls.push({ url, init });
     return new Response(JSON.stringify(queue.length > 1 ? queue.shift() : queue[0]), { status: 200 });
   }));
@@ -128,4 +129,39 @@ describe("A Household's Invitations", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByText(/Only an Admin can change who is invited/)).toBeInTheDocument();
   });
+
+  it("shows an overridden Household Invitation as Set by the Super Admin, read-only for an Admin", async () => {
+    const overridden = view(true);
+    (overridden.ceremonies[0] as Record<string, unknown>).override = { since: "2027-01-05T09:00:00Z" };
+    serveWithRole("admin", overridden);
+    render(<HouseholdInvitations householdId="h1" />);
+
+    expect(await screen.findByTestId("override-marker")).toHaveTextContent("Set by the Super Admin");
+    expect(screen.getByText("Only the Super Admin can change this.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "End the Invitation to Haldi" })).not.toBeInTheDocument();
+  });
+
+  it("lets the Super Admin override a Household Invitation with a reason", async () => {
+    const calls = serveWithRole("super_admin", view(false));
+    render(<HouseholdInvitations householdId="h1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Override the Invitation to Haldi" }));
+    fireEvent.change(screen.getByLabelText("Reason (only you see it)"), { target: { value: "the families agreed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set as Invited" }));
+
+    await waitFor(() => expect(calls.some((c) => c.url.includes("/overrides"))).toBe(true));
+    const post = calls.find((c) => c.url.includes("/overrides"));
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ kind: "household_invitation", target: "h1:c1", value: { invited: true }, reason: "the families agreed" });
+  });
 });
+
+function serveWithRole(role: string, body: unknown) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    if (url.includes("/my-access")) return new Response(JSON.stringify({ role, permissions: [] }), { status: 200 });
+    if (url.includes("/overrides")) return new Response(JSON.stringify({}), { status: 201 });
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  return calls;
+}

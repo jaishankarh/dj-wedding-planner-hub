@@ -88,6 +88,8 @@ export const routes: Record<string, Route> = {
   "household-exclusions": { path: "/households/6f20ba7d-91c7-55ea-a77a-d6e0d5b61d8c", signedIn: true, as: "admin-1" },
   // #172: a seed Household whose first Guest is invited to the Muhurtham alone (seed_invitations.INDIVIDUAL_HOUSEHOLD).
   "household-individual-invitation": { path: "/households/de628070-bbd6-582f-b48e-1b0761e05905", signedIn: true, as: "admin-1" },
+  // #176: the Super Admin's Override form on a Household Invitation.
+  "household-invitation-override": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Override the Invitation to Haldi"] },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

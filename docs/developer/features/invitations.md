@@ -102,6 +102,18 @@ The **Invitations** section on the Admin's Household screen (`Households.tsx`, b
 
 **The Ceremony's Invited screen** (`web/src/CeremonyInvited.tsx`, `/ceremonies/<id>/invited`, linked as **Who is invited** from a Ceremony for holders of Manage Invitations): the counts (with "a ceiling, not a Headcount"), **Invite or uninvite many** (what to do, Side, Home city, "Only Households invited to no Ceremony yet"; **Preview** shows "42 Households, 156 Guests; 3 already invited" and the skipped names, then the apply button; a stale preview says nothing was done), and the invited Households, paged, each linking to its Household. The Household list has **Only those not invited to any Ceremony**.
 
+### Super Admin Override (#176)
+
+Three kinds registered in `invitations.py` with Spec 1.2's registry ([super-admin-override.md](super-admin-override.md)):
+
+| Kind | Target | Value | Write routes (contract test) |
+| :-- | :-- | :-- | :-- |
+| `household_invitation` | `<household id>:<ceremony id>` | `{"invited": bool}` | invite, end |
+| `exclusion` | `<guest id>:<ceremony id>` | `{"excluded": bool}` | add Exclusion, end Exclusion, end the Household Invitation |
+| `individual_invitation` | `<guest id>:<ceremony id>` | `{"invited": bool}` | add, end |
+
+`apply` sets the value through the module's own helpers (`_invite_in`, `_end_in`, `_exclude_in`, `_end_exclusion_in`, `_invite_guest_in`, `_end_guest_in`) as the Super Admin, so every rule and the Household history still hold; a rule refusal becomes the override's `409` with that code. Each write method asks `override_lock.check` after its reach check; ending a Household Invitation also asks it for every live Exclusion on it, so an overridden Exclusion is never ended behind the Super Admin's back. The view embeds `override` per Ceremony and `exclusion_override` / `individual_override` per Guest (`override_lock.status`, no reason). Bulk (`_locked`) skips, for anyone but the Super Admin, Households whose Household Invitation is overridden (and, to uninvite, with an overridden Exclusion), listed with reason `overridden`; apply re-checks, so an override made after the preview makes it stale. The web shows the shared marker, hides or disables the controls for others, and gives the Super Admin **Override** / **Lift override** on a Household Invitation.
+
 ## Permissions and access checks
 
 - **Manage Invitations** (`manage_invitations`, Admin default, granted only by the Super Admin) is **Household-scoped** since #169: every route uses `require_household`, and the module joins the caller's `Reach`. An Inviter granted it acts on their Circle only. Inviters and Coordinators without it get the fixed `403`; signed out `401`.
@@ -120,12 +132,15 @@ The **Invitations** section on the Admin's Household screen (`Households.tsx`, b
 - Individual Invitations (#172, same file): one Guest alone; `already_invited`, `excluded` and `individually_invited`, each writing nothing; an earlier Individual Invitation shown also covered and surviving the Household Invitation's end; ending one (`not_invited` after); twice changes nothing; another Household's Guest `404`; the seed's one; no name in log lines.
 - Inviters (#175, same file): read a Circle Household's Invitations (no Staff Note, cost, booking or ID Proof fields), `404` outside the Circle with none of its data, the fixed `403` on every write, a reach change (granting then revoking Reach every Household) applies on the next request, a Coordinator `403`.
 - `api/tests/test_invitations_bulk.py` (#173): the seed's Muhurtham counts equal the resolver's; unknown Ceremony `404`; a bulk invite by Side previews then applies exactly that (one `invitation_added` each, `invited_how` `bulk`); already-invited skipped and listed; bulk uninvite ends Exclusions; a stale preview `409` with nothing changed; a token only for its maker and only once; per-field `422`; an Inviter granted Manage Invitations without Reach every Household never counts, lists, previews or touches a Household outside their Circle; the Household list's `not_invited` filter and `not_invited_anywhere`; no name in log lines.
+- `api/tests/test_invitation_overrides.py` (#176): the three kinds are registered; overriding sets the value through the module, the Admin's write is `409 overridden` with no history written, the reason never reaches an Admin; lifting makes it editable and the override history keeps the earlier value; an overridden Exclusion blocks its end and the Household Invitation's end; an overridden Individual Invitation is locked; an override breaking a rule is refused; bulk skips overridden Households. Spec 1.2's registry contract test (`test_overrides.py`) runs over the three kinds.
 - `api/tests/test_invitation_resolver.py`: table-driven truth table where the single-Guest, per-Household and per-Ceremony forms must agree: invited; not invited; Guest added later by staff; Guest added by the Household (origin `household`); removed Guest; removed Household; Proposed Household; Ceremony no longer listed; Invitation ended; excluded Guest; Guest added later despite others' Exclusions; Exclusion ended; invited alone (source `individual`); a Household-added Guest never gets an Individual Invitation; Individual then Household Invitation ended; Individual Invitation ended. Three set-ups write directly (no endpoint exists yet), each marked in the test. Also the seed's Reception and Muhurtham Invitations.
 - `api/tests/cross_household.py`: every route here in `STAFF_CATALOGUE` (the probing Inviter is granted Manage Invitations too).
 - `api/tests/test_seed.py`: seed Invitations deterministic; `test_migrations.py`: `0023` is expand, forward-only.
 - `web/src/HouseholdInvitations.test.tsx` and `web/e2e/households.e2e.ts` (invite to the Haldi, end after the confirmation); screenshots `household-invitations`, `household-invitation-end`, `household-exclusions`, `household-individual-invitation`, `circle-household` (the Inviter's read-only block), `ceremony-invited`, `ceremony-invited-preview`; `web/src/CeremonyInvited.test.tsx` and `web/e2e/ceremonies.e2e.ts` (bulk invite of one home city after a preview). The three Exclusion routes' live probe answers `409` (the probing Inviter's Household has one Guest), which proves the request got past the reach check.
 
 ## Known issues
+
+- Overriding an Exclusion or an Individual Invitation has no button on the Household screen yet: the Super Admin uses `POST /api/overrides` (and lifts from the Overrides screen).
 
 - The web bulk form offers Side, Home city and "invited to no Ceremony"; the Proposer filter (`proposer_id`) and picking Households by hand (`household_ids`) are API-only for now.
 - An unused preview row stays in `invitation_previews` (ids and filters only); nothing cleans them up yet.

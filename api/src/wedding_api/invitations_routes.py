@@ -36,7 +36,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
-from . import logs
+from . import logs, override_lock
 from .households import Conflict, Invalid, NotFound
 from .invitations import Invitations
 from .route_policy import parse_uuid, require, require_household
@@ -72,6 +72,8 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
             return JSONResponse({"error": "invalid_request", "fields": exc.fields}, status_code=422)
         except Conflict as exc:
             return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
+        except override_lock.Overridden:  # Super Admin Override (#176); the lock check logged it
+            return JSONResponse(override_lock.OVERRIDDEN_BODY, status_code=409)
 
     @router.get("/api/households/{household_id}/invitations")
     def read(request: Request, household_id: str, actor=require_household(NEEDS, READ_TOO)):
@@ -83,7 +85,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(scoped(request, actor).invite, actor.id, hid, _body(raw))
+        result = run(scoped(request, actor).invite, actor, hid, _body(raw))
         if isinstance(result, JSONResponse):
             return result
         view, created = result
@@ -98,7 +100,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid, cid = parse_uuid(household_id), parse_uuid(ceremony_id)
         if hid is None or cid is None:
             return _not_found()
-        result = run(scoped(request, actor).end, actor.id, hid, cid, _body(raw or {}))
+        result = run(scoped(request, actor).end, actor, hid, cid, _body(raw or {}))
         if isinstance(result, dict):
             logs.event("invitation ended", household=hid, ceremony=cid, outcome="ended", by=actor.id)
         return result
@@ -108,7 +110,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid, cid = parse_uuid(household_id), parse_uuid(ceremony_id)
         if hid is None or cid is None:
             return _not_found()
-        result = run(scoped(request, actor).exclude, actor.id, hid, cid, _body(raw))
+        result = run(scoped(request, actor).exclude, actor, hid, cid, _body(raw))
         if isinstance(result, JSONResponse):
             return result
         view, created = result
@@ -123,7 +125,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid, cid, gid = parse_uuid(household_id), parse_uuid(ceremony_id), parse_uuid(guest_id)
         if hid is None or cid is None or gid is None:
             return _not_found()
-        result = run(scoped(request, actor).end_exclusion, actor.id, hid, cid, gid, _body(raw or {}))
+        result = run(scoped(request, actor).end_exclusion, actor, hid, cid, gid, _body(raw or {}))
         if isinstance(result, dict):
             logs.event("exclusion ended", household=hid, ceremony=cid, id=gid, outcome="ended", by=actor.id)
         return result
@@ -133,7 +135,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
         if hid is None or gid is None:
             return _not_found()
-        result = run(scoped(request, actor).review, actor.id, hid, gid, _body(raw))
+        result = run(scoped(request, actor).review, actor, hid, gid, _body(raw))
         if isinstance(result, dict):
             logs.event("invitation reviewed", household=hid, ceremony=parse_uuid(_body(raw).get("ceremony_id")), id=gid, outcome="reviewed", by=actor.id)
         return result
@@ -143,7 +145,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
         if hid is None or gid is None:
             return _not_found()
-        result = run(scoped(request, actor).invite_guest, actor.id, hid, gid, _body(raw))
+        result = run(scoped(request, actor).invite_guest, actor, hid, gid, _body(raw))
         if isinstance(result, JSONResponse):
             return result
         view, created = result
@@ -158,7 +160,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         hid, gid, cid = parse_uuid(household_id), parse_uuid(guest_id), parse_uuid(ceremony_id)
         if hid is None or gid is None or cid is None:
             return _not_found()
-        result = run(scoped(request, actor).end_guest, actor.id, hid, gid, cid, _body(raw or {}))
+        result = run(scoped(request, actor).end_guest, actor, hid, gid, cid, _body(raw or {}))
         if isinstance(result, dict):
             logs.event("individual invitation ended", household=hid, ceremony=cid, id=gid, outcome="ended", by=actor.id)
         return result
@@ -173,7 +175,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         cid = parse_uuid(ceremony_id)
         if cid is None:
             return _not_found()
-        result = run(scoped(request, actor).preview, actor.id, cid, _body(raw))
+        result = run(scoped(request, actor).preview, actor, cid, _body(raw))
         if isinstance(result, dict):
             logs.event("bulk invitations previewed", ceremony=cid, outcome=result["action"], count=result["households"], by=actor.id)
         return result
@@ -183,7 +185,7 @@ def invitations_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIR
         cid = parse_uuid(ceremony_id)
         if cid is None:
             return _not_found()
-        result = run(scoped(request, actor).apply, actor.id, cid, _body(raw))
+        result = run(scoped(request, actor).apply, actor, cid, _body(raw))
         if isinstance(result, dict):
             logs.event("bulk invitations applied", ceremony=cid, outcome=result["action"], count=result["applied"], by=actor.id)
         else:

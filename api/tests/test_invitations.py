@@ -156,7 +156,7 @@ def test_a_guest_added_later_is_invited_at_once(admin):
 
     assert guest == {
         "id": new_id, "name": "New Baby Testwani", "invited": True, "source": "household", "excluded": False, "added_after_invitation": False,
-        "individually_invited": False, "also_covered": False,
+        "individually_invited": False, "also_covered": False, "exclusion_override": None, "individual_override": None,
     }
 
 

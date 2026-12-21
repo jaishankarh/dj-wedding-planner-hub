@@ -214,3 +214,22 @@ test("an Inviter sees their Circle Household's Invitations with nothing to chang
   await expect(page.getByText(/Only an Admin can change who is invited/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Invite/ })).toHaveCount(0);
 });
+
+test("the Super Admin overrides a Household Invitation, sees the marker, and lifts it", async ({ page }) => {
+  await signIn(page, "/households"); // the Super Admin
+  const made = await page.request.post("/api/households", {
+    data: { name: `Override family ${Date.now()}`, default_side: "groom", guests: [{ name: "Final Word" }] },
+  });
+  expect(made.status()).toBe(201);
+  await page.goto(`/households/${(await made.json()).id}`);
+
+  const haldi = page.getByTestId(/^invitation-/).filter({ hasText: "Haldi" });
+  await page.getByRole("button", { name: "Override the Invitation to Haldi" }).click();
+  await page.getByLabel("Reason (only you see it)").fill("The families agreed");
+  await page.getByRole("button", { name: "Set as Invited" }).click();
+  await expect(haldi.getByTestId("override-marker")).toContainText("Set by the Super Admin");
+  await expect(haldi).toContainText("Invited");
+
+  await page.getByRole("button", { name: "Lift the override on Haldi" }).click();
+  await expect(haldi.getByTestId("override-marker")).toHaveCount(0);
+});

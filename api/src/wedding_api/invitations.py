@@ -55,17 +55,21 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
+from . import override_lock, overrides
 from .access import Reach
+from .permissions import SUPER_ADMIN
 from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony
 from .households import HOWS, Conflict, Households, Invalid, NotFound
 
 INVITATION_HOWS = ("app", "bulk", "default_invitation", "bulk_import")  # how a Household Invitation was made
 BULK_ACTIONS = ("invite", "end")
+# Super Admin Override kinds (#176): targets "<household>:<ceremony>" and "<guest>:<ceremony>".
+HOUSEHOLD_INVITATION, EXCLUSION, INDIVIDUAL = "household_invitation", "exclusion", "individual_invitation"
 PREVIEW_SECONDS = 30 * 60  # a bulk preview can be applied for this long
 
 _VALID_HOUSEHOLD = "h.removed_at IS NULL AND h.planning_status = 'accepted'"
@@ -251,13 +255,15 @@ class Invitations:
 
     # --- writes ----------------------------------------------------------------------------------
 
-    def invite(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
+    def invite(self, actor, household_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
         """Invite the whole Household to a Ceremony. Already live: nothing is written, `created` False."""
+        actor_id = actor.id
         ceremony_id, how = self._id_field(body, "ceremony_id"), body.get("how", "app")
         now = self._clock()
         with self._engine.begin() as conn:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
+            override_lock.check(conn, HOUSEHOLD_INVITATION, f"{household_id}:{ceremony_id}", actor)
             created = self._invite_in(conn, actor_id, household_id, ceremony_id, name, how, "app", now)
             return self._shape(conn, household_id), created
 
@@ -279,13 +285,17 @@ class Invitations:
         )
         return True
 
-    def end(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
+    def end(self, actor, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
         """End the live Household Invitation to this Ceremony and its Exclusions (`Conflict("not_invited")` if none)."""
+        actor_id = actor.id
         how = self._how(body)
         now = self._clock()
         with self._engine.begin() as conn:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
+            override_lock.check(conn, HOUSEHOLD_INVITATION, f"{household_id}:{ceremony_id}", actor)
+            for guest in self._excluded_guests(conn, household_id, ceremony_id):  # never end an overridden Exclusion behind the Super Admin's back
+                override_lock.check(conn, EXCLUSION, f"{guest}:{ceremony_id}", actor)
             if not self._end_in(conn, actor_id, household_id, ceremony_id, name, how, now):
                 raise Conflict("not_invited")
             return self._shape(conn, household_id)
@@ -312,7 +322,7 @@ class Invitations:
         Households._record(conn, household_id, actor_id, how, "invitation_ended", changes, now)
         return True
 
-    def exclude(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
+    def exclude(self, actor, household_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
         """Leave one Guest out of the Household Invitation to this Ceremony. Already excluded: nothing written."""
         how, guest_id = self._how(body), self._id_field(body, "guest_id")
         now = self._clock()
@@ -320,41 +330,48 @@ class Invitations:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
             self._guest(conn, household_id, guest_id)
-            invitation = self._live_invitation(conn, household_id, ceremony_id)
-            if invitation is None:
-                raise Conflict("not_invited")
-            live = conn.execute(
-                sa.text("SELECT 1 FROM invitation_exclusions WHERE household_invitation_id = :i AND guest_id = :g AND ended_at IS NULL"),
-                {"i": invitation, "g": guest_id},
-            ).first()
-            if live is not None:
-                return self._shape(conn, household_id), False
-            if self._individual(conn, guest_id, ceremony_id) is not None:
-                raise Conflict("individually_invited")
-            others = conn.execute(
-                sa.text(
-                    "SELECT count(*) FROM guests g WHERE g.household_id = :h AND g.removed_at IS NULL AND g.id <> :g"
-                    " AND NOT EXISTS (SELECT 1 FROM invitation_exclusions x WHERE x.household_invitation_id = :i"
-                    " AND x.guest_id = g.id AND x.ended_at IS NULL)"
-                ),
-                {"h": household_id, "g": guest_id, "i": invitation},
-            ).scalar_one()
-            if others == 0:
-                raise Conflict("all_excluded")
-            conn.execute(
-                sa.text(
-                    "INSERT INTO invitation_exclusions (id, household_invitation_id, guest_id, created_by, created_at)"
-                    " VALUES (:id, :i, :g, :actor, :now)"
-                ),
-                {"id": uuid.uuid4(), "i": invitation, "g": guest_id, "actor": actor_id, "now": now},
-            )
-            Households._record(
-                conn, household_id, actor_id, how, "exclusion_added",
-                {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name], "excluded": [False, True]}, now, guest_id=guest_id,
-            )
-            return self._shape(conn, household_id), True
+            override_lock.check(conn, EXCLUSION, f"{guest_id}:{ceremony_id}", actor)
+            created = self._exclude_in(conn, actor.id, household_id, ceremony_id, guest_id, name, how, now)
+            return self._shape(conn, household_id), created
 
-    def end_exclusion(self, actor_id: uuid.UUID, household_id: uuid.UUID, ceremony_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
+    @staticmethod
+    def _exclude_in(conn, actor_id, household_id, ceremony_id, guest_id, name: str, how: str, now: datetime) -> bool:
+        """Add the Exclusion and its history entry under the rules (Conflict otherwise). False if already live."""
+        invitation = Invitations._live_invitation(conn, household_id, ceremony_id)
+        if invitation is None:
+            raise Conflict("not_invited")
+        live = conn.execute(
+            sa.text("SELECT 1 FROM invitation_exclusions WHERE household_invitation_id = :i AND guest_id = :g AND ended_at IS NULL"),
+            {"i": invitation, "g": guest_id},
+        ).first()
+        if live is not None:
+            return False
+        if Invitations._individual(conn, guest_id, ceremony_id) is not None:
+            raise Conflict("individually_invited")
+        others = conn.execute(
+            sa.text(
+                "SELECT count(*) FROM guests g WHERE g.household_id = :h AND g.removed_at IS NULL AND g.id <> :g"
+                " AND NOT EXISTS (SELECT 1 FROM invitation_exclusions x WHERE x.household_invitation_id = :i"
+                " AND x.guest_id = g.id AND x.ended_at IS NULL)"
+            ),
+            {"h": household_id, "g": guest_id, "i": invitation},
+        ).scalar_one()
+        if others == 0:
+            raise Conflict("all_excluded")
+        conn.execute(
+            sa.text(
+                "INSERT INTO invitation_exclusions (id, household_invitation_id, guest_id, created_by, created_at)"
+                " VALUES (:id, :i, :g, :actor, :now)"
+            ),
+            {"id": uuid.uuid4(), "i": invitation, "g": guest_id, "actor": actor_id, "now": now},
+        )
+        Households._record(
+            conn, household_id, actor_id, how, "exclusion_added",
+            {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name], "excluded": [False, True]}, now, guest_id=guest_id,
+        )
+        return True
+
+    def end_exclusion(self, actor, household_id: uuid.UUID, ceremony_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
         """End one Guest's live Exclusion from this Ceremony (`Conflict("not_excluded")` if none)."""
         how = self._how(body)
         now = self._clock()
@@ -362,24 +379,32 @@ class Invitations:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
             self._guest(conn, household_id, guest_id)
-            ended = conn.execute(
-                sa.text(
-                    "UPDATE invitation_exclusions x SET ended_at = :now, ended_by = :actor FROM household_invitations hi"
-                    " WHERE hi.id = x.household_invitation_id AND hi.household_id = :h AND hi.ceremony_id = :c"
-                    " AND hi.ended_at IS NULL AND x.guest_id = :g AND x.ended_at IS NULL RETURNING x.id"
-                ),
-                {"h": household_id, "c": ceremony_id, "g": guest_id, "now": now, "actor": actor_id},
-            ).first()
-            if ended is None:
+            override_lock.check(conn, EXCLUSION, f"{guest_id}:{ceremony_id}", actor)
+            if not self._end_exclusion_in(conn, actor.id, household_id, ceremony_id, guest_id, name, how, now):
                 raise Conflict("not_excluded")
-            Households._record(
-                conn, household_id, actor_id, how, "exclusion_ended",
-                {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None], "excluded": [True, False]}, now, guest_id=guest_id,
-            )
             return self._shape(conn, household_id)
 
-    def review(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
+    @staticmethod
+    def _end_exclusion_in(conn, actor_id, household_id, ceremony_id, guest_id, name: str, how: str, now: datetime) -> bool:
+        ended = conn.execute(
+            sa.text(
+                "UPDATE invitation_exclusions x SET ended_at = :now, ended_by = :actor FROM household_invitations hi"
+                " WHERE hi.id = x.household_invitation_id AND hi.household_id = :h AND hi.ceremony_id = :c"
+                " AND hi.ended_at IS NULL AND x.guest_id = :g AND x.ended_at IS NULL RETURNING x.id"
+            ),
+            {"h": household_id, "c": ceremony_id, "g": guest_id, "now": now, "actor": actor_id},
+        ).first()
+        if ended is None:
+            return False
+        Households._record(
+            conn, household_id, actor_id, how, "exclusion_ended",
+            {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None], "excluded": [True, False]}, now, guest_id=guest_id,
+        )
+        return True
+
+    def review(self, actor, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
         """Clear "added after the Invitation" for this Guest and Ceremony (`Conflict("not_flagged")` if not shown)."""
+        actor_id = actor.id
         how, ceremony_id = self._how(body), self._id_field(body, "ceremony_id")
         now = self._clock()
         with self._engine.begin() as conn:
@@ -405,7 +430,7 @@ class Invitations:
             )
             return self._shape(conn, household_id)
 
-    def invite_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
+    def invite_guest(self, actor, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> tuple[dict, bool]:
         """Invite one Guest to a Ceremony without the rest of the Household. Already live: nothing written."""
         ceremony_id, how = self._id_field(body, "ceremony_id"), body.get("how", "app")
         now = self._clock()
@@ -413,28 +438,32 @@ class Invitations:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
             self._guest(conn, household_id, guest_id)
-            if self._individual(conn, guest_id, ceremony_id) is not None:
-                return self._shape(conn, household_id), False
-            invitation = self._live_invitation(conn, household_id, ceremony_id)
-            if invitation is not None:
-                excluded = conn.execute(
-                    sa.text("SELECT 1 FROM invitation_exclusions WHERE household_invitation_id = :i AND guest_id = :g AND ended_at IS NULL"),
-                    {"i": invitation, "g": guest_id},
-                ).first()
-                raise Conflict("excluded" if excluded else "already_invited")
-            conn.execute(
-                sa.text(
-                    "INSERT INTO individual_invitations (id, guest_id, ceremony_id, created_by, created_at) VALUES (:id, :g, :c, :actor, :now)"
-                ),
-                {"id": uuid.uuid4(), "g": guest_id, "c": ceremony_id, "actor": actor_id, "now": now},
-            )
-            Households._record(
-                conn, household_id, actor_id, how, "individual_invitation_added",
-                {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name]}, now, guest_id=guest_id,
-            )
-            return self._shape(conn, household_id), True
+            override_lock.check(conn, INDIVIDUAL, f"{guest_id}:{ceremony_id}", actor)
+            created = self._invite_guest_in(conn, actor.id, household_id, ceremony_id, guest_id, name, how, now)
+            return self._shape(conn, household_id), created
 
-    def end_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
+    @staticmethod
+    def _invite_guest_in(conn, actor_id, household_id, ceremony_id, guest_id, name: str, how: str, now: datetime) -> bool:
+        if Invitations._individual(conn, guest_id, ceremony_id) is not None:
+            return False
+        invitation = Invitations._live_invitation(conn, household_id, ceremony_id)
+        if invitation is not None:
+            excluded = conn.execute(
+                sa.text("SELECT 1 FROM invitation_exclusions WHERE household_invitation_id = :i AND guest_id = :g AND ended_at IS NULL"),
+                {"i": invitation, "g": guest_id},
+            ).first()
+            raise Conflict("excluded" if excluded else "already_invited")
+        conn.execute(
+            sa.text("INSERT INTO individual_invitations (id, guest_id, ceremony_id, created_by, created_at) VALUES (:id, :g, :c, :actor, :now)"),
+            {"id": uuid.uuid4(), "g": guest_id, "c": ceremony_id, "actor": actor_id, "now": now},
+        )
+        Households._record(
+            conn, household_id, actor_id, how, "individual_invitation_added",
+            {"ceremony_id": [None, str(ceremony_id)], "ceremony": [None, name]}, now, guest_id=guest_id,
+        )
+        return True
+
+    def end_guest(self, actor, household_id: uuid.UUID, guest_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
         """End one Guest's live Individual Invitation (`Conflict("not_invited")` if none)."""
         how = self._how(body)
         now = self._clock()
@@ -442,20 +471,27 @@ class Invitations:
             self._find(conn, household_id, lock=True)
             name = self._ceremony_name(conn, ceremony_id)
             self._guest(conn, household_id, guest_id)
-            ended = conn.execute(
-                sa.text(
-                    "UPDATE individual_invitations SET ended_at = :now, ended_by = :actor"
-                    " WHERE guest_id = :g AND ceremony_id = :c AND ended_at IS NULL RETURNING id"
-                ),
-                {"g": guest_id, "c": ceremony_id, "now": now, "actor": actor_id},
-            ).first()
-            if ended is None:
+            override_lock.check(conn, INDIVIDUAL, f"{guest_id}:{ceremony_id}", actor)
+            if not self._end_guest_in(conn, actor.id, household_id, ceremony_id, guest_id, name, how, now):
                 raise Conflict("not_invited")
-            Households._record(
-                conn, household_id, actor_id, how, "individual_invitation_ended",
-                {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}, now, guest_id=guest_id,
-            )
             return self._shape(conn, household_id)
+
+    @staticmethod
+    def _end_guest_in(conn, actor_id, household_id, ceremony_id, guest_id, name: str, how: str, now: datetime) -> bool:
+        ended = conn.execute(
+            sa.text(
+                "UPDATE individual_invitations SET ended_at = :now, ended_by = :actor"
+                " WHERE guest_id = :g AND ceremony_id = :c AND ended_at IS NULL RETURNING id"
+            ),
+            {"g": guest_id, "c": ceremony_id, "now": now, "actor": actor_id},
+        ).first()
+        if ended is None:
+            return False
+        Households._record(
+            conn, household_id, actor_id, how, "individual_invitation_ended",
+            {"ceremony_id": [str(ceremony_id), None], "ceremony": [name, None]}, now, guest_id=guest_id,
+        )
+        return True
 
     # --- a Ceremony's Invited screen and bulk (#173) ---------------------------------------------
 
@@ -581,24 +617,44 @@ class Invitations:
         ).all()
 
     @staticmethod
-    def _split(action: str, rows: list) -> tuple[list, list]:
-        """(Households the action changes, Households it skips with why)."""
-        change = [r for r in rows if r.invited != (action == "invite")]
-        skipped = [
-            {"id": str(r.id), "name": r.name, "reason": "already_invited" if action == "invite" else "not_invited"}
-            for r in rows if r.invited == (action == "invite")
-        ]
+    def _split(action: str, rows: list, locked: set) -> tuple[list, list]:
+        """(Households the action changes, Households it skips with why: already so, or overridden)."""
+        change, skipped = [], []
+        for r in rows:
+            if r.invited == (action == "invite"):
+                skipped.append({"id": str(r.id), "name": r.name, "reason": "already_invited" if action == "invite" else "not_invited"})
+            elif r.id in locked:
+                skipped.append({"id": str(r.id), "name": r.name, "reason": "overridden"})
+            else:
+                change.append(r)
         return change, skipped
 
-    def preview(self, actor_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
+    @staticmethod
+    def _locked(conn: sa.Connection, actor, action: str, ceremony_id: uuid.UUID, rows: list) -> set:
+        """The Households a bulk change by `actor` must skip: overridden Household Invitations (and, to
+        uninvite, an overridden Exclusion on it). The Super Admin skips none (the lock binds others)."""
+        if getattr(actor, "role", None) == SUPER_ADMIN or not rows:
+            return set()
+        ids = {f"{r.id}:{ceremony_id}": r.id for r in rows}
+        locked = {ids[t] for t in override_lock.status(conn, HOUSEHOLD_INVITATION, ids)}
+        if action == "end":
+            for r in rows:
+                guests = Invitations._excluded_guests(conn, r.id, ceremony_id)
+                if guests and override_lock.status(conn, EXCLUSION, [f"{g}:{ceremony_id}" for g in guests]):
+                    locked.add(r.id)
+        return locked
+
+    def preview(self, actor, ceremony_id: uuid.UUID, body: dict) -> dict:
         """What a bulk invite or uninvite would change, and a token bound to exactly that set."""
+        actor_id = actor.id
         filters = self._bulk_filters(body)
         action = body["action"]
         filters.pop("action", None)
         with self._engine.begin() as conn:
             if listed_ceremony(conn, ceremony_id) is None:
                 raise NotFound
-            change, skipped = self._split(action, self._matching(conn, ceremony_id, filters))
+            rows = self._matching(conn, ceremony_id, filters)
+            change, skipped = self._split(action, rows, self._locked(conn, actor, action, ceremony_id, rows))
             token = uuid.uuid4()
             conn.execute(
                 sa.text(
@@ -613,8 +669,9 @@ class Invitations:
             "skipped": skipped, "preview_token": str(token),
         }
 
-    def apply(self, actor_id: uuid.UUID, ceremony_id: uuid.UUID, body: dict) -> dict:
+    def apply(self, actor, ceremony_id: uuid.UUID, body: dict) -> dict:
         """Apply a preview, all or nothing: `Conflict("preview_stale")` if its set changed, it was used, or it expired."""
+        actor_id = actor.id
         token = body.get("preview_token")
         if not isinstance(token, str):
             raise Invalid({"preview_token": "required"})
@@ -633,7 +690,8 @@ class Invitations:
             if stored is None:
                 raise NotFound
             name = self._ceremony_name(conn, ceremony_id)
-            change, _ = self._split(stored.action, self._matching(conn, ceremony_id, stored.filters, lock=True))
+            rows = self._matching(conn, ceremony_id, stored.filters, lock=True)
+            change, _ = self._split(stored.action, rows, self._locked(conn, actor, stored.action, ceremony_id, rows))
             fresh = stored.applied_at is None and (now - stored.created_at).total_seconds() <= PREVIEW_SECONDS
             if not fresh or sorted(r.id for r in change) != sorted(stored.household_ids):
                 raise Conflict("preview_stale")
@@ -646,6 +704,16 @@ class Invitations:
         return {"action": stored.action, "applied": len(change)}
 
     # --- internals -------------------------------------------------------------------------------
+
+    @staticmethod
+    def _excluded_guests(conn: sa.Connection, household_id: uuid.UUID, ceremony_id: uuid.UUID) -> list[uuid.UUID]:
+        return list(conn.execute(
+            sa.text(
+                "SELECT x.guest_id FROM invitation_exclusions x JOIN household_invitations hi ON hi.id = x.household_invitation_id"
+                " WHERE hi.household_id = :h AND hi.ceremony_id = :c AND hi.ended_at IS NULL AND x.ended_at IS NULL"
+            ),
+            {"h": household_id, "c": ceremony_id},
+        ).scalars())
 
     @staticmethod
     def _individual(conn: sa.Connection, guest_id: uuid.UUID, ceremony_id: uuid.UUID) -> uuid.UUID | None:
@@ -713,6 +781,13 @@ class Invitations:
 
     @staticmethod
     def _shape(conn: sa.Connection, household_id: uuid.UUID) -> dict:
+        rows = household_invitations(conn, household_id)
+        pairs = [(g["id"], c["ceremony_id"]) for c in rows for g in c["guests"]]
+        marks = {
+            HOUSEHOLD_INVITATION: override_lock.status(conn, HOUSEHOLD_INVITATION, [f"{household_id}:{c['ceremony_id']}" for c in rows]),
+            EXCLUSION: override_lock.status(conn, EXCLUSION, [f"{g}:{c}" for g, c in pairs]),
+            INDIVIDUAL: override_lock.status(conn, INDIVIDUAL, [f"{g}:{c}" for g, c in pairs]),
+        }
         return {
             "household_id": str(household_id),
             "ceremonies": [
@@ -720,8 +795,177 @@ class Invitations:
                     "ceremony": c["ceremony"],
                     "invited": c["invited"],
                     "invitation": c["invitation"],
-                    "guests": [{**g, "id": str(g["id"])} for g in c["guests"]],
+                    "override": marks[HOUSEHOLD_INVITATION].get(f"{household_id}:{c['ceremony_id']}"),
+                    "guests": [
+                        {
+                            **g, "id": str(g["id"]),
+                            "exclusion_override": marks[EXCLUSION].get(f"{g['id']}:{c['ceremony_id']}"),
+                            "individual_override": marks[INDIVIDUAL].get(f"{g['id']}:{c['ceremony_id']}"),
+                        }
+                        for g in c["guests"]
+                    ],
                 }
-                for c in household_invitations(conn, household_id)
+                for c in rows
             ],
         }
+
+
+# ---- Super Admin Override (#176): three kinds in Spec 1.2's registry ----------------------------
+
+
+def _pair(target: str) -> tuple[uuid.UUID, uuid.UUID] | None:
+    first, _, second = str(target).partition(":")
+    a, b = _parse_uuid(first), _parse_uuid(second)
+    return (a, b) if a and b else None
+
+
+def _household_target(conn: sa.Connection, target: str):
+    """(Household id, Ceremony id, Household name, Ceremony name) for a live, accepted Household and a listed Ceremony."""
+    pair = _pair(target)
+    if pair is None:
+        return None
+    name = conn.execute(sa.text(f"SELECT h.name FROM households h WHERE h.id = :h AND {_VALID_HOUSEHOLD}"), {"h": pair[0]}).scalar()
+    found = listed_ceremony(conn, pair[1])
+    return (pair[0], pair[1], name, found["name"]) if name and found else None
+
+
+def _guest_target(conn: sa.Connection, target: str):
+    """(Guest id, Ceremony id, Household id, Guest name, Ceremony name) for a live Guest of a valid Household."""
+    pair = _pair(target)
+    if pair is None:
+        return None
+    row = conn.execute(
+        sa.text(f"SELECT g.name, g.household_id FROM guests g JOIN households h ON h.id = g.household_id AND {_VALID_HOUSEHOLD}"
+                " WHERE g.id = :g AND g.removed_at IS NULL"),
+        {"g": pair[0]},
+    ).one_or_none()
+    found = listed_ceremony(conn, pair[1])
+    return (pair[0], pair[1], row.household_id, row.name, found["name"]) if row and found else None
+
+
+def _flag(key: str):
+    def validate(value):
+        if not isinstance(value, dict) or set(value) != {key} or not isinstance(value[key], bool):
+            raise overrides.OverrideError("invalid_value")
+        return {key: value[key]}
+
+    return validate
+
+
+def _as_override(action):
+    """Run a module write for an override; a rule refusal becomes the override's own 409."""
+    try:
+        action()
+    except Conflict as error:
+        raise overrides.OverrideError(error.code, 409) from None
+
+
+def _apply_household(conn, target, value, by):
+    by = getattr(by, "id", by)  # the signed-in Super Admin
+    h, c, _, name = _household_target(conn, target)
+    now = datetime.now(UTC)
+    if value["invited"]:
+        _as_override(lambda: Invitations._invite_in(conn, by, h, c, name, "app", "app", now))
+    else:
+        _as_override(lambda: Invitations._end_in(conn, by, h, c, name, "app", now))
+
+
+def _apply_exclusion(conn, target, value, by):
+    by = getattr(by, "id", by)  # the signed-in Super Admin
+    g, c, h, _, name = _guest_target(conn, target)
+    now = datetime.now(UTC)
+    if value["excluded"]:
+        _as_override(lambda: Invitations._exclude_in(conn, by, h, c, g, name, "app", now))
+    else:
+        _as_override(lambda: Invitations._end_exclusion_in(conn, by, h, c, g, name, "app", now))
+
+
+def _apply_individual(conn, target, value, by):
+    by = getattr(by, "id", by)  # the signed-in Super Admin
+    g, c, h, _, name = _guest_target(conn, target)
+    now = datetime.now(UTC)
+    if value["invited"]:
+        _as_override(lambda: Invitations._invite_guest_in(conn, by, h, c, g, name, "app", now))
+    else:
+        _as_override(lambda: Invitations._end_guest_in(conn, by, h, c, g, name, "app", now))
+
+
+def _excluded_now(conn, target) -> bool:
+    found = _guest_target(conn, target)
+    if not found:
+        return False
+    g, c, h, _, _ = found
+    return g in Invitations._excluded_guests(conn, h, c)
+
+
+def _seed_target(index: int, ceremony: str, guest: int | None = None):
+    """A seeded contract target (the cast's ids never change)."""
+    from .seed_ceremonies import ceremony_id
+    from .seed_data import build_cast
+
+    def target(conn) -> str:
+        household = build_cast().households[index]
+        first = household.guests[guest].id if guest is not None else household.id
+        return f"{first}:{ceremony_id(ceremony)}"
+
+    return target
+
+
+def _route(path: str, body_key: str | None = None):
+    """A contract call for a target "<a>:<ceremony>", filling the path (and the body) from it."""
+
+    def call(conn, target) -> tuple[str, dict]:
+        first, ceremony = str(target).split(":")
+        of_guest = conn.execute(sa.text("SELECT household_id FROM guests WHERE id = :g"), {"g": first}).scalar()
+        household = str(of_guest) if of_guest else first  # a Guest target: its Household
+        concrete = path.format(household_id=household, guest_id=first, ceremony_id=ceremony)
+        body = {body_key: ceremony if body_key == "ceremony_id" else first} if body_key else {}
+        return concrete, body
+
+    return call
+
+
+overrides.register(overrides.Kind(
+    name=HOUSEHOLD_INVITATION, label="Household Invitation", target_label="Household and Ceremony",
+    describe=lambda conn, t: (lambda f: f"{f[2]} · {f[3]}" if f else None)(_household_target(conn, t)),
+    read=lambda conn, t: {"invited": bool((f := _household_target(conn, t)) and Invitations._live_invitation(conn, f[0], f[1]))},
+    validate=_flag("invited"), apply=_apply_household,
+    show=lambda v: "Invited" if v and v.get("invited") else "Not invited",
+    contract_target=_seed_target(0, "haldi"),
+    write_routes=(
+        overrides.WriteRoute("POST", "/api/households/{household_id}/invitations", {"invited": False},
+                             _route("/api/households/{household_id}/invitations", "ceremony_id")),
+        overrides.WriteRoute("POST", "/api/households/{household_id}/invitations/{ceremony_id}/end", {"invited": True},
+                             _route("/api/households/{household_id}/invitations/{ceremony_id}/end")),
+    ),
+))
+overrides.register(overrides.Kind(
+    name=EXCLUSION, label="Exclusion", target_label="Guest and Ceremony",
+    describe=lambda conn, t: (lambda f: f"{f[3]} · {f[4]}" if f else None)(_guest_target(conn, t)),
+    read=lambda conn, t: {"excluded": _excluded_now(conn, t)},
+    validate=_flag("excluded"), apply=_apply_exclusion,
+    show=lambda v: "Left out" if v and v.get("excluded") else "Not left out",
+    contract_target=_seed_target(1, "reception", guest=1),
+    write_routes=(
+        overrides.WriteRoute("POST", "/api/households/{household_id}/invitations/{ceremony_id}/exclusions", {"excluded": False},
+                             _route("/api/households/{household_id}/invitations/{ceremony_id}/exclusions", "guest_id")),
+        overrides.WriteRoute("POST", "/api/households/{household_id}/invitations/{ceremony_id}/exclusions/{guest_id}/end", {"excluded": True},
+                             _route("/api/households/{household_id}/invitations/{ceremony_id}/exclusions/{guest_id}/end")),
+        overrides.WriteRoute("POST", "/api/households/{household_id}/invitations/{ceremony_id}/end", {"excluded": True},
+                             _route("/api/households/{household_id}/invitations/{ceremony_id}/end")),
+    ),
+))
+overrides.register(overrides.Kind(
+    name=INDIVIDUAL, label="Individual Invitation", target_label="Guest and Ceremony",
+    describe=lambda conn, t: (lambda f: f"{f[3]} · {f[4]}" if f else None)(_guest_target(conn, t)),
+    read=lambda conn, t: {"invited": bool((f := _guest_target(conn, t)) and Invitations._individual(conn, f[0], f[1]))},
+    validate=_flag("invited"), apply=_apply_individual,
+    show=lambda v: "Invited alone" if v and v.get("invited") else "Not invited alone",
+    contract_target=_seed_target(1, "haldi", guest=0),
+    write_routes=(
+        overrides.WriteRoute("POST", "/api/households/{household_id}/guests/{guest_id}/individual-invitations", {"invited": False},
+                             _route("/api/households/{household_id}/guests/{guest_id}/individual-invitations", "ceremony_id")),
+        overrides.WriteRoute("POST", "/api/households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end", {"invited": True},
+                             _route("/api/households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end")),
+    ),
+))
