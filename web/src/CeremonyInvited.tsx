@@ -3,6 +3,7 @@ import { apiFetch } from "./api";
 import { dayText, TBA_DATE } from "./ceremonyText";
 import { problemOf, SIDE_LABELS } from "./householdLabels";
 import { NoPermission } from "./NoPermission";
+import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
 import { card, Go, input, primary, secondary } from "./ui";
 
 // A Ceremony's Invited screen at /ceremonies/<id>/invited (Spec 3.3, #173): invited counts (a
@@ -11,7 +12,7 @@ import { card, Go, input, primary, secondary } from "./ui";
 // Invitation resolver. The Default Invitation switch (#174) invites every Household accepted from
 // then on, and can catch up the ones already accepted through the same preview. Staff screen, English only.
 
-type Row = { id: string; name: string; default_side: string; guests_invited: number; guests_total: number; excluded: number; individual: number };
+type Row = { id: string; name: string; default_side: string; guests_invited: number; guests_total: number; excluded: number; individual: number; override?: OverrideMark };
 type Invited = {
   ceremony: { id: string; name: string; date: string | null };
   default_invitation?: { on: boolean; since: string | null };
@@ -210,6 +211,7 @@ export function CeremonyInvited({ ceremonyId }: { ceremonyId: string }) {
                       <span className="text-sm text-stone-600">
                         {h.guests_invited} of {h.guests_total} Guests{h.excluded ? ` · ${h.excluded} left out` : ""}{h.individual ? ` · ${h.individual} invited alone` : ""}
                       </span>
+                      <OverrideMarker mark={h.override} />
                     </Go>
                   </li>
                 ))}

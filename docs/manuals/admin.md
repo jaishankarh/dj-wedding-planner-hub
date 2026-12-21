@@ -474,7 +474,7 @@ If that Ceremony has Exclusions, the new Guest is marked **Added after the Invit
 
 1. Open **Ceremonies**, tap a Ceremony, then **Who is invited**.
 2. The top shows how many Households and Guests are invited, by Side, and how many are left out or invited alone. This is a **ceiling, not a Headcount**: it is everyone asked, before anyone answers. It counts only Households you can reach.
-3. Below, **Invited Households** lists each with how many of its Guests are invited; tap one to open it.
+3. Below, **Invited Households** lists each with how many of its Guests are invited; tap one to open it. A Household whose invitation the Super Admin set shows **Set by the Super Admin** with the date: you can't change that row here (see below).
 4. To change many: under **Invite or uninvite many** choose **Invite** or **Uninvite**, then narrow by **Side**, **Home city** and/or **Only Households invited to no Ceremony yet**. Tap **Preview**.
 5. The preview says what will happen ("42 Households, 156 Guests; 3 already invited") and names the Households it skips. Tap **Invite 42 Households** (or **Uninvite**) to do it, or **Cancel**.
 6. It all happens or none of it does. Each Household gets its own history entry. Uninviting in bulk also ends those Households' Exclusions, as a single uninvite does.

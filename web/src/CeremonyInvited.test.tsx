@@ -36,6 +36,16 @@ describe("A Ceremony's Invited screen", () => {
     expect(screen.getAllByTestId("invited-household")[0]).toHaveTextContent("3 of 4 Guests · 1 left out");
   });
 
+  it("shows the Super Admin's override marker on the overridden Household's row only", async () => {
+    serve({ "/invited?": [{ body: { ...invited, households: [{ ...invited.households[0], override: { since: "2027-01-04T09:00:00Z" } }, invited.households[1]] } }] });
+    render(<CeremonyInvited ceremonyId="c1" />);
+
+    const rows = await screen.findAllByTestId("invited-household");
+    expect(rows[0]).toHaveTextContent("Set by the Super Admin");
+    expect(rows[1]).not.toHaveTextContent("Set by the Super Admin");
+    expect(screen.getAllByTestId("override-marker")).toHaveLength(1);
+  });
+
   it("previews a bulk invite by Side, then applies it", async () => {
     const calls = serve({ "/invited?": [{ body: invited }], "/preview": [{ body: preview }], "/apply": [{ body: { action: "invite", applied: 42 } }] });
     render(<CeremonyInvited ceremonyId="c1" />);
