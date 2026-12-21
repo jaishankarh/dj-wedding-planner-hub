@@ -1,7 +1,7 @@
 """Circle entries: Own Household and Households added to an Inviter's Circle (Spec 2.2, #131).
 
-Revision ID: 0020
-Revises: 0019
+Revision ID: 0023
+Revises: 0022
 
 Additive only, so the previous API version still works (it never reads the new table).
 
@@ -15,8 +15,8 @@ Additive only, so the previous API version still works (it never reads the new t
 
 from alembic import op
 
-revision = "0020"
-down_revision = "0019"
+revision = "0023"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 

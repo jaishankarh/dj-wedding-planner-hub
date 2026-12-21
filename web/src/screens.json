@@ -13,6 +13,8 @@
   "/households": "households",
   "/setup": "setup",
   "/ceremony-kinds": "ceremony-kinds",
+  "/help-number": "help-number",
+  "/card-qr": "card-qr",
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",
   "/translations": "translations",

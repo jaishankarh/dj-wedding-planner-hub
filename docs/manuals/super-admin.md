@@ -677,6 +677,26 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 
 **If something goes wrong:** *"A city must be 1 to 60 characters."*: type a shorter name. *You meant to move existing Ceremonies*: change each one with a Schedule Change.
 
+### The Help Number
+
+**What it's for:** the name and phone number Guests call when they can't get in: shown in their language on "This link doesn't work" pages (*Can't get in? Call <name> on <number>*, the number tap-to-call), on the Card QR page and in every Auto-Reply. One for the whole wedding.
+
+**Who can do it:** you, and anyone you grant **Manage Setup**. Every change is in **Settings** → history (*Help Number name*, *Help Number phone*: old, new, who and when).
+
+**Steps:** **Setup** → **Help Number**: type the **Name** and **Phone number** (any usual form; it's stored as `+91…`) and tap **Save**, or **Clear** to show none. Production starts with none, so set it before the first Invitations go out.
+
+**If something goes wrong:** *"That phone number can't be used…"*: type 10 digits, or `+` and the country code. *"Give both a name and a phone number, or press Clear."*: both are needed.
+
+### The Card QR for the printer
+
+**What it's for:** the one QR code printed on every card, with its address under it (`thedjwedding.com/card`), for the card designer. Needed when the cards go to the printer, before C − 65.
+
+**Who can do it:** you, and anyone you grant **Manage Setup**.
+
+**Steps:** in the production app, **Setup** → **Card QR** → **Download SVG** and **Download PNG** (1200 px); send both, with the address shown under **Print under the code**, to the designer. Scan the printed proof with a phone before printing them all: it must open the Card QR page. A yellow **TEST** mark means you're on staging: never print that code. The address can't change once cards are printed.
+
+**If something goes wrong:** *the proof doesn't scan*: the white border was cropped or the code is too small (keep it at least 2 cm wide); download again. *It opens the test site*: download again from production.
+
 ## Schedule Changes: confirming dates, times, venues and cities
 
 **What it's for:** a Ceremony's **schedule** (date, start time, venue, city) changes only when you confirm a **Schedule Change**. A wrong date sent to hundreds of families can't be taken back, so you see exactly what will change, and how many Households it reaches, before it does.
@@ -707,7 +727,7 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 **Steps:**
 
 1. On the home screen, tap **Translations**.
-2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
+2. Find the string: choose a **Language** and a **State** (for example *Machine translated*, or *English changed since correction*), and under **Show** pick *Ceremony names* or *Guest page text* if you know which it is, or type words from the English or the translation in **Search**. Each card says where the words appear (for example "Button under each Ceremony on the Household Link"), so you translate them in the right sense.
 3. Tap the card. You see the English and the Kannada, Tamil and Hindi wording, each with its state.
 4. Change the wording in your language and tap **Save**. "Saved. Guests now see this wording." means it is live.
 5. To undo your correction, tap **Put back machine translation**. A string shown as *Waiting to translate* or *Translation failed* has a **Translate again** button.

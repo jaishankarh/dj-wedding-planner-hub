@@ -248,7 +248,7 @@ Routes are in `PROPOSAL_CATALOGUE` (`needs="merged"` / `"flagged"` set up the pr
 
 ## Admins manage Circles and Proposers (#131)
 
-### Data (migration `0020`, phase `expand`, no downgrade)
+### Data (migration `0023`, phase `expand`, no downgrade)
 
 - `circle_entries`: `inviter_id`, `household_id`, `kind` (`own` | `added`), `added_by`, `added_at`, `removed_at`, `removed_by` (both set together or neither). **Ended, never deleted.** Partial unique indexes: one live `own` per Inviter (`circle_entries_one_own`) and one live entry per Inviter and Household (`circle_entries_one_live`).
 - `planning_history.event` gains `circle_added`, `circle_removed`, `own_household_marked` (the CHECK is widened; Change Proposer uses the existing `proposer_changed`, `proposers` = [old, new]). For the circle events `proposers` holds the Inviter.
@@ -285,7 +285,7 @@ Logs (ids only): `circle entry added`, `circle entry removed`, `own household ma
 
 ### Tests
 
-`api/tests/test_circle_admin.py` (add, remove, Own, history, Change Proposer and Quota, deactivated Inviter, access, logs), `test_migrations.py` (`0020`), `web/src/CirclesAdmin.test.tsx`.
+`api/tests/test_circle_admin.py` (add, remove, Own, history, Change Proposer and Quota, deactivated Inviter, access, logs), `test_migrations.py` (`0023`), `web/src/CirclesAdmin.test.tsx`.
 
 ### Known issues
 

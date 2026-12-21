@@ -24,6 +24,7 @@ from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allow
 from .db import check_app_role, create_engine, current_revision
 from .directory_routes import directory_router
 from .grants_routes import grants_router
+from .help_number import help_number_router
 from .circle_routes import circle_router
 from .circles_routes import circles_router
 from .households_routes import households_router
@@ -103,6 +104,14 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if engine is not None and settings.code_hash_key:
         limiter = ReportLimiter(engine, settings.code_hash_key, clock, settings.client_errors_per_minute)
         api.include_router(client_errors_router(limiter))
+
+    if engine is not None:
+        help_limiter = (
+            ReportLimiter(engine, settings.code_hash_key, clock, settings.help_number_reads_per_minute, purpose="help-number")
+            if settings.code_hash_key
+            else None
+        )
+        api.include_router(help_number_router(engine, help_limiter))
 
     if engine is not None:
         api.include_router(people_router(engine, providers.email, settings))
