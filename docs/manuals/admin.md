@@ -324,6 +324,34 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If it goes wrong:** *"No Inviter has corrected a Contact of this Household"* just means nothing has been changed through a Circle. A Household you can't open is outside your reach. The record is only ever shown here, never in logs.
 
+### Managing an Inviter's Circle
+
+**What it's for:** an Inviter's **Circle** is the Households they can help and send to. Normally that is every Household accepted under them. You can also put any accepted Household in their Circle (for example a nephew an elder wants to send to), mark one Household as their **Own Household**, and take such entries out again.
+
+**Who can do it:** anyone with **Manage Circles** (every Admin has it by default; so does the Super Admin).
+
+**Steps**
+1. Tap **Inviters' Circles** on Home (it opens People). Each person shows how many Households are in their Circle and their Quota.
+2. Tap the person. Each Household shows its reason: *Accepted under them*, *Their own Household* or *Added by an Admin*.
+3. **Add a Household**: type at least two letters of a name, phone number or email, then tap **Add** next to the family.
+4. **Make Own Household** marks that family as theirs. A person has one Own Household: marking another replaces the first.
+5. **Remove** takes out an entry you or another Admin added (or the Own Household). The Inviter loses access on their next request. The record stays: who added it, who removed it, and when.
+
+**If it goes wrong:** *"That Household is already in this Circle"*: it is accepted under them or already added. *"That Household is here because it is accepted under them"*: it can't be removed here; change its Proposer instead. *"They are deactivated"*: nothing can be added to a deactivated person's Circle, but entries can still be removed. A Household that is only proposed can't be added until it is accepted.
+
+### Changing a Proposer
+
+**What it's for:** when an Inviter is deactivated or hands a family over, so someone follows up with it. A deactivated Inviter's waiting proposals stay in their Admin's queue and their accepted Households stay counted against their Quota until you change the Proposer.
+
+**Who can do it:** anyone with **Manage Circles**.
+
+**Steps**
+1. Open the Household (**Households**) and tap **Change Proposer**.
+2. Choose the new Proposer (only active people who may propose are listed, with their Quota use) and tap **Change Proposer**.
+3. The Household leaves the old Proposer's Circle and Quota and joins the new one's, on their next request.
+
+**If it goes wrong:** *"This would take the proposer over their Invitation Quota"*: nothing changed; ask the Super Admin to raise their Quota or choose someone else. *"They are already the Proposer"*: pick another person.
+
 ## "Something went wrong"
 
 **What it's for:** when a screen breaks (a fault in the app, not something you did), the app shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button, instead of a blank or frozen page. The app has already reported the fault to the logs on its own: what broke, on which screen, on which browser and phone, never what you typed into a form or the rest of the page's address. The reference is how the builder finds that report and the server calls just before it.

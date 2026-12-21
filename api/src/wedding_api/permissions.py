@@ -121,6 +121,12 @@ register(
     "reach_every_household", "Households", "See and act on every accepted Household, not only your Circle.",
     default_roles=("admin",),
 )
+# Circles and Proposers (Spec 2.2, #131): not Household-scoped (an Admin may put any accepted Household in any Circle).
+register(
+    "manage_circles", "Households",
+    "Add Households to an Inviter's Circle, mark an Own Household, and change a Household's Proposer.",
+    default_roles=("admin",),
+)
 register("view_day", "Operations", "See the day view for your Posts.", default_roles=("coordinator",))
 register("record_ops_events", "Operations", "Record Ops Events.", default_roles=("coordinator",))
 register("view_driver_details", "Operations", "See driver details.", default_roles=("coordinator",))

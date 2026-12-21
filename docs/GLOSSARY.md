@@ -120,7 +120,10 @@ _Avoid_: access request, permission request
 The Permission to approve or decline Assistance Requests, granted and revoked only by the Super Admin.
 
 **Proposer**:
-The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined.
+The person a Household was accepted under, whose Invitation Quota it counts against: an Inviter, an Admin or the Super Admin. Follows up with that Household, including working out a solution when one of its Assistance Requests is Declined. An Admin with Manage Circles (and the Super Admin) can change it, for example when an Inviter is deactivated or hands over; the new Proposer must be an active person who may propose, and their Invitation Quota is checked (`409 over_quota`). The change is in the planning history.
+
+**Own Household**:
+The one Household an Admin marks as an Inviter's own family, so it is in their Circle even though someone else proposed it. At most one is live per Inviter; marking another replaces it. Shown on My Circle as "Your own Household".
 
 **Proposed Household**:
 A Household put forward by an Inviter or Admin that has not been accepted yet. Nothing can be sent to it. Proposals sharing a phone number or email address with another live Proposed Household are merged into it, showing every proposer (names and postal addresses never merge). Exceptions: a match with an **accepted** Household is never merged (the Admin joins the proposer to it or accepts the proposal as separate), and an Admin can split a merged one back into two.
