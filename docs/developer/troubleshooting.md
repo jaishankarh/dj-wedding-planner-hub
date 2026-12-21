@@ -255,7 +255,7 @@ Other failures:
 
 ## Deploy fails at apply-infra: `kms:DescribeKey` in us-east-1, `logs:PutQueryDefinition`, or `ParameterAlreadyExists`
 
-**What you see:** `requesting ACM Certificate … not authorized to perform kms:DescribeKey on … us-east-1`; `putting CloudWatch Logs Query Definition … not authorized to perform logs:PutQueryDefinition`; `creating SSM Parameter (/wedding/<env>/…): ParameterAlreadyExists`.
+**What you see:** `requesting ACM Certificate … not authorized to perform kms:DescribeKey on … us-east-1`; `putting CloudWatch Logs Query Definition … not authorized to perform logs:PutQueryDefinition`; `creating SSM Parameter (/wedding/<env>/…): ParameterAlreadyExists`, or `kms:CreateGrant` on the us-east-1 key (the same bootstrap fix, `AcmKeyGrant`).
 
 **Why:** the first two are the deploy role lacking a permission the stack started needing: fixed in `infra/bootstrap` (`guards.tf`, `staging.tf`) and only live once the bootstrap is re-applied from CloudShell (`infra/bootstrap/cloudshell.sh`). The third happens when a resource changes from one parameter to `for_each` (as `email_from_domain` did): OpenTofu destroys the old address and creates the keyed ones in the same apply, and the create can reach SSM before the delete finishes. The old parameter is then deleted by that same apply, so look in SSM (Mumbai) before touching anything: if `/wedding/<env>/email-from-domain` is gone, just run the deploy again and the stack creates it. Only if it is still there, delete it in the console (its value is written by the stack, never by hand) and run the deploy again.
 

@@ -9,9 +9,9 @@ locals {
     "iam:*", "sts:*", "cloudfront:*", "cloudfront-keyvaluestore:*", "route53:*", "acm:*", "wafv2:*",
     "support:*", "health:*", "budgets:*", "ce:*", "organizations:Describe*", "organizations:List*",
     "bedrock:InvokeModel",
-    # Requesting a CloudFront certificate in us-east-1 makes ACM look up AWS's own aws/acm key there;
-    # CertificatesOrKeyLookupMumbaiOrCloudFront below keeps the lookup to Mumbai and us-east-1.
-    "kms:DescribeKey",
+    # Requesting a CloudFront certificate in us-east-1 makes ACM look up AWS's own aws/acm key there and
+    # take a grant on it; CertificatesOrKeyUseMumbaiOrCloudFront below keeps both to Mumbai and us-east-1.
+    "kms:DescribeKey", "kms:CreateGrant",
   ]
 
   # Bedrock's India inference profile may run a model in Hyderabad (ADR-025).
@@ -74,11 +74,11 @@ data "aws_iam_policy_document" "guard_common" {
     }
   }
 
-  # The certificate request's key lookup (kms:DescribeKey, read-only) follows the certificate's regions.
+  # The certificate request's key lookup (kms:DescribeKey, read-only) and grant follow the certificate's regions.
   statement {
-    sid       = "CertificatesOrKeyLookupMumbaiOrCloudFront"
+    sid       = "CertificatesOrKeyUseMumbaiOrCloudFront"
     effect    = "Deny"
-    actions   = ["kms:DescribeKey"]
+    actions   = ["kms:DescribeKey", "kms:CreateGrant"]
     resources = ["*"]
     condition {
       test     = "StringNotEquals"
