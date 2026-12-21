@@ -24,5 +24,6 @@
   "/quota-usage": "quota-usage",
   "/circle": "circle",
   "/health-notes": "health-notes",
-  "/health-notes/views": "health-note-views"
+  "/health-notes/views": "health-note-views",
+  "/triage": "triage"
 }

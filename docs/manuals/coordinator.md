@@ -98,6 +98,7 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 The Households screens are for Admins and the Super Admin. You'll see the Guests you look after through your Posts in a later update (Spec 8.1). If a family's details need fixing now, tell your Admin.
 
+<<<<<<< HEAD
 ## Showing a Health Note
 
 **What it's for:** a Health Note tells you a Guest is Diabetic, has High BP or another condition, so you can look out for them if a pickup runs late or a meal is delayed.
@@ -112,6 +113,24 @@ The Households screens are for Admins and the Super Admin. You'll see the Guests
 **Every view is recorded**: each tap, and each note in the list, with your name and the time. The Super Admin reads that record. Open notes only when you need them, and never copy one into a message, a spreadsheet or a WhatsApp group.
 
 **If it goes wrong:** "You don't have permission" means you don't hold View Health Notes (or it was taken back); ask the Super Admin.
+=======
+## The Triage Inbox (replies by email)
+
+**What it's for:** relatives often answer the invitation email in their own words. Those emails (**Replies**) collect in the **Triage Inbox**, and you can help read them in the busy weeks.
+
+**Who can do it:** Coordinators hold **Handle Replies** by default.
+
+**Steps**
+
+1. On Home, tap **Triage Inbox**. Unread Replies come first; the buttons along the top filter the list.
+2. Tap a Reply to read it. It shows the family's Household name, Side and Inviter when the sender is known.
+3. You usually can't open the Household itself. Tell an Admin what the Reply says (or forward them the Reply), and mark it **Resolved** once it's handled.
+
+**If something goes wrong**
+
+- *"This Household isn't one you can open"*: that's expected for Coordinators; hand it to an Admin.
+- *You don't see Triage Inbox on Home*: the Super Admin may have taken Handle Replies away from Coordinators; ask them.
+>>>>>>> origin/main
 
 ## "Something went wrong"
 
