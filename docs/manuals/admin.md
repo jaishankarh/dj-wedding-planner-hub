@@ -563,3 +563,58 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
 - *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
 - A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has its own invitation, designed outside the app: a card (a PDF or an image), sometimes extra images, and a short video. Upload them here so everyone sends the same, current files, and so each has a permanent address you can paste into a message.
+
+**Who can do it:** anyone holding **Manage Invitations** (every Admin and the Super Admin) uploads. Inviters can see and copy; Coordinators see nothing.
+
+**Allowed files:** PDF, JPEG, PNG or WebP for a Card or an Image, or a short MP4 for a Video, each **no bigger than 4 MB**. SVG, web pages and everything else are refused. **A longer video or a whole album doesn't go here**: put it online (a shared album or a video link) and add it as the Ceremony's **Photo Album** or **Live Stream** External Link, just below.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
+2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
+3. Tap **Upload**. When the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
+4. To use it, tap **Copy address** on the asset and paste the address into a message.
+
+**Read this first: assets are public.** Anyone who has an asset's address can open the file, without signing in. The address is long and can't be guessed, but once it is in a message it can be forwarded. **Never upload anything that holds a Guest's personal details**, such as a guest list, an ID or a phone number. The screen reminds you.
+
+**If something goes wrong**
+
+- *"That kind of file can't be used here"*: the app refused it before uploading. Export the file as a PDF, JPEG, PNG, WebP (or an MP4 video).
+- *"That file is over 4 MB…"*: nothing was sent. Make the file smaller (export the image at a lower quality, or the PDF at screen size). For a video or an album, add an **External Link** instead.
+- *"The upload didn't finish. Check your connection…"*: the file didn't arrive and nothing was kept. Try again on a better connection.
+- *"The file's contents don't match its type"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again.
+- A finished asset can't be removed with **Remove**: **Retire** it. If a card must disappear for good (wrong date, wrong names), ask the Super Admin to delete its file.
+- *"That file was deleted for good…"*: the Super Admin deleted that file. It can't be edited or restored; upload it again.
+- *"Only a finished asset that isn't retired can be Shared by default"*: restore it, or wait for its upload to finish.
+
+**Keeping assets right** (language, order, Shared by default, retire and restore)
+
+Each asset has **Edit**, **Move up**, **Move down**, **Make Shared by default** and **Retire** buttons (you need **Manage Invitations**).
+
+- **Language.** When you upload, or later under **Edit**, choose **English, Kannada, Tamil, Hindi** or **Any language**. A card in a language is offered to Households whose Preferred Language it is; an *Any language* card suits everyone. **Edit** also changes the **Label** and **Kind**. A Video stays an MP4, and a Card or Image can't become a Video.
+- **Order.** **Move up** and **Move down** change where the asset sits in the list, and so where it is offered first.
+- **Shared by default.** Tap **Make Shared by default** on the one asset for each language that the send screens should pre-select. Setting it on another asset in the same language and Ceremony takes the mark off the old one, and *Any language* counts as its own language. **Clear Shared by default** takes it off again. Only a finished, not retired asset can be Shared by default; changing an asset's language moves it out of the old language's default.
+- **Replacing a card.** Upload the new card first (same language), tap **Make Shared by default** on it, then **Retire** the old one. New sends use the new card; messages already sent keep opening the old one, because a retired asset's address still works.
+- **Retire and restore.** **Retire** hides an asset from every picker but keeps its address working, and moves it under **Retired**. **Restore** brings it back (it comes back without Shared by default). Retire is the normal way to take an asset away. You can't delete a file for good: only the Super Admin can, and only when a file must really disappear.
+- **Uploaded before the latest schedule change.** When the Super Admin confirms a Schedule Change for a Ceremony (new date, time, venue or city), assets uploaded before it carry this flag. It is advice only: it blocks nothing. Upload the corrected card, retire the old one, then send the Ceremony Update.
+
+### Photo album and live stream links
+
+**What it's for:** each Ceremony has an **Assets & links** section. It holds the Ceremony's **External Links**: one **Photo album** link and one **Live stream** link (for example a Google Photos album and a YouTube or Zoom address), so anyone who asks "where's the stream?" gets one answer.
+
+**Who can do it:** you (**Manage Invitations**) set, change and clear the links. Inviters see them read-only with a copy button; Coordinators don't see the section.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony, and find **Assets & links**.
+2. Paste the full address (it must start with `https://`) into **Photo album link** or **Live stream link** and tap **Set**. A second address of the same kind replaces the first.
+3. To take a link away, tap **Clear**. Changing a stream address on the day works the same way: paste the new one and tap **Set**.
+
+The app never opens, previews or checks a link, and anyone who has an address can open it, so don't use one that must stay private.
+
+**If something goes wrong:** *"Use a full address that starts with https://…"*: you pasted something else (a link starting `http://`, a bare name, or one over 2,000 characters); copy the address again from the album or stream's Share button. *Guests say the link doesn't open*: the app doesn't check links, so open the saved address yourself on a phone; if it fails, fix the sharing setting on the album or stream, or paste a new address.
+

@@ -93,6 +93,8 @@ def test_with_no_ceremony_or_only_date_to_be_announced_the_reference_date_is_tod
     with engine.connect() as conn:
         assert first_ceremony_date(conn, TODAY) == TODAY
     query(dev_db, "DELETE FROM schedule_changes")
+    query(dev_db, "DELETE FROM ceremony_external_links")  # Spec 3.2 seeds rows that refer to Ceremonies
+    query(dev_db, "DELETE FROM ceremony_assets")
     for table in ("invitation_exclusions", "invitation_reviews", "individual_invitations", "household_invitations"):  # Spec 3.3
         query(dev_db, f"DELETE FROM {table}")
     query(dev_db, "DELETE FROM ceremonies")

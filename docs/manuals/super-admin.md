@@ -765,3 +765,60 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 - **To take it from everyone in a Role**, untick the Role and tap **Save**. It applies on their next tap.
 - **To take it from one person**: a Role's default can't be removed from just one person (as with Enter RSVPs). Untick their Role, then on **People** grant Edit Translations to each person of that Role who should keep it. If the one person had it by a grant, revoke that grant on People as usual.
 - **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a change there is a new wording version of that notice.
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has its own invitation, designed outside the app: a card (a PDF or an image), sometimes extra images, and a short video. Upload them here so everyone sends the same, current files, and so each has a permanent address you can paste into a message.
+
+**Who can do it:** anyone holding **Manage Invitations** (every Admin, and you, the Super Admin, who hold every Permission) uploads. Inviters can see and copy; Coordinators see nothing.
+
+**Allowed files:** PDF, JPEG, PNG or WebP for a Card or an Image, or a short MP4 for a Video, each **no bigger than 4 MB**. SVG, web pages and everything else are refused. **A longer video or a whole album doesn't go here**: put it online (a shared album or a video link) and add it as the Ceremony's **Photo Album** or **Live Stream** External Link, just below.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
+2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something staff will recognise ("Wedding card, Kannada"). Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
+3. Tap **Upload**. When the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
+4. To use it, tap **Copy address** on the asset and paste the address into a message.
+
+**Read this first: assets are public.** Anyone who has an asset's address can open the file, without signing in. The address is long and can't be guessed, but once it is in a message it can be forwarded. **Never upload anything that holds a Guest's personal details**, such as a guest list, an ID or a phone number. The screen reminds you.
+
+**If something goes wrong**
+
+- *"That kind of file can't be used here"*: the app refused it before uploading. Export the file as a PDF, JPEG, PNG, WebP (or an MP4 video).
+- *"That file is over 4 MB…"*: nothing was sent. Make the file smaller (export the image at a lower quality, or the PDF at screen size). For a video or an album, add an **External Link** instead.
+- *"The upload didn't finish. Check your connection…"*: the file didn't arrive and nothing was kept. Try again on a better connection.
+- *"The file's contents don't match its type"*: the file is not what its name says (for example a web page named `.jpg`, or an SVG renamed). Nothing is kept. Export a proper file and upload again.
+- A finished asset can't be removed with **Remove**: **Retire** it, or delete its file for good (below).
+- *"That file was deleted for good…"*: the Super Admin deleted that file. It can't be edited or restored; upload it again.
+- *"Only a finished asset that isn't retired can be Shared by default"*: restore it, or wait for its upload to finish.
+
+**Keeping assets right** (language, order, Shared by default, retire and restore)
+
+Each asset has **Edit**, **Move up**, **Move down**, **Make Shared by default** and **Retire** buttons (you hold every Permission, so you have them all).
+
+- **Language.** When you upload, or later under **Edit**, choose **English, Kannada, Tamil, Hindi** or **Any language**. A card in a language is offered to Households whose Preferred Language it is; an *Any language* card suits everyone. **Edit** also changes the **Label** and **Kind**. A Video stays an MP4, and a Card or Image can't become a Video.
+- **Order.** **Move up** and **Move down** change where the asset sits in the list, and so where it is offered first.
+- **Shared by default.** Tap **Make Shared by default** on the one asset for each language that the send screens should pre-select. Setting it on another asset in the same language and Ceremony takes the mark off the old one, and *Any language* counts as its own language. **Clear Shared by default** takes it off again. Only a finished, not retired asset can be Shared by default; changing an asset's language moves it out of the old language's default.
+- **Replacing a card.** Upload the new card first (same language), tap **Make Shared by default** on it, then **Retire** the old one. New sends use the new card; messages already sent keep opening the old one, because a retired asset's address still works.
+- **Retire and restore.** **Retire** hides an asset from every picker but keeps its address working, and moves it under **Retired**. **Restore** brings it back (it comes back without Shared by default). Retire is the normal way to take an asset away. You can't delete a file for good: only the Super Admin can, and only when a file must really disappear.
+- **Uploaded before the latest schedule change.** When the Super Admin confirms a Schedule Change for a Ceremony (new date, time, venue or city), assets uploaded before it carry this flag. It is advice only: it blocks nothing. Upload the corrected card, retire the old one, then send the Ceremony Update.
+
+**Deleting a file for good (only you).** **Delete file** is on every finished asset, and only for you: it needs the **Delete Ceremony Asset Files** Permission, which can't be granted to anyone. Use it only when a file must really disappear: a card uploaded with the wrong date or wrong names, or one that shows something it shouldn't. Otherwise **Retire** it.
+
+1. Open the Ceremony, find the asset (retired ones are under **Retired**) and tap **Delete file**.
+2. Read the warning: *any link already sent stops working within the hour* (copies cached by the network expire within an hour), and this can't be undone. Tap **Delete for good**, or **Keep it**.
+3. The asset stays in the list as **File deleted**, with no preview or address. It can't be edited or restored: upload a corrected file as a new asset and send the Ceremony Update.
+
+If it says *You don't have permission*, you are not signed in as the Super Admin. Guests who open an old link after the hour see a "not found" page.
+
+### Photo album and live stream links
+
+**What it's for:** each Ceremony's **Assets & links** section holds its **External Links**: one **Photo album** link and one **Live stream** link. You hold every Permission, so you can set, change and clear them, as any Admin (**Manage Invitations**) can; Inviters see them read-only with a copy button, Coordinators not at all.
+
+**Steps:** tap **Ceremonies**, open the Ceremony, paste the full `https://` address into **Photo album link** or **Live stream link** and tap **Set**. **Clear** removes it. A new address of the same kind replaces the old one; the screen shows who set it.
+
+**Good to know:** the app stores a link and never opens, previews or checks it, and never writes it into a log. Any address starting `https://` is accepted, whatever the site.
+
+**If something goes wrong:** *"Use a full address that starts with https://…"*: the address was `http://`, relative, or over 2,000 characters. *Guests say the link doesn't open*: open it yourself on a phone; fix the album or stream's sharing setting, or paste a new address.
+

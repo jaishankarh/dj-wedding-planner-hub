@@ -275,3 +275,11 @@ Other failures:
 **Fixed (2026-12-20):** tests wait for the request (`await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`) and for a changed field to show its new value before saving, and `web/src/test-setup.ts` raises the async wait to 5 s. Write new tests the same way: never read `calls` straight after a click.
 
 **Fixed again (#141):** `Settings.test.tsx`, `IdProofs.test.tsx`, `Overrides.test.tsx`, `RsvpAccess.test.tsx` and `GuestAges.test.tsx` still did `calls.find(…)` straight after a click ("reads the sent request before the handler ran"); each now wraps it in `await vi.waitFor(() => calls.find(…) ?? Promise.reject(…))`.
+
+## A file is refused as over 4 MB
+
+**Symptom:** a Ceremony Asset upload says *"That file is over 4 MB…"* (the screen, before sending) or the API answers `413 {"error": "file_too_large"}`.
+
+**Cause:** every browser upload goes through the API and is capped at 4 MB (`uploads.MAX_UPLOAD_BYTES`, ADR-033): Lambda's request limit is 6 MB after base64 encoding, so a bigger file can't pass. It is not a bug.
+
+**Fix:** make the file smaller, or add a video or an album as an External Link (Photo Album or Live Stream). If bigger files are really needed, see ADR-033's next step (the bucket host in `connect-src`).

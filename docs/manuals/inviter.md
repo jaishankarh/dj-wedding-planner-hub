@@ -266,3 +266,31 @@ The Households list is for Admins and the Super Admin. You put families forward 
 - *"English changed since correction"*: the English was rewritten after someone corrected this string. Their wording is still shown to Guests; check it still fits, then save it again (the flag clears).
 - *"You can't change this wording."* or *"You don't have permission to do this."*: you don't hold Edit Translations (or, for legal wording, Edit Legal Translations). Ask the Super Admin.
 - A whole language shows the English everywhere: tell the Super Admin; translation may not be set up yet (see the RUNBOOK).
+
+## Ceremony Assets and links
+
+**What it's for:** each Ceremony has its own invitation card, sometimes extra images, and a short video, uploaded by the Admins. You can see them, check what a Household will receive and copy an asset's address into a message.
+
+**Who can do it:** you can see and copy, with **Send to Circle**. Only Admins (Manage Invitations) upload, edit, retire or restore; only the Super Admin deletes a file.
+
+**Steps**
+
+1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**.
+2. Look at each asset's preview: a picture, a video you can play, or a PDF that opens in a new tab. Its kind, size, who uploaded it and when are shown.
+3. Tap **Copy address** to copy its permanent address, then paste it into your message.
+4. You see the **current** assets only. An asset an Admin has **retired** (replaced by a newer card) is not offered to you, although messages already sent with its address still open. Each asset shows its **language** (Kannada, Tamil, Hindi, English or Any language); the one marked **Shared by default** is the card the send screens pre-select for that language. If an asset says **Uploaded before the latest schedule change**, ask an Admin whether a corrected card is coming before you send it.
+
+**Read this first: assets are public.** Anyone with an address can open the file without signing in. Send an address only to the people it is meant for, and never add a Guest's personal details to anything you share.
+
+**If something goes wrong:** *no Assets & links section or no assets*: an Admin hasn't uploaded one yet, ask them. *An asset says "Not finished" or "Failed"*: an old upload that never completed; it is not usable, tell an Admin. *The address doesn't open*: check you pasted all of it; if it still fails, tell an Admin.
+
+### Photo album and live stream links
+
+**What it's for:** when a relative asks "where's the photo album?" or "where can I watch the stream?", open the Ceremony and read its **External Links**.
+
+**Who can do it:** you can see them (**Send to Circle**) but not change them; an Admin sets them. Coordinators don't see this section.
+
+**Steps:** tap **Ceremonies**, open the Ceremony, and look under **Assets & links** for **Photo album** and **Live stream**. Tap **Copy** to copy an address, then paste it into your message. If a link isn't there yet it says *No … link has been added*.
+
+**If something goes wrong:** *a link is missing or doesn't open*: tell an Admin; they can change it at any time.
+

@@ -510,3 +510,86 @@ def test_the_help_number_revision_is_an_expand_that_upgrades_from_the_previous_r
     app = role_url(empty_db, "wedding_app")
     query(app, "UPDATE help_number SET name = 'A', phone = '+919845012345' WHERE id = 1")
     engine.dispose()
+
+
+def test_the_external_links_revision_is_a_forward_only_expand_that_upgrades_a_database_with_ceremonies(empty_db, app_env):
+    """External Links (Spec 3.2, #180) upgrade from the revision before them with a Ceremony already there."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    revision = next(s for s in script_directory().walk_revisions() if s.path.endswith("_external_links.py"))
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), revision.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+    query(
+        empty_db,
+        "INSERT INTO ceremonies (id, name, kind, city, created_by) SELECT gen_random_uuid(), 'C', 'marriage', 'Bengaluru', id FROM users",
+    )
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM ceremonies") == [(1,)]
+    assert query(empty_db, "SELECT count(*) FROM ceremony_external_links") == [(0,)]
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_ceremony_assets_revision_is_an_expand_that_upgrades_a_database_with_a_ceremony_on_it(empty_db, app_env):
+    """Ceremony Assets (Spec 3.2, #178) upgrade from the revision before them, keep existing rows and start empty."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    revision = next(s for s in script_directory().walk_revisions() if s.path.endswith("_ceremony_assets.py"))
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), revision.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, "INSERT INTO ceremonies (id, name, kind, city, created_by) SELECT gen_random_uuid(), 'C', 'marriage', 'Bengaluru', id FROM users")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM ceremonies") == [(1,)]
+    assert query(empty_db, "SELECT count(*) FROM ceremony_assets") == [(0,)]
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_ceremony_asset_keeping_revision_is_an_expand_that_keeps_existing_assets_and_enforces_one_shared_per_language(empty_db, app_env):
+    """Keeping Ceremony Assets right (Spec 3.2, #179) upgrade from the revision before, keep an existing asset and add the unique index."""
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    revision = next(s for s in script_directory().walk_revisions() if s.path.endswith("_ceremony_asset_keeping.py"))
+    app_env(app_env="dev", database_url=empty_db)
+    engine = create_engine(empty_db)
+    command.upgrade(alembic_config(engine, "dev"), revision.down_revision)
+    query(empty_db, "INSERT INTO users (id, name, email, role) VALUES (gen_random_uuid(), 'A', 'a@seed.invalid', 'admin')")
+    query(empty_db, "INSERT INTO ceremonies (id, name, kind, city, created_by) SELECT gen_random_uuid(), 'C', 'marriage', 'Bengaluru', id FROM users")
+    query(
+        empty_db,
+        "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes, original_file_name, uploaded_by)"
+        " SELECT gen_random_uuid(), c.id, 'card', 'L', 'ready', 'ceremony-assets/a/b.png', 'image/png', 5, 'b.png', u.id FROM ceremonies c, users u",
+    )
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT language, position, shared_by_default, retired_at, deleted_at FROM ceremony_assets") == [(None, 0, False, None, None)]
+    insert = (
+        "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes, original_file_name,"
+        " uploaded_by, language, shared_by_default) SELECT gen_random_uuid(), c.id, 'card', 'L', 'ready', %s, 'image/png', 5, 'b.png', u.id, %s, true"
+        " FROM ceremonies c, users u"
+    )
+    for key, language in (("k1", "NULL"), ("k2", "'kn'"), ("k3", "'en'")):
+        query(empty_db, insert % (f"'{key}'", language))
+    for key, language in (("k4", "NULL"), ("k5", "'kn'")):
+        with pytest.raises(Exception, match="ceremony_assets_one_shared_per_language"):
+            query(empty_db, insert % (f"'{key}'", language))
+    assert revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

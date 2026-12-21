@@ -67,6 +67,27 @@ describe("the fetch wrapper", () => {
 
 // Request IDs (ADR-021, #148): each call carries a fresh one, which the API echoes and logs;
 // the last one is remembered so an error report can name it.
+describe("file uploads (ADR-033)", () => {
+  it("sends a form as multipart bytes, hashed as sent, to the API origin only", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = new FormData();
+    form.append("label", "L");
+    form.append("file", new File([new Uint8Array([1, 2, 3])], "a.png", { type: "image/png" }));
+
+    await apiFetch("/ceremonies/c/assets", { method: "POST", form });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const headers = new Headers(init.headers);
+    expect(url).toBe("/api/ceremonies/c/assets");
+    expect(headers.get("content-type")).toMatch(/^multipart\/form-data; boundary=/);
+    const bytes = init.body as ArrayBuffer;
+    expect(bytes.byteLength).toBeGreaterThan(3);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    expect(headers.get("x-amz-content-sha256")).toBe(Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join(""));
+  });
+});
+
 describe("request IDs", () => {
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 

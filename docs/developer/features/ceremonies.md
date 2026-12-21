@@ -92,3 +92,5 @@ Each Ceremony is shaped `{id, name, kind, kind_label, city, date, start_time ("H
 ## Known issues
 
 None yet.
+
+Ceremony Assets (the **Assets & links** section of this Ceremony's screen) are a separate module: see [ceremony-assets.md](ceremony-assets.md).

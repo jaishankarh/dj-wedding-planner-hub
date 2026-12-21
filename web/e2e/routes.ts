@@ -21,6 +21,7 @@ export type Route =
       thenClick?: string[];
       link?: { household: string; guest?: string };
       fail?: boolean;
+      upload?: { name: string; mimeType: string; text: string };
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
@@ -28,6 +29,7 @@ export type Route =
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `fail` throws an uncaught error in the page after loading, to show "Something went wrong" (#149).
+// `upload` picks a file in the screen's file input (before the `click`s), e.g. to show a refused upload.
 // `environment` serves a /config.json naming that environment, to show the banner a deploy would.
 // `link` issues a fresh Magic Link for that seed Household (or Guest) and opens `path#<token>` (dev only).
 
@@ -137,6 +139,22 @@ export const routes: Record<string, Route> = {
   "schedule-changes": { path: "/schedule-changes", signedIn: true },
   "schedule-changes-admin": { path: "/schedule-changes", signedIn: true, as: "admin-1" },
   "schedule-confirm": { path: "/schedule-changes/b588e1f4-e553-502c-8929-ba946d347ee7", signedIn: true },
+  // External Links on the seed's Muhurtham (#180): the Admin's form and the Inviter's read-only view.
+  "external-links-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "external-links-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  // Assets & links (Spec 3.2, #178) on the seed's Muhurtham, which has a sample card and clip. The refused one is a web page
+  // renamed .jpg: the API checks its first bytes and refuses it (nothing is listed).
+  "assets-admin": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1" },
+  "assets-inviter": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "inviter-1" },
+  "assets-failed": {
+    path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Upload"],
+    upload: { name: "card.jpg", mimeType: "image/jpeg", text: "<!doctype html><title>not a picture</title>" },
+  },
+  // Keeping assets right (#179): the Retired list (the seed's card after Retire), the Super Admin's delete warning
+  // (Delete file on the seed's card) and the schedule-change flag (a card uploaded, then a confirmed Schedule Change; see e2e).
+  // `assets-retired` really retires the seed card: to take it again, run `uv run --project api wedding-ops reset-and-seed` first.
+  "assets-retired": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, as: "admin-1", click: ["Retire Muhurtham card (sample)"] },
+  "assets-delete-warning": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926", signedIn: true, click: ["Delete file Muhurtham card (sample)"] },
   "ceremonies-coordinator": { path: "/ceremonies", signedIn: true, as: "coordinator-1" },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",
