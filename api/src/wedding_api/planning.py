@@ -620,6 +620,9 @@ class Planning:
                 {"p": chosen, "actor": actor_id, "now": now, "id": household_id},
             )
             self._history(conn, household_id, "accepted", actor_id, proposers, None, now)
+            from . import invitations  # Spec 3.3 builds on this module; imported here, not at the top
+
+            invitations.apply_default_invitations(conn, household_id, actor_id, now)  # in this transaction: its failure fails the Acceptance
 
     def reject(self, actor_id, household_id, body: dict, reach: AcceptReach) -> None:
         errors: dict[str, str] = {}

@@ -431,6 +431,34 @@ A Guest added to an invited Household, by you or (later) by the family through i
 
 If that Ceremony has Exclusions, the new Guest is marked **Added after the Invitation**, so you can decide whether they should be left out too (a new brother on a women-only Haldi). Tick them to leave them out, or tap **Looked at it** to clear the mark once you've decided they come.
 
+### Who is invited to a Ceremony, and inviting many at once
+
+**What it's for:** checking the guest list per Ceremony, giving the venue a number, and "everyone on the Bride's Side to the Reception" in one go.
+
+1. Open **Ceremonies**, tap a Ceremony, then **Who is invited**.
+2. The top shows how many Households and Guests are invited, by Side, and how many are left out or invited alone. This is a **ceiling, not a Headcount**: it is everyone asked, before anyone answers. It counts only Households you can reach.
+3. Below, **Invited Households** lists each with how many of its Guests are invited; tap one to open it.
+4. To change many: under **Invite or uninvite many** choose **Invite** or **Uninvite**, then narrow by **Side**, **Home city** and/or **Only Households invited to no Ceremony yet**. Tap **Preview**.
+5. The preview says what will happen ("42 Households, 156 Guests; 3 already invited") and names the Households it skips. Tap **Invite 42 Households** (or **Uninvite**) to do it, or **Cancel**.
+6. It all happens or none of it does. Each Household gets its own history entry. Uninviting in bulk also ends those Households' Exclusions, as a single uninvite does.
+
+**If it goes wrong:** *"Something changed since the preview, so nothing was done"*: someone changed one of those Households in between; tap **Preview** again. To find accepted Households nobody has invited anywhere, tick **Only those not invited to any Ceremony** on the Households list.
+
+### Default Invitations
+
+**What it's for:** a Ceremony everyone gets (most often the Reception), so nobody has to remember to invite each newly accepted family.
+
+1. Open the Ceremony's **Who is invited** screen. Under **Default Invitation**, tap **Turn on Default Invitation**.
+2. Choose **Turn on and preview the others** to also invite the Households already accepted: you see the usual preview ("42 Households, 156 Guests; 3 already invited") and tap **Invite** to apply it all at once. Or choose **Turn on for new ones only**.
+3. From now on every Household accepted (from the Acceptance Queue, or one you add directly) is invited to this Ceremony at once. Its history says "Invited to a Ceremony" by Default Invitation.
+4. **Turn off** stops that for families accepted later. Nobody already invited is uninvited.
+
+It is off for every Ceremony until someone turns it on.
+
+### "Set by the Super Admin"
+
+An Invitation, an Exclusion or someone invited alone can show **Set by the Super Admin** with a date. The Super Admin decided it: the control is read-only for you ("Only the Super Admin can change this"), ending the Household's Invitation is refused while one of its Exclusions is set by them, and a bulk change skips that Household and lists it as overridden. Ask the Super Admin if it should change.
+
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
 ## The Triage Inbox (replies by email)

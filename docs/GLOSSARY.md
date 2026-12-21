@@ -179,6 +179,10 @@ _Avoid_: Ceremony Link, media link
 **Invitation**:
 Who is asked to a Ceremony: either a **Household Invitation** (every Guest in the Household minus any Exclusions) or an **Individual Invitation** (one named Guest only). Every Guest added to a Household later, by staff or by the Household itself, is covered by its Household Invitations at once (minus their own Exclusions), never by anyone's Individual Invitation. One Guest is invited to a Ceremony for one reason at a time: an Individual Invitation can't be made for a Guest the Household Invitation covers or who is Excluded, and an Exclusion can't be made for a Guest with an Individual Invitation. Only accepted Households can be invited, and a removed Household or Guest is never invited.
 
+**Default Invitation**:
+A Ceremony every Household accepted from then on is automatically invited to, through a Household Invitation. Turning it off uninvites no one.
+_Avoid_: auto-invite, open Ceremony
+
 **Exclusion**:
 A named Guest left out of a Household Invitation to one Ceremony, e.g. the men of a family from a women-only Haldi. It ends with its Household Invitation. A Guest added after an Invitation that has Exclusions is flagged **added after the Invitation** until an Admin has looked.
 

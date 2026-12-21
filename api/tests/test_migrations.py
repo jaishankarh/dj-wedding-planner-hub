@@ -593,3 +593,13 @@ def test_the_ceremony_asset_keeping_revision_is_an_expand_that_keeps_existing_as
     assert revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()
+
+
+def test_0029_adds_invitation_previews_as_an_expand_with_no_downgrade(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM invitation_previews") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0029")
+    assert revision.down_revision == "0028" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")

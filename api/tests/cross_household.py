@@ -167,6 +167,22 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             "POST", "/api/households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end",
             lambda t: Probe({**_hg(t), "ceremony_id": str(ceremony_id("haldi"))}, {}), ok_status=409, ids_refusal=OUTSIDE_REACH,
         ),
+        # A Ceremony's Invited screen and bulk (#173): no Household in the path; counts, lists and sets join reach.
+        Entry("GET", "/api/ceremonies/{ceremony_id}/invited", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
+        Entry(
+            "POST", "/api/ceremonies/{ceremony_id}/invited/preview",
+            lambda t: Probe({"ceremony_id": str(ceremony_id("haldi"))}, {"action": "invite", "household_ids": [str(t.household.id)]}),
+        ),
+        # A made-up token is unknown (404); a real one is tested in test_invitations_bulk.py.
+        Entry(
+            "POST", "/api/ceremonies/{ceremony_id}/invited/apply",
+            lambda t: Probe({"ceremony_id": str(ceremony_id("haldi"))}, {"preview_token": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404,
+        ),
+        # Default Invitation (#174): "invite existing" answers a preview of reachable Households only.
+        Entry(
+            "PUT", "/api/ceremonies/{ceremony_id}/default-invitation",
+            lambda t: Probe({"ceremony_id": str(ceremony_id("beach-party"))}, {"on": True, "invite_existing": True}),
+        ),
     ]
 }
 

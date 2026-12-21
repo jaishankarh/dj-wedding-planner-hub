@@ -239,3 +239,20 @@ test("an asset uploaded before a confirmed Schedule Change is flagged, and nothi
   await expect(flagged.getByRole("button", { name: `Copy address of ${label}` })).toBeEnabled();
   if (process.env.SCREENSHOT_DIR) await flagged.screenshot({ path: `${process.env.SCREENSHOT_DIR}/assets-schedule-flag.png` });
 });
+
+test("an Admin invites the Households of one home city to a Ceremony in bulk, after a preview", async ({ page }) => {
+  await signInAsSeed(page, "admin-1");
+  const city = `Bulkpur ${Date.now()}`;
+  const made = await page.request.post("/api/households", {
+    data: { name: `Bulk family ${Date.now()}`, default_side: "groom", home_city: city, guests: [{ name: "Bulk One" }, { name: "Bulk Two" }] },
+  });
+  expect(made.status()).toBe(201);
+  await page.goto("/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f/invited"); // the seed's Haldi
+
+  await page.getByLabel("Home city").fill(city);
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByTestId("bulk-preview")).toContainText("1 Household, 2 Guests");
+  await page.getByRole("button", { name: "Invite 1 Household" }).click();
+  await expect(page.getByText("Invited 1 Household.")).toBeVisible();
+  await expect(page.getByTestId("invited-household").filter({ hasText: "Bulk family" })).toContainText("2 of 2 Guests");
+});

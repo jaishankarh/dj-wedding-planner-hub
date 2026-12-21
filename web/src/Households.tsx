@@ -152,6 +152,7 @@ export function Households() {
   const [language, setLanguage] = useState("");
   const [unreachable, setUnreachable] = useState(false);
   const [overCap, setOverCap] = useState(false);
+  const [notInvited, setNotInvited] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async (offset: number, live: () => boolean = () => true) => {
@@ -161,6 +162,7 @@ export function Households() {
     if (language) params.set("language", language);
     if (unreachable) params.set("unreachable", "true");
     if (overCap) params.set("over_cap", "true");
+    if (notInvited) params.set("not_invited", "true");
     const response = await apiFetch(`/households?${params}`);
     if (!live()) return;
     if (response.status === 403) return setRefused(true);
@@ -168,7 +170,7 @@ export function Households() {
     const body = await response.json();
     setTotal(body.total);
     setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
-  }, [q, side, language, unreachable, overCap]);
+  }, [q, side, language, unreachable, overCap, notInvited]);
 
   useEffect(() => {
     let live = true;
@@ -211,6 +213,10 @@ export function Households() {
             <label className="flex items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" checked={overCap} onChange={(e) => setOverCap(e.target.checked)} className="h-5 w-5 accent-rose-700" />
               Only those over the Size Cap
+            </label>
+            <label className="flex items-center gap-2 text-sm text-stone-700">
+              <input type="checkbox" checked={notInvited} onChange={(e) => setNotInvited(e.target.checked)} className="h-5 w-5 accent-rose-700" />
+              Only those not invited to any Ceremony
             </label>
           </section>
 

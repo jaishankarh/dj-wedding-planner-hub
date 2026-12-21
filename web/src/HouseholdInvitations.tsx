@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
+import { useMyAccess } from "./useMyAccess";
 import { dayText, TBA_DATE } from "./ceremonyText";
 import { problemOf } from "./householdLabels";
 import { primary, secondary } from "./ui";
@@ -10,16 +12,19 @@ import { primary, secondary } from "./ui";
 // invited Ceremony, a tick per Guest leaves them out (an Exclusion, #171), and a Guest added after an
 // Invitation with Exclusions is flagged until an Admin has looked. One Guest can be invited alone (an
 // Individual Invitation, #172). `readOnly` is the Inviter's view on their Circle Household (#175):
-// who is invited, left out or invited alone, with nothing to change. Staff screen, English only.
+// who is invited, left out or invited alone, with nothing to change. A value the Super Admin
+// overrode (#176) shows the shared marker and is read-only for everyone else; the Super Admin
+// overrides or lifts a Household Invitation here. Staff screen, English only.
 
 type Guest = {
   id: string; name: string; invited: boolean; source: "household" | "individual" | null; excluded: boolean; added_after_invitation: boolean;
-  individually_invited: boolean; also_covered: boolean;
+  individually_invited: boolean; also_covered: boolean; exclusion_override?: OverrideMark; individual_override?: OverrideMark;
 };
 type Row = {
   ceremony: { id: string; name: string; date: string | null };
   invited: boolean;
   invitation: { how: string; at: string; by: { id: string; name: string } | null } | null;
+  override?: OverrideMark;
   guests: Guest[];
 };
 
@@ -40,6 +45,11 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
   const [ending, setEnding] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [overriding, setOverriding] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [reloads, setReloads] = useState(0);
+  const access = useMyAccess();
+  const boss = access?.role === "super_admin";
 
   useEffect(() => {
     let live = true;
@@ -50,7 +60,28 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
     return () => {
       live = false;
     };
-  }, [householdId]);
+  }, [householdId, reloads]);
+
+  async function overrideTo(ceremonyId: string, invited: boolean) {
+    setBusy(true);
+    setProblem("");
+    const body = { kind: "household_invitation", target: `${householdId}:${ceremonyId}`, value: { invited }, ...(reason.trim() ? { reason: reason.trim() } : {}) };
+    const response = await apiFetch("/overrides", { method: "POST", body: JSON.stringify(body) });
+    setBusy(false);
+    if (response.ok) {
+      setOverriding(null);
+      setReason("");
+      setReloads((n) => n + 1);
+    } else setProblem(await problemOf(response));
+  }
+
+  async function lift(ceremonyId: string) {
+    setBusy(true);
+    const response = await apiFetch(`/overrides/household_invitation/${householdId}:${ceremonyId}/lift`, { method: "POST", body: "{}" });
+    setBusy(false);
+    if (response.ok) setReloads((n) => n + 1);
+    else setProblem(await problemOf(response));
+  }
 
   async function change(path: string, body: unknown) {
     setBusy(true);
@@ -84,6 +115,7 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
                   {row.invited ? "Invited" : "Not invited"}
                 </span>
               </div>
+              <OverrideMarker mark={row.override} />
               {row.invited && <p className="text-sm text-stone-700">{guestsText(row)}{row.invitation?.by ? ` · by ${row.invitation.by.name}` : ""}</p>}
               {!row.invited && row.guests.some((g) => g.individually_invited) && <p className="text-sm text-stone-700">{guestsText(row)}</p>}
               {readOnly && row.guests.some((g) => g.excluded) && (
@@ -104,7 +136,7 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
                           type="checkbox"
                           className="h-5 w-5"
                           checked={g.excluded}
-                          disabled={busy || g.individually_invited}
+                          disabled={busy || g.individually_invited || (!!g.exclusion_override && !boss)}
                           aria-label={`Leave ${g.name} out of ${row.ceremony.name}`}
                           onChange={() =>
                             g.excluded
@@ -114,6 +146,7 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
                         />
                         <span className={g.excluded ? "text-stone-500 line-through" : ""}>{g.name}</span>
                       </label>
+                      {g.exclusion_override && <span className="ml-7"><OverrideMarker mark={g.exclusion_override} /></span>}
                       {g.individually_invited && (
                         <p className="ml-7 text-sm text-stone-600">Invited alone · also covered by the Household Invitation</p>
                       )}
@@ -142,7 +175,9 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
                     {row.guests.map((g) => (
                       <li key={g.id} className="flex items-center justify-between gap-2">
                         <span className="text-base text-stone-800">{g.name}{g.individually_invited ? " · invited alone" : ""}</span>
-                        {g.individually_invited ? (
+                        {g.individual_override && !boss ? (
+                          <OverrideMarker mark={g.individual_override} />
+                        ) : g.individually_invited ? (
                           <button type="button" disabled={busy} aria-label={`End ${g.name}'s own Invitation to ${row.ceremony.name}`} onClick={() => change(`/households/${householdId}/guests/${g.id}/individual-invitations/${row.ceremony.id}/end`, { how: "app" })} className="shrink-0 font-medium text-rose-700">
                             End
                           </button>
@@ -156,7 +191,24 @@ export function HouseholdInvitations({ householdId, readOnly = false }: { househ
                   </ul>
                 </details>
               )}
-              {ending === row.ceremony.id ? (
+              {boss && (overriding === row.ceremony.id ? (
+                <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
+                    Reason (only you see it)
+                    <input className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+                  </label>
+                  <button type="button" disabled={busy} onClick={() => overrideTo(row.ceremony.id, true)} className={secondary}>Set as Invited</button>
+                  <button type="button" disabled={busy} onClick={() => overrideTo(row.ceremony.id, false)} className={secondary}>Set as Not invited</button>
+                  <button type="button" onClick={() => setOverriding(null)} className="text-sm font-medium text-stone-600">Cancel</button>
+                </div>
+              ) : row.override ? (
+                <button type="button" disabled={busy} aria-label={`Lift the override on ${row.ceremony.name}`} onClick={() => lift(row.ceremony.id)} className="self-start text-sm font-medium text-amber-800">Lift override</button>
+              ) : (
+                <button type="button" aria-label={`Override the Invitation to ${row.ceremony.name}`} onClick={() => setOverriding(row.ceremony.id)} className="self-start text-sm font-medium text-amber-800">Override</button>
+              ))}
+              {row.override && !boss ? (
+                <p className="text-sm text-stone-600">Only the Super Admin can change this.</p>
+              ) : ending === row.ceremony.id ? (
                 <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
                   <p className="text-sm text-stone-800">End this Household's Invitation to {row.ceremony.name}? It may already have been sent to them. Its Exclusions end too. The change is kept in the history.</p>
                   <button type="button" disabled={busy} onClick={() => change(`/households/${householdId}/invitations/${row.ceremony.id}/end`, { how: "app" })} className={primary}>Yes, end it</button>
