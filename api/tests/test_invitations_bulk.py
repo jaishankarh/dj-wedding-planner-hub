@@ -15,11 +15,16 @@ from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, household_propos
 
 CAST = build_cast("standard")
 KNOWN = CAST.households[0]
+BIG = CAST.households[1]  # five Guests, invited to the Reception, not the Haldi
+THIRD = CAST.households[2]
+BIG_HOUSEHOLD = f"{BIG.family_name} family, {BIG.city}"  # the Household name the Households screen shows
+THIRD_HOUSEHOLD = f"{THIRD.family_name} family, {THIRD.city}"
 PROPOSERS = household_proposers(CAST)
 HALDI = str(ceremony_id("haldi"))
 RECEPTION = str(ceremony_id("reception"))
 MUHURTHAM = str(ceremony_id("muhurtham"))
 NOT_FOUND = {"error": "not_found"}
+OVERRIDDEN = {"error": "overridden", "message": "The Super Admin set this. Only they can change it."}
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
 
 
@@ -181,14 +186,30 @@ def test_the_household_list_finds_households_invited_to_no_ceremony(admin):
     assert admin.get("/api/households", params={"not_invited": "maybe"}).status_code == 422
 
 
-def test_no_guest_name_reaches_a_log_line_through_the_bulk_routes(admin, caplog):
+def test_no_guest_name_reaches_a_log_line_through_the_bulk_routes(who, caplog):
     caplog.set_level(logging.DEBUG)
+    boss, admin = who("super-admin"), who("admin-1")
     invited(admin, MUHURTHAM)
     seen = preview(admin, HALDI, action="invite", household_ids=[str(KNOWN.id)])
     apply(admin, HALDI, seen["preview_token"])
     apply(admin, HALDI, seen["preview_token"])
+    # the Invited screen again, then the Default Invitation on (with invite_existing) and off
+    invited(admin, HALDI)
+    on = admin.put(f"/api/ceremonies/{RECEPTION}/default-invitation", json={"on": True, "invite_existing": True})
+    assert on.status_code == 200, on.text
+    off = admin.put(f"/api/ceremonies/{RECEPTION}/default-invitation", json={"on": False})
+    assert off.status_code == 200, off.text
+    # the Super Admin overrides BIG's Haldi Invitation: an Admin's write is 409 overridden, a bulk apply skips it
+    made = boss.post("/api/overrides", json={"kind": "household_invitation", "target": f"{BIG.id}:{HALDI}", "value": {"invited": False}, "reason": "the families agreed"})
+    assert made.status_code == 201, made.text
+    refused = admin.post(f"/api/households/{BIG.id}/invitations/{HALDI}/end", json={})
+    assert (refused.status_code, refused.json()) == (409, OVERRIDDEN)
+    seen_overridden = preview(admin, HALDI, action="invite", household_ids=[str(BIG.id), str(THIRD.id)])
+    assert seen_overridden["households"] == 1
+    assert [s["reason"] for s in seen_overridden["skipped"]] == ["overridden"]
+    assert apply(admin, HALDI, seen_overridden["preview_token"]).status_code == 200
 
-    text = "\n".join(r.getMessage() for r in caplog.records)
-    assert "bulk invitations" in text
-    for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["phone"], KNOWN_SEED_GUEST["email"], "Testwani", "Haldi"):
+    text = "\n".join([*(r.getMessage() for r in caplog.records), *(repr(vars(r)) for r in caplog.records)])
+    assert "bulk invitations" in text and "default invitation set" in text and "override refused" in text
+    for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["phone"], KNOWN_SEED_GUEST["email"], "Testwani", "Haldi", "Reception", "Muhurtham", BIG_HOUSEHOLD, THIRD_HOUSEHOLD):
         assert secret not in text
