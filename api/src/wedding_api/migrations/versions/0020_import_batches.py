@@ -1,7 +1,7 @@
 """Import Batches and their preview rows (Spec 2.3, #142).
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0020
+Revises: 0019
 
 Two new tables, nothing changed in existing ones (an expand, so the previous API version still works).
 
@@ -14,8 +14,8 @@ Two new tables, nothing changed in existing ones (an expand, so the previous API
 
 from alembic import op
 
-revision = "0017"
-down_revision = "0016"
+revision = "0020"
+down_revision = "0019"
 branch_labels = None
 depends_on = None
 

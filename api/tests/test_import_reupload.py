@@ -409,3 +409,25 @@ def test_a_reupload_making_a_guest_who_owns_a_contact_a_minor_is_a_row_error_not
     assert [(e["field"], e["code"]) for e in errors] == [("age", "minor_cannot_own_contact")]
     assert admin.post(f"/api/imports/{batch['id']}/apply").status_code == 200  # the errored Household is skipped, nothing fails
     assert next(g for g in household(admin, "Rao family")["guests"] if g["name"] == "Suresh Rao")["stated_age"] == 40
+
+
+def test_a_household_outside_the_uploaders_reach_is_never_matched_named_or_changed(admin, make_client):
+    """Spec 2.2's reach (the one access check) holds for imports: a Proposed Household is in nobody's
+    reach, so a sheet row with its name and phone is a new Household and the proposal is untouched."""
+    inviter = make_client()
+    sign_in_as(inviter, "inviter-1")
+    proposed = inviter.post("/api/proposals", json={
+        "name": "Rao family Mysuru", "default_side": "bride", "contacts": [{"kind": "phone", "value": "98450 12345"}],
+        "guests": [{"name": "Suresh Rao"}],
+    })
+    assert proposed.status_code == 201, proposed.text
+    mine_before = inviter.get("/api/proposals/mine").json()
+
+    batch = upload(admin).json()
+    shown = rows(admin, batch["id"])
+
+    assert shown["Rao family Mysuru"]["action"] == "create"
+    assert "match" not in shown["Rao family Mysuru"] or not shown["Rao family Mysuru"]["match"]
+    assert proposed.json()["id"] not in json.dumps(preview(admin, batch["id"]).json())
+    assert admin.post(f"/api/imports/{batch['id']}/apply").status_code == 200
+    assert inviter.get("/api/proposals/mine").json() == mine_before

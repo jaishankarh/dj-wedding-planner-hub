@@ -1,7 +1,7 @@
 """Re-uploading a sheet and the Past imports list (Spec 2.3, #145).
 
-Revision ID: 0019
-Revises: 0018
+Revision ID: 0022
+Revises: 0021
 
 Two nullable columns on `import_batches`, nothing else (an expand: the previous API version never
 reads them).
@@ -15,8 +15,8 @@ reads them).
 
 from alembic import op
 
-revision = "0019"
-down_revision = "0018"
+revision = "0022"
+down_revision = "0021"
 branch_labels = None
 depends_on = None
 

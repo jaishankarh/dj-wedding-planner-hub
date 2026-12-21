@@ -5,6 +5,10 @@ scope, and which Roles carry it by default. A later slice registers its own Perm
 `register(...)` and never touches the access check (`access.py`). There is deliberately no entry
 for Super Admin Override: it is not a Permission and can't be held or granted (ADR-001, ADR-022).
 
+A `household_scoped` Permission holds only for the Households within the person's reach (Spec 2.2,
+#126): `access.may(user, name, household=H)` also asks whether H is reachable, and `access.reach(user,
+name)` gives the reachable set as a query to join.
+
 `grantable_by` lists the Roles that may grant it; empty means it is never granted (only the Super
 Admin has it, implicitly). `default_roles` are the Roles that carry it with no grant. The Super
 Admin holds every registered Permission without being listed anywhere.
@@ -27,6 +31,7 @@ class Permission:
     grantable_by: tuple[str, ...] = (SUPER_ADMIN,)
     takes_scope: bool = False
     default_roles: frozenset[str] = frozenset()
+    household_scoped: bool = False  # holds only for the Households within the person's reach (access.py)
 
 
 REGISTRY: dict[str, Permission] = {}
@@ -39,6 +44,7 @@ def register(
     grantable_by: tuple[str, ...] = (SUPER_ADMIN,),
     takes_scope: bool = False,
     default_roles: tuple[str, ...] = (),
+    household_scoped: bool = False,
 ) -> Permission:
     if name in REGISTRY:
         raise ValueError(f"permission {name!r} is already registered")
@@ -47,7 +53,7 @@ def register(
     bad = [r for r in (*grantable_by, *default_roles) if r not in ROLES]
     if bad or SUPER_ADMIN in default_roles:
         raise ValueError(f"unknown Role(s) for {name!r}: {bad or [SUPER_ADMIN]}")
-    entry = Permission(name, group, description, tuple(grantable_by), takes_scope, frozenset(default_roles))
+    entry = Permission(name, group, description, tuple(grantable_by), takes_scope, frozenset(default_roles), household_scoped)
     REGISTRY[name] = entry
     return entry
 
@@ -88,16 +94,36 @@ register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf."
 
 # Role-default abilities (stories 40-42); each later slice registers the ones it introduces.
 register("view_staff_directory", "People", "See the staff directory (name, Role, who reports to whom).", default_roles=("admin",))
-register("manage_households", "Households", "Create and edit Households and Guests.", default_roles=("admin",))
+register(
+    "manage_households", "Households", "Create and edit Households and Guests (those within your reach).",
+    default_roles=("admin",), household_scoped=True,
+)
 register(
     "import_households", "Households", "Load Households and Guests from a spreadsheet.", default_roles=("admin",),
 )
 register("manage_invitations", "Invitations", "Prepare and send Invitations.", default_roles=("admin",))
 register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
 register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
-register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter",))
+register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter", "admin"))
+# Planning (Spec 2.2, #127). Who they reach is proposal reach in access.py, not by Role name.
+register(
+    "accept_households", "Households",
+    "Accept or reject the Proposed Households of the Inviters who report to you, and your own.",
+    default_roles=("admin",),
+)
+register(
+    "accept_for_anyone", "Households", "Accept or reject any Proposed Household, under any of its proposers.",
+)
 register("send_to_circle", "Invitations", "Send Invitations to the Households in your Circle.", default_roles=("inviter",))
-register("fix_contacts", "Households", "Correct a Household's Contact details.", default_roles=("inviter",))
+register(
+    "fix_contacts", "Households", "Correct the Contact details of a Household in your Circle.",
+    default_roles=("inviter",), household_scoped=True,
+)
+# Household reach (Spec 2.2, #126): without it a person reaches only their Circle.
+register(
+    "reach_every_household", "Households", "See and act on every accepted Household, not only your Circle.",
+    default_roles=("admin",),
+)
 register("view_day", "Operations", "See the day view for your Posts.", default_roles=("coordinator",))
 register("record_ops_events", "Operations", "Record Ops Events.", default_roles=("coordinator",))
 register("view_driver_details", "Operations", "See driver details.", default_roles=("coordinator",))

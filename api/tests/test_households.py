@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
-from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, household_contacts
+from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, household_contacts, staff_id
 
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
 RAO = {
@@ -74,6 +74,7 @@ def test_the_list_shows_each_household_with_guest_count_side_mix_channel_and_lan
         {
             "id": made["id"], "name": "Rao family, Mysuru", "default_side": "bride", "preferred_language": "kn",
             "preferred_channel": "whatsapp", "home_city": "Mysuru", "guest_count": 3,
+            "proposer": {"id": str(staff_id("admin-1")), "name": "Arvind Seedwell"},  # Spec 2.2: created means accepted under the creator
             "sides": {"bride": 2, "groom": 1}, "warnings": ["unreachable_on_preferred_channel"],
         }
     ]
@@ -380,7 +381,7 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
         if getattr(route, "path", "").startswith("/api/households")
         for method in route.methods
     }
-    assert len(needs) == 12
+    assert len(needs) == 13  # Spec 2.1's twelve and the Contact correction record (#130)
     assert all(found == ["manage_households"] for found in needs.values()), needs
 
 

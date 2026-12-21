@@ -116,11 +116,72 @@ If you open a page while signed out, you are sent to sign in and then back to th
 
 ## Households
 
-The Households screens are for Admins and the Super Admin. Proposing Households and seeing the Households in your Circle come in a later update (Spec 2.2). If a family's details need fixing now, tell your reporting Admin.
+The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below), and the Households accepted under you are in **My Circle** (below), where you can fix their Contacts.
+
+## Proposing a Household
+
+**What it's for:** to put a family you want invited in front of your reporting Admin. Nobody may invite on their own: your Admin accepts or rejects each proposal, and only an accepted Household can ever be sent anything.
+
+**Who can do it:** you, an Admin and the Super Admin, with **Propose Households**. A Coordinator has no Propose button.
+
+**Steps**
+1. On Home, tap **My proposals**, then **Propose a Household**.
+2. Type the family's name and at least one Contact: a phone number (any way you'd write it: it is saved as +91… by default) or an email address. As you type, the app tells you if someone already proposed that family ("Already proposed by Ravi on 12 Jan") or it is already invited ("Already invited (accepted under Lakshmi)"). You can still save: your proposal is joined with theirs for your Admin to see.
+3. Choose the Default Side, Preferred Language and Preferred Channel, list the Guests you know of (one name per line) and add a short note for your Admin ("my college friend's family, they live in Pune", at most 500 characters).
+4. Tap **Propose Household**.
+
+**If it goes wrong:** "A Contact is needed" means no phone or email was typed; "can take at most N Guests" is the Household Size Cap, so split the family or list fewer names; ages need Enter RSVPs, so leave them out.
+
+## My proposals
+
+**What it's for:** to see where each family you proposed stands. Each shows **Proposed**, **Accepted**, **Rejected** or **Withdrawn** and when it last changed. The screen says it plainly: nothing has been sent to these families yet. Tell no one to expect an Invitation before the proposal is accepted.
+
+**Steps**
+- Open a proposal that is still **Proposed** to remove or add a phone, email or Guest, or tap **Withdraw this proposal** if you put the family forward by mistake.
+- A **Rejected** proposal shows your Admin's note, if they left one. You may propose the same family again later; your Admin will see the earlier Rejection.
+- An **Accepted** proposal shows only that it was accepted. It is in hand.
+
+**If it goes wrong:** "This proposal has already been decided or withdrawn" means your Admin acted first; refresh the list. A proposal you can't open is not yours or doesn't exist.
+
+## Your Invitation Quota
+
+**What it's for:** how many Households you may put forward. Your **Quota** is set by the Super Admin and counts Households, never people. **Used X of Y** counts the proposals of yours that are still **Proposed**, plus the Households accepted under you. A family you withdraw or that your Admin rejects stops counting at once, and a family accepted under someone else (or joined to one already accepted) doesn't count against you.
+
+**Who can see it:** you, at the top of **My proposals** and **Propose a Household**. Nobody sees your count except you, your Admin and the Super Admin.
+
+**Steps:** nothing to do; check "Used X of Y" before you propose. When it says no places are left, the **Propose Household** button is refused with *"This would take you over your Invitation Quota"*.
+
+**If it goes wrong:** over your Quota, withdraw a proposal you no longer need (it frees its place at once) or ask the Super Admin to raise your Quota. If the Super Admin lowers your Quota below what you've already used, your Households stay and only new proposals are blocked.
+## My Circle
+
+**What it's for:** to see the Households you can help, and why each is in your Circle. For now that is every Household an Admin accepted under you (**Accepted under you**); later updates add your own Household and Households an Admin adds for you.
+
+**Who can do it:** you, with **Fix Contacts** (an Inviter has it by default). Open it from **My Circle** on Home.
+
+**Steps**
+1. Tap **My Circle** on Home. Each Household shows its Side, how many Guests, and the reason it is there.
+2. Tap one to open it. You see its name, Preferred Channel and Language, the Guests' names and Sides, and its Contacts. You never see bookings, costs, ID Proofs, ages, diet or staff notes.
+3. A Household accepted a moment ago appears the next time you open My Circle.
+
+**If it goes wrong:** *"That Household isn't in your Circle"*: it isn't accepted under you (a proposal still waiting is not in your Circle yet), or the link is wrong. *"You don't have permission to do this"*: your access changed; tap **See what you can do** on Home.
+
+## Correcting a Contact
+
+**What it's for:** to fix a phone number, email or postal address of a Household in your Circle that was mistyped or has changed, so Invitations reach the family.
+
+**Who can do it:** you, with **Fix Contacts**, for Households in your Circle only.
+
+**Steps**
+1. Open the Household from **My Circle**. Its **Contacts** are listed.
+2. Tap **Correct** on a Contact, change it and tap **Save**. It changes for this Household only; another Household that had the old number keeps it. You can also change a phone's messaging apps and whose it is.
+3. To add one, use **Add a Contact**. To stop using one, tap **Remove**, then **Yes, remove it from this Household**.
+4. Every correction is recorded: who, when, the old value and the new one. Admins and the Super Admin can read that record on the Household. It is never written to the system logs.
+
+**If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
 
 ## Imported Households
 
-An Admin may load a family's guest list from a spreadsheet (see the Admin manual, "Importing a guest list"). You have no Import screen and the app refuses imports from you. Households imported this way appear among the Households you can see exactly as ones added by hand; in this version an import doesn't name a Proposer (that arrives with proposals in Spec 2.2).
+An Admin may load a family's guest list from a spreadsheet (see the Admin manual, "Importing a guest list"). You have no Import screen and the app refuses imports from you. For now each imported Household is proposed and accepted by the Admin who uploaded it, so it is in that Admin's Quota and not in your Circle or your proposals. A later version adds a proposer column so a sheet can name you, and those Households will appear among your proposals as if you had proposed them.
 
 ## "Something went wrong"
 

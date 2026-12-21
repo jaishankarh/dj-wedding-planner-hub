@@ -134,6 +134,31 @@ If you open a page while signed out, you are sent to sign in and then back to th
 - *You can't pick yourself or the Super Admin*: you may not give it to yourself, and the Super Admin holds it already.
 - *"You don't have permission to do this"*: your access changed or the link is old. Tap **See what you can do**.
 
+## The Acceptance Queue
+
+**What it's for:** to decide which Households are put forward. The queue lists, oldest first, the **Proposed Households** of the Inviters who report to you, and your own. Accepting turns one into a Household with a **Proposer**; rejecting stops it counting for anyone and tells the proposers.
+
+**Who can do it:** an Admin, with **Accept Households**. You can't accept for an Inviter who reports to another Admin. If someone else's Inviter's proposal ever shows here (the Super Admin moved them to you), it is yours to decide from that moment.
+
+**Steps**
+1. On Home, tap **Acceptance Queue**, then a proposal.
+2. Read the proposers' notes, the phone numbers and Guests, and any **earlier Rejection** of the same family (matched by phone or email).
+3. Tap **Accept**. If several people proposed it, first choose **Accept under** whom: the Proposer is the person who will follow up with the family. Or tap **Reject**, type an optional note the proposers read, and tap **Confirm Reject**.
+
+An accepted Household appears at once in Households and in its Proposer's Circle. Nothing is emailed to the proposers: they see the result in **My proposals**.
+
+**If it goes wrong:** "This proposal has already been decided or withdrawn" means the proposer withdrew it or someone else decided it first. A proposal that isn't there is one you may not decide (another Admin's Inviter) or that doesn't exist.
+
+### Quota usage
+
+**What it's for:** to see who is near their limit. **Quota usage** lists you and the Inviters who report to you now, each with their Invitation **Quota**, how many Households are **Proposed** and how many **Accepted** under them (Households, not people).
+
+**Who can do it:** an Admin, with **Accept Households**. You see only your own proposers; the Super Admin sees everyone.
+
+**Steps:** on Home, tap **Quota usage**.
+
+**If it goes wrong:** accepting a proposal for someone whose Quota has since been lowered below what they've used is refused (*"This would take the proposer over their Invitation Quota"*): ask the Super Admin to raise it, or reject the proposal. An Inviter who moved to another Admin disappears from your list on the next load.
+
 ## Households
 
 **What it's for:** to keep the wedding's list of Households (a family or group invited together) and the Guests in each, so that everything later (Invitations, RSVPs, travel, caterers' counts) works from one list, with the **Contacts** (phone numbers, emails, postal addresses) that reach each one. Each Guest also has a Diet, Food and Access Needs and a Staff Note.
@@ -153,6 +178,19 @@ If you open a page while signed out, you are sent to sign in and then back to th
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
+
+### Who sees which Households
+
+**What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.
+
+**Who sees what:**
+
+- You (an Admin) and the Super Admin see **every accepted Household**, through the Permission **Reach every Household** that every Admin has.
+- An Inviter sees only their **Circle**: the Households accepted under them (and, later, their own family and any an Admin adds for them).
+- A Household that is only **proposed** (not accepted yet), or was rejected or withdrawn, is in nobody's list, search or Household screen; it appears only in the proposal screens.
+- A Household you add yourself with **Add a Household** is accepted under you straight away: you are its Proposer.
+
+**If it goes wrong:** if someone says a Household they should see "isn't found", it isn't accepted under them and isn't in their Circle: ask the Super Admin (or, once Circles arrive, add it to their Circle). "Not found" is the same answer the app gives for a Household that doesn't exist, on purpose, so nobody can guess at other families.
 
 ### Guest details: Diet, Food Needs, Access Needs and Staff Notes
 
@@ -261,6 +299,18 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
 
+### Seeing Contact corrections
+
+**What it's for:** an Inviter may fix, add or remove a Contact of a Household in their Circle. You can see what they changed, so a wrong number never goes unnoticed.
+
+**Who can do it:** anyone with **Manage Households**, for a Household in your reach.
+
+**Steps**
+1. Open the Household. Under **Contacts**, **Contact corrections** lists each change, newest first: *Fixed phone*, *Added email*, *Removed postal address* or *Changed phone* (apps or owner only), with **From**, **To**, who did it and when.
+2. If a correction is wrong, **Correct** the Contact yourself above (that is a normal Admin change and is in the Household history).
+
+**If it goes wrong:** *"No Inviter has corrected a Contact of this Household"* just means nothing has been changed through a Circle. A Household you can't open is outside your reach. The record is only ever shown here, never in logs.
+
 ## Importing a guest list
 
 **What it's for:** to load a family's guest list from a spreadsheet instead of typing hundreds of Guests one at a time. You upload a file, read a **preview** of exactly what would be created, and only then press **Apply**. Nothing is saved before that.
@@ -301,6 +351,7 @@ Imported Households show in each one's **Household history** as "From the family
 
 - A group of rows (the rows with one Household name) is the Household already in the app when it has the **same name** (capitals and extra spaces don't matter) **and at least one Contact in common** (the same phone number, email address or postal address). A sheet cannot rename a Household: rename it in the app first. The same name with no Contact in common is a different family, so it is a new Household, and the preview warns "A Household with this name already exists but shares no phone or email" so you can check it isn't the same family.
 - **If a Household's only Contact changed in your sheet** (a new phone and no old phone, email or address left on any of its rows), the app can't tell it is the same Household, so it previews as a **Create** with that warning and Apply would make a duplicate. Fix it before you Apply: keep one old Contact on the family's rows for this upload (the new phone is added beside it), or change the Contact in the app first and then upload.
+- Only Households you can change in the app (your **reach** for Manage Households: every accepted Household for an Admin) are matched. A **Proposed** Household still waiting in an Acceptance Queue is not: a sheet row with its name and phone comes in as a new, accepted Household beside it, so accept or reject waiting proposals first. Merging into a Proposed Household comes with the proposer column (#146).
 - Inside that Household a row is the same Guest when the **name** is the same (capitals and extra spaces ignored). A name that isn't there yet is a **new Guest**.
 
 **What you see in the preview**

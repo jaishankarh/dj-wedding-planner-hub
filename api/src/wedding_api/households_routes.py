@@ -14,6 +14,11 @@ Household id in its path, so Spec 2.2's Household reach (#126) is one check on i
     POST  /api/households/{household_id}/guests/{guest_id}/remove  soft removal of a Guest
     GET   /api/households/{household_id}/history            Household history, newest first
 
+Household reach (Spec 2.2, #126): `manage_households` is Household-scoped. Each `{household_id}`
+route takes `require_household`, so a Household outside the caller's reach answers `404 not_found`
+exactly like a missing one, and every call goes through `households.within(reach)`, so the list,
+reads and "shared with" lists hold only reachable, accepted Households.
+
 The Households module (`households.py`) does all the work. Errors: `404 not_found` for an id
 that isn't there (or a Guest or Contact of another Household), `409 {"error": code}`, `422 {"error": "invalid_request", "fields":
 {field: code}}` with no submitted value. Log lines carry ids and outcome only (ADR-021).
@@ -30,7 +35,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
 from .households import Conflict, Households, Invalid, NeedsEnterRsvps, NotFound
-from .route_policy import FORBIDDEN_BODY, may_enter_rsvps, parse_uuid, refuse, require
+from .route_policy import FORBIDDEN_BODY, may_enter_rsvps, parse_uuid, refuse, require, require_household
 
 log = logging.getLogger("wedding_api.households")
 
@@ -49,6 +54,11 @@ def _body(raw) -> dict:
     return raw if isinstance(raw, dict) else {"__not_an_object__": True}
 
 
+def _scoped(request: Request, households: Households, actor) -> Households:
+    """The Households module limited to what `actor` reaches for Manage Households (the one access check)."""
+    return households.within(request.app.state.access.reach(actor, NEEDS))
+
+
 def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
     households = Households(engine, clock)
@@ -64,17 +74,20 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         except Invalid as exc:
             return _invalid(exc)
         except Conflict as exc:
+            if exc.code == "over_quota" and actor is not None:  # ids and counts only (ADR-021)
+                log.info("quota refused by=%s quota=%s used=%s", actor.id, exc.details["quota"], exc.details["used"])
             return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
 
     @router.post("/api/households", status_code=201)
     def create(request: Request, raw=Body(None), actor=require(NEEDS)):
-        result = run(households.create, actor.id, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor)
+        result = run(_scoped(request, households, actor).create, actor.id, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor)
         if isinstance(result, dict):
             log.info("household created id=%s guests=%d by=%s", result["id"], len(result["guests"]), actor.id)
         return result
 
     @router.get("/api/households")
     def search(
+        request: Request,
         q: str | None = None, side: str | None = None, language: str | None = None,
         unreachable: str | None = None, over_cap: str | None = None, limit: int = 50, offset: int = 0, actor=require(NEEDS),
     ):
@@ -83,40 +96,40 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
             return _invalid(Invalid({"unreachable": "invalid_unreachable"}))
         if over_cap not in flags:
             return _invalid(Invalid({"over_cap": "invalid_over_cap"}))
-        return run(lambda: households.search(q, side, language, limit, offset, unreachable=flags[unreachable], over_cap=flags[over_cap]))
+        return run(lambda: _scoped(request, households, actor).search(q, side, language, limit, offset, unreachable=flags[unreachable], over_cap=flags[over_cap]))
 
     @router.get("/api/households/{household_id}")
-    def read(household_id: str, actor=require(NEEDS)):
+    def read(request: Request, household_id: str, actor=require_household(NEEDS)):
         hid = parse_uuid(household_id)
-        found = households.get(hid) if hid else None
+        found = _scoped(request, households, actor).get(hid) if hid else None
         return found if found else _not_found()
 
     @router.patch("/api/households/{household_id}")
-    def change(household_id: str, raw=Body(None), actor=require(NEEDS)):
+    def change(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(households.update, actor.id, hid, _body(raw))
+        result = run(_scoped(request, households, actor).update, actor.id, hid, _body(raw))
         if isinstance(result, dict):
             log.info("household changed id=%s by=%s", hid, actor.id)
         return result
 
     @router.post("/api/households/{household_id}/remove")
-    def remove(household_id: str, raw=Body(None), actor=require(NEEDS)):
+    def remove(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(households.remove, actor.id, hid, _body(raw or {}))
+        result = run(_scoped(request, households, actor).remove, actor.id, hid, _body(raw or {}))
         if isinstance(result, dict):
             log.info("household removed id=%s by=%s", hid, actor.id)
         return result
 
     @router.post("/api/households/{household_id}/contacts", status_code=201)
-    def add_contact(household_id: str, raw=Body(None), actor=require(NEEDS)):
+    def add_contact(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(households.add_contact, actor.id, hid, _body(raw))
+        result = run(_scoped(request, households, actor).add_contact, actor.id, hid, _body(raw))
         if isinstance(result, dict):
             contact = result["contact"]
             log.info(
@@ -126,62 +139,62 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         return result
 
     @router.patch("/api/households/{household_id}/contacts/{contact_id}")
-    def change_contact(household_id: str, contact_id: str, raw=Body(None), actor=require(NEEDS)):
+    def change_contact(request: Request, household_id: str, contact_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid, cid = parse_uuid(household_id), parse_uuid(contact_id)
         if hid is None or cid is None:
             return _not_found()
-        result = run(households.update_contact, actor.id, hid, cid, _body(raw))
+        result = run(_scoped(request, households, actor).update_contact, actor.id, hid, cid, _body(raw))
         if isinstance(result, dict):
             log.info("contact changed household=%s contact=%s by=%s", hid, cid, actor.id)
         return result
 
     @router.post("/api/households/{household_id}/contacts/{contact_id}/remove")
-    def remove_contact(household_id: str, contact_id: str, raw=Body(None), actor=require(NEEDS)):
+    def remove_contact(request: Request, household_id: str, contact_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid, cid = parse_uuid(household_id), parse_uuid(contact_id)
         if hid is None or cid is None:
             return _not_found()
-        result = run(households.remove_contact, actor.id, hid, cid, _body(raw or {}))
+        result = run(_scoped(request, households, actor).remove_contact, actor.id, hid, cid, _body(raw or {}))
         if isinstance(result, dict):
             log.info("contact removed household=%s contact=%s by=%s", hid, cid, actor.id)
         return result
 
     @router.post("/api/households/{household_id}/guests", status_code=201)
-    def add_guest(request: Request, household_id: str, raw=Body(None), actor=require(NEEDS)):
+    def add_guest(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        result = run(households.add_guest, actor.id, hid, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor)
+        result = run(_scoped(request, households, actor).add_guest, actor.id, hid, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor)
         if isinstance(result, dict):
             log.info("guest added household=%s by=%s", hid, actor.id)
         return result
 
     @router.patch("/api/households/{household_id}/guests/{guest_id}")
-    def change_guest(request: Request, household_id: str, guest_id: str, raw=Body(None), actor=require(NEEDS)):
+    def change_guest(request: Request, household_id: str, guest_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
         if hid is None or gid is None:
             return _not_found()
         result = run(
-            households.update_guest, actor.id, hid, gid, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor
+            _scoped(request, households, actor).update_guest, actor.id, hid, gid, _body(raw), may_enter_rsvps(request, actor), request=request, actor=actor
         )
         if isinstance(result, dict):
             log.info("guest changed household=%s guest=%s by=%s", hid, gid, actor.id)
         return result
 
     @router.post("/api/households/{household_id}/guests/{guest_id}/remove")
-    def remove_guest(household_id: str, guest_id: str, raw=Body(None), actor=require(NEEDS)):
+    def remove_guest(request: Request, household_id: str, guest_id: str, raw=Body(None), actor=require_household(NEEDS)):
         hid, gid = parse_uuid(household_id), parse_uuid(guest_id)
         if hid is None or gid is None:
             return _not_found()
-        result = run(households.remove_guest, actor.id, hid, gid, _body(raw or {}))
+        result = run(_scoped(request, households, actor).remove_guest, actor.id, hid, gid, _body(raw or {}))
         if isinstance(result, dict):
             log.info("guest removed household=%s guest=%s by=%s", hid, gid, actor.id)
         return result
 
     @router.get("/api/households/{household_id}/history")
-    def history(household_id: str, limit: int = 50, offset: int = 0, actor=require(NEEDS)):
+    def history(request: Request, household_id: str, limit: int = 50, offset: int = 0, actor=require_household(NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
-        return run(households.history, hid, limit, offset)
+        return run(_scoped(request, households, actor).history, hid, limit, offset)
 
     return router

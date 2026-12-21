@@ -4,8 +4,11 @@ A row group matches the existing live Household with the same normalized name (c
 spaces ignored) that shares at least one Contact with it (same phone or email, or same postal
 address). More than one such Household is ambiguous: the planner turns it into an Error naming them.
 A same-named Household with no shared Contact is not a match (the group is a new Household).
+Only Households in the uploader's Manage Households reach (Spec 2.2's one access check, `Reach`) are
+matched, named or warned about: one outside it (a Proposed Household, another Inviter's Circle) is as
+if it didn't exist, so an import can't change or reveal it.
 
-    match_existing(conn, planned)     -> {name key: {"household": {...}} | {"ambiguous": [{id, name}]} | {"same_name": True}}
+    match_existing(conn, planned, reach) -> {name key: {"household": {...}} | {"ambiguous": [{id, name}]} | {"same_name": True}}
     snapshot(conn, planned, lock=False)  -> the fingerprint (SHA-256 hex) of what the preview depended on
 
 `same_name` is a live Household with the group's name that shares no Contact with it (not a match; the
@@ -26,6 +29,7 @@ import json
 import sqlalchemy as sa
 
 from . import planning_settings
+from .access import Reach
 from .import_normalise import name_key
 
 
@@ -42,9 +46,9 @@ def _named(conn: sa.Connection, keys: set[str]) -> list:
     return [r for r in rows if name_key(r.name) in keys]
 
 
-def match_existing(conn: sa.Connection, planned: list[dict]) -> dict[str, dict]:
+def match_existing(conn: sa.Connection, planned: list[dict], reach: Reach) -> dict[str, dict]:
     wanted = {h["key"]: {contact_identity(c) for c in h["contacts"]} for h in planned}
-    live = [r for r in _named(conn, set(wanted)) if r.removed_at is None]
+    live = _within(conn, [r for r in _named(conn, set(wanted)) if r.removed_at is None], reach)
     if not live:
         return {}
     contacts = _live_contacts(conn, [r.id for r in live])
@@ -60,6 +64,17 @@ def match_existing(conn: sa.Connection, planned: list[dict]) -> dict[str, dict]:
         else:
             out[key] = {"household": _load(conn, rows[0], contacts[rows[0].id])}
     return out
+
+
+def _within(conn: sa.Connection, rows: list, reach: Reach) -> list:
+    """`rows` cut down to the Households in `reach` (its SQL clause, joined as the module's rule asks)."""
+    if not rows:
+        return []
+    clause, params = reach.clause("h")
+    inside = {
+        r.id for r in conn.execute(sa.text(f"SELECT h.id FROM households h WHERE h.id = ANY(:ids) AND {clause}"), {"ids": [r.id for r in rows], **params})
+    }
+    return [r for r in rows if r.id in inside]
 
 
 def _live_contacts(conn: sa.Connection, ids: list) -> dict:

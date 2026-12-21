@@ -40,6 +40,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from . import planning_settings
+from .access import Access
 from .age_groups import first_ceremony_date
 from .households import WEDDING_TZ, Conflict, Households, Invalid, NeedsEnterRsvps, NotFound as HouseholdNotFound
 from .import_mapper import (
@@ -139,6 +140,7 @@ class Imports:
         self._engine = engine
         self._households = households
         self._clock = clock
+        self._access = Access(engine)  # the one staff access check: whose Households an import may match
 
     # --- writes ---------------------------------------------------------------------------------
 
@@ -178,7 +180,7 @@ class Imports:
                 )
             if len(sheets) == 1 and not sheets[0].problem and is_template(sheets[0].headings):
                 mapping = suggest_mapping(sheets[0].headings)
-                self._preview(conn, batch_id, _mapped(sheets[0], mapping), now, may_enter_ages)
+                self._preview(conn, actor, batch_id, _mapped(sheets[0], mapping), now, may_enter_ages)
                 self._remember(conn, batch_id, sheets[0], mapping)
         return self.record(actor, batch_id, samples={s.name: _sample(s) for s in sheets})
 
@@ -213,7 +215,7 @@ class Imports:
                 mapping = check_mapping(raw_mapping, len(chosen.headings))
             except InvalidMapping as exc:
                 raise Invalid(exc.fields) from None
-            self._preview(conn, batch_id, _mapped(chosen, mapping), now, may_enter_ages)
+            self._preview(conn, actor, batch_id, _mapped(chosen, mapping), now, may_enter_ages)
             self._remember(conn, batch_id, chosen, mapping)
             conn.execute(
                 sa.text(
@@ -234,10 +236,10 @@ class Imports:
             self._need_previewed(row)
             if row.mapped is None:
                 raise NotPreviewed(row.status)
-            self._preview(conn, batch_id, row.mapped, now, may_enter_ages)
+            self._preview(conn, actor, batch_id, row.mapped, now, may_enter_ages)
         return self.record(actor, batch_id)
 
-    def _preview(self, conn: sa.Connection, batch_id: uuid.UUID, mapped: dict, now: datetime, may_enter_ages: bool = True) -> None:
+    def _preview(self, conn: sa.Connection, actor, batch_id: uuid.UUID, mapped: dict, now: datetime, may_enter_ages: bool = True) -> None:
         """Normalize and plan the mapped rows and store the preview rows, replacing any earlier."""
         today = now.astimezone(WEDDING_TZ).date()
         rows = [
@@ -246,7 +248,8 @@ class Imports:
         ]
         size_cap, edges, reference = planning_settings.size_cap(conn), planning_settings.bands(conn), first_ceremony_date(conn, today)
         planned = plan(rows, size_cap, edges, reference)
-        reconcile(planned, match_existing(conn, planned), size_cap, edges, reference, may_enter_ages)
+        reach = self._access.reach(actor, "manage_households")  # Spec 2.2: only Households the uploader may change
+        reconcile(planned, match_existing(conn, planned, reach), size_cap, edges, reference, may_enter_ages)
         conn.execute(sa.text("DELETE FROM import_batch_rows WHERE batch_id = :id"), {"id": batch_id})
         for seq, household in enumerate(planned):
             conn.execute(

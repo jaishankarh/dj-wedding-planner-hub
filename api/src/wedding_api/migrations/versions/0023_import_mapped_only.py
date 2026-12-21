@@ -1,7 +1,7 @@
 """Import Batches keep only the mapped columns (Spec 2.3, review fixes).
 
-Revision ID: 0020
-Revises: 0019
+Revision ID: 0023
+Revises: 0022
 
 Only additions (an expand: the previous API version never reads them).
 
@@ -15,8 +15,8 @@ Only additions (an expand: the previous API version never reads them).
 
 from alembic import op
 
-revision = "0020"
-down_revision = "0019"
+revision = "0023"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 
