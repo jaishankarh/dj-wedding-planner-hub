@@ -1,7 +1,7 @@
 """Replies in the Triage Inbox (Spec 5.3, #287).
 
-Revision ID: 0020
-Revises: 0019
+Revision ID: 0021
+Revises: 0020
 
 Additive only, so the previous API version still works.
 
@@ -17,8 +17,8 @@ Additive only, so the previous API version still works.
 
 from alembic import op
 
-revision = "0020"
-down_revision = "0019"
+revision = "0021"
+down_revision = "0020"
 branch_labels = None
 depends_on = None
 
