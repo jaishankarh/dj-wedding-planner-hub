@@ -9,18 +9,19 @@
     imports.record(actor, batch_id)             -> batch record
     imports.past(actor)                         -> {imports: [...]} Past imports: own batches (all for the Super Admin)
     imports.preview(actor, batch_id, action, page) -> {summary, page, total, households}
-    imports.apply(actor, batch_id)              -> {id, status, households_created, guests_created}
+    imports.apply(actor, batch_id)              -> {id, status, households_created, households_proposed, ...}
     imports.cancel(actor, batch_id)             -> {id, status}
 
-The pipeline is sheet reader -> column mapper -> normalizer -> (matcher) -> planner -> applier, each in
-its own module (`import_sheet`, `import_mapper`, `import_normalise`, `import_match`, `import_plan`);
+The pipeline is sheet reader -> column mapper -> normalizer -> proposers -> matcher -> planner -> applier, each in
+its own module (`import_sheet`, `import_mapper`, `import_normalise`, `import_proposers`, `import_match`, `import_plan`);
 this module stores the planned Households while the batch is `previewed` and applies them. The
 uploaded bytes are parsed in memory and never stored. An upload keeps only each sheet's metadata (name,
 hidden, problem, headings, row count: no cell) and the file's SHA-256; the mapping step takes the file
 again, checks it is the same file and keeps only the mapped columns' values (`import_batches.mapped`),
 so an unmapped column (a Health column, say) is never stored (ADR-023). Mapped values and preview rows
 are deleted on apply, cancel and expiry (24 hours, swept at the start of every call and by the
-`expire-imports` ops command). Apply writes through the Households service on one connection, so it is one
+`expire-imports` ops command). Apply writes through the Households service (accepted Households) and the
+Planning service (proposing, merging, accepting: Spec 2.2's rules hold) on one connection, so it is one
 transaction: all or nothing, and every history row it writes carries the batch id (`import_batch_id`).
 
 Access: the uploader reads and applies their own batch; the Super Admin (`_sees_all`, the one place this
@@ -57,9 +58,11 @@ from .import_mapper import (
 )
 from .import_match import match_existing, snapshot
 from .import_normalise import normalise_row
-from .import_plan import ACTIONS, plan, reconcile, summarise
+from .import_plan import ACTIONS, PRIVATE, decide, name_proposers, plan, reconcile, summarise
+from .import_proposers import resolve
 from .import_sheet import Sheet, SheetRefused, read_workbook
 from .permissions import SUPER_ADMIN
+from .planning import Planning
 
 # Batch statuses: the only spellings used in Python (the SQL check constraint lists the same five).
 UPLOADED, PREVIEWED, APPLIED, CANCELLED, EXPIRED = "uploaded", "previewed", "applied", "cancelled", "expired"
@@ -68,6 +71,7 @@ OPEN = (UPLOADED, PREVIEWED)  # not applied, cancelled or expired yet: still hol
 EXPIRY = timedelta(hours=24)
 PAGE_SIZE = 50
 HOW_FAMILY_LIST = "family_list"  # Spec 2.1's `how` for details that came from a family list
+HOW_PROPOSED = "bulk_import"  # Spec 2.2's `proposals.how` for a Household an import proposed
 SAMPLE_ROWS = 3
 FILE_NAME_MAX = 120
 PAST_MAX = 200
@@ -135,11 +139,25 @@ def _sample(sheet: Sheet) -> list[list[str]]:
     return [["" if hidden[i] else cell for i, cell in enumerate(cells)] for cells in sheet.rows[:SAMPLE_ROWS]]
 
 
+def _contact_body(contact: dict) -> dict:
+    return {k: v for k, v in contact.items() if k in ("kind", "value", "address_lines", "city", "postal_code", "country")}
+
+
+def _without_cleared_age(values: dict) -> dict:
+    """A Guest's changed values for the services: a birth date clears the stated age itself."""
+    return {k: v for k, v in values.items() if not (k == "stated_age" and v is None)}
+
+
+def _emails(planned: list[dict]) -> set[str]:
+    return {h["proposer"]["email"] for h in planned if h["proposer"]}
+
+
 class Imports:
     def __init__(self, engine: sa.Engine, households: Households, clock: Callable[[], datetime]):
         self._engine = engine
         self._households = households
         self._clock = clock
+        self._planning = Planning(engine, clock)
         self._access = Access(engine)  # the one staff access check: whose Households an import may match
 
     # --- writes ---------------------------------------------------------------------------------
@@ -248,8 +266,12 @@ class Imports:
         ]
         size_cap, edges, reference = planning_settings.size_cap(conn), planning_settings.bands(conn), first_ceremony_date(conn, today)
         planned = plan(rows, size_cap, edges, reference)
+        accept = self._access.accept_reach(actor)  # Spec 2.2's "may accept for" rule, for the uploader
+        proposers = resolve(conn, self._access, accept, _emails(planned))
+        name_proposers(planned, proposers)
         reach = self._access.reach(actor, "manage_households")  # Spec 2.2: only Households the uploader may change
-        reconcile(planned, match_existing(conn, planned, reach), size_cap, edges, reference, may_enter_ages)
+        reconcile(planned, match_existing(conn, planned, reach, accept, str(actor.id)), size_cap, edges, reference, may_enter_ages)
+        decide(planned, proposers, size_cap)
         conn.execute(sa.text("DELETE FROM import_batch_rows WHERE batch_id = :id"), {"id": batch_id})
         for seq, household in enumerate(planned):
             conn.execute(
@@ -266,7 +288,7 @@ class Imports:
             ),
             {
                 "id": batch_id, "status": PREVIEWED, "summary": json.dumps(summarise(planned)), "mapped": json.dumps(mapped),
-                "fingerprint": snapshot(conn, planned),
+                "fingerprint": snapshot(conn, planned, proposers),
             },
         )
 
@@ -289,8 +311,9 @@ class Imports:
         return {"id": str(batch_id), "status": CANCELLED}
 
     def apply(self, actor, batch_id: uuid.UUID, may_enter_ages: bool = True) -> dict:
-        """Write the Create and Update Households through the Households service on one connection (one
-        transaction: all or nothing). First recompute the fingerprint of what the preview depended on; if the
+        """Write the Create and Update Households through the Households and Planning services on one connection (one
+        transaction: all or nothing). Waiting proposals are edited first, then rows merge into them, and Households are
+        accepted last, so a merge never meets one that this Apply has just accepted. First recompute the fingerprint of what the preview depended on; if the
         guest list changed since, raise `StalePreview` and write nothing."""
         now = self._clock()
         self._sweep()
@@ -300,18 +323,23 @@ class Imports:
             payloads = conn.execute(
                 sa.text("SELECT payload FROM import_batch_rows WHERE batch_id = :id ORDER BY seq"), {"id": batch_id}
             ).scalars().all()
-            if row.fingerprint is None or snapshot(conn, payloads, lock=True) != row.fingerprint:
+            if any("route" not in h for h in payloads):  # previewed by a version before proposers (#146)
                 raise StalePreview
-            counts = {"households_created": 0, "households_updated": 0, "guests_created": 0, "guests_updated": 0}
+            accept = self._access.accept_reach(actor)
+            proposers = resolve(conn, self._access, accept, _emails(payloads), lock=True)
+            if row.fingerprint is None or snapshot(conn, payloads, proposers, lock=True) != row.fingerprint:
+                raise StalePreview
+            counts = {"households_created": 0, "households_proposed": 0, "households_updated": 0, "guests_created": 0, "guests_updated": 0}
+            writes = [h for h in payloads if h["action"] in ("create", "update")]
             try:
                 with self._households.history_source(conn, batch_id):  # every history row below says which batch it came from
-                    for household in payloads:
-                        if household["action"] == "create":
-                            self._households.create_on(conn, actor.id, self._body(household), enter_rsvps=may_enter_ages)
-                            counts["households_created"] += 1
-                            counts["guests_created"] += len(household["guests"])
-                        elif household["action"] == "update":
-                            self._update(conn, actor, household, may_enter_ages, counts)
+                    decided = []
+                    for household in sorted(writes, key=lambda h: h["route"] == "merge"):  # stable: sheet order otherwise
+                        written = self._write(conn, actor, household, may_enter_ages, accept, counts)
+                        if household["accepts"]:
+                            decided.append((written, household["proposer"]["id"]))
+                    for household_id, proposer_id in decided:
+                        self._planning.accept_on(conn, actor.id, household_id, {"proposer_id": proposer_id}, accept)
             except (Invalid, Conflict, NeedsEnterRsvps, HouseholdNotFound):
                 raise ApplyFailed from None  # leaving the block rolls everything back
             self._delete_content(conn, batch_id)
@@ -324,42 +352,73 @@ class Imports:
             )
         return {"id": str(batch_id), "status": APPLIED, **counts}
 
+    def _write(self, conn: sa.Connection, actor, household: dict, enter_rsvps: bool, accept, counts: dict) -> uuid.UUID:
+        """One Create or Update Household, by its `route`; returns the Household written."""
+        route, changes = household["route"], household.get("changes")
+        if route == "household":
+            self._update(conn, actor, household, enter_rsvps, counts)
+            return uuid.UUID(household["targets"][0])
+        proposer = uuid.UUID(household["proposer"]["id"])
+        if route == "proposal":
+            target = uuid.UUID(household["targets"][0])
+            guests = [(g, {k: v[1] for k, v in g["changes"].items()}) for g in changes["guests"]]
+            body = {
+                **{k: v[1] for k, v in changes["household"].items()},
+                "add_contacts": [_contact_body(c) for c in changes["contacts"]],
+                "add_guests": [values for g, values in guests if g["action"] == "create"],
+                "update_guests": [{"id": g["id"], **_without_cleared_age(values)} for g, values in guests if g["action"] == "update"],
+            }
+            if any(body.values()):  # else only its status changes
+                scope = None if proposer == actor.id else accept  # their own proposal, or as the acceptor of someone else's
+                self._planning.edit_on(conn, actor.id, target, body, enter_rsvps, scope, on_behalf_of=proposer, entered=HOW_FAMILY_LIST)
+            counts["households_updated"] += 1
+            counts["guests_created"] += len(body["add_guests"])
+            counts["guests_updated"] += len(body["update_guests"])
+            return target
+        written, merged = self._planning.propose_on(
+            conn, actor.id, proposer, self._body(household), enter_rsvps, HOW_PROPOSED, entered=HOW_FAMILY_LIST,
+            matches=[uuid.UUID(t) for t in household.get("targets", [])], contact_required=not household["accepts"],
+        )
+        if merged:
+            counts["households_updated"] += 1
+            counts["guests_created"] += len(changes["guests"])
+        else:
+            counts["households_created"] += 1
+            counts["households_proposed"] += 0 if household["accepts"] else 1
+            counts["guests_created"] += len(household["guests"])
+        return written
+
     def _update(self, conn: sa.Connection, actor, household: dict, enter_rsvps: bool, counts: dict) -> None:
         """One matched Household: its changed fields, new Contacts and Guests, each through the Households service."""
-        target, changes = uuid.UUID(household["match"]["id"]), household["changes"]
+        target, changes = uuid.UUID(household["targets"][0]), household["changes"]
         if changes["household"]:
             self._households.update_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **{k: v[1] for k, v in changes["household"].items()}})
         for contact in changes["contacts"]:
-            body = {k: v for k, v in contact.items() if k in ("kind", "value", "address_lines", "city", "postal_code", "country")}
-            self._households.add_contact_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **body})
+            self._households.add_contact_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **_contact_body(contact)})
         for guest in changes["guests"]:
             values = {k: v[1] for k, v in guest["changes"].items()}
             if guest["action"] == "create":
                 self._households.add_guest_on(conn, actor.id, target, {"how": HOW_FAMILY_LIST, **values}, enter_rsvps)
                 counts["guests_created"] += 1
             else:
-                values = {k: v for k, v in values.items() if not (k == "stated_age" and v is None)}  # a birth date clears the age itself
+                values = _without_cleared_age(values)
                 self._households.update_guest_on(conn, actor.id, target, uuid.UUID(guest["id"]), {"how": HOW_FAMILY_LIST, **values}, enter_rsvps)
                 counts["guests_updated"] += 1
         counts["households_updated"] += 1
 
     @staticmethod
     def _body(household: dict) -> dict:
-        """The Households service's create body for one planned Household."""
+        """The proposal body (Spec 2.2) for one planned Household."""
         return {
             "name": household["name"],
             "default_side": household["default_side"],
             "preferred_channel": household["preferred_channel"],
             "preferred_language": household["preferred_language"],
-            "how": HOW_FAMILY_LIST,
             "guests": [
                 {k: g[k] for k in ("name", "side", "diet", "food_needs", "access_needs", "birth_date", "stated_age")}
                 for g in household["guests"]
             ],
-            "contacts": [
-                {k: v for k, v in c.items() if k in ("kind", "value", "address_lines", "city", "postal_code", "country")}
-                for c in household["contacts"]
-            ],
+            "contacts": [_contact_body(c) for c in household["contacts"]],
         }
 
     # --- reads ----------------------------------------------------------------------------------
@@ -421,7 +480,7 @@ class Imports:
             ).scalars().all()
         return {
             "id": str(batch_id), "status": row.status, "summary": row.summary, "page": page, "page_size": PAGE_SIZE,
-            "total": total, "households": [{k: v for k, v in h.items() if k != "key"} for h in found],
+            "total": total, "households": [{k: v for k, v in h.items() if k not in PRIVATE} for h in found],
         }
 
     # --- internals ------------------------------------------------------------------------------

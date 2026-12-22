@@ -3,19 +3,26 @@
 Pure. Rows are grouped into Households by normalized Household name (sheet order); each Household
 becomes `create` or `error`. Then `reconcile` takes the matcher's answer (`import_match`): a Household
 that is an existing one becomes `update` (with field-level old -> new `changes`) or `skip` (nothing
-changes), and one that matches several becomes an `error` naming them. Every error names the sheet row
+changes), and one that matches several becomes an `error` naming them. Last, `decide` (#146) settles what
+each Household costs its proposer and whether the uploader may accept it. Every error names the sheet row
 and field and a fixed code, never the value. A Household with any error is an error as a whole and is
 never applied; the rest of the batch still is. Nothing is ever deleted and a blank cell never
 overwrites.
 
     plan(rows, size_cap)                        -> [one dict per Household]
+    name_proposers(planned, proposers)          -> the same list; each proposer named, or an error
     reconcile(planned, matches, size_cap, ...)  -> the same list, matched Households now update, skip or error
+    decide(planned, proposers, size_cap)        -> the same list; merges, Acceptance and Quotas, in sheet order
     summarise(planned)                          -> {"households": {...}, "guests": n, "guest_actions": {...}}
 
 A matched Household carries `match` ({id, name}) and `changes`:
     {"household": {field: [old, new]},          # default_side, preferred_channel, preferred_language
      "contacts": [new Contacts, as in `contacts`],
      "guests": [{"action": "create" | "update", "id"?, "name", "row", "changes": {field: [old, new]}}]}
+
+`route` says how Apply writes a Household: "new" (propose it), "merge" (add the proposer to the Proposed
+Household `targets[0]`), "proposal" (edit the proposer's own waiting proposal) or "household" (an accepted
+one). `accepts` is True when Apply also accepts it. `PRIVATE` keys never leave the API.
 """
 
 from __future__ import annotations
@@ -27,7 +34,8 @@ from .import_match import contact_identity
 from .import_normalise import ALLOWED, NormalRow, name_key
 
 ACTIONS = ("create", "update", "skip", "error")
-HOUSEHOLD_LEVEL = ("preferred_channel", "preferred_language")  # one value per Household: rows that disagree are an Error
+PRIVATE = ("key", "route", "targets", "merge_guests")  # for Apply and the planner; never in a response
+HOUSEHOLD_LEVEL = ("preferred_channel", "preferred_language", "proposer", "status")  # one value per Household: rows that disagree are an Error
 
 
 def plan(rows: list[tuple[int, NormalRow]], size_cap: int, edges: dict | None = None, reference: date | None = None) -> list[dict]:
@@ -35,6 +43,7 @@ def plan(rows: list[tuple[int, NormalRow]], size_cap: int, edges: dict | None = 
     reference date) give each Guest with a birth date or age their Age Group. Returns one dict per
     Household, in sheet order:
     {"key", "name", "action", "default_side", "preferred_channel", "preferred_language",
+     "proposer": {"email", "row", "id", "name"} | None, "status": "proposed" | "accepted", "accepts": bool,
      "guests": [{"name", "side", "row", "diet", "food_needs", "access_needs", "birth_date", "stated_age", "age_group"}],
      "contacts": [{"kind", "value", "row", "field", ...postal fields}],
      "errors": [{"row", "field", "code", "allowed"?}], "warnings": [{"row", "field", "code"}]}."""
@@ -66,6 +75,9 @@ def _household(key: str, group: list[tuple[int, NormalRow]], size_cap: int, edge
                 continue
             if level.setdefault(name, value) != value:
                 errors.append(_error(number, name, "conflicting_value"))
+    if "proposer" not in level and not any(e["field"] == "proposer" for e in errors):
+        errors.append(_error(group[0][0], "proposer", "required"))
+    given_on = {name: next((n for n, row in group if getattr(row, name)), group[0][0]) for name in ("proposer", "status")}
     guests, seen = [], set()
     for number, row in group:
         if not row.guest_name or any(f == "guest_name" for f, _ in row.errors):
@@ -87,6 +99,11 @@ def _household(key: str, group: list[tuple[int, NormalRow]], size_cap: int, edge
         "preferred_channel": level.get("preferred_channel"),
         "preferred_language": level.get("preferred_language") or "en",
         "language_given": level.get("preferred_language"),
+        "proposer": {"email": level["proposer"], "row": given_on["proposer"], "id": None, "name": None} if "proposer" in level else None,
+        "status": level.get("status") or "proposed",
+        "status_row": given_on["status"],
+        "accepts": False,
+        "route": "new",
         "guests": guests,
         "contacts": _contacts(group),
         "errors": errors,
@@ -122,6 +139,33 @@ def _contacts(group: list[tuple[int, NormalRow]]) -> list[dict]:
                 taken.add(identity)
                 contacts.append({"kind": "postal", "value": line, "row": number, "field": "address", **postal})
     return contacts
+
+
+def name_proposers(planned: list[dict], proposers: dict[str, dict]) -> list[dict]:
+    """Put a name to each Household's proposer (`import_proposers.resolve`'s answer), or an error: nobody's staff
+    email, a deactivated person, or someone who may not propose Households."""
+    for household in planned:
+        given = household["proposer"]
+        if given is None:
+            continue
+        found = proposers.get(given["email"])
+        code = (
+            "unknown_proposer" if found is None
+            else "inactive_proposer" if not found["active"]
+            else "cannot_propose" if not found["may_propose"]
+            else None
+        )
+        if code:
+            _refuse(household, _error(given["row"], "proposer", code))
+        else:
+            given.update(id=found["id"], name=found["name"])
+    return planned
+
+
+def _refuse(household: dict, error: dict) -> None:
+    household["errors"].append(error)
+    household["errors"].sort(key=lambda e: (e["row"], e["field"]))
+    household["action"] = "error"
 
 
 def _warn_shared_contacts(planned: list[dict]) -> None:
@@ -162,6 +206,7 @@ def summarise(planned: list[dict]) -> dict:
 # --- re-upload: matched Households (Update / Skip) ---------------------------------------------------
 
 GUEST_FIELDS = ("side", "diet", "food_needs", "access_needs", "birth_date", "stated_age")
+CONTACT_FIELDS = ("phone", "phone_2", "phone_3", "email", "email_2", "address", "city", "postal_code", "country")
 MINOR_DETAILS = ("diet", "food_needs", "access_needs", "birth_date", "stated_age")  # a minor's need Enter RSVPs (Spec 2.1)
 SKIPPED_ERRORS = (("guests", "household_full"), ("side", "required"))  # judged again against the existing Household
 
@@ -175,23 +220,117 @@ def reconcile(
         found = matches.get(household["key"])
         if found is None:
             continue
-        if found.get("same_name"):
-            if household["action"] == "create":
-                household["warnings"].append({"row": household["row"], "field": "household_name", "code": "same_name_exists"})
-            continue
         if "ambiguous" in found:
-            household["errors"].append({"row": household["row"], "field": "household", "code": "ambiguous_match", "matches": found["ambiguous"]})
-            household["errors"].sort(key=lambda e: (e["row"], e["field"]))
-            household["action"] = "error"
+            _refuse(household, {"row": household["row"], "field": "household", "code": "ambiguous_match", "matches": found["ambiguous"]})
+        elif "household" in found:
+            household["route"] = "household"
+            _match(household, found["household"], size_cap, edges, reference, may_enter_rsvps)
+        elif "own" in found:
+            household["route"] = "proposal"
+            if found["own"].get("locked"):
+                _leave_alone(household)
+            else:
+                _match(household, found["own"], size_cap, edges, reference, may_enter_rsvps)
+        elif "already_proposed" in found:
+            _refuse(household, {"row": household["row"], "field": "household", "code": "already_proposed", "matches": [{"name": found["already_proposed"]}]})
+        elif "merge" in found:
+            _merge(household, found["merge"])
+        elif household["action"] == "create":
+            if found.get("same_name"):
+                household["warnings"].append({"row": household["row"], "field": "household_name", "code": "same_name_exists"})
+            for contact in household["contacts"]:
+                names = found.get("shares", {}).get((contact["kind"], contact["value"]))
+                if names:
+                    household["warnings"].append({"row": contact["row"], "field": contact["field"], "code": "shared_with_accepted", "households": names})
+    return planned
+
+
+def _leave_alone(household: dict) -> None:
+    """The proposer's waiting proposal, in a queue the uploader doesn't accept for: they couldn't edit it in the app, so
+    the import neither changes it nor says what differs."""
+    household["changes"] = {"household": {}, "contacts": [], "guests": []}
+    household["warnings"].append({"row": household["row"], "field": "household", "code": "proposal_not_yours"})
+    household["errors"] = [e for e in household["errors"] if (e["field"], e["code"]) not in SKIPPED_ERRORS]
+    household["action"] = "error" if household["errors"] else "skip"
+
+
+def _merge(household: dict, into: dict) -> None:
+    """Add the proposer to a Proposed Household other people proposed (Spec 2.2's merge rule): new Contacts and Guests
+    join it, nothing already there changes. What `decide` still needs is kept in `merge_guests` until then."""
+    household["route"] = "merge"
+    household["targets"] = into["ids"]
+    household["merge"] = {"name": into["name"], "proposers": into["proposers"], "several": len(into["ids"]) > 1}
+    household["merge_guests"] = sorted(into["guests"])
+    household["changes"] = {
+        "household": {},
+        "contacts": [c for c in household["contacts"] if (c["kind"], c["value"]) not in into["contacts"]],
+        "guests": [_new_guest(g, g["side"]) for g in household["guests"] if name_key(g["name"]) not in into["guests"]],
+    }
+    if not household["errors"]:
+        household["action"] = "update"
+
+
+def _new_guest(guest: dict, side: str | None) -> dict:
+    values = {"name": guest["name"], "side": side, **{k: guest[k] for k in ("diet", "food_needs", "access_needs", "birth_date", "stated_age")}}
+    return {"action": "create", "name": guest["name"], "row": guest["row"], "changes": {k: [None, v] for k, v in values.items() if v not in (None, [])}}
+
+
+def decide(planned: list[dict], proposers: dict[str, dict], size_cap: int) -> list[dict]:
+    """The rules of Propose -> Accept, one Household at a time in sheet order (in place; returns `planned`):
+
+    - an accepted Household is only updated: its status and Proposer columns change nothing;
+    - `accepted` needs an uploader who may accept for the proposer; a Proposed Household needs a Contact;
+    - rows merging into one Proposed Household share its Size Cap, and it can be accepted for only one of them;
+    - each new or merged Household takes one place of its proposer's Invitation Quota; one in error takes none.
+    """
+    placed: dict[str, int] = {}
+    seats: dict[str, set[str]] = {}
+    accepted: set[str] = set()
+    for household in planned:  # Guests that updates of a waiting proposal add are written before any merge into it
+        if household["route"] == "proposal" and household["action"] == "update":
+            seats[household["targets"][0]] = {name_key(n) for n in household["merge_guests"]}
+    for household in planned:
+        inside = household.pop("merge_guests", None)
+        if household["route"] == "household" or household["proposer"] is None or household["proposer"]["id"] is None:
             continue
-        _match(household, found["household"], size_cap, edges, reference, may_enter_rsvps)
+        person = proposers[household["proposer"]["email"]]
+        target = household.get("targets", [None])[0]
+        if household["status"] == "accepted":
+            if not person["may_accept"]:
+                _refuse(household, _error(household["status_row"], "status", "cannot_accept_for_proposer"))
+            elif target in accepted:
+                _refuse(household, _error(household["status_row"], "status", "accepted_for_another"))
+        elif household["route"] == "new" and not household["contacts"] and not any(e["field"] in CONTACT_FIELDS for e in household["errors"]):
+            _refuse(household, _error(household["row"], "contacts", "required"))
+        if household["route"] == "merge" and household["action"] != "error":
+            taken = seats.setdefault(target, set(inside))
+            joining = taken | {name_key(g["name"]) for g in household["guests"]}
+            if len(joining) > max(size_cap, len(taken)):
+                _refuse(household, _error(household["row"], "guests", "household_full"))
+        if household["action"] == "error":
+            continue
+        email, accepts = household["proposer"]["email"], household["status"] == "accepted"
+        adding = 1 if household["route"] in ("new", "merge") else 0
+        used = person["used"] + placed.get(email, 0)
+        if (adding or accepts) and used + adding > person["quota"]:
+            _refuse(household, {**_error(household["proposer"]["row"], "proposer", "over_quota"), "quota": person["quota"], "used": used})
+            continue
+        placed[email] = placed.get(email, 0) + adding
+        household["accepts"] = accepts
+        if household["route"] == "merge":
+            seats[target] = joining
+        if accepts:
+            accepted.add(target or household["key"])
+            household["action"] = "update" if household["action"] == "skip" else household["action"]
     return planned
 
 
 def _match(household: dict, existing: dict, size_cap: int, edges, reference, may_enter_rsvps: bool) -> None:
     household["errors"] = [e for e in household["errors"] if (e["field"], e["code"]) not in SKIPPED_ERRORS]
     household["match"] = {"id": existing["id"], "name": existing["name"]}
-    changes = {"household": _household_changes(household, existing), "contacts": [], "guests": []}
+    household["targets"] = [existing["id"]]
+    others = existing.get("others", set())  # Guests another proposer added to a merged proposal: there, and not this row's to change
+    changes = {"household": {} if existing.get("merged") else _household_changes(household, existing), "contacts": [], "guests": []}
     known = {contact_identity(c) for c in existing["contacts"]}
     changes["contacts"] = [c for c in household["contacts"] if contact_identity(c) not in known]
     by_name: dict[str, list[dict]] = {}
@@ -199,6 +338,8 @@ def _match(household: dict, existing: dict, size_cap: int, edges, reference, may
         by_name.setdefault(name_key(guest["name"]), []).append(guest)
     creating = 0
     for guest in household["guests"]:
+        if name_key(guest["name"]) in others:
+            continue
         found = by_name.get(name_key(guest["name"]), [])
         if len(found) > 1:
             household["errors"].append(_error(guest["row"], "guest_name", "ambiguous_guest"))
@@ -211,15 +352,12 @@ def _match(household: dict, existing: dict, size_cap: int, edges, reference, may
         else:
             creating += 1
             side = guest["side_given"] or household["default_side"] or existing["default_side"]
-            values = {"name": guest["name"], "side": side, **{k: guest[k] for k in ("diet", "food_needs", "access_needs", "birth_date", "stated_age")}}
-            changes["guests"].append(
-                {"action": "create", "name": guest["name"], "row": guest["row"],
-                 "changes": {k: [None, v] for k, v in values.items() if v not in (None, [])}}
-            )
-    if creating and len(existing["guests"]) + creating > size_cap:
+            changes["guests"].append(_new_guest(guest, side))
+    if creating and len(existing["guests"]) + len(others) + creating > size_cap:
         household["errors"].append(_error(household["row"], "guests", "household_full"))
     household["errors"].sort(key=lambda e: (e["row"], e["field"]))
     household["changes"] = changes
+    household["merge_guests"] = sorted({*by_name, *others, *(name_key(g["name"]) for g in household["guests"])})
     changed = changes["household"] or changes["contacts"] or changes["guests"]
     household["action"] = "error" if household["errors"] else ("update" if changed else "skip")
 

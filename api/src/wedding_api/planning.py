@@ -23,8 +23,12 @@ once can't both take the last place. Spec 2.1's direct create calls `check_quota
 `reach` is an `access.AcceptReach` (the Proposed Households the caller may accept or reject: the
 one access check, read fresh on every request). `edit` without `reach` is the proposer's edit: only
 the Contacts and Guests they added. Later tickets add Quota counting (#128), merge, split and join
-(#129) and Change Proposer (#131) here; Bulk Import (Spec 2.3) calls `propose` and `accept` per row,
-so an import can never bypass Acceptance.
+(#129) and Change Proposer (#131) here.
+
+Bulk Import (Spec 2.3, #146) writes a whole sheet in one transaction through `propose_on`, `edit_on` and
+`accept_on`: the same operations on the caller's connection, where the person acting (the uploader, who
+the history names) differs from the proposer the Household counts against. `accept_on` still asks the
+acceptor's reach, so an import can never bypass Acceptance.
 
 A Proposed Household is a `households` row with `planning_status = 'proposed'` and no Proposer yet;
 its proposals are `proposals` rows (one per proposer). Households are written through `households.py`'s
@@ -152,6 +156,18 @@ class Planning:
 
     def propose_detailed(self, actor_id: uuid.UUID, body: dict, enter_rsvps: bool = False, how: str = "direct") -> tuple[uuid.UUID, bool]:
         """`propose`, also saying whether the proposal was merged into a live Proposed Household (same phone or email)."""
+        with self._engine.begin() as conn:
+            return self.propose_on(conn, actor_id, actor_id, body, enter_rsvps, how)
+
+    def propose_on(
+        self, conn: sa.Connection, actor_id: uuid.UUID, proposer_id: uuid.UUID, body: dict, enter_rsvps: bool = False,
+        how: str = "direct", *, entered: str = HOW, matches: list[uuid.UUID] | None = None, contact_required: bool = True,
+    ) -> tuple[uuid.UUID, bool]:
+        """`propose_detailed` on the caller's connection and transaction, by `actor_id` for `proposer_id`: the proposal, its
+        Contacts and Guests and the Quota place are the proposer's; the history names the actor. `entered` is how the details
+        were given (`HOWS`). `matches` are the Proposed Households to merge into, oldest first, when the caller has already
+        worked them out (`[]`: never merge); None looks them up. `contact_required=False` is for a Household accepted in
+        the same transaction (an Admin may add one with no Contact, Spec 2.1)."""
         errors: dict[str, str] = {}
         if not isinstance(body, dict):
             raise Invalid({"body": "invalid_body"})
@@ -162,40 +178,39 @@ class Planning:
         today = self._households._today()
         guests = [_guest_values(g, errors, f"guests.{i}.", values.get("default_side"), False, today) for i, g in enumerate(guests_in)]
         contacts = [Households._new_contact(c, errors, f"contacts.{i}.") for i, c in enumerate(contacts_in)]
-        if not contacts_in and "contacts" not in errors:
+        if contact_required and not contacts_in and "contacts" not in errors:
             errors["contacts"] = "required"
         _check(errors)
         _needs_enter_rsvps(guests, enter_rsvps)
         now = self._clock()
-        household_id = uuid.uuid4()
-        with self._engine.begin() as conn:
-            check_quota(conn, actor_id, 1)
+        check_quota(conn, proposer_id, 1, own=proposer_id == actor_id)
+        if matches is None:
             matches = self._live_matches(conn, [(kind, value["value"]) for kind, value, _ in contacts if kind != "postal"])
-            if matches:
-                target = self._merge(conn, actor_id, matches, contacts, guests, note, now)
-                return target, True
-            conn.execute(
-                sa.text(
-                    "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
-                    " home_lat, home_lng, created_by, created_at, updated_at, planning_status)"
-                    " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
-                    " :home_lat, :home_lng, :actor, :now, :now, 'proposed')"
-                ),
-                {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
-            )
-            Households._record(conn, household_id, actor_id, HOW, "household_created", {k: [None, v] for k, v in values.items()}, now)
-            self._households.add_guests(conn, household_id, actor_id, HOW, guests, now, proposer=actor_id)
-            for kind, value, apps in contacts:
-                contact_id = Households._link(conn, household_id, actor_id, kind, value, apps, None, now, proposer=actor_id)
-                Households._record_contact_added(conn, household_id, actor_id, HOW, kind, value, apps, None, now, contact_id)
-            conn.execute(
-                sa.text(
-                    "INSERT INTO proposals (id, household_id, proposer_id, note, proposed_at, how)"
-                    " VALUES (:id, :h, :actor, :note, :now, :how)"
-                ),
-                {"id": uuid.uuid4(), "h": household_id, "actor": actor_id, "note": note, "now": now, "how": how},
-            )
-            self._history(conn, household_id, "proposed", actor_id, [actor_id], note, now)
+        if matches:
+            return self._merge(conn, actor_id, matches, contacts, guests, note, now, proposer_id, entered), True
+        household_id = uuid.uuid4()
+        conn.execute(
+            sa.text(
+                "INSERT INTO households (id, name, default_side, preferred_language, preferred_channel, home_city,"
+                " home_lat, home_lng, created_by, created_at, updated_at, planning_status)"
+                " VALUES (:id, :name, :default_side, :preferred_language, :preferred_channel, :home_city,"
+                " :home_lat, :home_lng, :actor, :now, :now, 'proposed')"
+            ),
+            {"id": household_id, "actor": actor_id, "now": now, **values, **_location_params(values["home_location"])},
+        )
+        Households._record(conn, household_id, actor_id, entered, "household_created", {k: [None, v] for k, v in values.items()}, now)
+        self._households.add_guests(conn, household_id, actor_id, entered, guests, now, proposer=proposer_id)
+        for kind, value, apps in contacts:
+            contact_id = Households._link(conn, household_id, actor_id, kind, value, apps, None, now, proposer=proposer_id)
+            Households._record_contact_added(conn, household_id, actor_id, entered, kind, value, apps, None, now, contact_id)
+        conn.execute(
+            sa.text(
+                "INSERT INTO proposals (id, household_id, proposer_id, note, proposed_at, how)"
+                " VALUES (:id, :h, :proposer, :note, :now, :how)"
+            ),
+            {"id": uuid.uuid4(), "h": household_id, "proposer": proposer_id, "note": note, "now": now, "how": how},
+        )
+        self._history(conn, household_id, "proposed", actor_id, [proposer_id], note, now)
         return household_id, False
 
     # --- merge, split and join (#129) -----------------------------------------------------------
@@ -220,15 +235,16 @@ class Planning:
         ).all()
         return [r.id for r in rows]
 
-    def _merge(self, conn, actor_id, matches: list, contacts: list, guests: list[dict], note, now) -> uuid.UUID:
-        """Add `actor_id` as a proposer on the oldest match, with their new Contacts and Guests (a Guest whose name matches
-        one already there, ignoring capitals, isn't added twice). Several matches: the oldest, flagged for the Admin."""
+    def _merge(self, conn, actor_id, matches: list, contacts: list, guests: list[dict], note, now, proposer_id, entered=HOW) -> uuid.UUID:
+        """Add `proposer_id` as a proposer on the oldest match, with their new Contacts and Guests (a Guest whose name matches
+        one already there, ignoring capitals, isn't added twice). Several matches: the oldest, flagged for the Admin.
+        `actor_id` is who did it (the proposer, or Bulk Import's uploader)."""
         target = matches[0]
         conn.execute(sa.text("SELECT 1 FROM households WHERE id = :id FOR UPDATE"), {"id": target})
         for found in matches:
             if conn.execute(
                 sa.text("SELECT 1 FROM proposals WHERE household_id = :h AND proposer_id = :p AND withdrawn_at IS NULL"),
-                {"h": found, "p": actor_id},
+                {"h": found, "p": proposer_id},
             ).first():
                 raise Conflict("already_proposed")
         conn.execute(
@@ -237,7 +253,7 @@ class Planning:
                 " VALUES (:id, :h, :p, :note, :now, 'merged')"
                 " ON CONFLICT (household_id, proposer_id) DO UPDATE SET note = :note, proposed_at = :now, withdrawn_at = NULL, how = 'merged'"
             ),
-            {"id": uuid.uuid4(), "h": target, "p": actor_id, "note": note, "now": now},
+            {"id": uuid.uuid4(), "h": target, "p": proposer_id, "note": note, "now": now},
         )
         for kind, value, apps in contacts:
             contact_id = None
@@ -249,19 +265,21 @@ class Planning:
                     ),
                     {"kind": kind, "value": value["value"], "h": target},
                 ).scalar()
-            if contact_id is not None:  # the Contact that matched: already there, so this proposer shares it
-                Households._record(conn, target, actor_id, HOW, "contact_shared", {}, now, contact_id=contact_id)
+            if contact_id is not None:
+                # The Contact that matched: already there, so this proposer shares it. The entry's actor is the proposer
+                # even when Bulk Import wrote it: views and `split` read who shares a Contact from it.
+                Households._record(conn, target, proposer_id, entered, "contact_shared", {}, now, contact_id=contact_id)
                 continue
-            new_id = Households._link(conn, target, actor_id, kind, value, apps, None, now, proposer=actor_id)
-            Households._record_contact_added(conn, target, actor_id, HOW, kind, value, apps, None, now, new_id)
+            new_id = Households._link(conn, target, actor_id, kind, value, apps, None, now, proposer=proposer_id)
+            Households._record_contact_added(conn, target, actor_id, entered, kind, value, apps, None, now, new_id)
         have = {r.name.casefold() for r in conn.execute(sa.text("SELECT name FROM guests WHERE household_id = :h AND removed_at IS NULL"), {"h": target})}
         fresh = []
         for g in guests:
             if g["name"].casefold() not in have:
                 have.add(g["name"].casefold())
                 fresh.append(g)
-        self._households.add_guests(conn, target, actor_id, HOW, fresh, now, proposer=actor_id)
-        self._history(conn, target, "merged", actor_id, [actor_id], SEVERAL_NOTE if len(matches) > 1 else None, now)
+        self._households.add_guests(conn, target, actor_id, entered, fresh, now, proposer=proposer_id)
+        self._history(conn, target, "merged", actor_id, [proposer_id], SEVERAL_NOTE if len(matches) > 1 else None, now)
         return target
 
     def split(self, actor_id, household_id, body: dict, reach: AcceptReach) -> uuid.UUID:
@@ -433,6 +451,15 @@ class Planning:
         ]
 
     def edit(self, actor_id, household_id, body: dict, enter_rsvps: bool = False, reach: AcceptReach | None = None) -> None:
+        with self._engine.begin() as conn:
+            self.edit_on(conn, actor_id, household_id, body, enter_rsvps, reach)
+
+    def edit_on(
+        self, conn: sa.Connection, actor_id, household_id, body: dict, enter_rsvps: bool = False, reach: AcceptReach | None = None,
+        *, on_behalf_of: uuid.UUID | None = None, entered: str = HOW,
+    ) -> None:
+        """`edit` on the caller's connection and transaction. With `reach` and `on_behalf_of` (Bulk Import), an acceptor
+        changes a proposer's own part: only what that proposer added, and what is new counts as added by them."""
         errors: dict[str, str] = {}
         if not isinstance(body, dict):
             raise Invalid({"body": "invalid_body"})
@@ -457,99 +484,98 @@ class Planning:
         _check(errors)
         _needs_enter_rsvps([*add_guests, *(v for _, v in update_guests)], enter_rsvps)
         now = self._clock()
-        with self._engine.begin() as conn:
-            row = conn.execute(
-                sa.text(
-                    "SELECT planning_status, name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng"
-                    " FROM households WHERE id = :id FOR UPDATE"
-                ),
-                {"id": household_id},
-            ).one_or_none()
-            if row is None:
+        row = conn.execute(
+            sa.text(
+                "SELECT planning_status, name, default_side, preferred_language, preferred_channel, home_city, home_lat, home_lng"
+                " FROM households WHERE id = :id FOR UPDATE"
+            ),
+            {"id": household_id},
+        ).one_or_none()
+        if row is None:
+            raise NotFound
+        mine = None
+        if reach is not None:
+            clause, params = reach.clause("h", decided=True)
+            if conn.execute(sa.text(f"SELECT 1 FROM households h WHERE h.id = :id AND {clause}"), {"id": household_id, **params}).first() is None:
                 raise NotFound
-            mine = None
-            if reach is not None:
-                clause, params = reach.clause("h", decided=True)
-                if conn.execute(sa.text(f"SELECT 1 FROM households h WHERE h.id = :id AND {clause}"), {"id": household_id, **params}).first() is None:
-                    raise NotFound
-            else:
-                own = conn.execute(
-                    sa.text("SELECT withdrawn_at FROM proposals WHERE household_id = :h AND proposer_id = :p"),
-                    {"h": household_id, "p": actor_id},
-                ).one_or_none()
-                if own is None:
-                    raise NotFound
-                mine = actor_id
-                if own.withdrawn_at is not None:
-                    raise Conflict("not_proposed")
-            if row.planning_status != "proposed":
+        if reach is None or on_behalf_of is not None:
+            mine = on_behalf_of or actor_id
+            own = conn.execute(
+                sa.text("SELECT withdrawn_at FROM proposals WHERE household_id = :h AND proposer_id = :p"),
+                {"h": household_id, "p": mine},
+            ).one_or_none()
+            if own is None:
+                raise NotFound
+            if own.withdrawn_at is not None:
                 raise Conflict("not_proposed")
-            changed = False
-            for g in add_guests:
-                if g.get("side") is None:
-                    g["side"] = values.get("default_side") or row.default_side
-            current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
-            current["home_location"] = _stored_location(row)
-            changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
-            if changes:
-                new = {k: v[1] for k, v in changes.items()}
-                if "home_location" in new:
-                    new.update(_location_params(new.pop("home_location")))
-                sets = ", ".join(f"{k} = :{k}" for k in new)
-                conn.execute(sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"), {"id": household_id, "now": now, **new})
-                Households._record(conn, household_id, actor_id, HOW, "household_changed", changes, now)
+        if row.planning_status != "proposed":
+            raise Conflict("not_proposed")
+        changed = False
+        for g in add_guests:
+            if g.get("side") is None:
+                g["side"] = values.get("default_side") or row.default_side
+        current = {k: getattr(row, k) for k in HOUSEHOLD_FIELDS if k != "home_location"}
+        current["home_location"] = _stored_location(row)
+        changes = {k: [current[k], v] for k, v in values.items() if current[k] != v}
+        if changes:
+            new = {k: v[1] for k, v in changes.items()}
+            if "home_location" in new:
+                new.update(_location_params(new.pop("home_location")))
+            sets = ", ".join(f"{k} = :{k}" for k in new)
+            conn.execute(sa.text(f"UPDATE households SET {sets}, updated_at = :now WHERE id = :id"), {"id": household_id, "now": now, **new})
+            Households._record(conn, household_id, actor_id, entered, "household_changed", changes, now)
+            changed = True
+        if reach is None and "note" in body:
+            old = conn.execute(sa.text("SELECT note FROM proposals WHERE household_id = :h AND proposer_id = :p"), {"h": household_id, "p": actor_id}).scalar()
+            if old != new_note:
+                conn.execute(sa.text("UPDATE proposals SET note = :n WHERE household_id = :h AND proposer_id = :p"), {"n": new_note, "h": household_id, "p": actor_id})
                 changed = True
-            if reach is None and "note" in body:
-                old = conn.execute(sa.text("SELECT note FROM proposals WHERE household_id = :h AND proposer_id = :p"), {"h": household_id, "p": actor_id}).scalar()
-                if old != new_note:
-                    conn.execute(sa.text("UPDATE proposals SET note = :n WHERE household_id = :h AND proposer_id = :p"), {"n": new_note, "h": household_id, "p": actor_id})
-                    changed = True
-            for contact_id in remove_contacts:
-                link = conn.execute(
-                    sa.text(
-                        "SELECT hc.id AS link_id, c.kind, c.value, c.address_lines, c.city, c.postal_code, c.country"
-                        " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
-                        " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL"
-                        " AND (CAST(:mine AS uuid) IS NULL OR hc.added_by_proposer = :mine) FOR UPDATE OF hc"
-                    ),
-                    {"h": household_id, "c": contact_id, "mine": mine},
-                ).one_or_none()
-                if link is None:
-                    raise NotFound
-                Households._unlink(conn, link.link_id, actor_id, now)
-                old = {"value": link.value} if link.kind != "postal" else {f: getattr(link, f) for f in ("address_lines", "city", "postal_code", "country")}
-                Households._record(conn, household_id, actor_id, HOW, "contact_removed", {k: [v, None] for k, v in old.items()}, now, contact_id=contact_id)
+        for contact_id in remove_contacts:
+            link = conn.execute(
+                sa.text(
+                    "SELECT hc.id AS link_id, c.kind, c.value, c.address_lines, c.city, c.postal_code, c.country"
+                    " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                    " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL"
+                    " AND (CAST(:mine AS uuid) IS NULL OR hc.added_by_proposer = :mine) FOR UPDATE OF hc"
+                ),
+                {"h": household_id, "c": contact_id, "mine": mine},
+            ).one_or_none()
+            if link is None:
+                raise NotFound
+            Households._unlink(conn, link.link_id, actor_id, now)
+            old = {"value": link.value} if link.kind != "postal" else {f: getattr(link, f) for f in ("address_lines", "city", "postal_code", "country")}
+            Households._record(conn, household_id, actor_id, entered, "contact_removed", {k: [v, None] for k, v in old.items()}, now, contact_id=contact_id)
+            changed = True
+        for kind, value, apps in add_contacts:
+            contact_id = Households._link(conn, household_id, actor_id, kind, value, apps, None, now, proposer=mine)
+            Households._record_contact_added(conn, household_id, actor_id, entered, kind, value, apps, None, now, contact_id)
+            changed = True
+        for guest_id in remove_guests:
+            self._own_guest(conn, household_id, guest_id, mine)
+            conn.execute(sa.text("UPDATE guests SET removed_at = :now, removed_by = :a, updated_at = :now WHERE id = :id"), {"id": guest_id, "now": now, "a": actor_id})
+            Households._record(conn, household_id, actor_id, entered, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
+            changed = True
+        for guest_id, found in update_guests:
+            old = self._own_guest(conn, household_id, guest_id, mine)
+            diff = {k: [getattr(old, k), v] for k, v in found.items() if getattr(old, k) != v}
+            if diff:
+                sets = ", ".join(f"{k} = :{k}" for k in diff)
+                conn.execute(
+                    sa.text(f"UPDATE guests SET {sets}, details_entered_by = :a, details_entered_how = :how, details_entered_at = :now, updated_at = :now WHERE id = :id"),
+                    {"id": guest_id, "now": now, "a": actor_id, "how": entered, **{k: v[1] for k, v in diff.items()}},
+                )
+                Households._record(conn, household_id, actor_id, entered, "guest_changed", diff, now, guest_id=guest_id)
                 changed = True
-            for kind, value, apps in add_contacts:
-                contact_id = Households._link(conn, household_id, actor_id, kind, value, apps, None, now, proposer=mine)
-                Households._record_contact_added(conn, household_id, actor_id, HOW, kind, value, apps, None, now, contact_id)
-                changed = True
-            for guest_id in remove_guests:
-                self._own_guest(conn, household_id, guest_id, mine)
-                conn.execute(sa.text("UPDATE guests SET removed_at = :now, removed_by = :a, updated_at = :now WHERE id = :id"), {"id": guest_id, "now": now, "a": actor_id})
-                Households._record(conn, household_id, actor_id, HOW, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
-                changed = True
-            for guest_id, found in update_guests:
-                old = self._own_guest(conn, household_id, guest_id, mine)
-                diff = {k: [getattr(old, k), v] for k, v in found.items() if getattr(old, k) != v}
-                if diff:
-                    sets = ", ".join(f"{k} = :{k}" for k in diff)
-                    conn.execute(
-                        sa.text(f"UPDATE guests SET {sets}, details_entered_by = :a, details_entered_how = :how, details_entered_at = :now, updated_at = :now WHERE id = :id"),
-                        {"id": guest_id, "now": now, "a": actor_id, "how": HOW, **{k: v[1] for k, v in diff.items()}},
-                    )
-                    Households._record(conn, household_id, actor_id, HOW, "guest_changed", diff, now, guest_id=guest_id)
-                    changed = True
-            if add_guests:
-                self._households.add_guests(conn, household_id, actor_id, HOW, add_guests, now, proposer=mine)
-                changed = True
-            live = conn.execute(
-                sa.text("SELECT count(*) FROM household_contacts WHERE household_id = :h AND removed_at IS NULL"), {"h": household_id}
-            ).scalar_one()
-            if live == 0:
-                raise Invalid({"contacts": "required"})
-            if changed:
-                self._history(conn, household_id, "edited", actor_id, self._live_proposers(conn, household_id), None, now)
+        if add_guests:
+            self._households.add_guests(conn, household_id, actor_id, entered, add_guests, now, proposer=mine)
+            changed = True
+        live = conn.execute(
+            sa.text("SELECT count(*) FROM household_contacts WHERE household_id = :h AND removed_at IS NULL"), {"h": household_id}
+        ).scalar_one()
+        if live == 0:
+            raise Invalid({"contacts": "required"})
+        if changed:
+            self._history(conn, household_id, "edited", actor_id, self._live_proposers(conn, household_id), None, now)
 
     @staticmethod
     def _own_guest(conn, household_id, guest_id, mine):
@@ -586,6 +612,11 @@ class Planning:
             self._history(conn, household_id, "withdrawn", actor_id, [actor_id], None, now)
 
     def accept(self, actor_id, household_id, body: dict, reach: AcceptReach) -> None:
+        with self._engine.begin() as conn:
+            self.accept_on(conn, actor_id, household_id, body, reach)
+
+    def accept_on(self, conn: sa.Connection, actor_id, household_id, body: dict, reach: AcceptReach) -> None:
+        """`accept` on the caller's connection and transaction."""
         errors: dict[str, str] = {}
         raw = body.get("proposer_id") if isinstance(body, dict) else None
         chosen = None
@@ -598,31 +629,30 @@ class Planning:
                 errors["proposer_id"] = "not_a_proposer"
         _check(errors)
         now = self._clock()
-        with self._engine.begin() as conn:
-            self._lock_decidable(conn, household_id, reach)
-            ok_sql, ok_params = reach.proposers_clause("pu")
-            allowed = conn.execute(
-                sa.text(
-                    "SELECT 1 FROM proposals pr JOIN users pu ON pu.id = pr.proposer_id"
-                    f" WHERE pr.household_id = :h AND pr.proposer_id = :chosen AND pr.withdrawn_at IS NULL AND {ok_sql}"
-                ),
-                {"h": household_id, "chosen": chosen, **ok_params},
-            ).first()
-            if allowed is None:
-                raise Invalid({"proposer_id": "not_a_proposer"})
-            check_quota(conn, chosen, 0, own=chosen == actor_id)
-            proposers = self._live_proposers(conn, household_id)
-            conn.execute(
-                sa.text(
-                    "UPDATE households SET planning_status = 'accepted', proposer_id = :p, accepted_by = :actor,"
-                    " accepted_at = :now, updated_at = :now WHERE id = :id"
-                ),
-                {"p": chosen, "actor": actor_id, "now": now, "id": household_id},
-            )
-            self._history(conn, household_id, "accepted", actor_id, proposers, None, now)
-            from . import invitations  # Spec 3.3 builds on this module; imported here, not at the top
+        self._lock_decidable(conn, household_id, reach)
+        ok_sql, ok_params = reach.proposers_clause("pu")
+        allowed = conn.execute(
+            sa.text(
+                "SELECT 1 FROM proposals pr JOIN users pu ON pu.id = pr.proposer_id"
+                f" WHERE pr.household_id = :h AND pr.proposer_id = :chosen AND pr.withdrawn_at IS NULL AND {ok_sql}"
+            ),
+            {"h": household_id, "chosen": chosen, **ok_params},
+        ).first()
+        if allowed is None:
+            raise Invalid({"proposer_id": "not_a_proposer"})
+        check_quota(conn, chosen, 0, own=chosen == actor_id)
+        proposers = self._live_proposers(conn, household_id)
+        conn.execute(
+            sa.text(
+                "UPDATE households SET planning_status = 'accepted', proposer_id = :p, accepted_by = :actor,"
+                " accepted_at = :now, updated_at = :now WHERE id = :id"
+            ),
+            {"p": chosen, "actor": actor_id, "now": now, "id": household_id},
+        )
+        self._history(conn, household_id, "accepted", actor_id, proposers, None, now)
+        from . import invitations  # Spec 3.3 builds on this module; imported here, not at the top
 
-            invitations.apply_default_invitations(conn, household_id, actor_id, now)  # in this transaction: its failure fails the Acceptance
+        invitations.apply_default_invitations(conn, household_id, actor_id, now)  # in this transaction: its failure fails the Acceptance
 
     def reject(self, actor_id, household_id, body: dict, reach: AcceptReach) -> None:
         errors: dict[str, str] = {}
