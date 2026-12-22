@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { useAnswerGate } from "./answerGate";
+import { CeremonyMedia } from "./CeremonyMedia";
 import { AGE_GROUP_KEYS, KIND_KEYS, type LinkCeremony, type LinkGuest, type LinkHomeData } from "./linkTypes";
 import { useT } from "./useT";
 
@@ -90,6 +91,7 @@ function CeremonyCard({ ceremony, guests }: { ceremony: LinkCeremony; guests: Li
       </p>
       <p className="text-base text-stone-700">{`${ceremony.venue}, ${ceremony.city}`}</p>
       <p className="text-sm text-stone-600">{t("link.invited", { names: invited.map((g) => g.name).join(", ") })}</p>
+      <CeremonyMedia assets={ceremony.assets} links={ceremony.external_links} />
     </article>
   );
 }

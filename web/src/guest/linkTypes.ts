@@ -4,6 +4,8 @@ import type { CatalogueKey } from "./catalogue";
 
 export type AgeGroup = "adult" | "teen" | "child" | "infant";
 export type LinkGuest = { id: string; name: string; age_group: AgeGroup; ceremonies: string[] };
+export type LinkAsset = { id: string; kind: "card" | "image" | "video"; label: string; url: string; content_type: string };
+export type LinkExternalLinks = { photo_album?: string; live_stream?: string };
 export type LinkCeremony = {
   id: string;
   name: string;
@@ -14,6 +16,8 @@ export type LinkCeremony = {
   start_time: string | null;
   venue: string;
   venue_tba: boolean;
+  assets: LinkAsset[];
+  external_links: LinkExternalLinks;
 };
 export type LinkHomeData = {
   kind: "household" | "guest";

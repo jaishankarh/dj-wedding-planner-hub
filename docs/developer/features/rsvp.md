@@ -15,12 +15,15 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
  "household": {"name": "…"},
  "guests": [{"id": "…", "name": "…", "age_group": "adult", "ceremonies": ["<ceremony id>"]}],
  "ceremonies": [{"id": "…", "name": "…", "kind": "marriage", "city": "…", "date": "…", "date_tba": false,
-                 "start_time": "…", "venue": "…", "venue_tba": false}]}
+                 "start_time": "…", "venue": "…", "venue_tba": false,
+                 "assets": [{"id": "…", "kind": "card", "label": "…", "url": "…", "content_type": "image/png"}],
+                 "external_links": {"photo_album": "https://…", "live_stream": "https://…"}}]}
 ```
 
 - **Who is in it:** `Households.for_link(conn, household_id)`: name, Preferred Language, live Guests and their Age Groups; nothing staff wrote. A Household that is removed or not accepted gives nothing, and neither does a Guest Link whose Guest was removed: both answer `404 link_not_found`, exactly like an unknown link.
 - **Which Ceremonies:** only `invitations.invited_in_household(conn, household_id)`, the resolver's form for a whole Household. An Excluded Guest simply doesn't have that Ceremony's id.
 - **How they read:** `ceremonies.for_guest`, once per Ceremony, in programme order.
+- **Assets and links (#206):** for those same Ceremonies only, `ceremony_assets.ready_assets` (ready, not retired or deleted, ordered for the page's language) with each file's label from `ceremony_assets.labels`, and `external_links.links_by_ceremony` (only the kinds set; `{}` when none). Every ready asset is shown, other languages' too. `url` is the public address; no storage key, uploader, size or retired flag is sent. No per-Household asset choice is recorded anywhere yet (Spec 4.4 may add one), so none is applied.
 - Nothing about cost, Contacts or Staff Notes is in the answer (a test pins the exact keys).
 
 ## Answer routes and the gate slot: the two hooks for Spec 4.1
@@ -30,14 +33,16 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 
 ## Web
 
-`web/src/guest/`: `LinkPage.tsx` (reads the token, fetches, picks the language; checking, broken and failed states), `LinkHome.tsx` (the two homes), `LanguagePicker.tsx`, `HelpLine.tsx`. The language is `?lang=` when picked, else the Household's Preferred Language, else (no Household to go by) the browser's. Picking one rewrites `?lang=` and keeps the fragment; saving it as the Preferred Language is #168. A `404` is "This link doesn't work"; any other failure says to try again, so a server hiccup never tells a family its link is dead.
+`web/src/guest/`: `LinkPage.tsx` (reads the token, fetches, picks the language; checking, broken and failed states), `LinkHome.tsx` (the two homes), `CeremonyMedia.tsx` (a Ceremony card's images, which load lazily; videos, inline and fetched only on play; PDFs and External Links, in a new tab; a file that fails to load becomes a link), `LanguagePicker.tsx`, `HelpLine.tsx`. The language is `?lang=` when picked, else the Household's Preferred Language, else (no Household to go by) the browser's. Picking one rewrites `?lang=` and keeps the fragment; saving it as the Preferred Language is #168. A `404` is "This link doesn't work"; any other failure says to try again, so a server hiccup never tells a family its link is dead.
 
 ## Tests
 
 - `api/tests/test_link_home.py`: both homes, Exclusion and Individual Invitation, Date and Venue to be announced, languages, removed Household or Guest, exact keys, logs, the answer-route inventory.
 - `api/tests/cross_household.py`: the catalogue entry (another Household's link, revoked, none).
-- `web/src/guest/LinkPage.test.tsx`, `web/e2e/link.e2e.ts`; screenshots `link-household`, `link-household-kn`, `link-guest`, `link-broken`.
+- `web/src/guest/LinkPage.test.tsx`, `CeremonyMedia.test.tsx`, `web/e2e/link.e2e.ts`, `link-assets.e2e.ts` (under the production CSP); screenshots `link-household`, `link-household-kn`, `link-guest`, `link-assets`, `link-broken`.
 
 ## Known issues
 
 - The language picked on the page isn't saved for the Household yet (#168).
+- A Ceremony Asset's label is staff-written and isn't translated.
+- Playwright's Chromium may not decode MP4, so the e2e test checks only that the clip is fetched; playing it is checked by hand on a phone.
