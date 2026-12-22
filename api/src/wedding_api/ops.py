@@ -185,14 +185,11 @@ def sign_out_person(engine: sa.Engine, app_env: str, settings: Settings | None =
     return {"command": "sign-out-person", "result": "signed-out", "sessions_ended": ended}
 
 
-DEV_APP_ORIGIN = "http://127.0.0.1:5173"  # scripts/dev/run.sh
-
-
 def issue_link(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, household: str, guest: str | None = None) -> dict:
     """A working Magic Link for a seed Household (or one of its Guests), printed for trying link
     pages locally. Reissues, so it is safe to run again (the previous link stops working). The
     report is the only place the token goes: the log line carries the command and result only."""
-    from .magic_links import MagicLinks
+    from .magic_links import MagicLinks, link_address
     from .seed_data import build_cast
 
     settings = settings or load_settings()
@@ -212,9 +209,8 @@ def issue_link(engine: sa.Engine, app_env: str, settings: Settings | None = None
             raise Refused("that Household has no seed Guest with that key")
         guest_id = member.id
     token = MagicLinks(engine, settings.link_hash_key, lambda: datetime.now(UTC)).reissue(household=found.id, guest=guest_id)
-    origin = (settings.app_origin or DEV_APP_ORIGIN).rstrip("/")
     kind = "guest" if guest_id else "household"
-    return {"command": "issue-link", "result": "issued", "kind": kind, "link": f"{origin}/{kind[0]}#{token}"}
+    return {"command": "issue-link", "result": "issued", "kind": kind, "link": link_address(settings.app_origin, kind, token)}
 def translate_catalogue(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     """The catalogue sync, then any staff-written text still pending, with the configured translator
     (the fake in dev, Google elsewhere)."""

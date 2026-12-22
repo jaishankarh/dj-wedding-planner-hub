@@ -6,6 +6,12 @@
     token = links.reissue(household=hid, guest=None)   # revokes the live one (if any), issues a new one
     scope = links.resolve(token)                       # LinkScope, or None (unknown, revoked, malformed)
     links.revoke(scope.link_id, revoked_by=user_id)
+    links.live_on(conn, household_id)                  # its live links: guest_id, issued_at, issued_by
+    links.issue_on(conn, hid, guest, user_id)          # `issue` and `reissue` in the caller's transaction
+    revoke_on(conn, hid, guest, by=user_id, now=now)   # no key needed: Households revokes with this
+    link_address(app_origin, kind, token)              # the address a link is sent or shown as
+
+Staff manage a Household's links through `link_management.py` (Spec 4.3, #205).
 
 Rules:
 - a token is 16 random bytes (128 bits) as 22 base64url characters, no padding;
@@ -49,6 +55,7 @@ TOKEN_BYTES = 16  # 128 bits (ADR-024's minimum), so links stay short for WhatsA
 HEADER = "X-Link-Token"
 NOT_FOUND_BODY = {"error": "link_not_found"}
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{22}$")
+DEV_APP_ORIGIN = "http://127.0.0.1:5173"  # scripts/dev/run.sh
 
 
 @dataclass(frozen=True)
@@ -63,6 +70,29 @@ class LinkScope:
 
 def new_token() -> str:
     return base64.urlsafe_b64encode(secrets.token_bytes(TOKEN_BYTES)).rstrip(b"=").decode()
+
+
+def link_address(app_origin: str | None, kind: str, token: str) -> str:
+    """`<origin>/h#<token>` or `/g#<token>` (ADR-030); without `APP_ORIGIN`, the dev web app."""
+    return f"{(app_origin or DEV_APP_ORIGIN).rstrip('/')}/{kind[0]}#{token}"
+
+
+def revoke_on(
+    conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, *, by: uuid.UUID | None, now: datetime,
+) -> bool:
+    """Revokes the live Household Link (`guest` None) or that Guest's Guest Link, in the caller's
+    transaction; False if there was none."""
+    which = "kind = 'household'" if guest is None else "kind = 'guest' AND guest_id = :g"
+    return bool(conn.execute(
+        sa.text(f"UPDATE magic_links SET revoked_at = :now, revoked_by = :by WHERE household_id = :h AND {which} AND revoked_at IS NULL"),
+        {"h": household, "g": guest, "now": now, "by": by},
+    ).rowcount)
+
+
+def log_change(what: str, household: uuid.UUID, guest: uuid.UUID | None, by: uuid.UUID | None) -> None:
+    """The one log line of a link `issued`, `reissued` or `revoked`: ids and the kind, never the token."""
+    named = {} if guest is None else {"guest": guest}
+    logs.event(f"link {what}", household=household, by=by, kind=HOUSEHOLD if guest is None else GUEST, **named)
 
 
 class MagicLinks:
@@ -102,21 +132,40 @@ class MagicLinks:
 
     def issue(self, household: uuid.UUID, guest: uuid.UUID | None = None, issued_by: uuid.UUID | None = None) -> str:
         """A new link; `LookupError` if the Household (or Guest) already has a live one: use `reissue`."""
-        where, params = self._live(household, guest)
         with self._engine.begin() as conn:
-            if conn.execute(sa.text(f"SELECT 1 FROM magic_links WHERE {where}"), params).first():
-                raise LookupError("a live link exists; reissue it instead")
-            return self._insert(conn, household, guest, issued_by)
+            return self.issue_on(conn, household, guest, issued_by)
+
+    def issue_on(self, conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, issued_by: uuid.UUID | None) -> str:
+        """`issue` in the caller's transaction. A link issued at the same moment elsewhere is an
+        `IntegrityError` from the one-live-link index."""
+        where, params = self._live(household, guest)
+        if conn.execute(sa.text(f"SELECT 1 FROM magic_links WHERE {where}"), params).first():
+            raise LookupError("a live link exists; reissue it instead")
+        return self._insert(conn, household, guest, issued_by)
 
     def reissue(self, household: uuid.UUID, guest: uuid.UUID | None = None, issued_by: uuid.UUID | None = None) -> str:
         """Revokes the live link of this Household (or Guest), if any, and issues a new one, in one transaction."""
-        where, params = self._live(household, guest)
         with self._engine.begin() as conn:
-            conn.execute(
-                sa.text(f"UPDATE magic_links SET revoked_at = :now, revoked_by = :by WHERE {where}"),
-                {**params, "now": self._clock(), "by": issued_by},
-            )
-            return self._insert(conn, household, guest, issued_by)
+            return self.reissue_on(conn, household, guest, issued_by)[0]
+
+    def reissue_on(
+        self, conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, issued_by: uuid.UUID | None,
+    ) -> tuple[str, bool]:
+        """`reissue` in the caller's transaction: the new token, and whether a live link stopped working."""
+        replaced = revoke_on(conn, household, guest, by=issued_by, now=self._clock())
+        return self._insert(conn, household, guest, issued_by), replaced
+
+    @staticmethod
+    def live_on(conn: sa.Connection, household: uuid.UUID) -> list[sa.Row]:
+        """The Household's live links (`guest_id` None for the Household Link), with who issued each; never a token."""
+        return conn.execute(
+            sa.text(
+                "SELECT l.guest_id, l.issued_at, l.issued_by, u.name AS issued_by_name"
+                " FROM magic_links l LEFT JOIN users u ON u.id = l.issued_by"
+                " WHERE l.household_id = :h AND l.revoked_at IS NULL"
+            ),
+            {"h": household},
+        ).all()
 
     def resolve(self, token: str | None) -> LinkScope | None:
         """The live link's scope, or None for a malformed, unknown or revoked token."""

@@ -138,6 +138,12 @@ export const routes: Record<string, Route> = {
   "household-individual-invitation": { path: "/households/de628070-bbd6-582f-b48e-1b0761e05905", signedIn: true, as: "admin-1" },
   // #176: the Super Admin's Override form on a Household Invitation.
   "household-invitation-override": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Override the Invitation to Haldi"] },
+  // Spec 4.3 (#205): the Links section; `link` makes sure the Household Link is live (the fragment is ignored by a staff screen).
+  "household-links": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, link: { household: "household-001" } },
+  "household-link-replace": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, link: { household: "household-001" }, click: ["New link: Household Link"] },
+  "household-link-shown": {
+    path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, link: { household: "household-001" }, click: ["New link: Household Link", "Yes, make a new link"],
+  },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

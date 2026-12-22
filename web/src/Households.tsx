@@ -5,6 +5,7 @@ import { ContactCorrections } from "./ContactCorrections";
 import { HealthNoteActions } from "./HealthNoteActions";
 import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
+import { HouseholdLinks } from "./HouseholdLinks";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
   problemOf, SIDE_LABELS,
@@ -622,6 +623,8 @@ export function HouseholdDetail({ id }: { id: string }) {
           <HouseholdContacts household={household} onChanged={setHousehold} />
 
           <HouseholdInvitations key={household.guests.length} householdId={household.id} />
+
+          <HouseholdLinks key={JSON.stringify(household.guests)} householdId={household.id} />
 
           <ContactCorrections key={JSON.stringify(household.contacts)} householdId={household.id} />
 

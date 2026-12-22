@@ -54,6 +54,9 @@ export const ACTION_LABELS: Record<string, string> = {
   invitation_reviewed: "Added after the Invitation: looked at",
   individual_invitation_added: "Invited alone to a Ceremony",
   individual_invitation_ended: "Own Invitation ended",
+  link_issued: "Link issued",
+  link_reissued: "Link replaced",
+  link_revoked: "Link stopped",
 };
 
 /** Google Maps at a pin, opened from a Household's Home location. No Google call is made by the app. */
