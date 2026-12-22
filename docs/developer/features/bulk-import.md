@@ -67,15 +67,15 @@ Every row group names its **proposer** (staff email) and its **status** (`propos
 **Which Household a group is**, decided in this order by `import_match`:
 
 1. An **accepted** Household with the same name and a shared Contact, in the uploader's reach: update or skip, as in #145. Status and proposer change nothing (never demoted, never re-proposed), but a bad proposer is still an Error.
-2. The same proposer's own **waiting proposal** of that name: an update of it. If the uploader could not edit it in the app, a Skip with the warning `proposal_not_yours` that says nothing about what differs.
+2. The same proposer's own **waiting proposal** of that name, sharing any Contact (a postal address too): an update of it. If the uploader could not edit it in the app, a Skip with the warning `proposal_not_yours` that says nothing about what differs.
 3. A Household that proposer was already merged or joined into, sharing a Guest name: treated as 2, so re-uploading the sheet that caused a merge is a Skip.
 4. The same proposer's waiting proposal under **another name** sharing a phone or email: `already_proposed` Error, unless the sheet also holds a group of that name (then they are two families on purpose).
-5. **Another proposer's** Proposed Household sharing a phone or email: a **merge** into the oldest (`merge: {name, proposers, several}`), action `update`. Household fields stay; new Guests and Contacts are added.
+5. **Another proposer's** Proposed Household sharing a phone or email: a **merge** into the oldest (`merge: {name, proposers, several}`), action `update`. Household fields stay; new Guests and Contacts are added. When the uploader couldn't open that Household in the app, `changes` lists everything the sheet brings, present there or not, so a preview never tells what someone else's proposal holds. A second group of the same proposer that would merge into the same Household is an `already_proposed` Error.
 6. Otherwise a Create. If an accepted Household of another name in reach shares a Contact, the warning `shared_with_accepted` names it.
 
 Two new Households of one sheet that share a phone are both created, with the `shared_contact` warning of #143: the sheet says they are two.
 
-**Decisions** (`import_plan.name_proposers` and `decide`, pure). Quota is counted **in sheet order**: a new or merged Household takes one place of its proposer's, an errored one none, and the first that would pass the Quota is `over_quota` with `quota` and `used`. Accepting a waiting proposal takes no place but is refused while the proposer is already over (as `planning.accept`). Groups merging into one Household share its Size Cap. An update of a waiting proposal changes only Guests that proposer added.
+**Decisions** (`import_plan.name_proposers` and `decide`, pure). Quota is counted **in sheet order**: a new or merged Household takes one place of its proposer's, an errored one none, and the first that would pass the Quota is `over_quota`, with `quota` and `used` only for an uploader who sees that person's Quota usage in the app (they may accept for them, or it is themself). Accepting a waiting proposal takes no place but is refused while the proposer is already over (as `planning.accept`). Groups merging into one Household share its Size Cap. An update of a waiting proposal changes only Guests that proposer added.
 
 | Field | Error codes |
 | :-- | :-- |
@@ -151,6 +151,7 @@ The multipart body is read with `python-multipart` (a runtime dependency since #
 - A Household whose **only** Contact changed in the sheet doesn't match its existing Household (matching needs one shared phone, email or address), so it previews as a Create: a likely duplicate, and the new `same_name_exists` warning says so. Keep one old Contact in the sheet for that upload, or change the Contact in the app first.
 - Expiry has no schedule yet (see *Data*); the sweep runs on every import call and with `wedding-ops expire-imports`.
 - A Household that was rejected or withdrawn isn't matched, so re-uploading a sheet that still holds it previews a new Create: take the rows out of the sheet.
+- When a proposal of the uploader's own was merged into another Admin's, re-uploading it compares the sheet with the whole merged Household, so the preview's Skip or Update can hint that a Guest name or Contact is already there. Accepted: it takes Import Households and a merged proposal of one's own, and shows no value the sheet didn't hold.
 - A column mapping remembered before #146 has no Proposer column: the person picks it once.
 - A Household with no Side on any row is an error (`side required`); there is no wedding-wide default Side.
 - Only the first 50 Households of a filter are fetched per page; the screen pages with Previous and Next.

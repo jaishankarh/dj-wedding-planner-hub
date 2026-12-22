@@ -12,7 +12,7 @@ overwrites.
     plan(rows, size_cap)                        -> [one dict per Household]
     name_proposers(planned, proposers)          -> the same list; each proposer named, or an error
     reconcile(planned, matches, size_cap, ...)  -> the same list, matched Households now update, skip or error
-    decide(planned, proposers, size_cap)        -> the same list; merges, Acceptance and Quotas, in sheet order
+    decide(planned, proposers, size_cap, uploader) -> the same list; merges, Acceptance and Quotas, in sheet order
     summarise(planned)                          -> {"households": {...}, "guests": n, "guest_actions": {...}}
 
 A matched Household carries `match` ({id, name}) and `changes`:
@@ -34,7 +34,7 @@ from .import_match import contact_identity
 from .import_normalise import ALLOWED, NormalRow, name_key
 
 ACTIONS = ("create", "update", "skip", "error")
-PRIVATE = ("key", "route", "targets", "merge_guests")  # for Apply and the planner; never in a response
+PRIVATE = ("key", "route", "targets", "taken_names")  # for Apply and the planner; never in a response
 HOUSEHOLD_LEVEL = ("preferred_channel", "preferred_language", "proposer", "status")  # one value per Household: rows that disagree are an Error
 
 
@@ -256,15 +256,18 @@ def _leave_alone(household: dict) -> None:
 
 def _merge(household: dict, into: dict) -> None:
     """Add the proposer to a Proposed Household other people proposed (Spec 2.2's merge rule): new Contacts and Guests
-    join it, nothing already there changes. What `decide` still needs is kept in `merge_guests` until then."""
+    join it, nothing already there changes. A proposal the uploader couldn't open in the app (`seen` is False) is not
+    described: everything the sheet brings is listed, present there or not. What `decide` still needs is kept in
+    `taken_names` until then."""
+    there, inside = (into["contacts"], into["guests"]) if into["seen"] else (set(), set())
     household["route"] = "merge"
     household["targets"] = into["ids"]
     household["merge"] = {"name": into["name"], "proposers": into["proposers"], "several": len(into["ids"]) > 1}
-    household["merge_guests"] = sorted(into["guests"])
+    household["taken_names"] = sorted(into["guests"])
     household["changes"] = {
         "household": {},
-        "contacts": [c for c in household["contacts"] if (c["kind"], c["value"]) not in into["contacts"]],
-        "guests": [_new_guest(g, g["side"]) for g in household["guests"] if name_key(g["name"]) not in into["guests"]],
+        "contacts": [c for c in household["contacts"] if (c["kind"], c["value"]) not in there],
+        "guests": [_new_guest(g, g["side"]) for g in household["guests"] if name_key(g["name"]) not in inside],
     }
     if not household["errors"]:
         household["action"] = "update"
@@ -275,22 +278,25 @@ def _new_guest(guest: dict, side: str | None) -> dict:
     return {"action": "create", "name": guest["name"], "row": guest["row"], "changes": {k: [None, v] for k, v in values.items() if v not in (None, [])}}
 
 
-def decide(planned: list[dict], proposers: dict[str, dict], size_cap: int) -> list[dict]:
+def decide(planned: list[dict], proposers: dict[str, dict], size_cap: int, uploader: str) -> list[dict]:
     """The rules of Propose -> Accept, one Household at a time in sheet order (in place; returns `planned`):
 
     - an accepted Household is only updated: its status and Proposer columns change nothing;
     - `accepted` needs an uploader who may accept for the proposer; a Proposed Household needs a Contact;
     - rows merging into one Proposed Household share its Size Cap, and it can be accepted for only one of them;
-    - each new or merged Household takes one place of its proposer's Invitation Quota; one in error takes none.
+    - a proposer joins a Proposed Household once: a second group of theirs that would merge into it is an Error;
+    - each new or merged Household takes one place of its proposer's Invitation Quota; one in error takes none. The
+      numbers are given only to an uploader who sees that person's usage in the app (their acceptor, or themself).
     """
     placed: dict[str, int] = {}
     seats: dict[str, set[str]] = {}
     accepted: set[str] = set()
+    joined: dict[tuple[str, str], str] = {}  # (proposer, Household) -> the sheet's name for it
     for household in planned:  # Guests that updates of a waiting proposal add are written before any merge into it
         if household["route"] == "proposal" and household["action"] == "update":
-            seats[household["targets"][0]] = {name_key(n) for n in household["merge_guests"]}
+            seats[household["targets"][0]] = {name_key(n) for n in household["taken_names"]}
     for household in planned:
-        inside = household.pop("merge_guests", None)
+        inside = household.pop("taken_names", None)
         if household["route"] == "household" or household["proposer"] is None or household["proposer"]["id"] is None:
             continue
         person = proposers[household["proposer"]["email"]]
@@ -302,6 +308,10 @@ def decide(planned: list[dict], proposers: dict[str, dict], size_cap: int) -> li
                 _refuse(household, _error(household["status_row"], "status", "accepted_for_another"))
         elif household["route"] == "new" and not household["contacts"] and not any(e["field"] in CONTACT_FIELDS for e in household["errors"]):
             _refuse(household, _error(household["row"], "contacts", "required"))
+        joins = [(person["id"], t) for t in household["targets"]] if household["route"] == "merge" else []
+        twice = next((joined[j] for j in joins if j in joined), None)
+        if twice:
+            _refuse(household, {**_error(household["row"], "household", "already_proposed"), "matches": [{"name": twice}]})
         if household["route"] == "merge" and household["action"] != "error":
             taken = seats.setdefault(target, set(inside))
             joining = taken | {name_key(g["name"]) for g in household["guests"]}
@@ -313,12 +323,14 @@ def decide(planned: list[dict], proposers: dict[str, dict], size_cap: int) -> li
         adding = 1 if household["route"] in ("new", "merge") else 0
         used = person["used"] + placed.get(email, 0)
         if (adding or accepts) and used + adding > person["quota"]:
-            _refuse(household, {**_error(household["proposer"]["row"], "proposer", "over_quota"), "quota": person["quota"], "used": used})
+            numbers = {"quota": person["quota"], "used": used} if person["may_accept"] or person["id"] == uploader else {}
+            _refuse(household, {**_error(household["proposer"]["row"], "proposer", "over_quota"), **numbers})
             continue
         placed[email] = placed.get(email, 0) + adding
         household["accepts"] = accepts
         if household["route"] == "merge":
             seats[target] = joining
+            joined[person["id"], target] = household["name"]
         if accepts:
             accepted.add(target or household["key"])
             household["action"] = "update" if household["action"] == "skip" else household["action"]
@@ -357,7 +369,7 @@ def _match(household: dict, existing: dict, size_cap: int, edges, reference, may
         household["errors"].append(_error(household["row"], "guests", "household_full"))
     household["errors"].sort(key=lambda e: (e["row"], e["field"]))
     household["changes"] = changes
-    household["merge_guests"] = sorted({*by_name, *others, *(name_key(g["name"]) for g in household["guests"])})
+    household["taken_names"] = sorted({*by_name, *others, *(name_key(g["name"]) for g in household["guests"])})
     changed = changes["household"] or changes["contacts"] or changes["guests"]
     household["action"] = "error" if household["errors"] else ("update" if changed else "skip")
 

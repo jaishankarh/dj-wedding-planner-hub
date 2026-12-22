@@ -281,7 +281,7 @@ def test_a_row_sharing_a_contact_with_another_proposers_proposed_household_merge
 
     assert planned["action"] == "update"
     assert planned["merge"] == {"name": "Kelkar family", "proposers": ["Rohan Makebelieve"], "several": False}
-    assert [g["name"] for g in planned["changes"]["guests"]] == ["Bina Kelkar"]
+    assert [g["name"] for g in planned["changes"]["guests"]] == ["Bina Kelkar", "ASHA kelkar"]  # what the sheet brings
     assert hid not in json.dumps(planned)  # another Admin's queue: no way in
 
     done = apply(admin, line("Kelkar parivar", "Bina Kelkar"), line("Kelkar parivar", "ASHA kelkar", ""))
@@ -485,3 +485,61 @@ def test_no_proposer_email_or_name_reaches_a_log_line(admin):
     text = "\n".join(str(entry) for entry in lines)
     for secret in (ONE, "nobody@seed.invalid", "Nikhil", "Kelkar", "98450"):
         assert secret not in text
+
+
+# --- found in review --------------------------------------------------------------------------------
+
+
+def test_two_names_of_one_proposer_cannot_both_merge_into_one_household(admin, person):
+    propose(person("inviter-3"))
+    rows = (line("Fam one", "One"), line("Fam two", "Two"))
+
+    planned = shown(admin, *rows)
+
+    assert planned["Fam one"]["action"] == "update"
+    assert codes(planned["Fam two"]) == [(3, "household", "already_proposed")]
+    assert planned["Fam two"]["errors"][0]["matches"] == [{"name": "Fam one"}]
+    assert apply(admin, *rows)["households_updated"] == 1
+    assert codes(shown(admin, *rows)["Fam two"]) == [(3, "household", "already_proposed")]  # and again on a re-upload
+
+
+def test_over_quota_shows_the_numbers_only_to_someone_who_sees_that_persons_usage(admin, person):
+    """Quota usage shows an Admin their own proposers only (Spec 2.2); the import says no more."""
+    rows = [line(f"Fam {i}", f"Guest {i}", f"98450 {i:05d}", THREE) for i in range(40)]
+
+    (theirs,) = shown(admin, *rows)["Fam 39"]["errors"]
+    (own,) = shown(person("admin-2"), *rows)["Fam 39"]["errors"]
+
+    assert theirs["code"] == own["code"] == "over_quota"
+    assert "quota" not in theirs and "used" not in theirs
+    assert own["quota"] == own["used"]
+
+
+def test_a_merge_preview_never_says_what_someone_elses_proposal_already_holds(admin, person):
+    """The preview lists what the sheet brings, whether or not another Admin's proposal has it already."""
+    propose(person("inviter-3"), guests=("Asha Kelkar",))
+
+    known = shown(admin, line(guest="Asha Kelkar"))["Kelkar family"]
+    other = shown(admin, line(guest="Bina Kelkar"))["Kelkar family"]
+
+    assert [g["name"] for g in known["changes"]["guests"]] == ["Asha Kelkar"]
+    assert [g["name"] for g in other["changes"]["guests"]] == ["Bina Kelkar"]
+    assert len(known["changes"]["contacts"]) == len(other["changes"]["contacts"]) == 1
+
+
+def test_a_waiting_proposal_with_only_a_postal_address_is_itself_on_a_re_upload(admin, person):
+    text = "Household name,Guest name,Side,address,city,postal code,proposer\nPostal family,Asha,bride,12 MG Road,Mysuru,570001," + ONE + "\n"
+
+    def send(content):
+        return admin.post("/api/imports", files={"file": ("list.csv", content.encode(), "text/csv")}).json()["id"]
+
+    assert admin.post(f"/api/imports/{send(text)}/apply").json()["households_proposed"] == 1
+    before = used(person("inviter-1"))
+
+    (again,) = preview(admin, send(text)).json()["households"]
+    (elsewhere,) = preview(admin, send(text.replace("12 MG Road", "9 Other Road"))).json()["households"]
+    (others,) = preview(admin, send(text.replace(ONE, ADMIN))).json()["households"]
+
+    assert again["action"] == "skip" and used(person("inviter-1")) == before
+    assert elsewhere["action"] == "create"
+    assert others["action"] == "create"  # proposals never merge on a postal address (Spec 2.2)

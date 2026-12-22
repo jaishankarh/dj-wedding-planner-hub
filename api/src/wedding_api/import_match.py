@@ -11,7 +11,8 @@ reveal it.
 A group that is no accepted Household is then compared with the **Proposed** ones (#146), by phone or email
 only, as proposing one by one does (Spec 2.2's merge rule). In this order:
 
-1. the group's proposer already proposed a Household of this name: it is that proposal (`own`);
+1. the group's proposer already proposed a Household of this name, and any Contact is shared (a postal address
+   too, as for accepted ones): it is that proposal (`own`);
 2. the proposer was merged or joined into a Household under another name, and it has a Guest of the group:
    it is that Household, Proposed (`own`) or accepted (`household`), so a merged row re-uploads as itself;
 3. the proposer already proposed one under another name: `already_proposed` (Spec 2.2 refuses that), unless
@@ -25,7 +26,7 @@ only, as proposing one by one does (Spec 2.2's merge rule). In this order:
         "shares": {(kind, value): [name]}  accepted Households of another name with that phone or email
         "own": {...}                       the proposer's own waiting proposal; `locked` when the uploader couldn't edit it
         "already_proposed": name
-        "merge": {"ids", "name", "proposers", "guests", "contacts"}
+        "merge": {"ids", "name", "proposers", "guests", "contacts", "seen"}   `seen`: the uploader could open it
     snapshot(conn, planned, proposers, lock=False)  -> the fingerprint (SHA-256 hex) of what the preview depended on
 
 The names a `merge` carries (the Household, its proposers) are what Spec 2.2's live duplicate warning tells
@@ -97,7 +98,8 @@ def _pairs(contacts: list[dict]) -> set[tuple[str, str]]:
 def _match_proposed(conn: sa.Connection, planned: list[dict], reach: Reach, accept: AcceptReach, uploader: str, out: dict[str, dict]) -> None:
     """Steps 1 to 4 of the module docstring, and `shares`, for every group that is no accepted Household yet."""
     open_groups = [h for h in planned if not out.get(h["key"], {}).keys() & {"household", "ambiguous"}]
-    around = _sharing(conn, set().union(*(_pairs(h["contacts"]) for h in open_groups)) if open_groups else set(), reach, accept)
+    named = [r.id for r in _named(conn, {h["key"] for h in open_groups}) if r.removed_at is None]
+    around = _sharing(conn, set().union(*(_pairs(h["contacts"]) for h in open_groups)), named, reach, accept)
     if not around:
         return
     near = {h["key"]: [r for r in around if r["pairs"] & _pairs(h["contacts"])] for h in open_groups}
@@ -115,14 +117,18 @@ def _match_proposed(conn: sa.Connection, planned: list[dict], reach: Reach, acce
         else:
             answer["own"] = {"locked": True}
 
-    waiting = []
+    waiting, by_name = [], set()
     for household in open_groups:  # 1: the same proposer, the same name
-        own = [r for r in near[household["key"]] if r["status"] == "proposed" and who[household["key"]] in r["proposers"]]
-        named = [r for r in own if name_key(r["name"]) == household["key"]]
-        if len(named) > 1:
-            out[household["key"]] = {"ambiguous": [{"id": r["id"], "name": r["name"]} for r in named]}
-        elif named:
-            claim(household, named[0])
+        given = {contact_identity(c) for c in household["contacts"]}  # a postal address counts here, as for accepted ones
+        own = [
+            r for r in around
+            if r["status"] == "proposed" and who[household["key"]] in r["proposers"] and name_key(r["name"]) == household["key"] and r["identities"] & given
+        ]
+        if len(own) > 1:
+            out[household["key"]] = {"ambiguous": [{"id": r["id"], "name": r["name"]} for r in own]}
+        elif own:
+            claim(household, own[0])
+            by_name.add(own[0]["id"])
         else:
             waiting.append(household)
     for household in waiting:
@@ -145,21 +151,21 @@ def _match_proposed(conn: sa.Connection, planned: list[dict], reach: Reach, acce
         if pid is None or not proposed:
             continue
         if own:  # 3
-            apart = next((r for r in own if r["id"] not in claimed), None)
+            apart = next((r for r in own if r["id"] not in by_name), None)
             if apart:
                 answer["already_proposed"] = apart["name"]
         else:  # 4
             target = proposed[0]
             answer["merge"] = {
                 "ids": [r["id"] for r in proposed], "name": target["name"], "proposers": [p["name"] for p in target["proposers"].values()],
-                "guests": target["guests"], "contacts": target["all_pairs"],
+                "guests": target["guests"], "contacts": target["all_pairs"], "seen": target["editable"],
             }
 
 
-def _sharing(conn: sa.Connection, pairs: set[tuple[str, str]], reach: Reach, accept: AcceptReach) -> list[dict]:
+def _sharing(conn: sa.Connection, pairs: set[tuple[str, str]], named: list, reach: Reach, accept: AcceptReach) -> list[dict]:
     """The live Proposed Households (whoever proposed them) and the accepted ones in `reach` with one of these
-    phones or emails, oldest proposal first (`planning._live_matches`' order), with their live proposers."""
-    if not pairs:
+    phones or emails, or among `named` (ids), oldest proposal first (`planning._live_matches`' order), with their live proposers."""
+    if not pairs and not named:
         return []
     inside, inside_params = reach.clause("h")
     editable, editable_params = accept.clause("h")
@@ -170,12 +176,12 @@ def _sharing(conn: sa.Connection, pairs: set[tuple[str, str]], reach: Reach, acc
             " (SELECT min(pr.proposed_at) FROM proposals pr WHERE pr.household_id = h.id AND pr.withdrawn_at IS NULL) AS first_at"
             f" FROM households h WHERE h.removed_at IS NULL AND ({inside} OR (h.planning_status = 'proposed'"
             "  AND EXISTS (SELECT 1 FROM proposals pr WHERE pr.household_id = h.id AND pr.withdrawn_at IS NULL)))"
-            " AND EXISTS (SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+            " AND (h.id = ANY(:named) OR EXISTS (SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
             "  WHERE hc.household_id = h.id AND hc.removed_at IS NULL"
-            "  AND (c.kind, c.value) IN (SELECT * FROM unnest(CAST(:kinds AS text[]), CAST(:values AS text[]))))"
+            "  AND (c.kind, c.value) IN (SELECT * FROM unnest(CAST(:kinds AS text[]), CAST(:values AS text[])))))"
             " ORDER BY first_at, h.id"
         ),
-        {"kinds": [k for k, _ in ordered], "values": [v for _, v in ordered], **inside_params, **editable_params},
+        {"kinds": [k for k, _ in ordered], "values": [v for _, v in ordered], "named": named, **inside_params, **editable_params},
     ).all()
     if not rows:
         return []
@@ -198,7 +204,7 @@ def _sharing(conn: sa.Connection, pairs: set[tuple[str, str]], reach: Reach, acc
         every = _pairs(contacts.get(r.id, []))
         out.append({
             "row": r, "id": str(r.id), "name": r.name, "status": r.planning_status, "editable": r.editable, "pairs": every & pairs,
-            "all_pairs": every, "proposers": proposers.get(r.id, {}), "guests": guests.get(r.id, set()),
+            "all_pairs": every, "identities": {contact_identity(c) for c in contacts.get(r.id, [])}, "proposers": proposers.get(r.id, {}), "guests": guests.get(r.id, set()),
         })
     return out
 

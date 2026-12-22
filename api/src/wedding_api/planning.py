@@ -164,7 +164,7 @@ class Planning:
         how: str = "direct", *, entered: str = HOW, matches: list[uuid.UUID] | None = None, contact_required: bool = True,
     ) -> tuple[uuid.UUID, bool]:
         """`propose_detailed` on the caller's connection and transaction, by `actor_id` for `proposer_id`: the proposal, its
-        Contacts and Guests and the Quota place are the proposer's; the history names the actor. `entered` is how the details
+        Contacts and Guests and the Quota place are the proposer's; the history names the actor (except `contact_shared`, see `_merge`). `entered` is how the details
         were given (`HOWS`). `matches` are the Proposed Households to merge into, oldest first, when the caller has already
         worked them out (`[]`: never merge); None looks them up. `contact_required=False` is for a Household accepted in
         the same transaction (an Admin may add one with no Contact, Spec 2.1)."""

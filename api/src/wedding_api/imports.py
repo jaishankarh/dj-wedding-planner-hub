@@ -143,6 +143,12 @@ def _contact_body(contact: dict) -> dict:
     return {k: v for k, v in contact.items() if k in ("kind", "value", "address_lines", "city", "postal_code", "country")}
 
 
+def _guest_count(conn: sa.Connection, household_id: str | None) -> int:
+    return conn.execute(
+        sa.text("SELECT count(*) FROM guests WHERE household_id = CAST(:id AS uuid) AND removed_at IS NULL"), {"id": household_id}
+    ).scalar_one()
+
+
 def _without_cleared_age(values: dict) -> dict:
     """A Guest's changed values for the services: a birth date clears the stated age itself."""
     return {k: v for k, v in values.items() if not (k == "stated_age" and v is None)}
@@ -271,7 +277,7 @@ class Imports:
         name_proposers(planned, proposers)
         reach = self._access.reach(actor, "manage_households")  # Spec 2.2: only Households the uploader may change
         reconcile(planned, match_existing(conn, planned, reach, accept, str(actor.id)), size_cap, edges, reference, may_enter_ages)
-        decide(planned, proposers, size_cap)
+        decide(planned, proposers, size_cap, str(actor.id))
         conn.execute(sa.text("DELETE FROM import_batch_rows WHERE batch_id = :id"), {"id": batch_id})
         for seq, household in enumerate(planned):
             conn.execute(
@@ -375,13 +381,15 @@ class Imports:
             counts["guests_created"] += len(body["add_guests"])
             counts["guests_updated"] += len(body["update_guests"])
             return target
+        into = household.get("targets", [None])[0]
+        before = _guest_count(conn, into)
         written, merged = self._planning.propose_on(
             conn, actor.id, proposer, self._body(household), enter_rsvps, HOW_PROPOSED, entered=HOW_FAMILY_LIST,
             matches=[uuid.UUID(t) for t in household.get("targets", [])], contact_required=not household["accepts"],
         )
         if merged:
             counts["households_updated"] += 1
-            counts["guests_created"] += len(changes["guests"])
+            counts["guests_created"] += _guest_count(conn, into) - before  # not the preview's list: some were there already
         else:
             counts["households_created"] += 1
             counts["households_proposed"] += 0 if household["accepts"] else 1

@@ -134,7 +134,7 @@ const words = (value: string) => value.replace(/_/g, " ");
 function describe(e: Problem): string {
   if (e.code === "ambiguous_match") return `Row ${e.row}: matches more than one Household already in the app (${(e.matches ?? []).map((m) => m.name).join("; ")}). Nothing is guessed: fix one of them in the app first.`;
   if (e.code === "already_proposed") return `Row ${e.row}: this proposer already proposed a Household with the same phone or email (${(e.matches ?? []).map((m) => m.name).join("; ")}). Use that name, or correct the Contact.`;
-  if (e.code === "over_quota") return `Row ${e.row}: this would take the proposer over their Invitation Quota (${e.used} of ${e.quota} Households used, counting the rows above). The Super Admin can raise it.`;
+  if (e.code === "over_quota") return `Row ${e.row}: this would take the proposer over their Invitation Quota${e.quota === undefined ? "" : ` (${e.used} of ${e.quota} Households used, counting the rows above)`}. The Super Admin can raise it.`;
   if (e.code === "shared_with_accepted") return `Row ${e.row}: ${FIELD_LABELS[e.field] ?? e.field} is also used by ${(e.households ?? []).join("; ")}, already accepted. This will be a separate Household.`;
   if (e.code === "same_name_exists" || e.code === "proposal_not_yours") return CODE_LABELS[e.code];
   const field = FIELD_LABELS[e.field] ?? e.field;
@@ -488,7 +488,7 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
             {proposal(h) && <p data-testid="proposer" className="text-sm font-medium text-stone-700">{proposal(h)}</p>}
             {h.merge && (
               <p data-testid="merge" className="text-sm text-stone-700">
-                Same phone or email as <strong className="font-medium text-stone-900">{h.merge.name}</strong>, proposed by {h.merge.proposers.join(" and ")}. The two are merged into one Household{h.accepts ? " and accepted" : ""}.
+                Same phone or email as <strong className="font-medium text-stone-900">{h.merge.name}</strong>, proposed by {h.merge.proposers.join(" and ")}. The two are merged into one Household{h.accepts ? " and accepted" : ""}; a Guest or Contact already there isn't added twice.
                 {h.merge.several && " Several Proposed Households match: this joins the oldest."}
               </p>
             )}

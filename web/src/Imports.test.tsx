@@ -314,7 +314,7 @@ describe("Imports", () => {
     expect(waits).toHaveTextContent("Proposed by Nikhil Fakename: waits for Acceptance");
     expect(waits).toHaveTextContent("Row 2: Phone is also used by Kelkar parents, already accepted");
     expect(accepted).toHaveTextContent("Accepted for Nikhil Fakename");
-    expect(merges).toHaveTextContent("Same phone or email as Kelkar family, proposed by Rohan Makebelieve. The two are merged into one Household.");
+    expect(merges).toHaveTextContent("Same phone or email as Kelkar family, proposed by Rohan Makebelieve. The two are merged into one Household; a Guest or Contact already there isn't added twice.");
     expect(decides).toHaveTextContent("Accepts the proposal of Nikhil Fakename");
     expect(elsewhere).toHaveTextContent("waiting for another Admin");
     expect(elsewhere).not.toHaveTextContent("exactly like this");
