@@ -289,6 +289,20 @@ def build_translator(settings: Settings) -> Translator:
     return kind.build[choice](settings)
 
 
+def build_public_address(settings: Settings) -> Callable[[str], str] | None:
+    """A public file's permanent address from its key, for the ops function's `send-queue` worker, which
+    holds no storage provider. None outside dev without the app's origin."""
+    if settings.app_env == "dev":
+        storage = _fake_storage(settings)
+    elif settings.app_origin:
+        from .aws import S3Storage
+
+        storage = S3Storage.addresses_only(settings.app_origin)
+    else:
+        return None
+    return lambda key: storage.public_address("public", key)
+
+
 def build_email_senders(settings: Settings) -> dict[str, object | None]:
     """Only the email senders, checked alone: for the ops function's `send-queue` worker.
 

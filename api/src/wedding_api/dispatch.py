@@ -6,8 +6,10 @@ Invitation Dispatches, for every mode and Channel.
                contact_id=, ceremonies=, assets=, send_run_id=, sending_account=, email_stream=,
                provider=, provider_message_id=, status=)            -> Recorded(id, created)
     log.record_on(conn, ...)                                        the same, in the caller's transaction
+                                                                    (Bulk also: bulk_run_id=, email_id=)
     log.record_status(dispatch_id, status, at=, source=, provider_event_id=, detail_code=,
                       provider=, provider_message_id=, moves=True)  -> True, or False for a repeat
+    log.record_status_on(conn, dispatch_id, status, ...)            the same, in the caller's transaction
     log.mark_not_sent(dispatch_id, by=, manages=False)              Personal only
     log.history(household_id)                                       newest first, with status events
     log.invitation_status(household_id)                             -> {"status", "mode"}
@@ -17,8 +19,8 @@ Invitation Dispatches, for every mode and Channel.
 belongs to it and fits the Channel. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
-history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`
-or `failed`. Callers check reach first (`require_household`), and `status_query` joins it.
+history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
+`failed` or `cancelled`. Callers check reach first (`require_household`), and `status_query` joins it.
 
 No method checks the message: the log never holds its text, the Household Link or a Contact value.
 Nothing here logs; the route layer logs ids and codes only (ADR-021).
@@ -47,9 +49,10 @@ SENDING_ACCOUNTS = ("wedding_domain", "gmail")
 SOURCES = ("tap", "sender", "provider")
 FIRST_BULK_STATUSES = ("queued", "handed_over")
 # Forward-only order of a Bulk Dispatch's status.
-_RANK = {"queued": 0, "handed_over": 1, "failed": 2, "delivered": 3, "bounced": 4, "complained": 5}
+# `cancelled` ends a queued one: nothing moves a Dispatch on from it.
+_RANK = {"queued": 0, "cancelled": 1, "handed_over": 1, "failed": 2, "delivered": 3, "bounced": 4, "complained": 5}
 # Dispatches that don't count as having told the Household.
-NOT_COUNTED = ("not_sent", "failed")
+NOT_COUNTED = ("not_sent", "failed", "cancelled")
 _NOT_COUNTED_SQL = ", ".join(f"'{s}'" for s in NOT_COUNTED)
 
 
@@ -116,13 +119,14 @@ class Dispatches:
         ceremonies: list = (), assets: list = (), send_run_id: uuid.UUID | None = None,
         sending_account: str | None = None, email_stream: str | None = None, provider: str | None = None,
         provider_message_id: str | None = None, status: str | None = None,
+        bulk_run_id: uuid.UUID | None = None, email_id: uuid.UUID | None = None,
     ) -> Recorded:
         """One Dispatch and its first status event. `assets` are (asset_id, "attached"|"linked")."""
         found = self._by_client_id(conn, client_id, household_id, sender_id)
         if found is not None:
             return found
         self._households.lock(conn, household_id)
-        bulk_fields = (sending_account, email_stream, provider, provider_message_id, status)
+        bulk_fields = (sending_account, email_stream, provider, provider_message_id, status, bulk_run_id, email_id)
         if mode == "personal":
             if channel not in PERSONAL_CHANNELS:
                 raise Refused("invalid_channel")
@@ -151,16 +155,16 @@ class Dispatches:
             sa.text(
                 "INSERT INTO invitation_dispatches (id, household_id, channel, mode, sender_id, contact_id, language,"
                 " message_version, send_run_id, client_id, sending_account, email_stream, provider,"
-                " provider_message_id, status, status_at, created_at)"
+                " provider_message_id, status, status_at, created_at, bulk_run_id, email_id)"
                 " VALUES (:id, :household, :channel, :mode, :sender, :contact, :language, :version, :run, :client,"
-                " :account, :stream, :provider, :message, :status, :now, :now)"
+                " :account, :stream, :provider, :message, :status, :now, :now, :bulk_run, :email)"
                 " ON CONFLICT (client_id) DO NOTHING RETURNING id"
             ),
             {
                 "id": dispatch_id, "household": household_id, "channel": channel, "mode": mode, "sender": sender_id,
                 "contact": contact_id, "language": language, "version": message_version, "run": send_run_id,
                 "client": client_id, "account": sending_account, "stream": email_stream, "provider": provider,
-                "message": provider_message_id, "status": status, "now": now,
+                "message": provider_message_id, "status": status, "now": now, "bulk_run": bulk_run_id, "email": email_id,
             },
         ).first()
         if made is None:  # the same client id, recorded at the same moment
@@ -178,30 +182,34 @@ class Dispatches:
         self._event(conn, dispatch_id, status, now, source)
         return Recorded(dispatch_id, True)
 
-    def record_status(
-        self, dispatch_id: uuid.UUID, status: str, *, at: datetime, source: str = "provider",
-        provider_event_id: str | None = None, detail_code: str | None = None, provider: str | None = None,
-        provider_message_id: str | None = None, moves: bool = True,
-    ) -> bool:
+    def record_status(self, dispatch_id: uuid.UUID, status: str, **event) -> bool:
         """Appends a status event to a Bulk Dispatch and, unless it is behind the current status or
         `moves` is False (a transient bounce, a delay), makes it current. False for a repeated event."""
+        with self._engine.begin() as conn:
+            return self.record_status_on(conn, dispatch_id, status, **event)
+
+    def record_status_on(
+        self, conn: sa.Connection, dispatch_id: uuid.UUID, status: str, *, at: datetime, source: str = "provider",
+        provider_event_id: str | None = None, detail_code: str | None = None, provider: str | None = None,
+        provider_message_id: str | None = None, moves: bool = True, sending_account: str | None = None,
+    ) -> bool:
         if status not in _RANK or source not in SOURCES:
             raise Refused("invalid_status")
-        with self._engine.begin() as conn:
-            row = self._locked(conn, dispatch_id)
-            if row.mode != "bulk":
-                raise Refused("not_bulk")
-            if not self._event(conn, dispatch_id, status, at, source, provider_event_id, detail_code):
-                return False
-            conn.execute(
-                sa.text(
-                    "UPDATE invitation_dispatches SET provider = coalesce(:provider, provider),"
-                    " provider_message_id = coalesce(:message, provider_message_id) WHERE id = :id"
-                ),
-                {"id": dispatch_id, "provider": provider, "message": provider_message_id},
-            )
-            if moves and _RANK[status] > _RANK[row.status]:
-                self._move(conn, dispatch_id, status, at)
+        row = self._locked(conn, dispatch_id)
+        if row.mode != "bulk":
+            raise Refused("not_bulk")
+        if not self._event(conn, dispatch_id, status, at, source, provider_event_id, detail_code):
+            return False
+        conn.execute(
+            sa.text(
+                "UPDATE invitation_dispatches SET provider = coalesce(:provider, provider),"
+                " provider_message_id = coalesce(:message, provider_message_id),"
+                " sending_account = coalesce(:account, sending_account) WHERE id = :id"
+            ),
+            {"id": dispatch_id, "provider": provider, "message": provider_message_id, "account": sending_account},
+        )
+        if moves and row.status != "cancelled" and _RANK[status] > _RANK[row.status]:
+            self._move(conn, dispatch_id, status, at)
         return True
 
     def mark_not_sent(self, dispatch_id: uuid.UUID, *, by: uuid.UUID, manages: bool = False) -> None:

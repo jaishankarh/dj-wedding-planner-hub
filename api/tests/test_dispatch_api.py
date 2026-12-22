@@ -317,7 +317,8 @@ def test_the_households_list_shows_invitation_status_and_filters_it(who, sender)
 
     assert str(MINE.id) in {h["id"] for h in sent["households"]}
     assert str(MINE.id) not in {h["id"] for h in not_sent["households"]}
-    assert sent["total"] + not_sent["total"] == everyone["total"]
+    others = sum(admin.get(f"/api/households?invitation_status={s}&limit=200").json()["total"] for s in ("queued", "delivered", "bounced"))
+    assert sent["total"] + not_sent["total"] + others == everyone["total"]
     assert {h["id"]: h["invitation_status"]["status"] for h in everyone["households"]}[str(MINE.id)] == "sent"
 
 
@@ -372,7 +373,9 @@ def test_a_send_and_a_not_sent_leave_no_contact_message_or_token_in_a_log_line(w
 
 
 def test_the_seed_has_every_personal_status_and_households_never_sent(dev_db):
-    statuses = {r[0] for r in query(dev_db, "SELECT status FROM invitation_dispatches")}
+    statuses = {r[0] for r in query(dev_db, "SELECT status FROM invitation_dispatches WHERE mode = 'personal'")}
     assert statuses == {"opened", "not_sent"}
+    bulk = {r[0] for r in query(dev_db, "SELECT status FROM invitation_dispatches WHERE mode = 'bulk'")}
+    assert bulk == {"handed_over", "delivered", "bounced", "failed", "cancelled"}
     never = query(dev_db, "SELECT count(*) FROM households h WHERE planning_status = 'accepted' AND NOT EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id)")
     assert never[0][0] > 0

@@ -131,6 +131,13 @@ class S3Storage:
         response = self._s3.get_object(Bucket=name, Key=key, Range=f"bytes=0-{int(count) - 1}")
         return response["Body"].read()
 
+    @classmethod
+    def addresses_only(cls, public_origin: str) -> "S3Storage":
+        """For building public addresses alone (the Email Queue worker): no client, no buckets."""
+        storage = cls.__new__(cls)
+        storage._public_origin = public_origin.rstrip("/")
+        return storage
+
     def public_address(self, bucket, key):
         check_public_asset(bucket, key)
         if not self._public_origin:

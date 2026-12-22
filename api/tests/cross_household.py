@@ -232,6 +232,17 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             lambda t: Probe({**{"ceremony_id": str(ceremony_id("reception"))}, "kind": "photo_album"}, {"url": "https://example.org/probe"}),
         ),
         Entry("DELETE", "/api/ceremonies/{ceremony_id}/external-links/{kind}", lambda t: Probe({**{"ceremony_id": str(ceremony_id("reception"))}, "kind": "photo_album"})),
+        # Bulk send (#191): no Household in any path; the lists, counts and runs join reach. A made-up token or
+        # run id is unknown (404); real runs are tried as a Circle holder in test_bulk_runs.py.
+        Entry("GET", "/api/bulk-runs/options"),
+        Entry("POST", "/api/bulk-runs/preview", lambda t: Probe({}, {"send_again": True})),
+        Entry("POST", "/api/bulk-runs", lambda t: Probe({}, {"preview_token": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404),
+        Entry("GET", "/api/bulk-runs"),
+        Entry("GET", "/api/bulk-runs/{run_id}", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404),
+        Entry("POST", "/api/bulk-runs/{run_id}/cancel", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}), ok_status=404),
+        # The Email Queue's counts, which `bulk_send` may read and nudge: no Household data at all.
+        Entry("GET", "/api/email-queue/summary"),
+        Entry("POST", "/api/email-queue/run"),
     ]
 }
 

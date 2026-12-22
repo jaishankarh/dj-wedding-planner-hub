@@ -380,6 +380,19 @@ def ready_assets(conn: sa.Connection, storage, ceremony_ids, language: str | Non
     return result
 
 
+def hero_asset(conn: sa.Connection, ceremony_id, language: str) -> sa.Row | None:
+    """The Ceremony's Hero Asset for a language: its ready Shared-by-default asset in that language,
+    else any-language, else English (`id`, `storage_key`), or None."""
+    return conn.execute(
+        sa.text(
+            "SELECT id, storage_key FROM ceremony_assets WHERE ceremony_id = :c AND shared_by_default AND status = 'ready'"
+            " AND retired_at IS NULL AND deleted_at IS NULL AND (language IS NULL OR language IN (:lang, 'en'))"
+            " ORDER BY CASE WHEN language = :lang THEN 0 WHEN language IS NULL THEN 1 ELSE 2 END LIMIT 1"
+        ),
+        {"c": ceremony_id, "lang": language},
+    ).one_or_none()
+
+
 def seed_asset(conn: sa.Connection, storage, *, asset_id, ceremony_id, kind, label, file_name, content_type, data: bytes, by) -> None:
     """Add a ready asset with its file (the seed's way in: no upload form). The key is fixed by the id so a re-seed
     puts back a missing file and adds no row twice; real uploads always get a random key."""

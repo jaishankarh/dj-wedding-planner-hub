@@ -227,6 +227,10 @@
     "en": "- {ceremony}: {date}, {venue}, {city}",
     "note": "One Ceremony in the list, with its venue."
   },
+  "message.invitation.card": {
+    "en": "Your invitation card:\n{address}",
+    "note": "Introduces the address of the wedding invitation card; keep {address} on its own line."
+  },
   "message.invitation.link": {
     "en": "Your family's own page, to see the details and tell us who is coming:\n{link}",
     "note": "Introduces the family's private link; keep {link} on its own line."

@@ -241,11 +241,19 @@ def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None
     Hands waiting emails over, oldest first, within the daily budget on Gmail; idempotent, and an
     overlapping run answers `busy`. The report holds counts only."""
     from . import email_queue
-    from .providers.registry import build_email_senders
+    from .magic_links import MagicLinks
+    from .providers.registry import build_email_senders, build_public_address
     from .sending_account import SendingAccount
 
     settings = settings or load_settings()
-    sending = SendingAccount(engine, build_email_senders(settings), app_origin=settings.app_origin)
+    # A Bulk email carries a Household Link and a card address: without the link hash key and, outside
+    # dev, the app's origin, those emails stay queued for a run that has them.
+    ready = settings.app_env == "dev" or bool(settings.app_origin)
+    links = MagicLinks(engine, settings.link_hash_key, lambda: datetime.now(UTC)) if settings.link_hash_key and ready else None
+    sending = SendingAccount(
+        engine, build_email_senders(settings), app_origin=settings.app_origin, links=links,
+        public_address=build_public_address(settings),
+    )
     return email_queue.run_once(sending)
 def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     """Bulk Import's expiry sweep (Spec 2.3): previews not applied within 24 hours lose their rows. The API

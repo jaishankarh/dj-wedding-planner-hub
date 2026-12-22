@@ -119,8 +119,20 @@ class MagicLinks:
             return "kind = 'household' AND household_id = :h AND revoked_at IS NULL", {"h": household}
         return "kind = 'guest' AND guest_id = :g AND revoked_at IS NULL", {"g": guest}
 
-    def _insert(self, conn, household, guest, issued_by) -> str:
-        token = new_token()
+    def derived_token(self, label: str) -> str:
+        """The token of a message that may be rendered more than once (a queued Bulk email): the same
+        label gives the same token, which only the link hash key holder can work out. The NUL keeps it
+        apart from `hash`, whose input is always a base64url token."""
+        digest = hmac.new(self._key, b"derived-link\0" + label.encode(), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(digest[:TOKEN_BYTES]).rstrip(b"=").decode()
+
+    def state_on(self, conn: sa.Connection, token: str) -> str | None:
+        """"live", "revoked" or None (never issued)."""
+        row = conn.execute(sa.text("SELECT revoked_at FROM magic_links WHERE token_hash = :h"), {"h": self.hash(token)}).one_or_none()
+        return None if row is None else "live" if row.revoked_at is None else "revoked"
+
+    def _insert(self, conn, household, guest, issued_by, token: str | None = None) -> str:
+        token = token or new_token()
         conn.execute(
             sa.text(
                 "INSERT INTO magic_links (id, kind, household_id, guest_id, token_hash, issued_at, issued_by)"
@@ -158,10 +170,11 @@ class MagicLinks:
 
     def reissue_on(
         self, conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, issued_by: uuid.UUID | None,
+        token: str | None = None,
     ) -> tuple[str, bool]:
         """`reissue` in the caller's transaction: the new token, and whether a live link stopped working."""
         replaced = revoke_on(conn, household, guest, by=issued_by, now=self._clock())
-        return self._insert(conn, household, guest, issued_by), replaced
+        return self._insert(conn, household, guest, issued_by, token), replaced
 
     @staticmethod
     def live_on(conn: sa.Connection, household: uuid.UUID) -> list[sa.Row]:

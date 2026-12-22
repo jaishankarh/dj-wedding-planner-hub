@@ -73,7 +73,7 @@ register("set_bearing_side", "Costs", "Choose which Side bears a cost.")
 register("view_settlement", "Costs", "See the Settlement between the Sides.")
 
 # Sensitive access, granted one person at a time
-register("bulk_send", "Messages", "Email Households in bulk from the Sending Account.")
+register("bulk_send", "Messages", "Email Households in bulk from the Sending Account.", household_scoped=True)
 register("approve_travel_stay", "Travel & Stay", "Approve or decline Assistance Requests.")
 register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Schedule Changes are only proposed.")
 

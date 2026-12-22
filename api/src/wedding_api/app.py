@@ -22,6 +22,7 @@ from .external_links import external_links_router
 from .ceremony_assets import ceremony_assets_router
 from .client_errors import ReportLimiter, client_errors_router
 from .schedule_changes import schedule_changes_router
+from .bulk_runs_routes import bulk_runs_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
 from .dispatch_routes import dispatch_router
@@ -54,7 +55,7 @@ from .proposals_routes import proposals_router
 from .providers.registry import build_providers
 from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
 from .sending_account import SendingAccount
-from .sending_account_routes import sending_account_router
+from .sending_account_routes import sending_account_router, wedding_domain_configured
 from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
@@ -77,16 +78,20 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     sessions = Sessions(engine, clock) if engine is not None else None
     api.state.sessions = sessions
     api.state.access = Access(engine) if engine is not None else None
+    links = MagicLinks(engine, settings.link_hash_key, clock) if engine is not None and settings.link_hash_key else None
+
+    def public_address(key: str) -> str:
+        return providers.storage.public_address("public", key)
     # The only holder of the email senders: everything the app emails goes through `sending.submit`.
     sending = (
         SendingAccount(
             engine, {"wedding_domain": providers.email, "gmail": providers.gmail_email}, clock, settings.app_origin,
-            oauth=providers.gmail_oauth, tokens=providers.gmail_tokens,
+            oauth=providers.gmail_oauth, tokens=providers.gmail_tokens, links=links, public_address=public_address,
         )
         if engine is not None else None
     )
     api.state.sending_account = sending
-    api.state.links = MagicLinks(engine, settings.link_hash_key, clock) if engine is not None and settings.link_hash_key else None
+    api.state.links = links
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
     api.add_exception_handler(Forbidden, forbidden_response)
@@ -155,6 +160,9 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(settings_router(engine))
         api.include_router(sending_account_router(engine, sending, settings))
         api.include_router(email_queue_router(engine, sending))
+        api.include_router(
+            bulk_runs_router(engine, sending, providers.scheduler, clock, public_address, wedding_domain_configured(settings))
+        )
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
         api.include_router(ceremonies_router(engine))

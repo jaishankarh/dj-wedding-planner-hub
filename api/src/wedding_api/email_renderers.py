@@ -1,13 +1,15 @@
 """The renderers of queued message kinds (Spec 4.5, #189): each turns a message reference into the
 subject and text, when the worker hands the email over. Importing this module registers them.
 
-    welcome    id = the new person's User id        the welcome email of a person added by `manage_people`
+    welcome          id = the new person's User id   the welcome email of a person added by `manage_people`
+    invitation_bulk  id = the Invitation Dispatch    a Bulk Run's Invitation (in `bulk_runs.py`)
 """
 
 from __future__ import annotations
 
 import sqlalchemy as sa
 
+from . import bulk_runs  # noqa: F401  registers the Bulk invitation's renderer and outcome
 from .people import welcome_text
 from .sending_account import PlainMessage, register_renderer
 

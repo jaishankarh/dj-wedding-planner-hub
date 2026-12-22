@@ -50,6 +50,10 @@ class NoLiveLink(Exception):
     pass
 
 
+class LinkWithdrawn(Exception):
+    """The link this message was to carry has since been revoked or replaced."""
+
+
 @dataclass(frozen=True)
 class SendableLink:
     address: str
@@ -133,6 +137,7 @@ class LinkManagement:
 
     def sendable_link(
         self, household_id: uuid.UUID, guest_id: uuid.UUID | None = None, *, actor_id: uuid.UUID,
+        once: str | None = None,
     ) -> SendableLink:
         """A link to put in a message now: the Household Link, or `guest_id`'s Guest Link.
 
@@ -142,8 +147,28 @@ class LinkManagement:
         the message is being made to send, once per message, never for a preview. It writes the
         history entry and log line itself. The caller has already checked `actor_id` may reach this
         Household. Raises `households.NotFound`, `MinorNoGuestLink`, or `LinkExists` (another link
-        was issued at the same moment: try again). Never store or log the address."""
-        return self.reissue(household_id, guest_id, actor_id)
+        was issued at the same moment: try again). Never store or log the address.
+
+        With `once` (a label, e.g. a Bulk Run), one link serves every message of that label to this
+        Household or Guest, however often each is rendered: the first call replaces the live link and
+        later calls answer the same address (nothing written), so a retried or second email never kills
+        one already delivered. If that link has since been revoked or replaced: `LinkWithdrawn`."""
+        if once is None:
+            return self.reissue(household_id, guest_id, actor_id)
+        token = self._links.derived_token(f"{once}:{household_id}:{guest_id or ''}")
+        address = link_address(self._origin, _kind(guest_id), token)
+        with self._engine.begin() as conn:
+            self._require_adult(self._target(conn, household_id, guest_id))
+            state = self._links.state_on(conn, token)
+            if state == "live":
+                return SendableLink(address, False)
+            if state == "revoked":
+                raise LinkWithdrawn
+            _, replaced = self._links.reissue_on(conn, household_id, guest_id, actor_id, token)
+            action = "reissued" if replaced else "issued"
+            _record(conn, household_id, guest_id, actor_id, f"link_{action}", self._clock())
+        log_change(action, household_id, guest_id, actor_id)
+        return SendableLink(address, replaced)
 
     def revoke(self, household_id: uuid.UUID, guest_id: uuid.UUID | None, actor_id: uuid.UUID) -> None:
         """Stops the live link at once. A minor's left-over live link can be revoked too."""

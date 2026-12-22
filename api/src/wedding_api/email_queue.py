@@ -39,7 +39,7 @@ from . import logs, permissions
 from .planning_settings import _record
 from .providers import GrantRefused
 from .route_policy import require, require_any
-from .sending_account import RENDERERS, RenderContext, SendingAccount, error_code_for
+from .sending_account import OUTCOMES, RENDERERS, RenderNotReady, SendingAccount, error_code_for
 
 LOCK_KEY = 0x454D4C51  # "EMLQ": the one advisory lock of the worker
 BUDGET_RANGE = (1, 2000)
@@ -122,7 +122,7 @@ def _pass(sending: SendingAccount, limit, seconds, per_second, pause) -> dict:
             sa.text("SELECT id, stream, recipient, message_kind, message_id FROM emails WHERE status = 'queued' ORDER BY seq LIMIT :n"),
             {"n": take},
         ).all()
-    context = RenderContext(app_origin=sending.app_origin)
+    context = sending.render_context()
     for row in waiting:
         if time.monotonic() - started > seconds:
             break
@@ -131,6 +131,8 @@ def _pass(sending: SendingAccount, limit, seconds, per_second, pause) -> dict:
             sending.mark_grant_refused()
             report["result"], report["reason"] = "held", "grant_refused"
             break
+        if outcome in ("skipped", "waiting_on_setting"):  # taken by another writer, or can't be rendered here
+            continue
         report[outcome] += 1
         if outcome == "handed_over" and account == "wedding_domain":
             pause(1 / per_second)
@@ -140,55 +142,74 @@ def _pass(sending: SendingAccount, limit, seconds, per_second, pause) -> dict:
 
 
 def _hand_over(sending: SendingAccount, sender, account, row, context) -> tuple[str, str | None]:
-    """Render and hand over one queued email; write its outcome. Returns (outcome, error code)."""
+    """Claim, render and hand over one queued email; write its outcome. Returns (outcome, error code).
+
+    The row is locked from before the render until the outcome is written, so a Cancel either withdraws
+    it first (then it is skipped here) or waits and finds it handed over. A run that dies in between
+    leaves it queued, to be handed over again."""
     now = sending.now()
     sent = None
     error: str | None = None
     status = "handed_over"
     renderer = RENDERERS.get(row.message_kind)
-    if renderer is None:
-        status, error = "failed", "no_renderer"
-    else:
-        try:
-            with sending.engine.connect() as conn:
-                message = renderer(conn, row.message_id, context)
-        except Exception:  # noqa: BLE001 - never the exception's text: it could hold a name
-            message, status, error = None, "failed", "render_failed"
-        if status != "failed" and message is None:
-            status = "cancelled"
-        elif status != "failed":
+    with sending.engine.begin() as claim:
+        claimed = claim.execute(
+            sa.text("SELECT 1 FROM emails WHERE id = :id AND status = 'queued' FOR UPDATE SKIP LOCKED"), {"id": row.id}
+        ).first()
+        if claimed is None:
+            return "skipped", None
+        if renderer is None:
+            status, error = "failed", "no_renderer"
+        else:
             try:
-                sent = sender.send(row.stream, row.recipient, message.subject, message.text, message.html)
-            except GrantRefused:
-                return "held", None
-            except Exception as failure:  # noqa: BLE001
-                status, error = "failed", error_code_for(failure)
-    with sending.engine.begin() as conn:
-        conn.execute(
+                with sending.engine.connect() as conn:
+                    message = renderer(conn, row.message_id, context)
+            except RenderNotReady:
+                logs.event("email not handed over", level="warning", email=row.id, stream=row.stream, error_code="render_not_ready")
+                return "waiting_on_setting", None
+            except Exception:  # noqa: BLE001 - never the exception's text: it could hold a name
+                message, status, error = None, "failed", "render_failed"
+            if status != "failed" and message is None:
+                status = "cancelled"
+            elif status != "failed":
+                try:
+                    sent = sender.send(row.stream, row.recipient, message.subject, message.text, message.html)
+                except GrantRefused:
+                    return "held", None
+                except Exception as failure:  # noqa: BLE001
+                    status, error = "failed", error_code_for(failure)
+        provider = sent.provider if sent else getattr(sender, "provider", None)
+        message_id = sent.provider_message_id if sent else None
+        claim.execute(
             sa.text(
                 "UPDATE emails SET status = :status, sending_account = :account, provider = :provider,"
                 " provider_message_id = :mid, error_code = :error, handed_over_at = :handed,"
-                " status_history = status_history || CAST(:entry AS jsonb) WHERE id = :id AND status = 'queued'"
+                " status_history = status_history || CAST(:entry AS jsonb) WHERE id = :id"
             ),
             {
-                "status": status, "account": account, "provider": sent.provider if sent else getattr(sender, "provider", None),
-                "mid": sent.provider_message_id if sent else None, "error": error, "handed": now if sent else None,
-                "entry": json.dumps([{"status": status, "at": now.isoformat()}]), "id": row.id,
+                "status": status, "account": account, "provider": provider, "mid": message_id, "error": error,
+                "handed": now if sent else None, "entry": json.dumps([{"status": status, "at": now.isoformat()}]), "id": row.id,
             },
         )
+        if row.message_kind in OUTCOMES:
+            OUTCOMES[row.message_kind](
+                claim, row.message_id, status, at=now, account=account, provider=provider,
+                provider_message_id=message_id, error_code=error,
+            )
     fields = dict(email=row.id, stream=row.stream, account=account, email_status=status)
     if status == "handed_over":
         logs.event("email handed over", **fields)
     else:
         logs.event("email not handed over", level="warning" if status == "failed" else "info", **({"error_code": error} if error else {}), **fields)
-    return {"handed_over": "handed_over", "failed": "failed", "cancelled": "cancelled"}[status], error
+    return status, error
 
 
 # ---- The summary ------------------------------------------------------------------------------
 
 
-def summary(conn: sa.Connection, now) -> dict:
-    """Counts only: nothing about who is waiting or what they are waiting for."""
+def summary(conn: sa.Connection, now, extra: int = 0) -> dict:
+    """Counts only: nothing about who is waiting or what they are waiting for. `extra` emails queued
+    now are counted behind the waiting ones (a Bulk send preview); `waiting` doesn't include them."""
     s = conn.execute(sa.text("SELECT chosen_account, daily_budget, gmail_state FROM sending_account_settings WHERE id = 1")).one()
     queued = [r.queued_at for r in conn.execute(sa.text("SELECT queued_at FROM emails WHERE status = 'queued' ORDER BY seq"))]
     used = _used(conn, now)
@@ -197,6 +218,7 @@ def summary(conn: sa.Connection, now) -> dict:
         "waiting": len(queued), "oldest_queued_at": min(queued).isoformat() if queued else None,
         "going_next_24h": 0, "expected_empty_at": None,
     }
+    queued += [now] * extra
     if not queued:
         return out
     if s.chosen_account == "wedding_domain":
@@ -217,7 +239,7 @@ def summary(conn: sa.Connection, now) -> dict:
         at = max(heapq.heappop(places), now)
         heapq.heappush(places, at + timedelta(hours=24))
         last = at
-        if at <= now + timedelta(hours=24):
+        if at < now + timedelta(hours=24):  # a place freed exactly a day on is tomorrow's
             out["going_next_24h"] += 1
     out["expected_empty_at"] = last.isoformat()
     return out

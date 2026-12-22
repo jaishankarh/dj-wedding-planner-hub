@@ -1,6 +1,6 @@
 """The Invitation Message composer (Spec 4.4, #214; Spec 4.5's Bulk Email sends the same one).
 
-    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER) -> InvitationMessage
+    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, card_address=None)
     invited_ceremony_ids(conn, household_id) -> [UUID]     Spec 3.3's resolver, at Household level
 
 The message carries the Household's name, its own Ceremonies (every one any of its Guests is
@@ -25,7 +25,7 @@ from .invitations import household_invitations
 LINK_PLACEHOLDER = "{household_link}"
 _KEYS = tuple(
     f"message.invitation.{name}"
-    for name in ("subject", "greeting", "intro", "ceremony", "ceremony_venue", "link", "signoff")
+    for name in ("subject", "greeting", "intro", "ceremony", "ceremony_venue", "card", "link", "signoff")
 )
 
 
@@ -54,6 +54,7 @@ def invited_ceremony_ids(conn: sa.Connection, household_id: uuid.UUID) -> list[u
 
 def compose_message(
     conn: sa.Connection, household_id: uuid.UUID, language: str, sender_name: str, link: str = LINK_PLACEHOLDER,
+    card_address: str | None = None,
 ) -> InvitationMessage:
     name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
 
@@ -74,6 +75,7 @@ def compose_message(
         [
             say("greeting", household_name=name),
             say("intro") + "\n" + "\n".join(lines),
+            *([say("card", address=card_address)] if card_address else []),
             say("link", link=link),
             say("signoff", sender_name=sender_name),
         ]
