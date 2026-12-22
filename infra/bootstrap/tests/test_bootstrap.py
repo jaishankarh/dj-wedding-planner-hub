@@ -406,7 +406,6 @@ class LogsPermissions(unittest.TestCase):
         for group in (mine, log_group(f"/aws/lambda/wedding-{env}-ops"), log_group(f"/aws/lambda/wedding-{env}-job-x")):
             self.assertTrue(r.can("logs:StartQuery", group), group)
             self.assertTrue(r.can("logs:FilterLogEvents", group), group)
-            self.assertTrue(r.can("logs:DescribeLogGroups", group), group)
         # Query ids carry no resource in IAM: these two take "*".
         self.assertTrue(r.can("logs:GetQueryResults", "*"))
         self.assertTrue(r.can("logs:StopQuery", "*"))
@@ -421,6 +420,22 @@ class LogsPermissions(unittest.TestCase):
 
     def test_production_reads_only_production_logs(self):
         self._check(LOGS_PRODUCTION, "production", "staging")
+
+    def test_each_logs_role_may_list_log_groups_in_mumbai(self):
+        """Read logs run 50887818620: the tool first finds its log groups with DescribeLogGroups, and AWS
+        checks that list call against the account's empty log-group ARN, never the prefix asked for. An Allow
+        on /aws/lambda/wedding-<env>-* alone is refused. The list shows names only: reading stays per Environment."""
+        listing = f"arn:aws:logs:ap-south-1:{ACCOUNT_ID}:log-group::log-stream:"
+        for name, boundary in ((LOGS_STAGING, "wedding-boundary-staging"),
+                               (LOGS_PRODUCTION, "wedding-boundary-production")):
+            r = ROOT.role(name)
+            self.assertTrue(r.can("logs:DescribeLogGroups", listing), name)
+            self.assertTrue(ROOT.policy(boundary).can("logs:DescribeLogGroups", listing), boundary)
+            for action in ("logs:StartQuery", "logs:FilterLogEvents", "logs:GetLogEvents",
+                           "logs:DescribeLogStreams", "logs:PutQueryDefinition"):
+                self.assertFalse(r.can(action, listing), f"{name} {action}")
+            self.assertFalse(r.can("logs:DescribeLogGroups", listing.replace("ap-south-1", "us-east-1"),
+                                   {"aws:RequestedRegion": "us-east-1"}), name)
 
     def test_nothing_beyond_the_five_log_reads(self):
         for name, env in ((LOGS_STAGING, "staging"), (LOGS_PRODUCTION, "production")):

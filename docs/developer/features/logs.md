@@ -27,5 +27,5 @@ No app endpoint or Permission: who may run it is who may run workflows in the re
 
 ## Known issues
 
-- Not yet run against AWS: the roles exist only after the bootstrap is re-applied from CloudShell. See [infrastructure](infrastructure.md#known-issues-and-gaps) for the two wildcard actions.
+- **No successful run against AWS yet.** The first one (staging, run 50887818620) signed in, then was refused with `AccessDeniedException`: the logs roles allowed `DescribeLogGroups` only on the Environment's own log groups, but AWS checks that list call against an empty log-group ARN. Both roles now allow it on `log-group:*` in Mumbai; it takes effect once the bootstrap is re-applied from CloudShell ([troubleshooting](../troubleshooting.md#read-logs-fails-aws-refused-the-read-accessdeniedexception)). See [infrastructure](infrastructure.md#known-issues-and-gaps) for what the wildcards expose.
 - It runs only from `main`, so a change to the workflow can't be tried from a branch.

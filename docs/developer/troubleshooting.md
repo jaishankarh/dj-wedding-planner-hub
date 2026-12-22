@@ -253,6 +253,14 @@ Other failures:
 
 **Fix:** check the key-value store holds the key the app signs with ([rotation](features/docs-pass.md#rotating-the-key)), the cookie domain, and `docs-origin`. Work out which side is wrong with `node --test docs-site/edge/edge.test.mjs` and the vectors, which prove the two agree.
 
+## Read logs fails: AWS refused the read (AccessDeniedException)
+
+**What you see:** the AWS sign-in step is green, then **Read the logs** ends with `Read logs: AWS refused the read (AccessDeniedException)`.
+
+**Why:** the tool first lists the Environment's log groups with `DescribeLogGroups`. AWS checks that call against an empty log-group ARN (`log-group::log-stream:`), whatever prefix is asked for, and the logs roles allowed it only on `/aws/lambda/wedding-<env>-*` (staging, run 50887818620).
+
+**Fix:** `infra/bootstrap/logs.tf` now allows the list call on `log-group:*` in Mumbai (`ListLogGroups`); reading lines stays limited to the Environment's own groups. Update the CloudShell checkout to `main` and **re-apply the bootstrap** ([getting-started](getting-started.md#bootstrap-the-aws-account)), then run Read logs again. If it is still refused, look the call up in CloudTrail (Mumbai, user name `GitHubActions`): the event names the refused action and resource.
+
 ## Deploy fails at apply-infra: `kms:DescribeKey` in us-east-1, `logs:PutQueryDefinition`, or `ParameterAlreadyExists`
 
 **What you see:** `requesting ACM Certificate … not authorized to perform kms:DescribeKey on … us-east-1`; `putting CloudWatch Logs Query Definition … not authorized to perform logs:PutQueryDefinition`; `creating SSM Parameter (/wedding/<env>/…): ParameterAlreadyExists`, or `kms:CreateGrant` on the us-east-1 key (the same bootstrap fix, `AcmKeyGrant`).
