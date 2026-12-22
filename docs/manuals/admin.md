@@ -522,6 +522,38 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
+## Sending an Invitation
+
+**What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.
+
+**Who can do it:** anyone with **Send to Circle** (Admins by default, for the Households within your reach). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far.
+
+**Steps**
+1. Open **Households** (or **My Circle**) and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
+2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like, and another email address if there is more than one.
+3. Tap **Open in my email app**, then press **Send** there. The send is recorded when you tap: the app can't know whether you pressed Send.
+
+**Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
+
+**If it goes wrong**
+- *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
+- *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
+- *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
+- *"There's no email address":* add one under Contacts.
+- *No address in your mail app, with a TEST note:* this is the test copy of the app, which only fills in allow-listed addresses. Type your own.
+
+## Seeing who has been sent
+
+**What it's for:** so nobody is missed or sent twice by accident.
+
+**Who can do it:** anyone with **Send to Circle**, for the Households they can open.
+
+**Steps**
+1. **The Households list (and My Circle)** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and later **Queued**, **Delivered** or **Bounced** for Bulk sends. Tick **Only those not sent the Invitation** to see who is left.
+2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
+
+**If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
+
 ## The Triage Inbox (replies by email)
 
 **What it's for:** many relatives answer the invitation email by pressing Reply and writing in their own words ("We are 4, coming on 13th by Shatabdi"). Those emails land in the **Triage Inbox**, so none is lost. Each one is a **Reply**.

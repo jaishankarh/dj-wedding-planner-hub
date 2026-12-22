@@ -36,7 +36,7 @@ Existing rows are backfilled as proposed and accepted by their creator (`created
 
 Everything is read from the database on every call: a grant, a revocation, a deactivation, an Acceptance or a Proposer change applies on the next request. Decided by Permission, never by Role name; the Super Admin holds every Permission, so reaches every accepted Household.
 
-**Registry** (`permissions.py`): `register(..., household_scoped=True)` marks a Permission that holds only within reach. Household-scoped now: `manage_households` (Spec 2.1's routes), `fix_contacts` (Inviter default; its routes come in #130) `manage_invitations` and `send_to_circle` (Spec 3.3, [invitations.md](invitations.md)). `require_household` takes more than one Permission for a read open to several (holding any one, within reach, is enough; Spec 3.3 #175). `propose_households` is now an Admin default as well as an Inviter one.
+**Registry** (`permissions.py`): `register(..., household_scoped=True)` marks a Permission that holds only within reach. Household-scoped now: `manage_households` (Spec 2.1's routes), `fix_contacts` (Inviter default; its routes come in #130) `manage_invitations` and `send_to_circle` (Spec 3.3, [invitations.md](invitations.md)). `require_household` takes more than one Permission for a read open to several (holding any one, within reach, is enough; Spec 3.3 #175). `propose_households` is now an Admin default as well as an Inviter one. Spec 4.4 added Admin as a default holder of `send_to_circle`.
 
 ### Route policy (`route_policy.py`)
 
@@ -184,6 +184,8 @@ No migration: the Quota is Spec 1.2's setting (`planning_settings.effective_quot
 ### Circle view (`circle.py`)
 
 `Circle` lists and opens Households within a `Reach` and corrects their Contacts. Every query joins `Reach.clause()`; nothing is filtered afterwards, so **the list equals what can be opened** (a removed Household is in neither). The Circle Household view is an explicit allow-list: `id`, `name`, `default_side`, `preferred_language`, `preferred_channel`, `reasons`, `guests` (`id`, `name`, `side`), `contacts`. No bookings, costs, ID Proofs, ages, diet, access needs or staff notes. Later specs (Dispatch status, RSVP status, Ceremony Updates) add their columns to `_LIST` and `view()` there, behind the same reach.
+
+**Invitation status** ([invitation-dispatch.md](invitation-dispatch.md)): for a holder of **Send to Circle** (Household-scoped since Spec 4.4; Inviter and Admin default) each row also carries `invitation_status`, `GET /api/circle?invitation_status=not_sent` filters, and the Household view has the Send Invitation sheet and Dispatch history.
 
 **Reasons** (`access.py`): `Reach.reasons(alias)` gives a `text[]` per Household: `accepted_under_you`, `own_household` and `added_by_admin` from `circle_reasons_sql` (next to `circle_sql`), or `every_household` for a holder of Reach every Household. The web maps codes to words (`REASON_LABELS`).
 

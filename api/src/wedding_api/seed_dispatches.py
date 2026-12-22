@@ -1,9 +1,8 @@
 """Seed step: Personal Invitation Dispatches for the seed wedding (Spec 4.4, #214).
 
-One in every Personal status: the Known Seed Guest's Household (`inviter-1`) and a Household of
-`inviter-2` were sent by Email, a Household of `inviter-1` by WhatsApp, and one of `inviter-2`'s
-was opened and then marked **Not sent** ("I didn't send it"). Every other Household has never been
-sent. Ids and times are fixed (UUIDv5, a past instant), so a second run adds nothing and a change
+One in every Personal status: the Known Seed Guest's Household and a second cast Household were
+sent by Email, a third by WhatsApp, and a fourth was opened and then marked **Not sent** ("I didn't
+send it"), each by its proposer. Every other Household has never been sent. Ids and times are fixed (UUIDv5, a past instant), so a second run adds nothing and a change
 made in the app survives a re-seed. Writes the tables directly, like every seed step. Never commits.
 """
 
