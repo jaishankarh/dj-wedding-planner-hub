@@ -228,13 +228,13 @@ Every alarm publishes to the Environment's **one alerts topic** (`wedding-<env>-
 | Alarm (`wedding-<env>-…`) | Source | Fires at | Saved query |
 | :-- | :-- | :-- | :-- |
 | `api-error-lines` | metric filter `api_errors`: `{ $.level = "error" && $.component = "api" }` on the API log group | 5 | errors in the last hour by route |
-| `email-send-failed` | filter `email_send_failed`: `{ $.event = "email send failed" }` | 1 | one request ID across components (a failed send's line carries its request ID) |
+| `email-send-failed` | filter `email_send_failed`: `{ $.event = "email send failed" }`, one on the API log group and one on the ops log group (queue worker, SES Rejects), feeding one metric | 1 | one request ID across components (a failed send's line carries its request ID) |
 | `client-errors` | filter `client_errors`: `{ $.event = "client error" && $.component = "web" }` | 10 | client errors by screen and Release |
 | `<function>-lambda-errors` (`api-`, `ops-`) | `AWS/Lambda` `Errors` of every entry of the stack's function map | 1 | errors in the last hour by route |
 | `<function>-lambda-throttles` (`api-`, `ops-`) | `AWS/Lambda` `Throttles` of every entry of the map | 1 | errors in the last hour by route |
 
 - The two Lambda alarms are generated with `for_each` from the `function_names` map the stack passes, not written per function: a function added to the map gets both alarms with no other change (the module test adds one and checks).
-- Client error reports are written by the API function, so all three filters read **the API's log group**. A client error is an `error`-level line, which is why the API-errors filter also requires `component = "api"` (a browser's errors count under `client-errors` only; an `ops` line counts under neither, its failures raise `ops-lambda-errors`).
+- Client error reports are written by the API function, so the API-errors and client-errors filters read **the API's log group** only; failed email sends are also written by the ops function, so `email-send-failed` has a filter on each group. A client error is an `error`-level line, which is why the API-errors filter also requires `component = "api"` (a browser's errors count under `client-errors` only; an `ops` line counts under neither, its failures raise `ops-lambda-errors`).
 - A failed send is logged at **warning**, so one failure isn't also an API error.
 - Metrics land in the namespace `Wedding/<environment>` (`ApiErrors`, `EmailSendFailed`, `ClientErrors`).
 - Level names in the lines are lower case; the patterns are case-sensitive.
@@ -250,7 +250,7 @@ There is no list of its own: the alarms use the alerts topic, whose email subscr
 ### Tests
 
 - `api/tests/test_alarm_filters.py`: each pattern in `filters.json` (run by a small evaluator for the one form used) **matches a line the module really writes**: an unhandled API error (`api_errors` only), a client error report (`client_errors` only; not an API error although it is `error`-level), a failed send through `FailureLoggingEmailSender` (`email_send_failed` only, no address or text in the line); and matches nothing for ordinary lines (requests, info and warning events, a refused Permission, `sign-in code not sent`, `staging email refused`, an `ops` error line).
-- `infra/modules/alarms/tests/test_alarms_module.py` (run by `infra/check.sh`): no topic, subscription, recipients variable or topic output of its own; every alarm publishes to `var.alerts_topic_arn`; **no email address anywhere in `infra/`**; each filter's pattern comes from `filters.json` and reads the API log group; thresholds and period; errors and throttles alarms generated for every function in the map (a new function gets both); unique alarm names; every description names an existing saved query; the four queries; the stack passes the alerts topic and both functions; no `alarm_recipients` / `ALARM_RECIPIENTS` anywhere in the stacks or workflows; `tofu-plan` passes `TF_VAR_alert_emails`.
+- `infra/modules/alarms/tests/test_alarms_module.py` (run by `infra/check.sh`): no topic, subscription, recipients variable or topic output of its own; every alarm publishes to `var.alerts_topic_arn`; **no email address anywhere in `infra/`**; each filter's pattern comes from `filters.json` and reads the right log group (failed sends on the API's and the ops function's); thresholds and period; errors and throttles alarms generated for every function in the map (a new function gets both); unique alarm names; every description names an existing saved query; the four queries; the stack passes the alerts topic and both functions; no `alarm_recipients` / `ALARM_RECIPIENTS` anywhere in the stacks or workflows; `tofu-plan` passes `TF_VAR_alert_emails`.
 - `tofu-validate` formats and validates both roots with the module.
 
 ## Access checks
@@ -270,6 +270,7 @@ The logging module has no endpoint. `POST /api/client-errors` is public and retu
 
 ## Known issues
 
+- **Fixed (#192):** the failed-send filter read only the API log group, so queue worker failures and SES Rejects never alarmed. The ops log group now has the same filter.
 - **Alarms are not yet run against AWS.** The metric filters assume Lambda writes the function's standard error lines to the log group unchanged (log format `Text`, as set in `infra/modules/app`). After the first deploy to staging, run the test in [RUNBOOK → Error Alarms](../../RUNBOOK.md#error-alarms) and confirm a `client-errors` email arrives; if a filter never matches, set the functions' `logging_config.log_format` to `JSON` and re-test.
 - The email alarm counts failures of the real sender only; a send that never reaches the sender (a code `422`) isn't a send failure.
 

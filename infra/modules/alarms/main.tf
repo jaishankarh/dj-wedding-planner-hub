@@ -28,7 +28,7 @@ variable "api_log_group_name" {
 }
 
 variable "ops_log_group_name" {
-  description = "The ops function's log group, searched by the saved queries."
+  description = "The ops function's log group: searched by the saved queries, and read for failed email sends."
   type        = string
 }
 
@@ -88,7 +88,7 @@ locals {
   ]...)
 }
 
-# --- Metric filters on the API's JSON lines -----------------------------------------
+# --- Metric filters on the functions' JSON lines ------------------------------------
 
 resource "aws_cloudwatch_log_metric_filter" "api_errors" {
   name           = "${var.prefix}api-errors"
@@ -105,6 +105,19 @@ resource "aws_cloudwatch_log_metric_filter" "api_errors" {
 resource "aws_cloudwatch_log_metric_filter" "email_send_failed" {
   name           = "${var.prefix}email-send-failed"
   log_group_name = var.api_log_group_name
+  pattern        = local.filters.email_send_failed
+
+  metric_transformation {
+    namespace = local.namespace
+    name      = local.log_alarms.email_send_failed.metric
+    value     = "1"
+  }
+}
+
+# The ops function sends too (the queue worker) and records SES Rejects (#192): same metric.
+resource "aws_cloudwatch_log_metric_filter" "email_send_failed_ops" {
+  name           = "${var.prefix}email-send-failed-ops"
+  log_group_name = var.ops_log_group_name
   pattern        = local.filters.email_send_failed
 
   metric_transformation {
@@ -146,6 +159,7 @@ resource "aws_cloudwatch_metric_alarm" "log" {
   depends_on = [
     aws_cloudwatch_log_metric_filter.api_errors,
     aws_cloudwatch_log_metric_filter.email_send_failed,
+    aws_cloudwatch_log_metric_filter.email_send_failed_ops,
     aws_cloudwatch_log_metric_filter.client_errors,
   ]
 }
