@@ -15,7 +15,7 @@ type Entry = {
   at: string;
   action: string;
   how: string;
-  actor: { id: string; name: string } | null;
+  actor: { id: string; name: string; link?: boolean } | null; // link: a Magic Link, named by the API
   guest_id: string | null;
   contact_id: string | null;
   changes: Record<string, Change>;
@@ -26,16 +26,17 @@ const FIELD_NAMES: Record<string, string> = {
   name: "Name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel",
   home_city: "Home city", side: "Side", kind: "Kind", value: "Value", apps: "Apps", address_lines: "Address", city: "City",
   postal_code: "Postal code", country: "Country", home_location: "Home location", removed: "Removed", diet: "Diet", food_needs: "Food Needs", access_needs: "Access Needs",
-  staff_note: "Staff Note", ceremony: "Ceremony", excluded: "Left out", exclusions_ended: "Exclusions ended", import_batch_id: "Import Batch", link: "Link",
+  staff_note: "Staff Note", guest: "Guest", attendance: "Attendance", ceremony: "Ceremony", excluded: "Left out", exclusions_ended: "Exclusions ended", import_batch_id: "Import Batch", link: "Link",
 };
 
 // Codes shown in words, per field; the fields in a fixed reading order.
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   side: SIDE_LABELS, default_side: SIDE_LABELS, preferred_channel: CHANNEL_LABELS, preferred_language: LANGUAGE_LABELS,
+  attendance: { attending: "Attending", not_attending: "Not attending" },
   kind: CONTACT_KIND_LABELS, apps: APP_LABELS, diet: DIET_LABELS, food_needs: FOOD_NEED_LABELS, access_needs: ACCESS_NEED_LABELS,
   link: { household: "Household Link", guest: "Guest Link" },
 };
-const ORDER = ["kind", "name", "value", "address_lines", "city", "postal_code", "country", "apps", "default_side", "side", "preferred_language", "preferred_channel", "home_city", "home_location", "diet", "food_needs", "access_needs", "staff_note", "removed", "import_batch_id"];
+const ORDER = ["guest", "ceremony", "attendance", "kind", "name", "value", "address_lines", "city", "postal_code", "country", "apps", "default_side", "side", "preferred_language", "preferred_channel", "home_city", "home_location", "diet", "food_needs", "access_needs", "staff_note", "removed", "import_batch_id"];
 const rank = (field: string) => (ORDER.includes(field) ? ORDER.indexOf(field) : ORDER.length);
 
 function shown(value: unknown, field = ""): string {
@@ -102,7 +103,7 @@ export function HouseholdHistory({ id }: { id: string }) {
                   {new Date(e.at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                 </time>
               </p>
-              <p className="text-sm text-stone-600">{e.actor ? e.actor.name : "Seed data"} · {HOW_LABELS[e.how] ?? e.how}</p>
+              <p className="text-sm text-stone-600">{e.actor?.link ? e.actor.name : `${e.actor?.name ?? "Seed data"} · ${HOW_LABELS[e.how] ?? e.how}`}</p>
               <ul className="text-sm text-stone-700">
                 {Object.entries(e.changes)
                   .filter(([field]) => !HIDDEN.has(field))

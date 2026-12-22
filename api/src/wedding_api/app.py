@@ -40,6 +40,7 @@ from .link_management import link_management_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
+from .rsvp import rsvp_router
 from .rsvp_access import rsvp_access_router
 from .overrides import overrides_router
 from .people import people_router
@@ -170,6 +171,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(link_router())
         api.include_router(link_home_router(engine, clock, providers.storage))
         api.include_router(link_management_router(engine, api.state.links, clock, settings.app_origin))
+        api.include_router(rsvp_router(engine, clock))
 
     @api.get("/api/health")
     def health():

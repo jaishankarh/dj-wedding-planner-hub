@@ -146,5 +146,49 @@
   "age_group.infant": {
     "en": "Infant",
     "note": "A family member's Age Group (under about 5), shown beside their name"
+  },
+  "rsvp.unanswered": {
+    "en": "Not answered yet",
+    "note": "Shown under a family member's name in a wedding event when nobody has said whether they are coming; different from \"Not attending\""
+  },
+  "rsvp.everyone": {
+    "en": "Everyone is coming to everything",
+    "note": "Button above the wedding events that marks every invited family member as attending, to adjust before saving"
+  },
+  "rsvp.saving": {
+    "en": "Saving…",
+    "note": "Shown while the answers are being sent"
+  },
+  "rsvp.saved": {
+    "en": "Saved",
+    "note": "Shown after the answers were saved"
+  },
+  "rsvp.unsaved": {
+    "en": "Changes not saved yet",
+    "note": "Shown while the page has answers that haven't been sent; the Save button is beside it"
+  },
+  "rsvp.failed": {
+    "en": "Not saved. Your choices are still here; please try again.",
+    "note": "Shown when sending the answers failed"
+  },
+  "rsvp.changed": {
+    "en": "One answer was set by the family hosting the wedding meanwhile. Check, then press Save again.",
+    "note": "Shown when saving was refused because an answer had just been fixed by the hosting family"
+  },
+  "rsvp.overridden": {
+    "en": "Set by the family hosting. Please ask them if it needs to change.",
+    "note": "Under an answer the Household can't change because the hosting family fixed it"
+  },
+  "rsvp.by.household_link": {
+    "en": "Updated on the Household Link, {when}",
+    "note": "Under an answer: it was last changed on the whole family's link; {when} is the date and time"
+  },
+  "rsvp.by.guest_link": {
+    "en": "Updated on {name}'s Guest Link, {when}",
+    "note": "Under an answer: it was last changed on one family member's own link; {name} is that person, {when} the date and time"
+  },
+  "rsvp.by.staff": {
+    "en": "Entered for you by {name}, {when}",
+    "note": "Under an answer someone from the hosting families recorded for the Household, e.g. after a phone call; {name} is that person, {when} the date and time"
   }
 }

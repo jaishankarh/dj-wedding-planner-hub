@@ -42,6 +42,7 @@ export const ACTION_LABELS: Record<string, string> = {
   household_removed: "Household removed",
   guest_added: "Guest added",
   guest_changed: "Guest changed",
+  attendance_answered: "Attendance answered",
   guest_removed: "Guest removed",
   contact_added: "Contact added",
   contact_corrected: "Contact corrected",

@@ -65,6 +65,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |
 | `email_stream` | an Email Stream: `invites`, `rsvp`, `codes`, `updates` | `stream` |
 | `id` / `enum` (registered by `sending_account.py`) | as `id` / `enum` | `email` (an Email record's id), `account`, `email_status`, `error_code` |
+| `enum` (registered by `rsvp.py`) | as `enum` | `actor_kind` (`household_link`, `guest_link`, `staff`) |
 | `logger` | a dotted logger name | `logger` (library lines) |
 | `enum`, `count` (Bill Reading, #256) | as `enum`, `count` | `provider`, `error_kind`; `files`, `pages`, `input_tokens`, `output_tokens` |
 

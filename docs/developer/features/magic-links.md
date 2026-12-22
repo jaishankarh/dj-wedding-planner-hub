@@ -56,6 +56,8 @@ The handler must then reach only data inside `scope.household_id` (and, for a Gu
 | :-- | :-- | :-- |
 | `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}` and nothing else |
 | `GET /api/link/home` | `MAGIC_LINK` | the Household home or Guest home ([rsvp.md](rsvp.md)) |
+| `GET /api/link/rsvp` | `MAGIC_LINK` | the Household's attendance answers ([rsvp.md](rsvp.md)) |
+| `PUT /api/link/rsvp/attendance` | `MAGIC_LINK`, answer route | answer who is coming |
 
 ## Staff link management (Spec 4.3, #205)
 
