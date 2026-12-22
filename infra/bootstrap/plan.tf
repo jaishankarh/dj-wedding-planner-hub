@@ -12,10 +12,11 @@ data "aws_iam_policy_document" "plan_permissions" {
     resources = [local.state_bucket_arn, "${local.state_bucket_arn}/staging/*", "${local.state_bucket_arn}/production/*"]
   }
 
+  # The state's key provider asks for a new data key every time tofu opens the state, a plan too.
   statement {
     sid       = "DecryptState"
     effect    = "Allow"
-    actions   = ["kms:Decrypt", "kms:DescribeKey"]
+    actions   = ["kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey"]
     resources = [aws_kms_key.state.arn]
   }
 

@@ -108,6 +108,7 @@ Add `-f 'inputs[request_id]=<id>'`, `-f 'inputs[text]=<text>'` or `-f 'inputs[jo
 **If something goes wrong**
 
 - *The run fails at the AWS sign-in with "Logs role missing or refused"*: the logs roles don't exist yet. **Re-apply the bootstrap from AWS CloudShell** ([getting-started](developer/getting-started.md#bootstrap-the-aws-account)); it creates `wedding-github-logs-staging` and `wedding-github-logs-production`. It also fails this way when started from a branch other than `main`.
+- *The sign-in works, but "Read the logs" says "AWS refused the read (AccessDeniedException)"*: the logs role is older than the code. Re-apply the bootstrap from CloudShell, from an up-to-date checkout of `main` ([troubleshooting](developer/troubleshooting.md#read-logs-fails-aws-refused-the-read-accessdeniedexception)).
 - *"Logs role" fails naming `AWS_ROLE_DEPLOY_STAGING`*: that repository variable is empty; the workflow takes the AWS account from it. Set it from the bootstrap's outputs.
 - *"no log groups under /aws/lambda/wedding-<env>-"*: that Environment hasn't been deployed yet.
 - *"Capped at 500 events"*: narrow the window, or add a request ID or text filter.

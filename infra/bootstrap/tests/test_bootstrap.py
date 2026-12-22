@@ -362,6 +362,14 @@ class PlanPermissions(unittest.TestCase):
         self.assertFalse(r.can("kms:Encrypt", STATE_KEY))
         self.assertTrue(r.can("lambda:GetFunctionConfiguration", arn("lambda", "function:wedding-production-api")))
 
+    def test_may_make_a_data_key_from_the_state_key_only(self):
+        """The plan comment on #371 to #374: the state's key provider calls kms:GenerateDataKey whenever tofu
+        opens the encrypted state, a plan included. With no s3:PutObject the role still can't write a state."""
+        r = self.role
+        self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
+        self.assertFalse(r.can("kms:GenerateDataKey", arn("kms", "key/other")))
+        self.assertFalse(r.can("kms:GenerateDataKey", arn("kms", "key/prod"), tagged("production")))
+
     def test_changes_nothing_and_reads_no_data(self):
         r = self.role
         self.assertFalse(r.can("lambda:UpdateFunctionCode", arn("lambda", "function:wedding-staging-api")))
@@ -406,7 +414,6 @@ class LogsPermissions(unittest.TestCase):
         for group in (mine, log_group(f"/aws/lambda/wedding-{env}-ops"), log_group(f"/aws/lambda/wedding-{env}-job-x")):
             self.assertTrue(r.can("logs:StartQuery", group), group)
             self.assertTrue(r.can("logs:FilterLogEvents", group), group)
-            self.assertTrue(r.can("logs:DescribeLogGroups", group), group)
         # Query ids carry no resource in IAM: these two take "*".
         self.assertTrue(r.can("logs:GetQueryResults", "*"))
         self.assertTrue(r.can("logs:StopQuery", "*"))
@@ -421,6 +428,22 @@ class LogsPermissions(unittest.TestCase):
 
     def test_production_reads_only_production_logs(self):
         self._check(LOGS_PRODUCTION, "production", "staging")
+
+    def test_each_logs_role_may_list_log_groups_in_mumbai(self):
+        """Read logs run 50887818620: the tool first finds its log groups with DescribeLogGroups, and AWS
+        checks that list call against the account's empty log-group ARN, never the prefix asked for. An Allow
+        on /aws/lambda/wedding-<env>-* alone is refused. The list shows names only: reading stays per Environment."""
+        listing = f"arn:aws:logs:ap-south-1:{ACCOUNT_ID}:log-group::log-stream:"
+        for name, boundary in ((LOGS_STAGING, "wedding-boundary-staging"),
+                               (LOGS_PRODUCTION, "wedding-boundary-production")):
+            r = ROOT.role(name)
+            self.assertTrue(r.can("logs:DescribeLogGroups", listing), name)
+            self.assertTrue(ROOT.policy(boundary).can("logs:DescribeLogGroups", listing), boundary)
+            for action in ("logs:StartQuery", "logs:FilterLogEvents", "logs:GetLogEvents",
+                           "logs:DescribeLogStreams", "logs:PutQueryDefinition"):
+                self.assertFalse(r.can(action, listing), f"{name} {action}")
+            self.assertFalse(r.can("logs:DescribeLogGroups", listing.replace("ap-south-1", "us-east-1"),
+                                   {"aws:RequestedRegion": "us-east-1"}), name)
 
     def test_nothing_beyond_the_five_log_reads(self):
         for name, env in ((LOGS_STAGING, "staging"), (LOGS_PRODUCTION, "production")):
