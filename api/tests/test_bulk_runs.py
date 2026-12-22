@@ -140,9 +140,12 @@ def test_confirm_writes_a_dispatch_and_an_email_per_address_and_sends_each_house
         received = mail(client, household)
         assert len(received) == len(emails_of(household)) + 1
         tokens = {token_in(m) for m in received}
-        assert len(tokens) == 1, "every address of a Household gets the same link"
-        opened = client.get("/api/link/home", headers={"X-Link-Token": tokens.pop()}).json()
-        assert household.guests[0].name in json.dumps(opened)
+        assert len(tokens) == len(received), "each email carries its own random token"
+        for token in tokens:  # and every one of them opens that Household, all at once
+            opened = client.get("/api/link/home", headers={"X-Link-Token": token}).json()
+            assert household.guests[0].name in json.dumps(opened)
+        live = query(dev_db, f"SELECT count(*) FROM magic_links WHERE household_id = '{household.id}' AND revoked_at IS NULL")
+        assert live == [(1,)], "one live Household Link, whatever the number of emails"
 
 
 def test_the_email_is_in_the_households_preferred_language(boss, client, dev_db):
@@ -393,39 +396,113 @@ def test_without_keep_ready_no_hot_period_is_added(boss):
 # --- retries and the link ---------------------------------------------------------------------
 
 
-def test_a_retried_hand_over_sends_the_same_link_and_never_kills_a_delivered_one(boss, client, dev_db):
+def on_gmail(boss, budget=2000):
     connect_gmail(boss)
     boss.put("/api/settings/sending-account", json={"account": "gmail"})
-    seen, run = send(boss)
-    household = pick(seen)[0]
-    first = token_in(mail(client, household)[0])
+    boss.put("/api/settings/email-budget", json={"daily_budget": budget})
 
-    # The worker died after the provider took the email and before the status was written.
+
+def hand_over_again(dev_db, run, household):
+    """As if the worker died after the provider took the email and before the status was written."""
     query(dev_db, f"UPDATE emails SET status = 'queued', handed_over_at = NULL WHERE id IN (SELECT email_id FROM invitation_dispatches WHERE bulk_run_id = '{run['id']}' AND household_id = '{household.id}') RETURNING 1")
     query(dev_db, f"UPDATE invitation_dispatches SET status = 'queued' WHERE bulk_run_id = '{run['id']}' AND household_id = '{household.id}' RETURNING 1")
+
+
+def of_household(dev_db, run, household_id, columns="d.status"):
+    return query(
+        dev_db,
+        f"SELECT {columns} FROM invitation_dispatches d JOIN emails e ON e.id = d.email_id"
+        f" WHERE d.bulk_run_id = '{run['id']}' AND d.household_id = '{household_id}'",
+    )
+
+
+def waiting_household(boss, dev_db):
+    """A run held after its first email (Gmail budget 1): (preview, run, a Household still waiting)."""
+    on_gmail(boss, budget=1)
+    seen, run = send(boss)
+    waiting = query(
+        dev_db,
+        f"SELECT household_id FROM invitation_dispatches d WHERE bulk_run_id = '{run['id']}' GROUP BY household_id"
+        " HAVING bool_and(status = 'queued') ORDER BY household_id LIMIT 1",
+    )[0][0]
+    return seen, run, next(h for h in CAST.households if str(h.id) == str(waiting))
+
+
+def let_the_rest_go(boss):
+    boss.put("/api/settings/email-budget", json={"daily_budget": 2000})
+    assert ops.main(["send-queue"]) == 0
+
+
+def test_a_retried_hand_over_sends_a_working_link_and_never_kills_a_delivered_one(boss, client, dev_db):
+    on_gmail(boss)
+    seen, run = send(boss)
+    household = pick(seen)[0]
+    delivered = {token_in(m) for m in mail(client, household)}
+
+    hand_over_again(dev_db, run, household)
     assert ops.main(["send-queue"]) == 0
 
     received = mail(client, household)
     assert len(received) == 2 * len(emails_of(household))
-    assert {token_in(m) for m in received} == {first} and opens(client, first)
+    tokens = {token_in(m) for m in received}
+    assert delivered < tokens and len(tokens) == len(received)
+    assert all(opens(client, t) for t in tokens)
+
+
+def test_revoking_the_household_link_stops_every_emails_token(boss, client, dev_db):
+    on_gmail(boss)
+    seen, run = send(boss)
+    household = pick(seen)[0]
+    hand_over_again(dev_db, run, household)
+    assert ops.main(["send-queue"]) == 0
+    tokens = {token_in(m) for m in mail(client, household)}
+    assert len(tokens) > 1
+
+    assert boss.post(f"/api/households/{household.id}/links/revoke", json={}).status_code == 200
+
+    assert not any(opens(client, t) for t in tokens)
 
 
 def test_a_link_revoked_while_emails_wait_is_not_brought_back(boss, client, dev_db):
-    connect_gmail(boss)
-    boss.put("/api/settings/sending-account", json={"account": "gmail"})
+    on_gmail(boss)
     seen, run = send(boss)
     household = pick(seen)[0]
     revoked = boss.post(f"/api/households/{household.id}/links/revoke", json={})
     assert revoked.status_code == 200, revoked.text
     token = token_in(mail(client, household)[0])
-    query(dev_db, f"UPDATE emails SET status = 'queued', handed_over_at = NULL WHERE id IN (SELECT email_id FROM invitation_dispatches WHERE bulk_run_id = '{run['id']}' AND household_id = '{household.id}') RETURNING 1")
-    query(dev_db, f"UPDATE invitation_dispatches SET status = 'queued' WHERE bulk_run_id = '{run['id']}' AND household_id = '{household.id}' RETURNING 1")
+    hand_over_again(dev_db, run, household)
     before = len(mail(client, household))
 
     assert ops.main(["send-queue"]) == 0
 
     assert not opens(client, token) and len(mail(client, household)) == before
-    assert {r[0] for r in query(dev_db, f"SELECT status FROM invitation_dispatches WHERE bulk_run_id = '{run['id']}' AND household_id = '{household.id}'")} == {"cancelled"}
+    assert set(of_household(dev_db, run, household.id, "d.status, e.error_code")) == {("cancelled", "link_revoked")}
+
+
+def test_a_personal_invitation_sent_after_confirm_cancels_the_waiting_email_and_keeps_its_link(boss, client, dev_db, clock):
+    _, run, household = waiting_household(boss, dev_db)
+    clock.advance(minutes=1)
+    personal = boss.post(f"/api/households/{household.id}/invitation/compose", json={}).json()["household_link"].split("#")[1]
+    before = len(mail(client, household))
+
+    let_the_rest_go(boss)
+
+    assert opens(client, personal) and len(mail(client, household)) == before
+    assert set(of_household(dev_db, run, household.id, "d.status, e.status, e.error_code")) == {("cancelled", "cancelled", "link_replaced")}
+    detail = boss.get(f"{BASE}/{run['id']}").json()
+    emails = next(h for h in detail["households"] if h["household_id"] == str(household.id))["emails"]
+    assert {(e["status"], e["reason"]) for e in emails} == {("cancelled", "link_replaced")}
+    history = boss.get(f"/api/households/{household.id}/dispatches").json()["dispatches"]
+    assert history[0]["events"][-1]["detail_code"] == "link_replaced"
+
+
+def test_compose_does_not_call_a_cancelled_bulk_email_already_sent(boss, dev_db):
+    _, run, household = waiting_household(boss, dev_db)
+
+    assert boss.post(f"{BASE}/{run['id']}/cancel").status_code == 200
+
+    seen = boss.get(f"/api/households/{household.id}/invitation/compose").json()
+    assert seen["last_dispatch"] is None
 
 
 def test_a_household_removed_or_uninvited_while_waiting_gets_nothing(boss, client, dev_db):

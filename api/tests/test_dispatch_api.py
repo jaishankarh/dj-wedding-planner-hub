@@ -280,6 +280,30 @@ def test_a_dispatch_that_does_not_fit_is_refused_by_field(sender, changes, field
     assert history(sender)["dispatches"] == []
 
 
+def test_a_ceremony_the_household_is_not_invited_to_cannot_be_recorded(sender):
+    composed = preview(sender).json()
+    listed = [c["id"] for c in composed["ceremonies"]]
+
+    response = tap(sender, composed, ceremony_ids=[*listed, str(ceremony_id("haldi"))])
+
+    assert (response.status_code, response.json()) == (422, {"error": "invalid_request", "fields": {"ceremony_ids": "invalid_ceremonies"}})
+    assert history(sender)["dispatches"] == []
+
+
+def test_a_retried_tap_is_answered_after_the_invitation_has_ended(sender, who):
+    composed = compose(sender).json()
+    client_id = str(uuid.uuid4())
+    first = tap(sender, composed, client_id=client_id).json()
+    for ceremony in composed["ceremonies"]:
+        assert who("admin-1").post(f"{base(MINE)}/invitations/{ceremony['id']}/end", json={}).status_code == 200
+
+    again = tap(sender, composed, client_id=client_id)
+    new = tap(sender, composed)
+
+    assert (again.status_code, again.json()["id"]) == (200, first["id"])
+    assert (new.status_code, new.json()) == (409, {"error": "no_invitations"})
+
+
 def test_a_proposed_household_is_not_found_for_everyone(who, dev_db):
     query(dev_db, f"UPDATE households SET planning_status = 'proposed' WHERE id = '{MINE.id}'")
 

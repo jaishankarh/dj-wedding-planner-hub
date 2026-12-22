@@ -39,7 +39,7 @@ from . import logs, permissions
 from .planning_settings import _record
 from .providers import GrantRefused
 from .route_policy import require, require_any
-from .sending_account import OUTCOMES, RENDERERS, RenderNotReady, SendingAccount, error_code_for
+from .sending_account import OUTCOMES, RENDERERS, RenderNotReady, SendingAccount, Withdrawn, error_code_for
 
 LOCK_KEY = 0x454D4C51  # "EMLQ": the one advisory lock of the worker
 BUDGET_RANGE = (1, 2000)
@@ -167,11 +167,13 @@ def _hand_over(sending: SendingAccount, sender, account, row, context) -> tuple[
             except RenderNotReady:
                 logs.event("email not handed over", level="warning", email=row.id, stream=row.stream, error_code="render_not_ready")
                 return "waiting_on_setting", None
+            except Withdrawn as withdrawn:
+                message, status, error = None, "cancelled", withdrawn.code
             except Exception:  # noqa: BLE001 - never the exception's text: it could hold a name
                 message, status, error = None, "failed", "render_failed"
             if status != "failed" and message is None:
                 status = "cancelled"
-            elif status != "failed":
+            elif status == "handed_over":
                 try:
                     sent = sender.send(row.stream, row.recipient, message.subject, message.text, message.html)
                 except GrantRefused:

@@ -110,6 +110,15 @@ class RenderNotReady(Exception):
     """A renderer can't render in this process (a setting is missing): the email stays queued."""
 
 
+class Withdrawn(Exception):
+    """A renderer's answer that the message must no longer go, and why: the email is Cancelled with
+    `code` as its error code."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
 OUTCOMES: dict[str, Callable] = {}
 
 

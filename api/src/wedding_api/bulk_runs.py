@@ -19,10 +19,11 @@ any mode is left out unless `send_again`. An email Contact that is bouncing or c
 Dispatch's id). Nothing rendered is stored.
 
 **At hand-over** `render` builds the message afresh: the Household's Ceremonies now, its Hero Asset and
-its Household Link. Every email of one run to a Household carries the same link (`sendable_link(once=)`),
-so a second address or a retried hand-over never kills a link already delivered. It answers None (the
-email is Cancelled) when there is nothing right to send any more: the Household removed, uninvited, the
-address removed or changed, or its link since revoked or replaced.
+its Household Link. Every email of one run to a Household carries the same link, each with its own random
+token (`sendable_link(once=)`), so a second address or a retried hand-over never kills a link already
+delivered. It answers None (the email is Cancelled) when there is nothing right to send any more: the
+Household removed, uninvited, or the address removed or changed. If the Household Link was revoked or
+replaced after Confirm it raises `Withdrawn` (`link_revoked`, `link_replaced`): Cancelled, with that reason.
 
 Logs carry ids and counts only (ADR-021).
 """
@@ -44,7 +45,7 @@ from .invitation_message import compose_message, invited_ceremony_ids, message_v
 from .invitations import ANY_INVITED_SQL, invited_households
 from .link_management import LinkManagement, LinkWithdrawn
 from .sending_account import (
-    MessageRef, PlainMessage, RenderContext, RenderNotReady, SendingAccount, register_outcome, register_renderer,
+    MessageRef, PlainMessage, RenderContext, RenderNotReady, SendingAccount, Withdrawn, register_outcome, register_renderer,
 )
 
 KIND = "invitation_bulk"
@@ -387,6 +388,8 @@ class BulkRuns:
             rows = conn.execute(
                 sa.text(
                     "SELECT h.id, h.name, d.status, d.status_at, c.value,"
+                    " CASE WHEN d.status = 'cancelled' THEN (SELECT se.detail_code FROM dispatch_status_events se"
+                    " WHERE se.dispatch_id = d.id AND se.status = 'cancelled' ORDER BY se.seq DESC LIMIT 1) END AS reason,"
                     # The badge only while the Household still has that address.
                     " CASE WHEN EXISTS (SELECT 1 FROM household_contacts hc WHERE hc.household_id = d.household_id"
                     " AND hc.contact_id = d.contact_id AND hc.removed_at IS NULL) THEN c.bounce_state ELSE 'none' END AS bounce_state"
@@ -400,7 +403,8 @@ class BulkRuns:
         for r in rows:
             entry = households.setdefault(r.id, {"household_id": str(r.id), "name": r.name, "emails": []})
             entry["emails"].append(
-                {"address": r.value, "status": r.status, "at": r.status_at.isoformat(), "bounce_state": r.bounce_state or "none"}
+                {"address": r.value, "status": r.status, "at": r.status_at.isoformat(), "reason": r.reason,
+                 "bounce_state": r.bounce_state or "none"}
             )
         return {**run, "households": list(households.values())}
 
@@ -447,8 +451,9 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         raise RenderNotReady
     row = conn.execute(
         sa.text(
-            "SELECT d.id, d.household_id, d.contact_id, d.language, d.sender_id, d.bulk_run_id, u.name AS sender_name"
+            "SELECT d.id, d.household_id, d.contact_id, d.language, d.sender_id, d.bulk_run_id, u.name AS sender_name, br.started_at"
             " FROM invitation_dispatches d JOIN users u ON u.id = d.sender_id JOIN emails e ON e.id = d.email_id"
+            " JOIN bulk_runs br ON br.id = d.bulk_run_id"
             " JOIN households h ON h.id = d.household_id AND h.removed_at IS NULL AND h.planning_status = 'accepted'"
             " JOIN household_contacts hc ON hc.household_id = d.household_id AND hc.contact_id = d.contact_id AND hc.removed_at IS NULL"
             " JOIN contacts c ON c.id = d.contact_id AND c.value = e.recipient"
@@ -463,9 +468,13 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         return None
     links = LinkManagement(context.engine, context.links, context.now, context.app_origin)
     try:
-        link = links.sendable_link(row.household_id, actor_id=row.sender_id, once=f"bulk-run:{row.bulk_run_id}")
-    except (NotFound, LinkWithdrawn):
+        link = links.sendable_link(
+            row.household_id, actor_id=row.sender_id, once=f"bulk-run:{row.bulk_run_id}", since=row.started_at
+        )
+    except NotFound:
         return None
+    except LinkWithdrawn as withdrawn:
+        raise Withdrawn(withdrawn.code) from None
     hero = _hero_for(conn, ceremony_ids, row.language)
     message = compose_message(
         conn, row.household_id, row.language, row.sender_name, link.address,

@@ -34,7 +34,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
 from . import logs
-from .dispatch import LANGUAGES, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused
+from .dispatch import LANGUAGES, NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused
 from .households import Households, NotFound
 from .invitation_message import LINK_PLACEHOLDER, compose_message, invited_ceremony_ids
 from .link_management import LinkExists, LinkManagement
@@ -121,7 +121,7 @@ def dispatch_router(
         if not emails:
             raise _Conflict("not_reachable")
         live = managing.overview(hid)["household"]["live"]
-        sent = next((d for d in log.history(hid) if d["status"] not in ("not_sent", "failed")), None)
+        sent = next((d for d in log.history(hid) if d["status"] not in NOT_COUNTED), None)
         link = managing.sendable_link(hid, actor_id=actor.id) if issue else None
         with engine.connect() as conn:
             message = compose_message(conn, hid, language, actor.name, link.address if link else LINK_PLACEHOLDER)
@@ -190,9 +190,6 @@ def dispatch_router(
         def tap():
             hid, _ = reachable(household_id, request, actor)
             values = parsed(raw)
-            with engine.connect() as conn:
-                if not invited_ceremony_ids(conn, hid):
-                    raise _Conflict("no_invitations")
             made = log.record(household_id=hid, mode="personal", sender_id=actor.id, **values)
             status = log.invitation_status(hid)
             if made.created:

@@ -18,7 +18,8 @@ Rules:
 - only an HMAC-SHA-256 of it under the link hash key is stored; the token is returned once, by
   `issue`/`reissue`, and never written anywhere else (not a log line, not the database);
 - at most one live link per Household (Household Links) and per Guest (Guest Links); the
-  database enforces it too;
+  database enforces it too. A link sent in several emails has one random token in each
+  (`add_token_on`): all open the same link and all stop when it is revoked;
 - every call reads the database: a revocation applies on the very next request.
 
 Endpoints never call `resolve` themselves: they take `link_scope` (below), which reads the
@@ -119,24 +120,43 @@ class MagicLinks:
             return "kind = 'household' AND household_id = :h AND revoked_at IS NULL", {"h": household}
         return "kind = 'guest' AND guest_id = :g AND revoked_at IS NULL", {"g": guest}
 
-    def derived_token(self, label: str) -> str:
-        """The token of a message that may be rendered more than once (a queued Bulk email): the same
-        label gives the same token, which only the link hash key holder can work out. The NUL keeps it
-        apart from `hash`, whose input is always a base64url token."""
-        digest = hmac.new(self._key, b"derived-link\0" + label.encode(), hashlib.sha256).digest()
-        return base64.urlsafe_b64encode(digest[:TOKEN_BYTES]).rstrip(b"=").decode()
+    def add_token_on(self, conn: sa.Connection, link_id: uuid.UUID) -> str:
+        """Another random token for a link, in the caller's transaction, for another message that
+        carries it. Only its hash is stored, so no token ever has to be made a second time."""
+        token = new_token()
+        conn.execute(
+            sa.text("INSERT INTO magic_link_tokens (token_hash, link_id, created_at) VALUES (:hash, :link, :now)"),
+            {"hash": self.hash(token), "link": link_id, "now": self._clock()},
+        )
+        return token
 
-    def state_on(self, conn: sa.Connection, token: str) -> str | None:
-        """"live", "revoked" or None (never issued)."""
-        row = conn.execute(sa.text("SELECT revoked_at FROM magic_links WHERE token_hash = :h"), {"h": self.hash(token)}).one_or_none()
-        return None if row is None else "live" if row.revoked_at is None else "revoked"
+    @staticmethod
+    def issued_for_on(conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, label: str) -> list[sa.Row]:
+        """The links (`id`, `revoked_at`) made for this send to the Household or that Guest, live ones first."""
+        which = "kind = 'household'" if guest is None else "kind = 'guest' AND guest_id = :g"
+        return conn.execute(
+            sa.text(
+                f"SELECT id, revoked_at FROM magic_links WHERE household_id = :h AND {which} AND issued_for = :label"
+                " ORDER BY revoked_at IS NOT NULL"
+            ),
+            {"h": household, "g": guest, "label": label},
+        ).all()
 
-    def _insert(self, conn, household, guest, issued_by, token: str | None = None) -> str:
-        token = token or new_token()
+    @staticmethod
+    def changed_since_on(conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, since: datetime) -> bool:
+        """Whether a link of the Household or that Guest has been issued or revoked after `since`."""
+        which = "kind = 'household'" if guest is None else "kind = 'guest' AND guest_id = :g"
+        return conn.execute(
+            sa.text(f"SELECT 1 FROM magic_links WHERE household_id = :h AND {which} AND (issued_at > :since OR revoked_at > :since)"),
+            {"h": household, "g": guest, "since": since},
+        ).first() is not None
+
+    def _insert(self, conn, household, guest, issued_by, issued_for: str | None = None) -> str:
+        token = new_token()
         conn.execute(
             sa.text(
-                "INSERT INTO magic_links (id, kind, household_id, guest_id, token_hash, issued_at, issued_by)"
-                " VALUES (:id, :kind, :h, :g, :hash, :now, :by)"
+                "INSERT INTO magic_links (id, kind, household_id, guest_id, token_hash, issued_at, issued_by, issued_for)"
+                " VALUES (:id, :kind, :h, :g, :hash, :now, :by, :for)"
             ),
             {
                 "id": uuid.uuid4(),
@@ -146,6 +166,7 @@ class MagicLinks:
                 "hash": self.hash(token),
                 "now": self._clock(),
                 "by": issued_by,
+                "for": issued_for,
             },
         )
         return token
@@ -170,11 +191,11 @@ class MagicLinks:
 
     def reissue_on(
         self, conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, issued_by: uuid.UUID | None,
-        token: str | None = None,
+        issued_for: str | None = None,
     ) -> tuple[str, bool]:
         """`reissue` in the caller's transaction: the new token, and whether a live link stopped working."""
         replaced = revoke_on(conn, household, guest, by=issued_by, now=self._clock())
-        return self._insert(conn, household, guest, issued_by, token), replaced
+        return self._insert(conn, household, guest, issued_by, issued_for), replaced
 
     @staticmethod
     def live_on(conn: sa.Connection, household: uuid.UUID) -> list[sa.Row]:
@@ -195,8 +216,9 @@ class MagicLinks:
         with self._engine.connect() as conn:
             row = conn.execute(
                 sa.text(
-                    "SELECT id, kind, household_id, guest_id FROM magic_links"
-                    " WHERE token_hash = :hash AND revoked_at IS NULL"
+                    "SELECT id, kind, household_id, guest_id FROM magic_links WHERE revoked_at IS NULL AND id IN ("
+                    " SELECT id FROM magic_links WHERE token_hash = :hash"
+                    " UNION ALL SELECT link_id FROM magic_link_tokens WHERE token_hash = :hash)"
                 ),
                 {"hash": self.hash(token)},
             ).one_or_none()

@@ -15,8 +15,8 @@ Invitation Dispatches, for every mode and Channel.
     log.invitation_status(household_id)                             -> {"status", "mode"}
     log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
 
-`record` takes only a live, accepted Household (`households.NotFound` otherwise) and a Contact that
-belongs to it and fits the Channel. It is idempotent on `client_id`, so a retried tap never makes
+`record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
+belongs to it and fits the Channel, and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
@@ -39,6 +39,7 @@ from . import ceremonies as programme
 from . import schedule_changes
 from .access import Reach
 from .households import Households, NotFound
+from .invitation_message import invited_ceremony_ids
 
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post_courier")
 PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
@@ -152,7 +153,10 @@ class Dispatches:
             raise Refused("invalid_message_version")
         self._check_contact(conn, household_id, channel, mode, contact_id)
         ceremonies = list(dict.fromkeys(ceremonies))
-        if not all(programme.exists(conn, c, include_removed=True) for c in ceremonies):
+        invited = set(invited_ceremony_ids(conn, household_id))
+        if not invited and mode == "personal":
+            raise Refused("no_invitations")
+        if not invited.issuperset(ceremonies):
             raise Refused("invalid_ceremonies")
         now, dispatch_id = self._clock(), uuid.uuid4()
         made = conn.execute(
