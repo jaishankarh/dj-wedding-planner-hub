@@ -113,3 +113,13 @@ findings:
     reason: "Debian will not fix: the flaw is in zlib's minizip (zipOpenNewFileInZip4_6), which Debian's zlib1g does not build; the API writes no zip files."
     accepted_by: "jaishankarh, by merging #154 (proposed by the implementing agent)"
     expires: 2027-01-19
+  - id: CVE-2026-146838
+    package: libc-bin
+    reason: "No Debian 12 fix yet. The overflow is in glibc's CP1255 character set, used only by the yi_US locale; the API never sets a locale or uses that character set."
+    accepted_by: "jaishankarh, in chat on 2026-12-22 (#374)"
+    expires: 2027-01-21
+  - id: CVE-2026-146838
+    package: libc6
+    reason: "No Debian 12 fix yet. The overflow is in glibc's CP1255 character set, used only by the yi_US locale; the API never sets a locale or uses that character set."
+    accepted_by: "jaishankarh, in chat on 2026-12-22 (#374)"
+    expires: 2027-01-21

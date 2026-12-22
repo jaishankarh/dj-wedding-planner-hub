@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -76,7 +76,8 @@ describe("proposing a Schedule Change", () => {
 
     await userEvent.type(await screen.findByLabelText("Choose the venue on the map (optional)"), "lake");
     await userEvent.click(await screen.findByRole("button", { name: /Seed Lakeside Mandapa/ }));
-    expect(screen.getByText(/Venue place:/)).toHaveTextContent("Seed Lakeside Mandapa");
+    // Picking saves the Place first (a request), so the line changes a moment after the click.
+    await waitFor(() => expect(screen.getByText(/Venue place:/)).toHaveTextContent("Seed Lakeside Mandapa"));
     await userEvent.type(screen.getByLabelText("Reason"), "Better hall");
     await userEvent.click(screen.getByRole("button", { name: "Propose" }));
 

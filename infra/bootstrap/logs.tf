@@ -1,13 +1,14 @@
 # Read logs roles (ticket #159; ADR-021 amendment, ADR-020): one per Environment, trusted
 # only from the Read logs workflow on main. Each may run CloudWatch Logs reads on its own
-# Environment's Lambda log groups in Mumbai, and nothing else: no data, no secrets, no
-# change. Logs are scrubbed at the source (ADR-021), so what they print holds no personal data.
+# Environment's Lambda log groups in Mumbai (and list log group names, which IAM can't limit
+# by name), and nothing else: no data, no secrets, no change. Logs are scrubbed at the source (ADR-021), so what they print holds no personal data.
 
 locals {
   logs_read_actions = [
     "logs:StartQuery", "logs:GetQueryResults", "logs:StopQuery",
     "logs:FilterLogEvents", "logs:DescribeLogGroups",
   ]
+  logs_groups_listing = "arn:aws:logs:${local.region}:${local.account_id}:log-group:*"
   logs_groups_staging = [
     "arn:aws:logs:${local.region}:${local.account_id}:log-group:/aws/lambda/${local.staging_prefix}*",
     "arn:aws:logs:${local.region}:${local.account_id}:log-group:/aws/lambda/${local.staging_prefix}*:*",
@@ -47,8 +48,17 @@ data "aws_iam_policy_document" "logs_staging" {
   statement {
     sid       = "ReadThisEnvironmentsLogGroups"
     effect    = "Allow"
-    actions   = ["logs:StartQuery", "logs:FilterLogEvents", "logs:DescribeLogGroups"]
+    actions   = ["logs:StartQuery", "logs:FilterLogEvents"]
     resources = local.logs_groups_staging
+  }
+
+  # The list call that finds the groups: AWS checks it against the empty log-group ARN, never a
+  # name or prefix, so it can't be limited to one Environment. It shows names and settings only.
+  statement {
+    sid       = "ListLogGroups"
+    effect    = "Allow"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = [local.logs_groups_listing]
   }
 
   # GetQueryResults and StopQuery take no resource in IAM (a query id is not an ARN).
@@ -89,8 +99,15 @@ data "aws_iam_policy_document" "logs_production" {
   statement {
     sid       = "ReadThisEnvironmentsLogGroups"
     effect    = "Allow"
-    actions   = ["logs:StartQuery", "logs:FilterLogEvents", "logs:DescribeLogGroups"]
+    actions   = ["logs:StartQuery", "logs:FilterLogEvents"]
     resources = local.logs_groups_production
+  }
+
+  statement {
+    sid       = "ListLogGroups"
+    effect    = "Allow"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = [local.logs_groups_listing]
   }
 
   statement {
