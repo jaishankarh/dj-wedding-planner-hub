@@ -7,6 +7,7 @@ from fastapi import Depends
 
 from conftest import query
 from staff_harness import Clock, clock, client, dev_db, make_client  # noqa: F401 (fixtures)
+from test_ceremony_assets import signed_in, upload_ready
 from wedding_api import logs, ops, route_policy
 from wedding_api.app import create_app
 from wedding_api.magic_links import answer_scope, link_scope
@@ -61,6 +62,7 @@ def test_a_ceremony_shows_its_kind_city_day_and_venue(client, links):
     body = home(client, links.issue(household=FIRST.id), "?lang=en").json()
 
     muhurtham = by_id(body["ceremonies"])[MUHURTHAM]
+    del muhurtham["assets"], muhurtham["external_links"]  # their own tests below
     assert muhurtham == {
         "id": MUHURTHAM, "name": "Muhurtham", "kind": "marriage", "city": "Bengaluru",
         "date": "Sunday, 14 February 2027", "start_time": "7:30\u202fAM", "date_tba": False,
@@ -143,6 +145,59 @@ def test_no_name_or_token_in_a_log_line(client, links):
     text = json.dumps(lines, ensure_ascii=False)
     assert lines and token not in text
     assert not any(g.name in text for g in FIRST.guests)
+
+
+# --- Ceremony Assets and External Links (#206) ----------------------------------------------
+
+
+@pytest.fixture
+def admin(make_client):
+    return signed_in(make_client, "admin-1")
+
+
+def ceremonies_of(client, links, household=FIRST, query_string="?lang=en"):
+    return by_id(home(client, links.issue(household=household.id), query_string).json()["ceremonies"])
+
+
+def test_a_ceremony_shows_its_assets_with_their_public_address_and_its_external_links(client, links):
+    shown = ceremonies_of(client, links)
+
+    clip, card = sorted(shown[MUHURTHAM]["assets"], key=lambda a: a["kind"] != "video")
+    assert set(card) == set(clip) == {"id", "kind", "label", "url", "content_type"}
+    assert (card["kind"], card["label"], card["content_type"]) == ("card", "Muhurtham card (sample)", "image/png")
+    assert (clip["kind"], clip["label"], clip["content_type"]) == ("video", "Muhurtham clip (sample)", "video/mp4")
+    served = client.get(card["url"])
+    assert served.status_code == 200 and served.headers["content-type"] == "image/png"
+    assert set(shown[MUHURTHAM]["external_links"]) == {"photo_album", "live_stream"}
+    assert all(url.startswith("https://") for url in shown[MUHURTHAM]["external_links"].values())
+    assert shown[RECEPTION]["external_links"] == {}
+
+
+def test_nothing_of_a_ceremony_the_household_is_not_invited_to_is_sent(client, links, admin):
+    haldi = upload_ready(admin, HALDI, label="Haldi only card")
+    assert admin.put(f"/api/ceremonies/{HALDI}/external-links/photo_album", json={"url": "https://haldi.seed-wedding.invalid/a"}).status_code == 200
+
+    text = home(client, links.issue(household=FIRST.id)).text
+
+    for secret in (haldi["id"], haldi["address"], "Haldi only card", "haldi.seed-wedding.invalid"):
+        assert secret not in text
+
+
+def test_the_pages_language_picks_the_shared_asset_first_and_retired_ones_are_gone(client, links, admin):
+    base = f"/api/ceremonies/{RECEPTION}/assets"
+    kannada = upload_ready(admin, RECEPTION, label="Kannada card", language="kn")
+    retired = upload_ready(admin, RECEPTION, label="Old card")
+    assert admin.post(f"{base}/{kannada['id']}/shared-by-default").status_code == 200
+    assert admin.post(f"{base}/{retired['id']}/retire").status_code == 200
+
+    token = links.issue(household=FIRST.id)
+
+    def labels(language):
+        shown = by_id(home(client, token, f"?lang={language}").json()["ceremonies"])[RECEPTION]
+        return [a["label"] for a in shown["assets"]]
+
+    assert labels("kn") == ["Kannada card", "Reception card (sample)"]
+    assert labels("en") == ["Reception card (sample)", "Kannada card"]
 
 
 # --- Answer routes: the flag Spec 4.1's Privacy Notice gate reads -----------------------------

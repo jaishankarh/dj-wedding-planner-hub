@@ -167,7 +167,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.include_router(events_router())
     if api.state.links is not None:
         api.include_router(link_router())
-        api.include_router(link_home_router(engine, clock))
+        api.include_router(link_home_router(engine, clock, providers.storage))
 
     @api.get("/api/health")
     def health():

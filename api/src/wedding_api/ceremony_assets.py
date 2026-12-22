@@ -380,6 +380,16 @@ def ready_assets(conn: sa.Connection, storage, ceremony_ids, language: str | Non
     return result
 
 
+def labels(conn: sa.Connection, asset_ids) -> dict[str, str]:
+    """{asset id (text): its staff-written label}, for a screen that names the files `ready_assets` gave it (the link
+    pages, #206). Separate so the read interface stays codes only."""
+    ids = [uuid.UUID(str(i)) for i in asset_ids]
+    if not ids:
+        return {}
+    rows = conn.execute(sa.text("SELECT id, label FROM ceremony_assets WHERE id = ANY(:ids)"), {"ids": ids}).all()
+    return {str(row.id): row.label for row in rows}
+
+
 def seed_asset(conn: sa.Connection, storage, *, asset_id, ceremony_id, kind, label, file_name, content_type, data: bytes, by) -> None:
     """Add a ready asset with its file (the seed's way in: no upload form). The key is fixed by the id so a re-seed
     puts back a missing file and adds no row twice; real uploads always get a random key."""

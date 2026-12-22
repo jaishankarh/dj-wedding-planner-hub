@@ -28,6 +28,25 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 - *Some lines are in English though you picked another language*: those aren't translated yet; everything else is.
 - *"This link doesn't work"*: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
 
+## Invitation cards and links
+
+**What it's for:** the invitation card for each Ceremony, sometimes a short video, and where to watch the live stream or find the photos, all on your family's page.
+
+**Who can do it:** anyone with your Household Link or Guest Link. You only look; there is nothing to fill in or upload.
+
+**Steps**
+
+1. Open your link and find the Ceremony's card. You see these only for Ceremonies someone in your family is invited to.
+2. The **invitation card** is shown as a picture. A card saved as a PDF has an **Open … (PDF)** button that opens it in a new tab.
+3. To watch a **video**, tap play. Nothing plays or downloads until you do.
+4. Tap **Watch live** for the live stream, or **Photo album** for the photos. Each opens in a new tab.
+
+**If something goes wrong**
+
+- *No card or button under a Ceremony*: the families haven't added one yet. Look again later.
+- *A button saying **Open …** appears where the picture or video was*: it didn't load on your phone. Tap the button to open it on its own, or try again on a better connection.
+- ***Watch live** or **Photo album** opens a page that doesn't work*: the stream may not have started yet. If it is time, tell the person who invited you.
+
 ## "Something went wrong"
 
 **What it's for:** if a page of the wedding site breaks, it shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button. The site has already told the wedding's helpers what broke, on which page and which phone, without anything you typed into the page or your personal link; the reference lets them find exactly what happened.

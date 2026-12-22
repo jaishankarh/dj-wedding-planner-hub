@@ -103,6 +103,22 @@
     "en": "No Ceremonies yet",
     "note": "Shown beside a family member who isn't invited to any wedding event so far"
   },
+  "link.media.photo_album": {
+    "en": "Photo album",
+    "note": "Button on a wedding event's card that opens the online album of photos of that event, in a new tab"
+  },
+  "link.media.live_stream": {
+    "en": "Watch live",
+    "note": "Button on a wedding event's card that opens the live video stream of that event, in a new tab"
+  },
+  "link.media.open": {
+    "en": "Open {label}",
+    "note": "Link shown when a picture or video won't load; {label} is the file's name as the family typed it, e.g. Wedding card"
+  },
+  "link.media.open_pdf": {
+    "en": "Open {label} (PDF)",
+    "note": "Link that opens an invitation card saved as a PDF file; {label} is the file's name as the family typed it"
+  },
   "link.invited": {
     "en": "Invited: {names}",
     "note": "Line on a wedding event's card naming who in this family is invited to it; {names} is their names, separated by commas"
