@@ -6,6 +6,8 @@ import { HealthNoteActions } from "./HealthNoteActions";
 import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { HouseholdLinks } from "./HouseholdLinks";
+import { InvitationSending } from "./dispatch/InvitationSending";
+import { StatusBadge, type InvitationStatus } from "./dispatch/status";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
   problemOf, SIDE_LABELS,
@@ -65,7 +67,7 @@ export type Contact = {
   owner_guest_id: string | null;
   shared_with: { id: string; name: string }[];
 };
-type Row = Omit<Household, "guests" | "contacts" | "home_location"> & { guest_count: number; sides: Record<Side, number> };
+type Row = Omit<Household, "guests" | "contacts" | "home_location"> & { guest_count: number; sides: Record<Side, number>; invitation_status?: InvitationStatus };
 type Side = "bride" | "groom";
 
 const HOUSEHOLD_LABELS = { name: "Household name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel", home_city: "Home city", home_location: "Home location" };
@@ -155,8 +157,11 @@ export function Households() {
   const [unreachable, setUnreachable] = useState(false);
   const [overCap, setOverCap] = useState(false);
   const [notInvited, setNotInvited] = useState(false);
+  const [notSent, setNotSent] = useState(false);
   const [adding, setAdding] = useState(false);
-  const mayImport = useMyAccess()?.permissions.includes("import_households") ?? false;
+  const permissions = useMyAccess()?.permissions ?? [];
+  const mayImport = permissions.includes("import_households");
+  const maySend = permissions.includes("send_to_circle");
 
   const load = useCallback(async (offset: number, live: () => boolean = () => true) => {
     const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
@@ -166,6 +171,7 @@ export function Households() {
     if (unreachable) params.set("unreachable", "true");
     if (overCap) params.set("over_cap", "true");
     if (notInvited) params.set("not_invited", "true");
+    if (notSent) params.set("invitation_status", "not_sent");
     const response = await apiFetch(`/households?${params}`);
     if (!live()) return;
     if (response.status === 403) return setRefused(true);
@@ -173,7 +179,7 @@ export function Households() {
     const body = await response.json();
     setTotal(body.total);
     setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
-  }, [q, side, language, unreachable, overCap, notInvited]);
+  }, [q, side, language, unreachable, overCap, notInvited, notSent]);
 
   useEffect(() => {
     let live = true;
@@ -222,6 +228,12 @@ export function Households() {
               <input type="checkbox" checked={notInvited} onChange={(e) => setNotInvited(e.target.checked)} className="h-5 w-5 accent-rose-700" />
               Only those not invited to any Ceremony
             </label>
+            {maySend && (
+              <label className="flex items-center gap-2 text-sm text-stone-700">
+                <input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} className="h-5 w-5 accent-rose-700" />
+                Only those not sent the Invitation
+              </label>
+            )}
           </section>
 
           {rows && rows.length === 0 && <p className="text-base text-stone-600">No Households match.</p>}
@@ -247,6 +259,7 @@ export function Households() {
                     {[h.home_city, h.preferred_channel ? CHANNEL_LABELS[h.preferred_channel] : "No Channel yet", LANGUAGE_LABELS[h.preferred_language]].filter(Boolean).join(" · ")}
                   </span>
                   {h.proposer && <span className="text-sm text-stone-500" data-testid="household-proposer">Proposer: {h.proposer.name}</span>}
+                  {h.invitation_status && <StatusBadge status={h.invitation_status} />}
                 </Link>
               </li>
             ))}
@@ -525,6 +538,9 @@ export function HouseholdDetail({ id }: { id: string }) {
   const [problem, setProblem] = useState("");
   const [canEnter, setCanEnter] = useState(false);
   const [canView, setCanView] = useState(false);
+  const [maySend, setMaySend] = useState(false);
+  const [links, setLinks] = useState(0);
+  const linkMade = useCallback(() => setLinks((n) => n + 1), []);
 
   async function remove() {
     setProblem("");
@@ -540,7 +556,7 @@ export function HouseholdDetail({ id }: { id: string }) {
       const mine = access && access.ok ? await access.json().catch(() => ({})) : {};
       if (live) setCanEnter(Array.isArray(mine.permissions) && mine.permissions.includes("enter_rsvps"));
       if (live) setCanView(Array.isArray(mine.permissions) && mine.permissions.includes("view_health_notes"));
-      if (live) setCanView(Array.isArray(mine.permissions) && mine.permissions.includes("view_health_notes"));
+      if (live) setMaySend(Array.isArray(mine.permissions) && mine.permissions.includes("send_to_circle"));
       const response = await apiFetch(`/households/${id}`);
       if (!live) return;
       if (response.status === 403) return setState("refused");
@@ -624,7 +640,8 @@ export function HouseholdDetail({ id }: { id: string }) {
 
           <HouseholdInvitations key={household.guests.length} householdId={household.id} />
 
-          <HouseholdLinks key={JSON.stringify(household.guests)} householdId={household.id} />
+          {maySend && <InvitationSending householdId={household.id} onLinkMade={linkMade} />}
+          <HouseholdLinks key={`${links}:${JSON.stringify(household.guests)}`} householdId={household.id} />
 
           <ContactCorrections key={JSON.stringify(household.contacts)} householdId={household.id} />
 

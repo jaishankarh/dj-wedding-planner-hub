@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { CardQrSetup } from "./card/CardQrSetup";
 import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
+import { flush } from "./dispatch/outbox";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { LinkPage } from "./guest/LinkPage";
@@ -110,6 +111,13 @@ const GUEST_SCREENS = new Set(["link-household", "link-guest", "guest-text"]);
 export function App() {
   const path = usePath();
   const name = screenFor(path);
+  // A Personal send tapped while offline is recorded on the next screen load (Spec 4.4).
+  useEffect(() => {
+    if (GUEST_SCREENS.has(name)) return;
+    flush();
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
+  }, [name, path]);
   const screen =
     name === "ceremonies" ? () => <Ceremonies path={path} />
     : name === "places" ? () => <Places path={path} />

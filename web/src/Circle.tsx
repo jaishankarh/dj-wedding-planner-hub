@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import type { Contact } from "./Households";
 import { HealthNoteActions } from "./HealthNoteActions";
+import { InvitationSending } from "./dispatch/InvitationSending";
+import { StatusBadge, type InvitationStatus } from "./dispatch/status";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
 import { Link } from "./householdUi";
@@ -22,7 +24,7 @@ const REASON_LABELS: Record<string, string> = {
   added_by_admin: "Added by an Admin",
 };
 
-type Row = { id: string; name: string; default_side: string; guest_count: number; reasons: string[] };
+type Row = { id: string; name: string; default_side: string; guest_count: number; reasons: string[]; invitation_status?: InvitationStatus };
 type View = {
   id: string; name: string; default_side: string; preferred_language: string; preferred_channel: string | null; reasons: string[];
   guests: { id: string; name: string; side: string; age_group?: string }[]; contacts: Contact[];
@@ -42,10 +44,12 @@ function Reasons({ reasons }: { reasons: string[] }) {
 export function MyCircle() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [refused, setRefused] = useState(false);
+  const [notSent, setNotSent] = useState(false);
+  const maySend = !!useMyAccess()?.permissions.includes("send_to_circle");
   useEffect(() => {
     let live = true;
     (async () => {
-      const response = await apiFetch("/circle");
+      const response = await apiFetch(notSent ? "/circle?invitation_status=not_sent" : "/circle");
       if (!live) return;
       if (response.status === 403) return setRefused(true);
       if (response.ok) setRows((await response.json()).households);
@@ -53,7 +57,7 @@ export function MyCircle() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [notSent]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-4 py-8">
@@ -64,7 +68,17 @@ export function MyCircle() {
       </header>
       {refused ? <NoPermission /> : (
         <>
-          {rows && rows.length === 0 && <p className="text-base text-stone-600">No Household is in your Circle yet. One joins it when an Admin accepts your proposal.</p>}
+          {maySend && (
+            <label className="flex items-center gap-2 text-sm text-stone-700">
+              <input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} className="h-5 w-5 accent-rose-700" />
+              Only those not sent the Invitation
+            </label>
+          )}
+          {rows && rows.length === 0 && (
+            <p className="text-base text-stone-600">
+              {notSent ? "Everyone in your Circle has been sent their Invitation." : "No Household is in your Circle yet. One joins it when an Admin accepts your proposal."}
+            </p>
+          )}
           <ul aria-label="My Circle" className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm empty:hidden">
             {(rows ?? []).map((h) => (
               <li key={h.id} data-testid="circle-household">
@@ -72,6 +86,7 @@ export function MyCircle() {
                   <span className="text-base font-medium text-stone-900">{h.name}</span>
                   <span className="text-sm text-stone-600">{SIDE_LABELS[h.default_side]} · {h.guest_count === 1 ? "1 Guest" : `${h.guest_count} Guests`}</span>
                   <Reasons reasons={h.reasons} />
+                  {h.invitation_status && <StatusBadge status={h.invitation_status} />}
                 </Link>
               </li>
             ))}
@@ -89,6 +104,7 @@ export function CircleHousehold({ id }: { id: string }) {
   const access = useMyAccess();
   const canEnter = !!access?.permissions.includes("enter_rsvps");
   const canView = !!access?.permissions.includes("view_health_notes");
+  const maySend = !!access?.permissions.includes("send_to_circle");
   useEffect(() => {
     let live = true;
     (async () => {
@@ -143,6 +159,7 @@ export function CircleHousehold({ id }: { id: string }) {
           </section>
           <HouseholdContacts household={view} base={`/circle/${view.id}`} onChanged={(h) => setView(h)} />
           <HouseholdInvitations householdId={view.id} readOnly />
+          {maySend && <InvitationSending householdId={view.id} />}
         </>
       )}
     </main>

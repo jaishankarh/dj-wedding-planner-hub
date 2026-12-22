@@ -96,6 +96,11 @@ export const routes: Record<string, Route> = {
   // Spec 2.2 (#130): My Circle and a Circle Household (the Known Seed Guest's is accepted under inviter-1); the Contact correction record on the Admin's Household screen.
   "my-circle": { path: "/circle", signedIn: true, as: "inviter-1" },
   "circle-household": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  // Sending an Invitation personally (Spec 4.4, #214): the Known Seed Household was already sent one (the seed),
+  // and a live link makes the sheet ask before making another. `dispatch-history` is its history on the Circle view.
+  "send-invitation-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation"] },
+  "send-invitation": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message"] },
+  "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
   "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
