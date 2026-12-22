@@ -44,7 +44,7 @@ log.invitation_status(household_id)    # {"status", "mode"}
 Dispatches.status_query(reach)         # (sql, params): household_id, status, mode
 ```
 
-- `record` takes only a live, accepted Household (`households.NotFound`) and a Contact of that Household fitting the Channel. It is idempotent on `client_id`; the same id for another Household or sender is `Refused("client_id_used")`. `record_on` joins the caller's transaction, so a Bulk Run can write the Dispatch and the queued email together.
+- `record` takes only a live, accepted Household (`households.NotFound`), a Contact of that Household fitting the Channel and Ceremonies it is invited to (`Refused("invalid_ceremonies")`; a Personal record for a Household invited to none is `no_invitations`). It is idempotent on `client_id`; the same id for another Household or sender is `Refused("client_id_used")`. `record_on` joins the caller's transaction, so a Bulk Run can write the Dispatch and the queued email together.
 - Bulk needs `channel="email"`, a Contact, a `sending_account` (`wedding_domain`, `gmail`) and starts `queued` or `handed_over`.
 - `record_status` is for Bulk only. It returns `False` for a repeated `provider_event_id`. An older status is kept as history and doesn't move the current one. Pass `moves=False` for an event that only records (a transient bounce, a delay). `detail_code` is a short code, never provider free text.
 - Importing the module registers Spec 3.1's reach provider: Households with a counted Dispatch listing the Ceremony.
@@ -72,7 +72,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### Screens (`web/src/dispatch/`)
 
-`InvitationSending` (status, **Send Invitation** sheet, Dispatch history) is on the Circle Household view and the Admin Household screen. `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. Switching language previews again and keeps the same link.
+`InvitationSending` (status, **Send Invitation** sheet, Dispatch history) is on the Circle Household view and the Admin Household screen. `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. If a flush has already recorded and dropped the tap, it is queued again: the API answers the same Dispatch for the same `client_id` (even if the Invitation has since ended), and that one is marked. A refusal ends the entry (`refused`), and `onDelivered` tells an open sheet how each tap ended. Switching language previews again and keeps the same link.
 
 Outside production `mailto_address` is `null` unless the email allow-list allows it ([staging-safety.md](staging-safety.md)).
 
@@ -89,6 +89,8 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 
 ## Known issues
 
+- **Fixed (#214):** "I didn't send it" after the tap had been flushed or refused looped for ever and left the Dispatch counted as sent; a cancelled Bulk email was called "Already sent by"; and `record` accepted any existing Ceremony id.
+- A tap flushed only after its Ceremony's Invitation has ended is refused and not logged.
 - A Personal send can't be confirmed: the log records the tap.
 - Making a message stops the earlier link working even if the message is never sent.
 - A tap queued offline is sent only when the same person opens the app again on that phone.

@@ -333,3 +333,7 @@ Other failures:
 **Why:** a branch's migrations were **re-parented** onto main's newer head (renumbered, as AGENTS.md asks before the final push), but the session's dev database `wedding_dev` had already run them under their old numbers. Its recorded revision now names a different migration, so the next one re-adds a column it already has. Only local dev databases see this: the API tests make a fresh database per test, CI and staging start from a fresh or reset database, and production only ever runs migrations from `main`.
 
 **Fix:** recreate the dev database (seed data only): `source scripts/dev/common.sh && dropdb -h 127.0.0.1 -p "$WEDDING_PG_PORT" -U postgres --force wedding_dev && scripts/dev/session-start.sh`. Seen with Spec 2.3's imports migrations (re-parented twice, now `0039`–`0042`).
+
+## A Bulk email shows Cancelled, or its link doesn't work
+
+**Cancelled: a newer Household Link had been made** (or **revoked**) is deliberate: the link changed after Send and before the email went ([Bulk Runs](features/sending-account.md#bulk-runs-spec-45-191)). A Bulk email's link that stops working right after a rollback to a release from before migration `0047` works again once the newer release is deployed ([magic-links](features/magic-links.md#known-issues)).

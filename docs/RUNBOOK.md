@@ -46,7 +46,7 @@ An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means 
 | `api-error-lines` | 5 error lines (component `api`) | "errors in the last hour by route" | One route, started at a deploy: [roll back](#roll-back-a-bad-release). A database error on every route: check Supabase status ([slow or blank](#guests-say-the-site-is-slow-or-blank)). Follow one failure with "one request ID across components" (paste a `request_id` from an error line over `REQUEST-ID-OR-REFERENCE`). |
 | `api-lambda-errors`, `ops-lambda-errors` | 1 failed invocation | same | `ops` failing: the last deploy's run summary names the step. `api` failing: the function crashed before logging; read its log group's newest stream. |
 | `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. |
-| `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
+| `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group, and in the ops function's (the email queue worker and SES Rejects log there) | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
 | `client-errors` | 10 `client error` lines (component `web`) | "client errors by screen and Release" | One screen and Release: a deploy broke it, roll back. Many screens: check the CSP violations (`kind` = `csp_violation`) and the CDN. Then [Find a reference](#find-a-something-went-wrong-reference). |
 
 The fourth saved query, "refused Permission checks" (`event = "permission refused"` by `permission` and `route`), has no alarm: run it when staff say a button is missing or after a Permission change.
@@ -361,6 +361,7 @@ Every push to `main` deploys to staging by itself once CI has finished on that c
 - *A step failed* (`FAIL <step>: <why>` in the runner's output): read [Try a branch on staging](#try-a-branch-on-staging) below, the same steps run. Until the human setup (#96, #68, #80) is done every run fails at its first AWS step: expected.
 - *No run appeared*: a push whose CI was cancelled by a newer push deploys nothing (the newer one does). Pull requests never deploy. If the role variable `AWS_ROLE_DEPLOY_STAGING` isn't set, the jobs are skipped.
 - To put `main` on staging again without a push, run **Deploy branch to staging** on `main`.
+- **Before the merge of the SES delivery events work (#192):** re-apply the bootstrap from CloudShell before the next staging deploy (`bash cloudshell.sh`, [getting-started](developer/getting-started.md#bootstrap-the-aws-account)). The staging deploy role gained `events:*` on `wedding-staging-*` rules; without it `apply-infra` fails.
 
 ## Move the domain's DNS to Route 53
 

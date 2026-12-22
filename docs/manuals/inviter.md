@@ -283,7 +283,7 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 
 **Steps**
 1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). Delivered and Bounced come only when the wedding domain sends; from a Gmail account a Bulk email stays **Sent**, so you won't know if it arrived. Tick **Only those not sent the Invitation** to see who is left.
-2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies. A **Bulk** entry is an email sent from the wedding's Sending Account: **Queued**, **Handed over**, **Failed** or **Cancelled**. A Bulk email gives the Household a new link, so a link you sent them earlier stops working.
+2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies. A **Bulk** entry is an email sent from the wedding's Sending Account: **Queued**, **Handed over**, **Failed** or **Cancelled**. A Bulk email gives the Household a new link, so a link you sent them earlier stops working. If you send yours after the Admin's **Send** and before their email has gone, theirs is **Cancelled: a newer Household Link had been made** and yours keeps working.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
 
