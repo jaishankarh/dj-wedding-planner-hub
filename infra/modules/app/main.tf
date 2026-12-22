@@ -111,6 +111,9 @@ locals {
   # The Gmail account's refresh token (Spec 4.5, #188): one SecureString the Super Admin's Connect Gmail writes and
   # Disconnect deletes. Not created here (so the token never reaches code or state); only these two roles touch it.
   gmail_refresh_token_parameter = "${var.api_parameter_path}/gmail/refresh-token"
+  # The key Magic Links are hashed with (entered by hand under the API's path). The queue worker reads exactly this
+  # one of the API's parameters, to put Household Links in Bulk emails (Spec 4.5, #191).
+  link_hash_key_parameter = "${var.api_parameter_path}/link-hash-key"
   # Bedrock's India geographic inference profiles (ADR-025); they run in ap-south-1 and ap-south-2.
   india_profiles = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/in.anthropic.*"
 }
@@ -312,6 +315,12 @@ data "aws_iam_policy_document" "ops" {
     resources = ["${local.ssm_arn}${local.gmail_refresh_token_parameter}"]
   }
 
+  statement {
+    sid       = "ReadTheLinkHashKey"
+    actions   = ["ssm:GetParameter"]
+    resources = ["${local.ssm_arn}${local.link_hash_key_parameter}"]
+  }
+
   # The Email Queue worker (Spec 4.5) hands queued emails over from here, as the API does.
   statement {
     sid       = "SendMail"
@@ -383,6 +392,7 @@ resource "aws_lambda_function" "ops" {
       RELEASE                       = "unreleased"
       SSM_PREFIX                    = "${var.ops_parameter_path}/"
       GMAIL_REFRESH_TOKEN_PARAMETER = local.gmail_refresh_token_parameter
+      LINK_HASH_KEY_PARAMETER       = local.link_hash_key_parameter
       # The Web Adapter turns the ops server's 500 into a failed invocation (FunctionError),
       # so a failed command stops the deploy. Ops only: on the API it would turn every
       # 500 into a Lambda error, which CloudFront shows as a 502.

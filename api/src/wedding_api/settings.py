@@ -107,6 +107,13 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         prefix = env.get("SSM_PREFIX") or f"/wedding/{app_env}/"
         for key, value in _read_ssm(prefix, ssm_client).items():
             env.setdefault(key, value)
+        # The ops function reads only its own path, except this one parameter of the API's, named by the
+        # stack: the Email Queue worker puts Household Links in Bulk emails, and they must be hashed with
+        # the very key the API checks them with (one copy, so the two can't differ).
+        if env.get("LINK_HASH_KEY_PARAMETER") and not env.get("LINK_HASH_KEY"):
+            value = _read_parameter(env["LINK_HASH_KEY_PARAMETER"], ssm_client)
+            if value:
+                env["LINK_HASH_KEY"] = value
 
     database_url = env.get("DATABASE_URL") or None
     migrator_url = env.get("MIGRATOR_DATABASE_URL") or None
@@ -196,6 +203,18 @@ def check_sign_in_secrets(settings: Settings) -> None:
         problems.append("SUPER_ADMIN_NAME is missing")
     if problems:
         raise SettingsError(f"sign-in settings are not usable in {settings.app_env}: " + "; ".join(problems))
+
+
+def _read_parameter(name: str, client=None) -> str | None:
+    """One parameter's value, or None while it hasn't been entered."""
+    if client is None:
+        import boto3
+
+        client = boto3.client("ssm")
+    try:
+        return client.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+    except client.exceptions.ParameterNotFound:
+        return None
 
 
 def _read_ssm(prefix: str, client=None) -> dict[str, str]:

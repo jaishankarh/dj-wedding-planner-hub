@@ -132,6 +132,13 @@ resource "aws_ssm_parameter" "app_origin" {
   value = var.app_origin
 }
 
+# The Email Queue worker's copy (Spec 4.5): Bulk emails hold Household Links and card addresses on it.
+resource "aws_ssm_parameter" "ops_app_origin" {
+  name  = "${local.prefix}/ops/app-origin"
+  type  = "String"
+  value = var.app_origin
+}
+
 resource "aws_ssm_parameter" "docs_origin" {
   name  = "${local.prefix}/docs-origin"
   type  = "String"

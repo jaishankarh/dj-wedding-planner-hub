@@ -50,6 +50,12 @@ class Origins(unittest.TestCase):
         self.assertEqual(unquote(app_origin["type"]), "String")
         self.assertNotIn("count", app_origin)
 
+    def test_the_ops_function_gets_its_own_copy_of_the_app_origin(self):
+        # The Email Queue worker puts Household Links and card addresses on it (Spec 4.5, #191).
+        ops = self.parameters["ops_app_origin"]
+        self.assertEqual(unquote(ops["name"]), "${local.prefix}/ops/app-origin")
+        self.assertNotIn("count", ops)
+
     def test_docs_origin_is_always_written(self):
         docs_origin = self.parameters["docs_origin"]
         self.assertEqual(unquote(docs_origin["name"]), "${local.prefix}/docs-origin")

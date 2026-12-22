@@ -76,6 +76,19 @@ class ApiNeverTheMigratorCredential(unittest.TestCase):
         self.assertFalse(ops.can("ssm:GetParameter", f"{SSM}{API_PATH}/database-url"))
 
 
+class LinkHashKey(unittest.TestCase):
+    """Bulk emails (#191): the queue worker reads the one key Household Links are hashed with."""
+
+    KEY = f"{SSM}{API_PATH}/link-hash-key"
+
+    def test_the_ops_function_reads_that_one_api_parameter_and_cannot_write_it(self):
+        ops = FUNCTION_ROLES["ops"]
+        self.assertTrue(ops.can("ssm:GetParameter", self.KEY))
+        self.assertFalse(ops.can("ssm:PutParameter", self.KEY))
+        self.assertFalse(ops.can("ssm:DeleteParameter", self.KEY))
+        self.assertFalse(ops.can("ssm:GetParametersByPath", f"{SSM}{API_PATH}"))
+
+
 class GmailRefreshToken(unittest.TestCase):
     """Connect Gmail (#188): the API may put and delete exactly one parameter; the queue worker may read it."""
 
