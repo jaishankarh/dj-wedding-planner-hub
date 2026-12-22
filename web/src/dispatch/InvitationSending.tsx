@@ -33,7 +33,7 @@ const PROBLEMS: Record<string, string> = {
 const OFFLINE = "Couldn't get the message. Check your connection and try again.";
 const STATUS_WORDS: Record<string, string> = {
   opened: "Opened in the sender's app", not_sent: "Not sent", queued: "Queued", handed_over: "Handed over", delivered: "Delivered",
-  bounced: "Bounced", complained: "Complained", failed: "Failed",
+  bounced: "Bounced", complained: "Complained", failed: "Failed", cancelled: "Cancelled",
 };
 const LINK_PLACEHOLDER = "{household_link}";
 

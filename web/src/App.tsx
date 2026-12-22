@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { CardQrSetup } from "./card/CardQrSetup";
+import { BulkSend } from "./BulkSend";
 import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
@@ -121,6 +122,7 @@ export function App() {
   const screen =
     name === "ceremonies" ? () => <Ceremonies path={path} />
     : name === "places" ? () => <Places path={path} />
+    : name === "bulk-send" ? () => <BulkSend path={path} />
     : name === "schedule-changes" ? () => <ScheduleChanges path={path} />
     : name === "households" ? () => <HouseholdsScreen path={path} />
     : name === "proposals" ? () => <ProposalsScreen path={path} />

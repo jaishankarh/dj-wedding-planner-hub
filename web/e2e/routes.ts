@@ -181,6 +181,12 @@ export const routes: Record<string, Route> = {
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
+  // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
+  "bulk-send": { path: "/bulk-send", signedIn: true },
+  "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
+  "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },
+  "bulk-runs": { path: "/bulk-send/runs", signedIn: true },
+  "bulk-run-detail": { path: "/bulk-send/runs/4068d9c3-2b24-549a-988b-219a32935e02", signedIn: true },
   "settings-email": { path: "/settings/email", signedIn: true, gmail: "not_connected" }, // with the daily budget and the Email Queue summary (#189)
   // Spec 4.5 (#188): Connect Gmail. Connected (not in use), and a refused grant (Gmail chosen, Google revoked it).
   "settings-email-connected": { path: "/settings/email", signedIn: true, gmail: "connected" },
