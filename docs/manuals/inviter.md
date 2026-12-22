@@ -268,7 +268,18 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 
 ## Imported Households
 
-An Admin may load a family's guest list from a spreadsheet (see the Admin manual, "Importing a guest list"). You have no Import screen and the app refuses imports from you. For now each imported Household is proposed and accepted by the Admin who uploaded it, so it is in that Admin's Quota and not in your Circle or your proposals. A later version adds a proposer column so a sheet can name you, and those Households will appear among your proposals as if you had proposed them.
+**What it's for:** an Admin may load a family's guest list from a spreadsheet instead of you typing it (see the Admin manual, "Importing a guest list"). The sheet names a proposer for each Household by staff email. Where it names you, the Household is yours as if you had proposed it yourself.
+
+**Who can do it:** you have no Import screen unless the Super Admin grants you Import Households. You only read and look after the result.
+
+**Steps**
+
+1. Open **My proposals**. Imported Households that name you are listed there: *Proposed* while they wait for your Reporting Admin, or already accepted if the Admin marked them so in the sheet. Accepted ones are also in **My Circle**.
+2. Check them like your own. While one is still Proposed you can edit or withdraw it as usual.
+3. Each one takes a place in your **Invitation Quota**. The import refuses any Household that would take you over it.
+4. If you and somebody else proposed the same family (the same phone or email), the two are merged into one, as always, and you see it as merged.
+
+**If it goes wrong:** a Household you didn't ask for: withdraw it while it is Proposed, or tell your Reporting Admin once it is accepted. One you expected is missing: ask the Admin who uploaded the sheet, since it may name another proposer or have been over your Quota. You never see Households imported for somebody else.
 
 ## "Something went wrong"
 
