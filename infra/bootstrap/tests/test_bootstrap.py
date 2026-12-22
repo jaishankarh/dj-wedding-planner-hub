@@ -362,6 +362,14 @@ class PlanPermissions(unittest.TestCase):
         self.assertFalse(r.can("kms:Encrypt", STATE_KEY))
         self.assertTrue(r.can("lambda:GetFunctionConfiguration", arn("lambda", "function:wedding-production-api")))
 
+    def test_may_make_a_data_key_from_the_state_key_only(self):
+        """The plan comment on #371 to #374: the state's key provider calls kms:GenerateDataKey whenever tofu
+        opens the encrypted state, a plan included. With no s3:PutObject the role still can't write a state."""
+        r = self.role
+        self.assertTrue(r.can("kms:GenerateDataKey", STATE_KEY))
+        self.assertFalse(r.can("kms:GenerateDataKey", arn("kms", "key/other")))
+        self.assertFalse(r.can("kms:GenerateDataKey", arn("kms", "key/prod"), tagged("production")))
+
     def test_changes_nothing_and_reads_no_data(self):
         r = self.role
         self.assertFalse(r.can("lambda:UpdateFunctionCode", arn("lambda", "function:wedding-staging-api")))

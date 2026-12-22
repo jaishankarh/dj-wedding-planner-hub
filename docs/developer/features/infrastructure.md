@@ -76,6 +76,7 @@ Every resource carries the tag `wedding-env = <environment>` (provider `default_
 
 ## Known issues and gaps
 
+- **A failed plan doesn't turn `tofu-plan` red.** The job reports the failure only in its comment, so read the comment. Every plan failed this way until the plan role was allowed `kms:GenerateDataKey` on the state key ([troubleshooting](../troubleshooting.md#the-tofu-plan-comment-says-failed-unable-to-fetch-encryption-key-data)).
 - **DMARC reports may be few.** Many receivers send reports to a mailbox on another domain (Gmail, say) only if that domain publishes an authorisation record, which Gmail does not.
 - **Domain without a zone waits.** With `WEDDING_DOMAIN` set and `WEDDING_ZONE_ID` empty, the apply waits (up to 45 minutes) for validation records nobody has added. Add them by hand from `certificate_validation_records`, or set the zone id.
 - **Production's cookie reaches staging's host, and is refused.** Production's Docs Pass cookie (`Domain=thedjwedding.com`) is sent to `staging.thedjwedding.com` too; its name and signed payload carry the environment, so staging refuses it. Staging's cookie is never sent to production.
