@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed a web test that failed now and then in CI: the Schedule Change test now waits for the picked venue Place to be saved before checking it. No product change.
 - Fixed: the `tofu plan` comment on pull requests always failed: the plan role could not call `kms:GenerateDataKey` on the state key, which `tofu` needs to open the encrypted state. Allowed on that key only; re-apply the bootstrap from CloudShell. Docs: [troubleshooting](developer/troubleshooting.md), [infrastructure](developer/features/infrastructure.md), [getting-started](developer/getting-started.md).
 - Accepted Finding: CVE-2026-146838 (glibc, `libc6` and `libc-bin` in the API image) until 2027-01-21; no Debian 12 fix yet, and the API never uses the affected CP1255 character set.
 - Fixed: Read logs was refused on staging after signing in (run 50887818620): both logs roles allowed `logs:DescribeLogGroups` only on their own log groups, but AWS checks that list call against an empty log-group ARN. It is now allowed on `log-group:*` in Mumbai; reading lines stays limited to the Environment's own groups. Re-apply the bootstrap from CloudShell for it to take effect; [troubleshooting](developer/troubleshooting.md), [logs](developer/features/logs.md), [infrastructure](developer/features/infrastructure.md), [getting-started](developer/getting-started.md) and the RUNBOOK updated.
