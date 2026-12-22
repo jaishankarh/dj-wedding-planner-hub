@@ -24,11 +24,12 @@ import sqlalchemy as sa
 
 from .access import Reach
 from .dispatch import Dispatches
-from .households import Households, NotFound
+from .households import BOUNCING_SQL, Households, NotFound
 
 _LIST = (
     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel,"
     " (SELECT count(*) FROM guests g WHERE g.household_id = h.id AND g.removed_at IS NULL) AS guest_count,"
+    " " + BOUNCING_SQL + " AS bouncing_email,"
     " {reasons} AS reasons{status}"
     " FROM households h{join} WHERE h.removed_at IS NULL AND {reach}{filter}"
     " ORDER BY lower(h.name), h.id LIMIT :limit OFFSET :offset"
@@ -74,7 +75,7 @@ class Circle:
                 {
                     "id": str(r.id), "name": r.name, "default_side": r.default_side, "guest_count": r.guest_count,
                     "preferred_language": r.preferred_language, "preferred_channel": r.preferred_channel,
-                    "reasons": list(r.reasons),
+                    "reasons": list(r.reasons), "bouncing_email": r.bouncing_email,
                     **(
                         {"invitation_status": {"status": r.invitation_status, "mode": r.invitation_mode}}
                         if status_reach is not None and r.invitation_status is not None else {}
@@ -107,7 +108,7 @@ class Circle:
             "reasons": list(row.reasons),
             "guests": [{"id": g["id"], "name": g["name"], "side": g["side"]} for g in household["guests"]],
             "contacts": [
-                {k: c[k] for k in ("id", "kind", "value", "apps", "address_lines", "city", "postal_code", "country", "owner_guest_id", "shared_with")}
+                {k: c[k] for k in ("id", "kind", "value", "apps", "address_lines", "city", "postal_code", "country", "owner_guest_id", "shared_with", "bounce_state")}
                 for c in household["contacts"]
             ],
         }

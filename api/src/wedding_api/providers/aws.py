@@ -152,9 +152,11 @@ def _missing(error) -> bool:
 class SesEmailSender:
     provider = "ses"
 
-    def __init__(self, client, from_domain: str):
+    def __init__(self, client, from_domain: str, configuration_set: str | None = None):
         self._ses = client
         self._domain = from_domain
+        # The environment's configuration set: SES publishes delivery events only for sends naming it.
+        self._configuration_set = configuration_set
 
     def send(self, stream, to, subject, text, html=None):
         check_stream(stream)
@@ -166,6 +168,7 @@ class SesEmailSender:
             Destination={"ToAddresses": [to]},
             Content={"Simple": {"Subject": {"Data": subject, "Charset": "UTF-8"}, "Body": body}},
             EmailTags=[{"Name": "stream", "Value": stream}],
+            **({"ConfigurationSetName": self._configuration_set} if self._configuration_set else {}),
         )
         return SentEmail(self.provider, response["MessageId"])
 
@@ -226,10 +229,10 @@ def build_kms_sealed_data(id_proofs_key_arn: str, health_notes_key_arn: str) -> 
     )
 
 
-def build_ses_sender(from_domain: str) -> SesEmailSender:
+def build_ses_sender(from_domain: str, configuration_set: str | None = None) -> SesEmailSender:
     import boto3
 
-    return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain)
+    return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain, configuration_set)
 
 
 class SsmRefreshTokenStore:

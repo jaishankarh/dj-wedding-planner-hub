@@ -218,6 +218,8 @@ The Households list is for Admins and the Super Admin. You put families forward 
 
 **If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
 
+**Bouncing email.** If a Household is labelled **Bouncing email**, open it: the address is marked **Bouncing** (our email came back) or **Marked as spam**. Send their Invitation personally (below), and if it is bouncing, **Correct** the address once the family gives you the right one; the mark then clears.
+
 ## Health Notes
 
 A **Health Note** tells the few people looking after a Guest on the wedding days (a Coordinator at a pickup, the hotel desk lead) that the Guest is Diabetic, has High BP or another condition, with a short note. It is health data, so it is kept apart from everything else, shown only to people the Super Admin trusts with it (**View Health Notes**), and every look is recorded.
@@ -280,7 +282,7 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced** (a cancelled or failed email counts as not sent). Tick **Only those not sent the Invitation** to see who is left.
+1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). Delivered and Bounced come only when the wedding domain sends; from a Gmail account a Bulk email stays **Sent**, so you won't know if it arrived. Tick **Only those not sent the Invitation** to see who is left.
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies. A **Bulk** entry is an email sent from the wedding's Sending Account: **Queued**, **Handed over**, **Failed** or **Cancelled**. A Bulk email gives the Household a new link, so a link you sent them earlier stops working.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.

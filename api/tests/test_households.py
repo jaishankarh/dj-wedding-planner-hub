@@ -75,7 +75,7 @@ def test_the_list_shows_each_household_with_guest_count_side_mix_channel_and_lan
             "id": made["id"], "name": "Rao family, Mysuru", "default_side": "bride", "preferred_language": "kn",
             "preferred_channel": "whatsapp", "home_city": "Mysuru", "guest_count": 3,
             "proposer": {"id": str(staff_id("admin-1")), "name": "Arvind Seedwell"},  # Spec 2.2: created means accepted under the creator
-            "sides": {"bride": 2, "groom": 1}, "warnings": ["unreachable_on_preferred_channel"],
+            "sides": {"bride": 2, "groom": 1}, "warnings": ["unreachable_on_preferred_channel"], "bouncing_email": False,
             "invitation_status": {"status": "not_sent", "mode": None},  # Spec 4.4: shown to Send to Circle holders
         }
     ]

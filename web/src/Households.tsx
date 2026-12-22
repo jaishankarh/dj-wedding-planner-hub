@@ -7,7 +7,7 @@ import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { HouseholdLinks } from "./HouseholdLinks";
 import { InvitationSending } from "./dispatch/InvitationSending";
-import { StatusBadge, type InvitationStatus } from "./dispatch/status";
+import { BounceBadge, StatusBadge, type BounceState, type InvitationStatus } from "./dispatch/status";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
   problemOf, SIDE_LABELS,
@@ -56,6 +56,7 @@ export type Household = {
   proposer?: { id: string; name: string } | null;
 };
 export type Contact = {
+  bounce_state?: BounceState;
   id: string;
   kind: "phone" | "email" | "postal";
   value: string | null;
@@ -67,7 +68,7 @@ export type Contact = {
   owner_guest_id: string | null;
   shared_with: { id: string; name: string }[];
 };
-type Row = Omit<Household, "guests" | "contacts" | "home_location"> & { guest_count: number; sides: Record<Side, number>; invitation_status?: InvitationStatus };
+type Row = Omit<Household, "guests" | "contacts" | "home_location"> & { guest_count: number; sides: Record<Side, number>; invitation_status?: InvitationStatus; bouncing_email?: boolean };
 type Side = "bride" | "groom";
 
 const HOUSEHOLD_LABELS = { name: "Household name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel", home_city: "Home city", home_location: "Home location" };
@@ -260,6 +261,7 @@ export function Households() {
                   </span>
                   {h.proposer && <span className="text-sm text-stone-500" data-testid="household-proposer">Proposer: {h.proposer.name}</span>}
                   {h.invitation_status && <StatusBadge status={h.invitation_status} />}
+                  {h.bouncing_email && <BounceBadge>Bouncing email</BounceBadge>}
                 </Link>
               </li>
             ))}

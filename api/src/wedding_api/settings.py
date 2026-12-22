@@ -45,6 +45,9 @@ class Settings:
     private_bucket: str | None = None
     public_bucket: str | None = None
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
+    # The stack's SES configuration set (Spec 4.5, #192): every SES send names it, so its delivery
+    # events are published. Written to SSM by the stack; None sends without one (no status).
+    ses_configuration_set: str | None = None
     # The ID Proofs and Health Notes KMS keys (Spec 0.2, #158), written to SSM by the stack.
     id_proofs_key_arn: str | None = None
     health_notes_key_arn: str | None = None
@@ -134,6 +137,7 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         private_bucket=env.get("PRIVATE_BUCKET") or None,
         public_bucket=env.get("PUBLIC_BUCKET") or None,
         email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
+        ses_configuration_set=env.get("SES_CONFIGURATION_SET") or None,
         id_proofs_key_arn=env.get("ID_PROOFS_KEY_ARN") or None,
         health_notes_key_arn=env.get("HEALTH_NOTES_KEY_ARN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,

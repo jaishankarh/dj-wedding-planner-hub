@@ -1,5 +1,6 @@
 """Seed step: two past Bulk Runs (Spec 4.5, #191), so Bulk send, a run's detail and a Circle show Bulk
-statuses. The Super Admin's run has one Household each handed over, delivered, bounced and failed;
+statuses. The Super Admin's run has one Household each handed over, delivered, bounced (its address marked
+bouncing) and failed;
 `inviter-3` (who holds Bulk Send) has a cancelled one over their own Circle. Nothing is left `queued`,
 so the queue worker never sends a seed row. The Households are the last of the cast with an email
 Contact and no Dispatch yet. No Email Queue rows are written: the queue starts empty, as tests and the
@@ -93,6 +94,11 @@ def _email(conn, run, by, started, household, contact, ceremony_ids, status) -> 
         conn.execute(
             sa.text("INSERT INTO dispatch_ceremonies (dispatch_id, ceremony_id, position) VALUES (:d, :c, :p)"),
             {"d": dispatch, "c": ceremony_id, "p": position},
+        )
+    if status == "bounced":  # as SES's permanent bounce leaves the address (Spec 4.5, #192)
+        conn.execute(
+            sa.text("UPDATE contacts SET bounce_state = 'bouncing', bounce_state_at = :at WHERE id = :id AND bounce_state = 'none'"),
+            {"id": contact.id, "at": after},
         )
     events = ["queued"] + (["handed_over"] if sent else []) + ([status] if status not in ("queued", "handed_over") else [])
     for number, event in enumerate(events):

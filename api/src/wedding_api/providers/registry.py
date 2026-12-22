@@ -61,7 +61,7 @@ def _ses_email(settings):
     from .aws import build_ses_sender
     from .email_failures import FailureLoggingEmailSender
 
-    return FailureLoggingEmailSender(build_ses_sender(settings.email_from_domain))
+    return FailureLoggingEmailSender(build_ses_sender(settings.email_from_domain, settings.ses_configuration_set))
 
 
 def _fake_sealed_data(settings):

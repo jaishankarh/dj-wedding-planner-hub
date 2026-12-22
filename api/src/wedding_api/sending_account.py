@@ -188,6 +188,7 @@ class SendingAccount:
         error_code: str | None = None
         if sender is None:
             error_code = "account_not_ready"
+            logs.event("email send failed", level="warning", stream=stream, account=account, error_code=error_code)
         else:
             try:
                 sent = sender.send(stream, recipient, message.subject, message.text, message.html)

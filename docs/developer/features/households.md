@@ -68,6 +68,10 @@ Every route needs `manage_households` (Admin Role default; the Super Admin holds
 
 ## Sections added by later tickets
 
+### Bouncing and complained email Contacts (Spec 4.5, #192)
+
+`contacts.bounce_state` (`none`, `bouncing`, `complained`) and `bounce_state_at` (migration `0046`, phase `expand`) are set from SES events ([sending account](sending-account.md#delivery-events-192)). It belongs to the address, so correcting it (a relink to another Contact) clears it. `GET /api/households/{id}` returns it per Contact and the list returns `bouncing_email` per Household (`households.BOUNCING_SQL`); My Circle and the Circle Household view return the same, through the same reach.
+
 ### The Household Size Cap (#141)
 
 **What it does**: one capacity check, `Households.require_room(conn, household_id, count)`, answers "may this Household take `count` more Guests?". It **locks the Household row** (`FOR UPDATE`) for the rest of the transaction, counts every live Guest (`removed_at IS NULL`, Infants and every Age Group included), reads the live cap through `planning_settings.size_cap(conn)` (Spec 1.2's one reader, never a copy) and raises `HouseholdFull(size_cap, guest_count)` (a `Conflict`, `409 household_full` with `{"error", "size_cap", "guest_count"}`) when `live + count > cap`. It binds every Role, the Super Admin too: there is no bypass argument.

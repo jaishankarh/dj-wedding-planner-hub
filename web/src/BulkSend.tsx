@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BOUNCE_WORDS, BounceBadge, type BounceState } from "./dispatch/status";
 import { apiFetch } from "./api";
 import { LANGUAGE_LABELS } from "./householdLabels";
 import { NoPermission } from "./NoPermission";
@@ -43,7 +44,7 @@ type Run = {
   emails: number;
   counts: Record<Status, number>;
 };
-type RunDetail = Omit<Run, "households"> & { households: { household_id: string; name: string; emails: { address: string | null; status: Status; at: string }[] }[] };
+type RunDetail = Omit<Run, "households"> & { households: { household_id: string; name: string; emails: { address: string | null; status: Status; at: string; bounce_state?: BounceState }[] }[] };
 
 const ACCOUNTS: Record<Account, string> = { wedding_domain: "the wedding domain", gmail: "Gmail" };
 const SIDES = { bride: "Bride's Side", groom: "Groom's Side" };
@@ -371,6 +372,12 @@ function RunScreen({ id }: { id: string }) {
             <p className="text-sm text-stone-600">{described(run)}</p>
             <p className="text-sm text-stone-700">{plural(run.emails, "email")} from {ACCOUNTS[run.sending_account]}</p>
             <p className="text-sm font-medium text-stone-800" data-testid="counts">{countsText(run)}</p>
+            {run.sending_account === "gmail" && (
+              <p className="text-sm text-stone-600">Gmail reports no delivery or bounces: the status stops at "Handed over to Gmail", or "Failed" if Google refused the email.</p>
+            )}
+            {run.counts.bounced + run.counts.complained > 0 && (
+              <p className="text-sm text-amber-800">Send the bounced or complained Households their Invitation personally.</p>
+            )}
             {run.counts.queued > 0 && !confirming && (
               <button type="button" onClick={() => setConfirming(true)} className={secondary}>Cancel the waiting emails</button>
             )}
@@ -392,7 +399,10 @@ function RunScreen({ id }: { id: string }) {
               <li key={h.household_id} data-testid="run-household" className="flex flex-col gap-1 px-4 py-3 text-sm text-stone-700">
                 <span className="font-medium text-stone-900">{h.name}</span>
                 {h.emails.map((e, i) => (
-                  <span key={i} className="break-all">{e.address ?? "Address removed"} · {statusWord(e.status, run.sending_account)}</span>
+                  <span key={i} className="flex flex-col gap-1">
+                    <span className="break-all">{e.address ?? "Address removed"} · {statusWord(e.status, run.sending_account)}</span>
+                    {e.bounce_state && e.bounce_state !== "none" && <BounceBadge>{BOUNCE_WORDS[e.bounce_state]}</BounceBadge>}
+                  </span>
                 ))}
               </li>
             ))}

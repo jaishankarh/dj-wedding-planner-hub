@@ -21,7 +21,7 @@ It **never** holds message text, the Household Link or its token, or a Contact v
 | Personal | `opened` (logged on tap), `not_sent` |
 | Bulk | `queued`, `handed_over`, `failed`, `delivered`, `bounced`, `complained` (forward-only in that order); `cancelled` (only from `queued`, final) |
 
-**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced; none is Not sent.
+**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced (shown as **Bounced or complained · send personally**); none is Not sent. Within one Bulk Run (one email per address) a Household is Bounced only if none of its addresses got it. Bulk statuses after `handed_over` come from SES events ([sending account](sending-account.md#delivery-events-192)).
 
 ### The Dispatch module (`dispatch.py`)
 

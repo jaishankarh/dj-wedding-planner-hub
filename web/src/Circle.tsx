@@ -4,7 +4,7 @@ import { apiFetch } from "./api";
 import type { Contact } from "./Households";
 import { HealthNoteActions } from "./HealthNoteActions";
 import { InvitationSending } from "./dispatch/InvitationSending";
-import { StatusBadge, type InvitationStatus } from "./dispatch/status";
+import { BounceBadge, StatusBadge, type InvitationStatus } from "./dispatch/status";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
 import { Link } from "./householdUi";
@@ -24,7 +24,7 @@ const REASON_LABELS: Record<string, string> = {
   added_by_admin: "Added by an Admin",
 };
 
-type Row = { id: string; name: string; default_side: string; guest_count: number; reasons: string[]; invitation_status?: InvitationStatus };
+type Row = { id: string; name: string; default_side: string; guest_count: number; reasons: string[]; invitation_status?: InvitationStatus; bouncing_email?: boolean };
 type View = {
   id: string; name: string; default_side: string; preferred_language: string; preferred_channel: string | null; reasons: string[];
   guests: { id: string; name: string; side: string; age_group?: string }[]; contacts: Contact[];
@@ -87,6 +87,7 @@ export function MyCircle() {
                   <span className="text-sm text-stone-600">{SIDE_LABELS[h.default_side]} · {h.guest_count === 1 ? "1 Guest" : `${h.guest_count} Guests`}</span>
                   <Reasons reasons={h.reasons} />
                   {h.invitation_status && <StatusBadge status={h.invitation_status} />}
+                  {h.bouncing_email && <BounceBadge>Bouncing email</BounceBadge>}
                 </Link>
               </li>
             ))}

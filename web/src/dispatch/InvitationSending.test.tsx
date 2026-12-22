@@ -136,4 +136,14 @@ describe("Sending an Invitation", () => {
     expect(row).toHaveTextContent("Reception");
     expect(within(row).getByRole("button", { name: "I didn't send it" })).toBeInTheDocument();
   });
+
+  it("says a Bulk email from Gmail has no delivery status", async () => {
+    history = {
+      invitation_status: { status: "sent", mode: "bulk" },
+      dispatches: [{ ...sentOne.dispatches[0], mode: "bulk", status: "handed_over", sending_account: "gmail", can_mark_not_sent: false }],
+    };
+    render(<InvitationSending householdId="h1" />);
+
+    expect(await screen.findByTestId("dispatch")).toHaveTextContent("Handed over to Gmail (no delivery status)");
+  });
 });

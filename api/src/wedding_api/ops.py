@@ -255,6 +255,13 @@ def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None
         public_address=build_public_address(settings),
     )
     return email_queue.run_once(sending)
+def email_event(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, event: dict) -> dict:
+    """Record one SES delivery, bounce or complaint event (Spec 4.5, #192): what EventBridge sends."""
+    from . import email_events
+
+    return email_events.record(engine, event, datetime.now(UTC))
+
+
 def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     """Bulk Import's expiry sweep (Spec 2.3): previews not applied within 24 hours lose their rows. The API
     already does this at the start of every import call; this is the same sweep run on its own."""
@@ -275,8 +282,10 @@ COMMANDS = {
     "translate-catalogue": translate_catalogue,
     "purge-health-notes": purge_health_notes,
     "send-queue": send_queue,
+    "email-event": email_event,
     "expire-imports": expire_imports,
 }
+EVENT_ONLY = frozenset({"email-event"})  # takes an event: the ops function only, never the CLI
 CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 
 
@@ -304,7 +313,7 @@ def run(command_name: str, **params: str) -> tuple[int, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wedding-ops", description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=sorted(COMMANDS))
+    parser.add_argument("command", choices=sorted(set(COMMANDS) - EVENT_ONLY))
     parser.add_argument("--email", help="sign-out-person: the person's address")
     parser.add_argument("--household", help="issue-link: the seed Household's key (household-001, ...)")
     parser.add_argument("--guest", help="issue-link: a seed Guest's key in that Household, for a Guest Link")

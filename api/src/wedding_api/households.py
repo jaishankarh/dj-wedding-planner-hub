@@ -105,6 +105,13 @@ OVER_CAP_SQL = (
 )
 
 
+# The Household (alias h) has a live email Contact SES reported as bouncing or complained (Spec 4.5, #192).
+BOUNCING_SQL = (
+    "EXISTS (SELECT 1 FROM household_contacts bhc JOIN contacts bc ON bc.id = bhc.contact_id"
+    " WHERE bhc.household_id = h.id AND bhc.removed_at IS NULL AND bc.bounce_state <> 'none')"
+)
+
+
 class Invalid(Exception):
     """One code per bad field, e.g. {"name": "required"}. Never carries a submitted value."""
 
@@ -1002,7 +1009,8 @@ class Households:
                     " h.proposer_id, (SELECT u.name FROM users u WHERE u.id = h.proposer_id) AS proposer_name,"
                     " count(g.id) FILTER (WHERE g.side = 'bride') AS bride,"
                     " count(g.id) FILTER (WHERE g.side = 'groom') AS groom,"
-                    f"{status_columns} bool_or({UNREACHABLE_SQL}) AS unreachable, bool_or({OVER_CAP_SQL}) AS over_cap"
+                    f"{status_columns} bool_or({UNREACHABLE_SQL}) AS unreachable, bool_or({OVER_CAP_SQL}) AS over_cap,"
+                    f" bool_or({BOUNCING_SQL}) AS bouncing_email"
                     f" FROM households h LEFT JOIN guests g ON g.household_id = h.id AND g.removed_at IS NULL{join}"
                     f" WHERE {clause} GROUP BY h.id ORDER BY lower(h.name), h.id LIMIT :limit OFFSET :offset"
                 ),
@@ -1021,6 +1029,7 @@ class Households:
                     "guest_count": r.bride + r.groom,
                     "sides": {"bride": r.bride, "groom": r.groom},
                     "warnings": _warnings(r.unreachable, r.over_cap),
+                    "bouncing_email": r.bouncing_email,
                     **(
                         {"invitation_status": {"status": r.invitation_status, "mode": r.invitation_mode}}
                         if status_reach is not None and r.invitation_status is not None else {}
@@ -1132,8 +1141,8 @@ class Households:
         reach_sql, reach_params = reach.clause("h")
         rows = conn.execute(
             sa.text(
-                "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, c.country, hc.owner_guest_id"
-                " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                "SELECT c.id, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, c.country, hc.owner_guest_id,"
+                " c.bounce_state FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
                 " WHERE hc.household_id = :id AND hc.removed_at IS NULL"
                 " ORDER BY array_position(ARRAY['phone', 'email', 'postal'], c.kind), c.value, hc.created_at, c.id"
             ),
@@ -1155,6 +1164,7 @@ class Households:
                 "id": str(r.id), "kind": r.kind, "value": r.value, "apps": list(r.apps),
                 "address_lines": r.address_lines, "city": r.city, "postal_code": r.postal_code, "country": r.country,
                 "owner_guest_id": _str(r.owner_guest_id), "shared_with": shared.get(r.id, []),
+                "bounce_state": r.bounce_state,
             }
             for r in rows
         ]

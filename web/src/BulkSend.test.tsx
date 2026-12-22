@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -56,5 +56,44 @@ describe("Bulk send", () => {
     render(<App />);
 
     expect(await screen.findByText(/don't have permission/i)).toBeInTheDocument();
+  });
+});
+
+describe("A Bulk Run with a bounce", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/bulk-send/runs/r1"));
+
+  const run = (account: string) => ({
+    id: "r1", started_at: "2027-01-04T09:00:00+00:00", started_by: { id: "u1", name: "Anil Seedwell" }, filters: {}, filter_names: {},
+    sending_account: account, cancelled_at: null, households: 1, emails: 2,
+    counts: { queued: 0, handed_over: 0, delivered: 1, bounced: 1, complained: 0, failed: 0, cancelled: 0 },
+  });
+
+  function serveRun(account: string, emails: object[]) {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      const body = path === "/api/my-access" ? { permissions: ["bulk_send"] }
+        : path === "/api/bulk-runs/r1" ? { ...run(account), households: [{ household_id: "h1", name: "Testwani family", emails }] } : null;
+      return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
+    }));
+  }
+
+  it("badges the bouncing address and says to send personally", async () => {
+    serveRun("wedding_domain", [
+      { address: "a@seed.invalid", status: "bounced", at: "2027-01-04T09:00:00+00:00", bounce_state: "bouncing" },
+      { address: "b@seed.invalid", status: "delivered", at: "2027-01-04T09:00:00+00:00", bounce_state: "none" },
+    ]);
+    render(<App />);
+
+    const household = await screen.findByTestId("run-household");
+    expect(household).toHaveTextContent("a@seed.invalid · Bounced");
+    expect(within(household).getAllByTestId("bounce-badge").map((b) => b.textContent)).toEqual(["Bouncing"]);
+    expect(screen.queryByText(/Gmail reports no delivery/)).not.toBeInTheDocument();
+  });
+
+  it("says that a Gmail account reports no delivery", async () => {
+    serveRun("gmail", [{ address: "a@seed.invalid", status: "handed_over", at: "2027-01-04T09:00:00+00:00", bounce_state: "none" }]);
+    render(<App />);
+
+    expect(await screen.findByText(/Gmail reports no delivery or bounces/)).toBeInTheDocument();
   });
 });

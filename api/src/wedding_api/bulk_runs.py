@@ -73,9 +73,12 @@ class Invalid(Exception):
 def unusable_contacts(conn: sa.Connection, contact_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Which of these email Contacts must not be emailed in bulk, and why (`bouncing`, `complained`).
 
-    The one place that decides it, for the preview, Confirm and hand-over. Contacts have no bounce
-    state yet, so none is unusable: #192 adds `contacts.bounce_state` and reads it here."""
-    return {}
+    The one place that decides it, for the preview, Confirm and hand-over. SES's events set the state
+    (`email_events.py`)."""
+    rows = conn.execute(
+        sa.text("SELECT id, bounce_state FROM contacts WHERE id = ANY(:ids) AND bounce_state <> 'none'"), {"ids": contact_ids}
+    )
+    return {r.id: r.bounce_state for r in rows}
 
 
 def _uuid(value) -> uuid.UUID | None:
@@ -383,7 +386,11 @@ class BulkRuns:
         with self._engine.connect() as conn:
             rows = conn.execute(
                 sa.text(
-                    "SELECT h.id, h.name, d.status, d.status_at, c.value FROM invitation_dispatches d"
+                    "SELECT h.id, h.name, d.status, d.status_at, c.value,"
+                    # The badge only while the Household still has that address.
+                    " CASE WHEN EXISTS (SELECT 1 FROM household_contacts hc WHERE hc.household_id = d.household_id"
+                    " AND hc.contact_id = d.contact_id AND hc.removed_at IS NULL) THEN c.bounce_state ELSE 'none' END AS bounce_state"
+                    " FROM invitation_dispatches d"
                     " JOIN households h ON h.id = d.household_id LEFT JOIN contacts c ON c.id = d.contact_id"
                     f" WHERE d.bulk_run_id = :run AND {clause} ORDER BY lower(h.name), h.id, c.value, d.id"
                 ),
@@ -392,7 +399,9 @@ class BulkRuns:
         households: dict = {}
         for r in rows:
             entry = households.setdefault(r.id, {"household_id": str(r.id), "name": r.name, "emails": []})
-            entry["emails"].append({"address": r.value, "status": r.status, "at": r.status_at.isoformat()})
+            entry["emails"].append(
+                {"address": r.value, "status": r.status, "at": r.status_at.isoformat(), "bounce_state": r.bounce_state or "none"}
+            )
         return {**run, "households": list(households.values())}
 
     def cancel(self, actor, reach: Reach, run_id: uuid.UUID) -> int:

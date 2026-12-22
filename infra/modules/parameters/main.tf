@@ -25,6 +25,11 @@ variable "email_from_domain" {
   type        = string
 }
 
+variable "ses_configuration_set" {
+  description = "The environment's SES configuration set (modules/email)."
+  type        = string
+}
+
 variable "id_proofs_key_arn" {
   type = string
 }
@@ -87,6 +92,15 @@ resource "aws_ssm_parameter" "email_from_domain" {
   name     = "${each.value}/email-from-domain"
   type     = "String"
   value    = var.email_from_domain
+}
+
+# The SES configuration set (Spec 4.5, #192): every send names it, so SES publishes its delivery, bounce
+# and complaint events. Read by the API and, for the Email Queue worker, the ops function.
+resource "aws_ssm_parameter" "ses_configuration_set" {
+  for_each = toset([local.prefix, "${local.prefix}/ops"])
+  name     = "${each.value}/ses-configuration-set"
+  type     = "String"
+  value    = var.ses_configuration_set
 }
 
 # The ID Proofs and Health Notes keys (#158): with the AWS storage and sealed data providers

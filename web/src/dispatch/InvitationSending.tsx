@@ -20,7 +20,7 @@ type Message = {
   last_dispatch: { at: string; channel: string; mode: string; sender: Sender } | null;
 };
 type Dispatch = {
-  id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string;
+  id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string; sending_account?: string | null;
   at: string; ceremonies: { id: string; name: string }[]; can_mark_not_sent: boolean;
 };
 type History = { invitation_status: InvitationStatus; dispatches: Dispatch[] };
@@ -209,7 +209,7 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
                 </span>
                 <span>{when(d.at)}{d.contact_kind ? ` · to their ${d.contact_kind === "email" ? "email address" : "phone"}` : ""} · {LANGUAGE_LABELS[d.language]}</span>
                 <span>{d.ceremonies.map((c) => c.name).join(", ")}</span>
-                <span>{STATUS_WORDS[d.status] ?? d.status}</span>
+                <span>{d.sending_account === "gmail" && d.status === "handed_over" ? "Handed over to Gmail (no delivery status)" : (STATUS_WORDS[d.status] ?? d.status)}</span>
                 {d.can_mark_not_sent && (
                   <button type="button" onClick={() => notSent(d.id)} className="self-start font-medium text-rose-700">I didn't send it</button>
                 )}

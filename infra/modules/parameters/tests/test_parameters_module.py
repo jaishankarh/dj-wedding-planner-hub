@@ -67,6 +67,12 @@ class Origins(unittest.TestCase):
         self.assertEqual(docs["app_origin"], "${local.app_origin}")
         self.assertEqual(parameters["docs_origin"], "${module.docs.docs_origin}")
 
+    def test_the_ses_configuration_set_is_written_for_the_api_and_the_queue_worker(self):
+        # Every SES send names it, or no delivery events are published (Spec 4.5, #192).
+        parameter = self.parameters["ses_configuration_set"]
+        self.assertEqual(unquote(parameter["name"]), "${each.value}/ses-configuration-set")
+        self.assertEqual(module_call("parameters")["ses_configuration_set"], "${module.email.configuration_set}")
+
     def test_email_from_domain_is_always_written(self):
         # EMAIL_PROVIDER=aws refuses to start without EMAIL_FROM_DOMAIN (providers/registry.py).
         email = self.parameters["email_from_domain"]

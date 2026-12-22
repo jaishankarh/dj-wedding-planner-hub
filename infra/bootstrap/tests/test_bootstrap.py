@@ -257,6 +257,16 @@ class StagingPermissions(unittest.TestCase):
         self.assertFalse(r.can("s3:GetObject", "arn:aws:s3:::wedding-production-backups-111122223333/db-backups/latest.json"))
         self.assertFalse(r.can("s3:PutBucketObjectLockConfiguration", "arn:aws:s3:::wedding-production-backups-111122223333"))
 
+    def test_manages_the_ses_delivery_events_rule(self):
+        """Spec 4.5 #192: one EventBridge rule per stack on the default bus, staging's only by name."""
+        r = self.role
+        for action in ("events:PutRule", "events:PutTargets", "events:DescribeRule", "events:RemoveTargets",
+                       "events:DeleteRule", "events:TagResource", "events:ListTargetsByRule"):
+            self.assertTrue(r.can(action, arn("events", "rule/wedding-staging-ses-events")), action)
+            self.assertFalse(r.can(action, arn("events", "rule/wedding-production-ses-events")), action)
+        self.assertFalse(r.can("events:PutRule", arn("events", "rule/someone-elses")))
+        self.assertFalse(r.can("events:PutPermission", arn("events", "event-bus/default")))
+
     def test_backup_function_role_reaches_only_staging(self):
         boundary = ROOT.policy("wedding-boundary-staging")
         self.assertTrue(boundary.can("ssm:GetParameter", arn("ssm", "parameter/wedding/staging/backup/database-url")))

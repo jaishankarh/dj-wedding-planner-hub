@@ -75,12 +75,16 @@ class Recorded:
 
 
 def _status_sql(alias: str = "h") -> str:
-    """The latest counted Dispatch of the `households` row `alias`: its Invitation status and mode."""
+    """The latest counted Dispatch of the `households` row `alias`: its Invitation status and mode.
+    Within one Bulk Run (one email per address) a Household counts as bounced only if none of its
+    addresses got it."""
     return (
         "SELECT CASE d.status WHEN 'queued' THEN 'queued' WHEN 'opened' THEN 'sent'"
         " WHEN 'handed_over' THEN 'sent' WHEN 'delivered' THEN 'delivered' ELSE 'bounced' END AS status, d.mode"
-        f" FROM invitation_dispatches d WHERE d.household_id = {alias}.id AND d.status NOT IN ({_NOT_COUNTED_SQL})"
-        " ORDER BY d.created_at DESC, d.seq DESC LIMIT 1"
+        f" FROM invitation_dispatches d LEFT JOIN bulk_runs br ON br.id = d.bulk_run_id"
+        f" WHERE d.household_id = {alias}.id AND d.status NOT IN ({_NOT_COUNTED_SQL})"
+        " ORDER BY coalesce(br.started_at, d.created_at) DESC, d.bulk_run_id, (d.status IN ('bounced', 'complained')),"
+        " d.created_at DESC, d.seq DESC LIMIT 1"
     )
 
 

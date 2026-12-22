@@ -273,7 +273,7 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 
 1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates. In the sandbox, SES sends only to verified addresses (200 a day): request production access in Mumbai, and meanwhile verify the family mailbox as an email identity so staging's codes arrive ([steps](#move-the-domains-dns-to-route-53), step 5).
 2. **SES → Verified identities:** the wedding domain must show *Verified*, with DKIM *Successful*.
-3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
+3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced). If Wedding domain emails stay **Handed over**, delivery reports aren't arriving: in SES (Mumbai) the configuration set `wedding-<env>-ses` needs its event destination, EventBridge needs the rule `wedding-<env>-ses-events` (both from OpenTofu), and Read logs shows an `email event` line for each report (`result` `unknown` means no such email).
 4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
 5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
 

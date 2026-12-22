@@ -187,6 +187,10 @@ export const routes: Record<string, Route> = {
   "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },
   "bulk-runs": { path: "/bulk-send/runs", signedIn: true },
   "bulk-run-detail": { path: "/bulk-send/runs/4068d9c3-2b24-549a-988b-219a32935e02", signedIn: true },
+  // Spec 4.5 (#192): the seeded bounce (seed_bulk.py): its Household, with the bouncing address, and in its Inviter's Circle.
+  "household-bouncing": { path: "/households/4effa9fd-d89f-5c7f-a10e-1760b0415f3b", signedIn: true },
+  "circle-bouncing": { path: "/circle", signedIn: true },
+  "circle-bouncing-household": { path: "/circle/4effa9fd-d89f-5c7f-a10e-1760b0415f3b", signedIn: true },
   "settings-email": { path: "/settings/email", signedIn: true, gmail: "not_connected" }, // with the daily budget and the Email Queue summary (#189)
   // Spec 4.5 (#188): Connect Gmail. Connected (not in use), and a refused grant (Gmail chosen, Google revoked it).
   "settings-email-connected": { path: "/settings/email", signedIn: true, gmail: "connected" },

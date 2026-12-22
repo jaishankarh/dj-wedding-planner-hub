@@ -209,6 +209,16 @@ module "backup" {
   reserved_concurrency     = var.backup_reserved_concurrency
 }
 
+# SES delivery, bounce and complaint events to the ops function (Spec 4.5, #192).
+module "email_events" {
+  source            = "../email_events"
+  prefix            = local.prefix
+  configuration_set = module.email.configuration_set
+  account_id        = data.aws_caller_identity.current.account_id
+  ops_function_arn  = module.app.ops_function_arn
+  ops_function_name = module.app.ops_function_name
+}
+
 # The Email Queue worker: the ops function's `send-queue` command every 5 minutes (Spec 4.5, #189).
 module "email_queue" {
   source              = "../email_queue"
@@ -220,19 +230,20 @@ module "email_queue" {
 }
 
 module "parameters" {
-  source               = "../parameters"
-  environment          = var.environment
-  private_bucket       = module.storage.private_bucket
-  public_bucket        = module.storage.public_bucket
-  app_origin           = local.app_origin
-  docs_origin          = module.docs.docs_origin
-  cookie_domain        = local.site_host
-  email_from_domain    = local.email_from_domain
-  id_proofs_key_arn    = module.keys.id_proofs_key_arn
-  health_notes_key_arn = module.keys.health_notes_key_arn
-  schedule_group       = module.scheduler.schedule_group
-  scheduler_role_arn   = module.scheduler.role_arn
-  warm_ping_target_arn = module.app.api_function_arn
+  source                = "../parameters"
+  environment           = var.environment
+  private_bucket        = module.storage.private_bucket
+  public_bucket         = module.storage.public_bucket
+  app_origin            = local.app_origin
+  docs_origin           = module.docs.docs_origin
+  cookie_domain         = local.site_host
+  email_from_domain     = local.email_from_domain
+  ses_configuration_set = module.email.configuration_set
+  id_proofs_key_arn     = module.keys.id_proofs_key_arn
+  health_notes_key_arn  = module.keys.health_notes_key_arn
+  schedule_group        = module.scheduler.schedule_group
+  scheduler_role_arn    = module.scheduler.role_arn
+  warm_ping_target_arn  = module.app.api_function_arn
 }
 
 module "app" {

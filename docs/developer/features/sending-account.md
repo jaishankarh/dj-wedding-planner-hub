@@ -2,7 +2,7 @@
 
 **What it does:** the Sending Account is where every email the app sends goes out from: the **Wedding domain** (Amazon SES in Mumbai, one address per Email Stream) or a **Gmail account** (one address for all Streams). The Super Admin chooses at **Settings → Email**; a **Sending Account module** is the only way the app sends email, and it records every email it sends. Spec 4.5 (#26), ticket #183. Decision: [ADR-029](../../adr/029-email-sending-account-domain-or-gmail.md); providers behind interfaces: [ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md); logs scrubbed at the source: [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md).
 
-Ticket #183 built the setting, the module, the record and the move of the two existing callers. Ticket #189 adds the **Email Queue** and the **Daily Budget** (below). Later tickets of the spec add the Gmail adapter and Connect Gmail, Bulk Runs and delivery events.
+Ticket #183 built the setting, the module, the record and the move of the two existing callers. Ticket #189 adds the **Email Queue** and the **Daily Budget** (below). Later tickets add the Gmail adapter and Connect Gmail (#188), Bulk Runs (#191) and delivery events (#192).
 
 ## How it works
 
@@ -48,7 +48,7 @@ Code: `api/src/wedding_api/email_queue.py` (worker, summary, budget, routes), `e
 ### Data
 
 - `sending_account_settings`: one row (`id = 1`) inserted by the migration with its defaults: `chosen_account` (`wedding_domain` or `gmail`; default `wedding_domain`), `daily_budget` (1–2000, default 400; applied by the Email Queue worker), `gmail_address`, `gmail_state` (`not_connected`, `connected`, `grant_refused`), `gmail_connected_at`, `gmail_connected_by`, `updated_at`, `updated_by`. The Gmail refresh token will live in SSM, never here.
-- `emails` (the Email record): `seq` (order), `id`, `stream`, `priority`, `recipient`, `contact_id` (when there is one), `origin`, `sending_account`, `provider`, `provider_message_id`, `message_kind` and `message_id` (the message reference of a queued email; empty for a code), `status` (`queued`, `handed_over`, `delivered`, `bounced`, `complained`, `failed`, `cancelled`; written so far: `queued`, `handed_over`, `failed`, `cancelled`), `status_history` (JSON: status and time), `error_code`, `queued_at`, `handed_over_at`. No body, no Magic Link token (a test inspects every stored column after queuing a message whose rendering holds a token). Kept until the Wind-down deletes everything (ADR-016).
+- `emails` (the Email record): `seq` (order), `id`, `stream`, `priority`, `recipient`, `contact_id` (when there is one), `origin`, `sending_account`, `provider`, `provider_message_id`, `message_kind` and `message_id` (the message reference of a queued email; empty for a code), `status` (`queued`, `handed_over`, `delivered`, `bounced`, `complained`, `failed`, `cancelled`; `delivered`, `bounced` and `complained` only from SES events), `status_history` (JSON: status and time), `error_code`, `queued_at`, `handed_over_at`. No body, no Magic Link token (a test inspects every stored column after queuing a message whose rendering holds a token). Kept until the Wind-down deletes everything (ADR-016).
 - `settings_history` gains `old_text` and `new_text` for a setting that is a choice; a change of Sending Account writes one row, `setting = sending_account`, via `planning_settings.record_text_change`.
 
 ### Endpoints
@@ -86,7 +86,7 @@ Anyone but the Super Admin gets `403` with the fixed body; nobody signed in gets
 Code: `api/src/wedding_api/bulk_runs.py` (the module), `bulk_runs_routes.py`, `web/src/BulkSend.tsx` (`/bulk-send`, `/bulk-send/runs`, `/bulk-send/runs/<id>`), `seed_bulk.py`, migration `0045_bulk_runs.py` (phase `expand`).
 
 - **Data.** `bulk_runs` (who, when, filters as ids and enums, counts, Sending Account, Hot Period id, cancelled at/by), `bulk_previews` (the email Contacts a preview chose), `invitation_dispatches.bulk_run_id` and `.email_id`, and the Dispatch status `cancelled`.
-- **Who is included.** Accepted, live, in reach, at least one invited Ceremony. A Household with a Bulk email still queued is always left out; one with any counted Dispatch is left out unless `send_again`. `bulk_runs.unusable_contacts` decides which addresses are bouncing or complained; it answers none until #192 adds the Contact's bounce state.
+- **Who is included.** Accepted, live, in reach, at least one invited Ceremony. A Household with a Bulk email still queued is always left out; one with any counted Dispatch is left out unless `send_again`. `bulk_runs.unusable_contacts` reads the Contact's `bounce_state` (`bouncing` or `complained`, see [Delivery events](#delivery-events-192)): those addresses are listed and not emailed, and a queued email to one is cancelled at hand-over.
 - **Confirm** writes the run, a Dispatch and an Email Queue entry per email Contact in one transaction under an advisory lock, then adds the optional 6-hour Hot Period and nudges the worker. The same `preview_token` again answers the same run (`200`). `409`: `preview_stale` (the list changed or 30 minutes passed), `account_not_ready`, `nothing_to_send`.
 - **At hand-over** `bulk_runs.render` builds the email from the Household as it is then, and records the Ceremonies and the Hero Asset actually sent. It returns `None` (Cancelled) if the Household was removed, is invited to nothing, the address was removed or changed, or its link was revoked or replaced since the run's first email.
 - **The link and retries.** Only a hash of a link is stored. A Bulk email's token is therefore worked out from the run and Household under `LINK_HASH_KEY` (`MagicLinks.derived_token`, `sendable_link(once="bulk-run:<id>")`): every address and every retry of one run carries the same link, so an at-least-once hand-over never leaves a delivered email with a dead link. The cost: someone holding both the key and a run's ids could work that token out. A later run, a Personal send or a copied link replaces it.
@@ -103,6 +103,31 @@ Code: `api/src/wedding_api/bulk_runs.py` (the module), `bulk_runs_routes.py`, `w
 
 `bulk_send` is **Household-scoped**: the reach is every accepted Household with Reach every Household, otherwise the holder's Circle, and every list and count is inside it. Log fields: `bulk_run`, `count`, `cancelled_count`, ids.
 
+### Delivery events (#192)
+
+Wedding domain only. Code: `api/src/wedding_api/email_events.py`, `ops_lambda.py`, migration `0046_contact_bounce_state.py` (phase `expand`), `infra/modules/email_events/`.
+
+- **Publishing.** Every SES send names the stack's configuration set (`ses-configuration-set` in SSM, under the API and `ops/` paths); without it SES publishes nothing. The set has an event destination for Delivery, Bounce, Complaint, Reject and Delivery Delay to the account's default EventBridge bus (SES publishes to no other). The rule `wedding-<env>-ses-events` matches `source = aws.ses` and `detail.mail.tags."ses:configuration-set"` = this stack's set (the two environments share the bus) and invokes the ops function, which only that rule may do (`aws_lambda_permission`).
+- **The job.** `ops_lambda.handler` takes an event with `"source": "aws.ses"` as the `email-event` command (never on the CLI). The email is found by (`provider`, `provider_message_id`), locked before its Dispatch (as Cancel and the worker do).
+
+| SES event | Email and Dispatch status | Contact |
+| :-- | :-- | :-- |
+| Delivery | `delivered` | |
+| Bounce, `Permanent` | `bounced` (`bounce_permanent`) | `bouncing` |
+| Bounce, `Transient` or `Undetermined` | recorded only | |
+| Complaint | `complained` | `complained` |
+| Complaint reported as `not-spam` | recorded only | |
+| Reject | `failed` (`rejected`), and `email send failed` for the Error Alarm | |
+| DeliveryDelay | recorded only (`delayed`) | |
+
+- **Forward only** (`dispatch._RANK`: handed over, failed, delivered, bounced, complained): a late Delivery never overwrites a Bounce or Complaint, and a bounce after a complaint changes nothing. A cancelled Dispatch never moves.
+- **Once.** The EventBridge event id is kept in `emails.status_history` and as the Dispatch event's `provider_event_id`, so a retried event is `duplicate`. An unknown message id is `unknown` (logged with `count` 1) and dropped; other event types are `ignored`.
+- **Contacts.** `contacts.bounce_state` (`none`, `bouncing`, `complained`) is set by the address the email went to, so it shows for every Household sharing it, and for codes and welcome emails too. Correcting the address links another Contact, which starts at `none`. A complaint is never downgraded.
+- **Where it shows.** `contacts[].bounce_state` on `GET /api/households/{id}` and `/api/circle/{id}`; `bouncing_email` on each row of `GET /api/households` and `/api/circle`; `bounce_state` on each address of `GET /api/bulk-runs/{id}` (while the Household still has it). All inside the caller's reach.
+- **Failed sends** raise `email send failed` for either account: the senders' wrapper (`providers/email_failures.py`), a refused Gmail grant, a missing sender (`account_not_ready`), a render failure in the worker and a Reject.
+- **Gmail** reports nothing: its emails stop at `handed_over` (or `failed` when Google refuses one), and the screens say so.
+- **Logs:** `email event` with the email id, account, status, result and count; never an address or SES's diagnostic text.
+
 ## Permissions and access checks
 
 `manage_settings` only (never granted, so the Super Admin alone), through the one access check (`require`). Bulk Send holders see which account is in use, and whether it is ready, on the Bulk send screen.
@@ -110,6 +135,7 @@ Code: `api/src/wedding_api/bulk_runs.py` (the module), `bulk_runs_routes.py`, `w
 ## Tests
 
 - `api/tests/test_sending_account.py` (HTTP API, real PostgreSQL, seed wedding, fake senders): the migration's defaults; the Super Admin sees each account's readiness; Admin, Inviter and Coordinator get the fixed `403` on read and write and change nothing, nobody signed in gets `401`; Gmail refused until connected (and after a refused grant) with `gmail_not_connected`, unknown account refused; a connected Gmail can be chosen and every change is in the history with who, old and new; a sign-in code is recorded with its Stream and account; after the switch the next code is recorded as `gmail`, `fake-gmail` and shows in the Dev Outbox from the one Gmail address; the welcome email goes through `submit` (Stream `updates`); a refused staging recipient and a missing sender are recorded `failed` with their codes and raise nothing; unknown Stream or priority and a non-`PlainMessage` raise; log lines carry the email id, Stream, account, status and code but never the Known Seed Staff's address; **no module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender`, reads `providers.email` or calls `email.send`** (an AST scan: this is the test that fails if domain code sends directly); `bulk_send` says "from the Sending Account".
+- `api/tests/test_email_events.py` (the ops handler with SES event JSON, and the HTTP API): each event, out of order, repeated, unknown, the Contact marks and correction, the cross-Household test, logs, the seed's bounce, the configuration set on a send; `infra/modules/email_events/tests` pin the event types, the rule's scope and the invoke permission. Screenshots: `bulk-run-detail`, `household-bouncing`, `circle-bouncing`, `circle-bouncing-household`.
 - `api/tests/test_bulk_runs.py`: preview, confirm, who is included, atomic writes, cancel, the link across retries, the Hot Period, access and reach; `web/src/BulkSend.test.tsx`, `web/e2e/bulk-send.e2e.ts`. Screenshots: `bulk-send`, `bulk-send-preview`, `bulk-send-confirm`, `bulk-runs`, `bulk-run-detail`.
 - `api/tests/test_email_queue.py` (HTTP API and the `send-queue` entry point): a queued row holds only the reference and no token; rendering happens at hand-over; oldest first with no budget on the Wedding domain; on Gmail the budget holds emails back, a sign-in code still goes at once, and they go in order as the window frees; a switch applies to everything not yet handed over; a refused grant holds the queue and reconnecting releases it; an advisory-lock holder makes a run `busy` and three concurrent runs hand over each email once; cancelled and `no_renderer` outcomes; the ops handler accepts `send-queue`; logs carry counts only; the budget is Super Admin only, range-checked and in the history; the summary is counts only, `403` for anyone without one of the Permissions; the nudge.
 - `infra/modules/email_queue/tests`: the schedule, the invoke grant limited to the ops function, the stack wiring; `infra/modules/app/tests` keep the roles least-privilege.
@@ -120,7 +146,10 @@ Code: `api/src/wedding_api/bulk_runs.py` (the module), `bulk_runs_routes.py`, `w
 ## Known issues
 
 - A Bulk email replaces the Household's earlier link when it is handed over. If the provider then refuses it, the earlier link is already dead and the new one was never delivered: send again.
-- The Contact bounce state, delivery events and the Error Alarm for failed Bulk sends arrive with #192.
+- Delivery events are unproven on real AWS: the event JSON in the tests follows SES's documented event-publishing shapes, written without access to the AWS docs from the build session. Check on the first staging send that a Dispatch moves to Delivered.
+- An event for an email whose record isn't committed yet (SES answering within the instant between hand-over and commit) is counted as `unknown` and dropped: that email stays `handed_over`.
+- A bouncing or complained mark has no manual "clear": correct the address (another Contact). Removing and re-adding the same address keeps the mark.
+- Sends through SES now name the configuration set, whose delivery options require TLS: a receiving server without TLS gets nothing and reports a bounce.
 - A Household that is waiting in one run can't be added to another until it goes or is cancelled.
 - Until the Google Cloud OAuth client exists (#194, a human step), Gmail can't be connected on staging or production: the Connect button says so, and a queue on Gmail would be held (`gmail_not_ready`). The adapter is tested against a stub HTTP server only; the first real Connect on staging is the first time it meets Google.
 - The address shown is the one typed at Connect: if the person signs in to Google with a different account, mail goes from that account and the screen still shows the typed address.

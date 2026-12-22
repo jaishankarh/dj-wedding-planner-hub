@@ -196,6 +196,8 @@ def _hand_over(sending: SendingAccount, sender, account, row, context) -> tuple[
                 claim, row.message_id, status, at=now, account=account, provider=provider,
                 provider_message_id=message_id, error_code=error,
             )
+    if error in ("no_renderer", "render_failed"):  # a failed send the sender never saw (the senders log their own)
+        logs.event("email send failed", level="warning", stream=row.stream, account=account, error_code=error)
     fields = dict(email=row.id, stream=row.stream, account=account, email_status=status)
     if status == "handed_over":
         logs.event("email handed over", **fields)
