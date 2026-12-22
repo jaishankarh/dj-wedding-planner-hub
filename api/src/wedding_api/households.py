@@ -57,7 +57,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import health_notes, planning_settings
+from . import health_notes, magic_links, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
@@ -599,6 +599,8 @@ class Households:
                 {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
             )
             self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
+        if any(k in AGE_FIELDS for k in changes) and now_group != "adult":  # a minor never has a Guest Link (#205)
+            self._revoke_link(conn, household_id, guest_id, actor_id, how, now)
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
@@ -622,6 +624,8 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
             health_notes.delete_for_household(conn, household_id, actor_id, now)
+            for link in magic_links.MagicLinks.live_on(conn, household_id):
+                self._revoke_link(conn, household_id, link.guest_id, actor_id, how, now)
         return self.get(household_id)
 
     def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
@@ -646,6 +650,7 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
             health_notes.delete_for_guest(conn, guest_id, actor_id, now)
+            self._revoke_link(conn, household_id, guest_id, actor_id, how, now)
             owned = conn.execute(
                 sa.text(
                     "UPDATE household_contacts SET owner_guest_id = NULL, updated_at = :now"
@@ -1059,6 +1064,23 @@ class Households:
         }
 
     # --- internals ------------------------------------------------------------------------------
+
+    @classmethod
+    def record_link(cls, conn: sa.Connection, household_id, guest_id, actor_id, how: str, action: str, now: datetime) -> None:
+        """The Household history entry of a Magic Link change (`link_issued`, `link_reissued`,
+        `link_revoked`): the Guest's id for a Guest Link, and which kind; never the token."""
+        kind = magic_links.HOUSEHOLD if guest_id is None else magic_links.GUEST
+        cls._record(conn, household_id, actor_id, how, action, {"link": [None, kind]}, now, guest_id=guest_id)
+
+    def _revoke_link(self, conn: sa.Connection, household_id, guest_id, actor_id, how: str, now: datetime) -> None:
+        """Revokes the live link, if any, with its history entry and log line, in the caller's transaction."""
+        if magic_links.revoke_on(conn, household_id, guest_id, by=actor_id, now=now):
+            self.record_link(conn, household_id, guest_id, actor_id, how, "link_revoked", now)
+            magic_links.log_change("revoked", household_id, guest_id, actor_id)
+
+    def lock(self, conn: sa.Connection, household_id: uuid.UUID) -> None:
+        """Locks a live, accepted Household for the caller's transaction (link management); NotFound otherwise."""
+        self._lock_household(conn, household_id)
 
     @staticmethod
     def _lock_household(conn: sa.Connection, household_id: uuid.UUID):

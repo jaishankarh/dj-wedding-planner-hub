@@ -136,6 +136,11 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
         Entry("PATCH", "/api/circle/{household_id}/contacts/{contact_id}", lambda t: Probe(_hc(t), {"apps": ["signal"]}), ids_refusal=OUTSIDE_REACH),
         Entry("POST", "/api/circle/{household_id}/contacts/{contact_id}/remove", lambda t: Probe(_hc(t), {}), ids_refusal=OUTSIDE_REACH),
         Entry("GET", "/api/households/{household_id}/contact-corrections", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        # Link management (Spec 4.3, #205). No seed Household has a live link, so revoke answers 409 about it.
+        Entry("GET", "/api/households/{household_id}/links", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/households/{household_id}/links", lambda t: Probe(_h(t), {}), ok_status=201, ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/households/{household_id}/links/reissue", lambda t: Probe(_h(t), {}), ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/households/{household_id}/links/revoke", lambda t: Probe(_h(t), {}), ok_status=409, ids_refusal=OUTSIDE_REACH),
         # Invitations (Spec 3.3): Manage Invitations. Every seed Household is invited to the Reception, none to the Haldi.
         Entry("GET", "/api/households/{household_id}/invitations", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
         Entry(

@@ -229,6 +229,28 @@ Merge, split and join are in the proposal's history. **If it goes wrong:** "not_
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
 
+### Copying, revoking and reissuing a link
+
+**What it's for:** every family has a **Household Link** to its own page of the wedding site, and each adult Guest can have a **Guest Link**. Here you get a link to send yourself, make a new one when a family has lost theirs or it went to the wrong person, or stop one.
+
+**Who can do it:** you, an Admin, and the Super Admin, with **Manage Households**, for the Households you can see. Inviters and Coordinators can't.
+
+**Steps**
+
+1. Open the Household and find **Links**. There is a row for the **Household Link** and one for each Guest, saying whether a link is **Live**, when it was issued and by whom, or **No live link**. Children have no link of their own: they are reached through the Household Link.
+2. Where there is no live link, tap **Get link**.
+3. The link appears once. Tap **Copy** and paste it into your message to the family. **It won't be shown again**: the app keeps only a scrambled form of it, so copy it before you leave the screen.
+4. To get the link again, or replace one that went astray, tap **New link**, read the warning and tap **Yes, make a new link**. The link in every message already sent **stops working at once**, so send the new one to everyone who needs it.
+5. To stop a link without a new one, tap **Stop this link**, then **Yes, stop this link**. Anyone opening it sees **This link doesn't work** straight away.
+
+Stopping or replacing a Household Link leaves Guest Links as they are, and the other way round. If you find a link went to the wrong person, deal with each live row they may have had. Entering an age or birth date that makes a Guest a child stops their link by itself, as does removing the Guest or the Household. Each change is in the **Household history**.
+
+**If something goes wrong**
+
+- *"There's already a live link"*: someone else got one a moment ago. Tap **New link** if you need it.
+- *A child's row says it is live*: the first Ceremony's date or the age bands changed after the link was made. Tap **Stop this link**.
+- *The family says their link doesn't work*: make a new one and send it to them.
+
 ### Who sees which Households
 
 **What it's for:** each family's details are seen only by the staff who need them. Every Household is **accepted under** one person, its **Proposer** (shown on each row of **Households** and on the Household), who follows up with that family.

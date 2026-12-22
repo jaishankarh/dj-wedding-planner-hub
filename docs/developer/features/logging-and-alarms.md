@@ -120,6 +120,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `bulk invitations refused` | info | `ceremony`, `outcome` (`refused`), `by` (#173) | `invitations_routes.py` |
 | `default invitation set` | info | `ceremony`, `outcome` (`on`, `off`), `by` (#174) | `invitations_routes.py` |
 | `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
+| `link issued` / `link reissued` / `link revoked` | info | `household`, `guest` (Guest Links only), `by`, `kind` (`household`, `guest`); never the token (Spec 4.3 #205) | `magic_links.log_change` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning | `user` (the failure itself is the `email not handed over` line, with its `error_code`) | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |
