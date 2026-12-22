@@ -426,6 +426,8 @@ To change a note, record it again: the new one replaces the old one, with a fres
 People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Invitations: who is asked to which Ceremony
 
+**What the Household sees:** its Household Link shows its own name, its Guests with their Age Group, and only the Ceremonies each is invited to, with day, time, venue and city; never Staff Notes, Contacts, costs or another Household.
+
 **What it's for:** not everyone is asked to everything. A **Household Invitation** asks a whole Household to one Ceremony: every Guest in it, including anyone added later. The Household Link, sends and Headcounts all follow what you set here.
 
 **Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin), for a Household in your reach. Only accepted Households can be invited.

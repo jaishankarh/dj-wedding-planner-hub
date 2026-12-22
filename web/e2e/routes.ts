@@ -159,9 +159,11 @@ export const routes: Record<string, Route> = {
   },
   "import-admin": { path: "/households", signedIn: true, as: "admin-1" },
   "something-went-wrong": { path: "/status", fail: true },
-  // Magic Link landings (ADR-030): a working Household Link, a Guest Link, and one that doesn't work.
-  "link-household": { path: "/h", link: { household: "household-001" } },
-  "link-guest": { path: "/g", link: { household: "household-002", guest: "guest-002-1" } },
+  // The link pages (Spec 4.3, #195; ADR-030): a Household Link (one Guest Excluded from the Muhurtham), the same in
+  // Kannada, a Guest Link, and one that doesn't work.
+  "link-household": { path: "/h?lang=en", link: { household: "household-007" } },
+  "link-household-kn": { path: "/h?lang=kn", link: { household: "household-007" } },
+  "link-guest": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },

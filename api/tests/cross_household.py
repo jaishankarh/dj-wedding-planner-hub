@@ -71,6 +71,7 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
     for entry in [
         # Takes no ids: it can only ever answer about the caller's own link.
         Entry("GET", "/api/link"),
+        Entry("GET", "/api/link/home"),
     ]
 }
 

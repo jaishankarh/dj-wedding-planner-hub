@@ -74,5 +74,61 @@
   "help_number.line": {
     "en": "Can't get in? Call {name} on {phone}.",
     "note": "Line on the \"link not found\" and Card QR pages; {name} is the helper's name as an Admin wrote it, {phone} their phone number (a tap-to-call link)"
+  },
+  "guest.fallback.retry": {
+    "en": "Try again",
+    "note": "Button under the \"Something went wrong\" line on a Guest page; loads the page again"
+  },
+  "link.eyebrow": {
+    "en": "Wedding invitation",
+    "note": "Small line above the family's name at the top of every Household Link and Guest Link page"
+  },
+  "link.household": {
+    "en": "Your Household",
+    "note": "Heading above the list of the family members invited together, on the Household Link"
+  },
+  "link.ceremonies": {
+    "en": "Ceremonies",
+    "note": "Heading above the wedding events (Haldi, Muhurtham, Reception…) this family is invited to"
+  },
+  "link.your_ceremonies": {
+    "en": "Your Ceremonies",
+    "note": "Heading on a Guest Link above the wedding events this one person is invited to"
+  },
+  "link.others": {
+    "en": "Others in your Household",
+    "note": "Heading on a Guest Link above the rest of the family and the events only they are invited to"
+  },
+  "link.no_ceremonies": {
+    "en": "No Ceremonies yet",
+    "note": "Shown beside a family member who isn't invited to any wedding event so far"
+  },
+  "link.invited": {
+    "en": "Invited: {names}",
+    "note": "Line on a wedding event's card naming who in this family is invited to it; {names} is their names, separated by commas"
+  },
+  "ceremony.kind.marriage": {
+    "en": "Marriage",
+    "note": "Kind of wedding event: the marriage rites, as opposed to the receptions and parties"
+  },
+  "ceremony.kind.reception_party": {
+    "en": "Reception & Party",
+    "note": "Kind of wedding event: the receptions and parties, as opposed to the marriage rites"
+  },
+  "age_group.adult": {
+    "en": "Adult",
+    "note": "A family member's Age Group, shown beside their name"
+  },
+  "age_group.teen": {
+    "en": "Teen",
+    "note": "A family member's Age Group (about 13 to 17), shown beside their name"
+  },
+  "age_group.child": {
+    "en": "Child",
+    "note": "A family member's Age Group (about 5 to 12), shown beside their name"
+  },
+  "age_group.infant": {
+    "en": "Infant",
+    "note": "A family member's Age Group (under about 5), shown beside their name"
   }
 }

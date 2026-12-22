@@ -2,6 +2,32 @@
 
 _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
+## Opening your Household Link or Guest Link
+
+**What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.
+
+**Who can do it:** anyone with the link. A **Household Link** is for the whole family. A **Guest Link** was sent to one adult: it opens on that person's own Ceremonies, with the rest of the family below. Children never get a link of their own; they show on their family's.
+
+**Steps**
+
+1. Tap the link in the message. Keep the message, so you can open the page again.
+2. If you'd rather read in another language, tap **English**, **ಕನ್ನಡ**, **தமிழ்** or **हिन्दी** at the top.
+3. **Your Household** lists each of you, with the Ceremonies that person is invited to. Not everyone is always invited to everything.
+4. Under **Ceremonies**, each card shows the day, time, venue and city, and who in your family is invited.
+
+**Good to know**
+
+- *"Date to be announced"* or *"Venue to be announced"*: the families haven't settled it yet. Your page shows it as soon as they do.
+- *Anyone holding your link can open your page.* Share it only within your family.
+- *Your page never shows another family*, and nobody else's link shows yours.
+
+**If something goes wrong**
+
+- *A person is missing, or a name is wrong*: tell the person who invited you.
+- *"Something went wrong. Please try again in a minute."*: the page couldn't reach the wedding site. Tap **Try again**; your link is fine.
+- *Some lines are in English though you picked another language*: those aren't translated yet; everything else is.
+- *"This link doesn't work"*: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
+
 ## "Something went wrong"
 
 **What it's for:** if a page of the wedding site breaks, it shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button. The site has already told the wedding's helpers what broke, on which page and which phone, without anything you typed into the page or your personal link; the reference lets them find exactly what happened.
@@ -18,7 +44,7 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 - *The message keeps coming back*: try again later or on another phone; anything the site already showed as saved is kept. Send the reference as above.
 - *Someone asks for your link to look into it*: you never need to share it; the reference is all the helpers need.
 
-## When your link doesn't work: the Help Number
+## If your link doesn't work: the Help Number
 
 **What it's for:** if you open your invitation link and see **This link doesn't work**, the link is old, was replaced with a new one, or was cut short when it was copied. The page tells you who to call: *Can't get in? Call <name> on <number>*. That person can send your family its link again.
 

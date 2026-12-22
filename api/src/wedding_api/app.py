@@ -35,6 +35,7 @@ from .hot_periods import hot_periods_router
 from .households_routes import households_router
 from .invitations_routes import invitations_router
 from .imports_routes import imports_router
+from .link_home import link_home_router
 from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
@@ -166,6 +167,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.include_router(events_router())
     if api.state.links is not None:
         api.include_router(link_router())
+        api.include_router(link_home_router(engine, clock))
 
     @api.get("/api/health")
     def health():

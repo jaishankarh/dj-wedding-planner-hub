@@ -1130,6 +1130,35 @@ class Households:
             pass
         return match + ")"
 
+    def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
+        """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and
+        its Guests' names and Age Groups, nothing staff wrote. None unless it is accepted and not removed."""
+        row = conn.execute(
+            sa.text(
+                "SELECT name, preferred_language FROM households"
+                " WHERE id = :id AND removed_at IS NULL AND planning_status = 'accepted'"
+            ),
+            {"id": household_id},
+        ).one_or_none()
+        if row is None:
+            return None
+        guests = conn.execute(
+            sa.text(
+                "SELECT id, name, birth_date, stated_age FROM guests"
+                " WHERE household_id = :id AND removed_at IS NULL ORDER BY lower(name), id"
+            ),
+            {"id": household_id},
+        ).all()
+        edges, reference = self._bands_and_reference(conn)
+        return {
+            "name": row.name,
+            "preferred_language": row.preferred_language,
+            "guests": [
+                {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference)}
+                for g in guests
+            ],
+        }
+
     def _bands_and_reference(self, conn: sa.Connection) -> tuple[dict, date]:
         """The band edges (Spec 1.2's settings, read fresh) and the reference date for Age Groups."""
         return planning_settings.bands(conn), first_ceremony_date(conn, self._today())

@@ -20,7 +20,7 @@ body that names no data when the person lacks the Permission; each refusal is lo
 id, the Permission and the route template only. A route that deliberately needs no Permission is
 listed below by method and path: `PUBLIC` (no sign-in), `MAGIC_LINK` (a Guest's link, Spec 0.2) or
 `SIGNED_IN_ONLY` (any signed-in person, about themselves only). A `MAGIC_LINK` route must take
-`magic_links.link_scope`, and a route taking it must be listed there. The fourth list, `SUPER_ADMIN_ONLY`,
+`magic_links.link_scope` (or, to write, `magic_links.answer_scope`), and a route taking it must be listed there. The fourth list, `SUPER_ADMIN_ONLY`,
 is the one place access is decided by who you are rather than a Permission: Super Admin Override
 is not a Permission (ADR-001, ADR-022), so its routes use `require_super_admin()` and must be listed
 there too (ADR-022, 2026-12-20 amendment). `undeclared_routes(app)` is what the route-inventory test
@@ -74,8 +74,12 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
 MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/link"),
+        ("GET", "/api/link/home"),  # the Household home or Guest home (Spec 4.3, #195)
     }
 )
+# Magic Link routes that write but aren't answers, so they work before the Privacy Notice is accepted
+# (Spec 4.3, #195). Every other Magic Link write route must take `magic_links.answer_scope`.
+NOT_ANSWERS: frozenset[tuple[str, str]] = frozenset()
 SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/auth/me"),
@@ -337,6 +341,20 @@ def magic_link_routes(app: FastAPI) -> list[tuple[str, str]]:
     return found
 
 
+def _is_answer_route(dependant) -> bool:
+    return any(getattr(dep.call, "is_answer_route", False) or _is_answer_route(dep) for dep in dependant.dependencies)
+
+
+def answer_routes(app: FastAPI) -> list[tuple[str, str]]:
+    """(METHOD, path) of every answer route: a Magic Link route that takes `magic_links.answer_scope`."""
+    found = []
+    for route in _flat_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is not None and _is_answer_route(dependant):
+            found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
+    return found
+
+
 def _uses_super_admin_check(dependant) -> bool:
     return any(getattr(dep.call, "super_admin_only", False) or _uses_super_admin_check(dep) for dep in dependant.dependencies)
 
@@ -379,6 +397,8 @@ def undeclared_routes(app: FastAPI) -> list[str]:
                 missing.append(f"{method} {route.path}: a Magic Link route must take link_scope")
             elif takes_link and key not in MAGIC_LINK:
                 missing.append(f"{method} {route.path}: takes link_scope but isn't in MAGIC_LINK")
+            elif takes_link and method != "GET" and key not in NOT_ANSWERS and not _is_answer_route(dependant):
+                missing.append(f"{method} {route.path}: a Magic Link write route must take answer_scope")
             elif boss_only or key in SUPER_ADMIN_ONLY:
                 if not (boss_only and key in SUPER_ADMIN_ONLY):
                     missing.append(f"{method} {route.path}")

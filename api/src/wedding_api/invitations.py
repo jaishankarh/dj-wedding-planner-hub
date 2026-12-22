@@ -14,6 +14,7 @@ and the **Invitation resolver**, the one answer every later feature asks.
 The resolver (read-only, in-process, on the caller's connection; nothing is cached):
 
     invited_ceremonies(conn, guest_id)     -> [{"ceremony_id", "source"}] in programme order
+    invited_in_household(conn, household_id) -> {guest_id: [ceremony_id]} in programme order (the link pages)
     household_invitations(conn, household_id) -> per listed Ceremony: invited?, the Invitation, per Guest
     invited_guests(ceremony_id)            -> (SQL, params) with columns guest_id, household_id, source
     invited_households(ceremony_id)        -> (SQL, params) with column household_id
@@ -176,6 +177,22 @@ def invited_ceremonies(conn: sa.Connection, guest_id: uuid.UUID) -> list[dict]:
         {"guest": guest_id},
     ).all()
     return [{"ceremony_id": r.ceremony_id, "source": r.source} for r in rows]
+
+
+def invited_in_household(conn: sa.Connection, household_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """For each Guest of this Household invited to anything: their Ceremonies' ids, in programme order.
+    What the link pages show (Spec 4.3); a Guest invited to nothing isn't in it."""
+    rows = conn.execute(
+        sa.text(
+            f"SELECT i.guest_id, i.ceremony_id FROM ({INVITED_SQL}) i JOIN ({LISTED_SQL}) c ON c.id = i.ceremony_id"
+            f" WHERE i.household_id = :h{PROGRAMME_ORDER}"
+        ),
+        {"h": household_id},
+    ).all()
+    found: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for r in rows:
+        found.setdefault(r.guest_id, []).append(r.ceremony_id)
+    return found
 
 
 def household_invitations(conn: sa.Connection, household_id: uuid.UUID) -> list[dict]:

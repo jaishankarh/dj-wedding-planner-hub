@@ -19,6 +19,11 @@ Endpoints never call `resolve` themselves: they take `link_scope` (below), which
 token from the `X-Link-Token` header only and answers the same 404 for a missing, unknown or
 revoked link. Routes that use it are listed in `route_policy.MAGIC_LINK`, and each has an entry
 in the cross-Household test catalogue (`api/tests/cross_household.py`).
+
+A route that writes takes `answer_scope` instead: the same check, flagged as an **answer route**, so
+one place can refuse answers until the Privacy Notice is accepted (Spec 4.1). `route_policy.answer_routes`
+lists them, and a Magic Link write route without the flag fails the inventory unless it is in
+`route_policy.NOT_ANSWERS`.
 """
 
 from __future__ import annotations
@@ -34,7 +39,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import sqlalchemy as sa
-from fastapi import Request, Response
+from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
 
 from . import logs
@@ -161,6 +166,15 @@ def link_scope(request: Request, response: Response) -> LinkScope:
 link_scope.is_link_scope = True  # what the route inventory looks for
 
 
+def answer_scope(scope: LinkScope = Depends(link_scope)) -> LinkScope:
+    """`link_scope` for an answer route: every Magic Link route that writes what a Household tells us.
+    Spec 4.1's Privacy Notice gate goes here, so no answer route can be added without it."""
+    return scope
+
+
+answer_scope.is_answer_route = True  # what the route inventory looks for
+
+
 def link_not_found_response(request: Request, exc: LinkNotFound) -> JSONResponse:
     return JSONResponse(NOT_FOUND_BODY, status_code=404, headers={"Cache-Control": "no-store"})
 
@@ -169,14 +183,14 @@ def link_not_found_response(request: Request, exc: LinkNotFound) -> JSONResponse
 
 
 def link_router():
-    """`GET /api/link`: the first Magic Link route, so link pages can land (Spec 4.3 builds them out)."""
-    from fastapi import APIRouter, Depends
+    """`GET /api/link`: only the link's kind. The link pages read `GET /api/link/home` (link_home.py)."""
+    from fastapi import APIRouter
 
     router = APIRouter()
 
     @router.get("/api/link")
     def link(scope: LinkScope = Depends(link_scope)):
-        """Only the link's kind: nothing about the Household or Guest yet."""
+        """Only the link's kind: nothing about the Household or Guest."""
         return {"kind": scope.kind}
 
     return router
