@@ -29,3 +29,14 @@ export function BounceBadge({ children }: { children: string }) {
 }
 
 export const BOUNCE_WORDS: Record<Exclude<BounceState, "none">, string> = { bouncing: "Bouncing", complained: "Marked as spam" };
+
+/** Why a Bulk email was cancelled when the app, not a person, withdrew it. */
+const CANCEL_REASONS: Record<string, string> = {
+  link_replaced: "a newer Household Link had been made",
+  link_revoked: "the Household Link had been revoked",
+};
+
+export function cancelledText(reason: string | null | undefined): string {
+  const why = reason ? CANCEL_REASONS[reason] : undefined;
+  return why ? `Cancelled: ${why}` : "Cancelled";
+}

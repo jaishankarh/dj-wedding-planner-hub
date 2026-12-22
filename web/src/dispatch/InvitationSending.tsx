@@ -3,8 +3,8 @@ import { apiFetch, newRequestId } from "../api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
 import { mailtoLink } from "./mailto";
-import { didNotSend, tapSend } from "./outbox";
-import { StatusBadge, type InvitationStatus } from "./status";
+import { didNotSend, onDelivered, tapSend, type Tap } from "./outbox";
+import { cancelledText, StatusBadge, type InvitationStatus } from "./status";
 
 // Sending an Invitation personally (Spec 4.4, #214), on a Household of the Circle view or the Admin
 // detail, for holders of Send to Circle: the Invitation status, "Send Invitation" (the message in the
@@ -22,6 +22,7 @@ type Message = {
 type Dispatch = {
   id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string; sending_account?: string | null;
   at: string; ceremonies: { id: string; name: string }[]; can_mark_not_sent: boolean;
+  events?: { status: string; detail_code: string | null }[];
 };
 type History = { invitation_status: InvitationStatus; dispatches: Dispatch[] };
 
@@ -39,7 +40,18 @@ const LINK_PLACEHOLDER = "{household_link}";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-type Sent = { clientId: string; recorded: boolean; id?: string; undone: boolean };
+type Sent = { body: Tap; recorded: boolean; id?: string; refused?: boolean; waiting?: boolean; undone: boolean };
+
+function statusLine(d: Dispatch): string {
+  if (d.status === "cancelled") return cancelledText(d.events?.find((e) => e.status === "cancelled")?.detail_code);
+  if (d.sending_account === "gmail" && d.status === "handed_over") return "Handed over to Gmail (no delivery status)";
+  return STATUS_WORDS[d.status] ?? d.status;
+}
+
+function undoneWords({ recorded, refused, waiting }: Sent): string {
+  if (refused) return recorded ? "Couldn't mark it as not sent. Check the Dispatch history, or ask an Admin." : "It was never recorded, so it doesn't count as sent.";
+  return recorded && !waiting ? "Marked as not sent." : "It will be marked as not sent when you're back online.";
+}
 
 function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: string; onChanged: () => void; onClose: () => void; onLinkMade?: () => void }) {
   const [message, setMessage] = useState<Message | null>(null);
@@ -88,30 +100,31 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
     })().catch(() => undefined);
   }, [load]);
 
+  // How the tap ended, whether it went now or with a later flush.
+  useEffect(() => onDelivered((clientId, result) => {
+    setSent((s) => (s?.body.client_id === clientId
+      ? { ...s, recorded: result.recorded, id: result.id ?? s.id, refused: result.refused, waiting: result.waiting }
+      : s));
+  }), []);
+
   const chosen = message?.contacts.find((c) => c.id === contact) ?? message?.contacts[0];
   const text = message && link ? message.text.replace(LINK_PLACEHOLDER, link) : message?.text ?? "";
 
   function tap() {
     if (!message || !chosen) return;
-    if (sent && !sent.undone) return; // opening the mail app again is the same send
-    const clientId = newRequestId();
-    setSent({ clientId, recorded: false, undone: false });
-    tapSend({
-      owner: me, householdId,
-      body: {
-        client_id: clientId, channel: "email", contact_id: chosen.id, language: message.language,
-        message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id),
-      },
-    }).then((result) => {
-      setSent((s) => (s?.clientId === clientId ? { ...s, recorded: result.recorded, id: result.id } : s));
-      onChanged();
-    });
+    if (sent && !sent.undone && !sent.refused) return; // opening the mail app again is the same send
+    const body: Tap = {
+      client_id: newRequestId(), channel: "email", contact_id: chosen.id, language: message.language,
+      message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id),
+    };
+    setSent({ body, recorded: false, undone: false });
+    tapSend({ owner: me, householdId, body }).then(onChanged);
   }
 
   async function undo() {
     if (!sent) return;
-    await didNotSend(me, householdId, sent.clientId, sent.id);
-    setSent({ ...sent, undone: true });
+    await didNotSend({ owner: me, householdId, body: sent.body }, sent.id);
+    setSent((s) => (s ? { ...s, undone: true } : s));
     onChanged();
   }
 
@@ -151,12 +164,12 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       {sent && !sent.undone && (
         <>
           <p role="status" className="text-sm text-stone-800">
-            {sent.recorded ? "Recorded as sent (Personal, not confirmable)." : "Not recorded yet. It will be recorded when you're back online."}
+            {sent.recorded ? "Recorded as sent (Personal, not confirmable)." : sent.refused ? "This send couldn't be recorded, so it doesn't count as sent." : "Not recorded yet. It will be recorded when you're back online."}
           </p>
-          <button type="button" onClick={undo} className={secondary}>I didn't send it</button>
+          {(sent.recorded || !sent.refused) && <button type="button" onClick={undo} className={secondary}>I didn't send it</button>}
         </>
       )}
-      {sent?.undone && <p role="status" className="text-sm text-stone-800">Marked as not sent.</p>}
+      {sent?.undone && <p role="status" className="text-sm text-stone-800">{undoneWords(sent)}</p>}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
       <button type="button" onClick={onClose} className={secondary}>Close</button>
     </div>
@@ -209,7 +222,7 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
                 </span>
                 <span>{when(d.at)}{d.contact_kind ? ` · to their ${d.contact_kind === "email" ? "email address" : "phone"}` : ""} · {LANGUAGE_LABELS[d.language]}</span>
                 <span>{d.ceremonies.map((c) => c.name).join(", ")}</span>
-                <span>{d.sending_account === "gmail" && d.status === "handed_over" ? "Handed over to Gmail (no delivery status)" : (STATUS_WORDS[d.status] ?? d.status)}</span>
+                <span>{statusLine(d)}</span>
                 {d.can_mark_not_sent && (
                   <button type="button" onClick={() => notSent(d.id)} className="self-start font-medium text-rose-700">I didn't send it</button>
                 )}

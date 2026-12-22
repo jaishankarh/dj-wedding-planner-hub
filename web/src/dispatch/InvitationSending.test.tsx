@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InvitationSending } from "./InvitationSending";
+import { flush } from "./outbox";
 
 // Sending an Invitation personally from a Household (Spec 4.4, #214).
 
@@ -82,6 +83,37 @@ describe("Sending an Invitation", () => {
     await waitFor(() => expect(posts()).toContain("/api/dispatches/d1/not-sent"));
   });
 
+  it("still marks it Not sent after a flush has recorded and dropped the tap", async () => {
+    let online = false;
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      !online && init?.method === "POST" && String(input).endsWith("/dispatches") ? Promise.reject(new TypeError("offline")) : real(input, init)));
+    render(<InvitationSending householdId="h1" />);
+    await open();
+    await userEvent.click(await screen.findByRole("link", { name: "Open in my email app" }));
+    expect(await screen.findByText(/Not recorded yet/)).toBeInTheDocument();
+
+    online = true;
+    await act(() => flush());
+
+    expect(await screen.findByText("Recorded as sent (Personal, not confirmable).")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "I didn't send it" }));
+    expect(await screen.findByText("Marked as not sent.")).toBeInTheDocument();
+    expect(posts()).toContain("/api/dispatches/d1/not-sent");
+  });
+
+  it("says a refused send wasn't recorded, and offers nothing to undo", async () => {
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST" && String(input).endsWith("/dispatches") ? Promise.resolve(new Response("{}", { status: 409 })) : real(input, init)));
+    render(<InvitationSending householdId="h1" />);
+    await open();
+    await userEvent.click(await screen.findByRole("link", { name: "Open in my email app" }));
+
+    expect(await screen.findByText("This send couldn't be recorded, so it doesn't count as sent.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "I didn't send it" })).not.toBeInTheDocument();
+  });
+
   it("warns before replacing a link already sent, and writes only when asked", async () => {
     preview = { ...message, link_live: true, last_dispatch: { at: "2027-01-04T09:00:00+00:00", channel: "email", mode: "personal", sender: { id: "u", name: "Anil Seedwell" } } };
     render(<InvitationSending householdId="h1" />);
@@ -135,6 +167,19 @@ describe("Sending an Invitation", () => {
     expect(row).toHaveTextContent("to their email address");
     expect(row).toHaveTextContent("Reception");
     expect(within(row).getByRole("button", { name: "I didn't send it" })).toBeInTheDocument();
+  });
+
+  it("says why a Bulk email was cancelled", async () => {
+    history = {
+      invitation_status: { status: "not_sent", mode: null },
+      dispatches: [{
+        ...sentOne.dispatches[0], mode: "bulk", status: "cancelled", can_mark_not_sent: false,
+        events: [{ status: "cancelled", at: "2027-01-04T09:00:00+00:00", source: "provider", detail_code: "link_revoked" }],
+      }],
+    };
+    render(<InvitationSending householdId="h1" />);
+
+    expect(await screen.findByTestId("dispatch")).toHaveTextContent("Cancelled: the Household Link had been revoked");
   });
 
   it("says a Bulk email from Gmail has no delivery status", async () => {

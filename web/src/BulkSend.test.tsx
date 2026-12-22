@@ -90,6 +90,13 @@ describe("A Bulk Run with a bounce", () => {
     expect(screen.queryByText(/Gmail reports no delivery/)).not.toBeInTheDocument();
   });
 
+  it("says why an email was cancelled", async () => {
+    serveRun("wedding_domain", [{ address: "a@seed.invalid", status: "cancelled", reason: "link_replaced", at: "2027-01-04T09:00:00+00:00", bounce_state: "none" }]);
+    render(<App />);
+
+    expect(await screen.findByTestId("run-household")).toHaveTextContent("a@seed.invalid · Cancelled: a newer Household Link had been made");
+  });
+
   it("says that a Gmail account reports no delivery", async () => {
     serveRun("gmail", [{ address: "a@seed.invalid", status: "handed_over", at: "2027-01-04T09:00:00+00:00", bounce_state: "none" }]);
     render(<App />);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { didNotSend, flush, pending, tapSend } from "./outbox";
+import { didNotSend, flush, onDelivered, pending, tapSend } from "./outbox";
 
 // The on-device outbox of Personal sends (Spec 4.4, #214): a tap is recorded once even when the
 // network drops while the mail app opens.
@@ -77,12 +77,51 @@ describe("the dispatch outbox", () => {
   it("marks a still unrecorded one Not sent once it has been recorded", async () => {
     serve(offline);
     await tapSend(entry);
-    await didNotSend("me", "h1", body.client_id, undefined);
+    await didNotSend(entry, undefined);
 
     const calls = serve((url) => (url.endsWith("/not-sent") ? new Response("{}") : made()));
     await flush();
 
     expect(calls.map((c) => c.url)).toEqual(["/api/households/h1/dispatches", "/api/dispatches/d1/not-sent"]);
     expect(pending()).toEqual([]);
+  });
+
+  it("marks Not sent a tap that a flush already recorded and dropped, by sending the same tap again", async () => {
+    serve(offline);
+    await tapSend(entry);
+    serve(made);
+    await flush();
+    expect(pending()).toEqual([]);
+
+    // The screen never learnt the Dispatch's id; the API answers the same client id with it.
+    const calls = serve((url) => (url.endsWith("/not-sent") ? new Response("{}") : new Response(JSON.stringify({ id: "d1" }))));
+    expect(await didNotSend(entry, undefined)).toEqual({ recorded: true, id: "d1" });
+
+    expect(calls.map((c) => c.url)).toEqual(["/api/households/h1/dispatches", "/api/dispatches/d1/not-sent"]);
+    expect(pending()).toEqual([]);
+  });
+
+  it("answers refused, and stops, for a tap the API will never record", async () => {
+    serve(() => new Response("{}", { status: 409 }));
+    expect(await tapSend(entry)).toEqual({ recorded: false, refused: true });
+
+    const calls = serve(() => new Response("{}", { status: 409 }));
+    expect(await didNotSend(entry, undefined)).toEqual({ recorded: false, refused: true });
+
+    expect(calls.map((c) => c.url)).toEqual(["/api/households/h1/dispatches"]);
+    expect(pending()).toEqual([]);
+  });
+
+  it("tells whoever is listening how each tap ended, however it was sent", async () => {
+    serve(offline);
+    await tapSend(entry);
+    const heard: unknown[] = [];
+    const stop = onDelivered((clientId, result) => heard.push([clientId, result]));
+
+    serve(made);
+    await flush();
+    stop();
+
+    expect(heard).toEqual([[body.client_id, { recorded: true, id: "d1" }]]);
   });
 });

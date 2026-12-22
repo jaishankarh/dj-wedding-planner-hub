@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BOUNCE_WORDS, BounceBadge, type BounceState } from "./dispatch/status";
+import { BOUNCE_WORDS, BounceBadge, cancelledText, type BounceState } from "./dispatch/status";
 import { apiFetch } from "./api";
 import { LANGUAGE_LABELS } from "./householdLabels";
 import { NoPermission } from "./NoPermission";
@@ -44,7 +44,7 @@ type Run = {
   emails: number;
   counts: Record<Status, number>;
 };
-type RunDetail = Omit<Run, "households"> & { households: { household_id: string; name: string; emails: { address: string | null; status: Status; at: string; bounce_state?: BounceState }[] }[] };
+type RunDetail = Omit<Run, "households"> & { households: { household_id: string; name: string; emails: { address: string | null; status: Status; at: string; reason?: string | null; bounce_state?: BounceState }[] }[] };
 
 const ACCOUNTS: Record<Account, string> = { wedding_domain: "the wedding domain", gmail: "Gmail" };
 const SIDES = { bride: "Bride's Side", groom: "Groom's Side" };
@@ -400,7 +400,7 @@ function RunScreen({ id }: { id: string }) {
                 <span className="font-medium text-stone-900">{h.name}</span>
                 {h.emails.map((e, i) => (
                   <span key={i} className="flex flex-col gap-1">
-                    <span className="break-all">{e.address ?? "Address removed"} · {statusWord(e.status, run.sending_account)}</span>
+                    <span className="break-all">{e.address ?? "Address removed"} · {e.status === "cancelled" ? cancelledText(e.reason) : statusWord(e.status, run.sending_account)}</span>
                     {e.bounce_state && e.bounce_state !== "none" && <BounceBadge>{BOUNCE_WORDS[e.bounce_state]}</BounceBadge>}
                   </span>
                 ))}
