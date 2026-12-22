@@ -14,7 +14,7 @@ test("an Admin gets a Household Link, it opens, and stopping it stops it at once
   const address = await page.getByLabel("Link for Household Link").inputValue();
   const guestPage = await context.newPage();
   await guestPage.goto(`/h?lang=en#${address.split("#")[1]}`);
-  await expect(guestPage.getByRole("heading", { name: "Ceremonies", exact: true })).toBeVisible();
+  await expect(guestPage.getByRole("heading", { name: "Your Household" })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop this link: Household Link" }).click();
   await page.getByRole("button", { name: "Yes, stop this link" }).click();
