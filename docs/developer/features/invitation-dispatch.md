@@ -19,9 +19,9 @@ It **never** holds message text, the Household Link or its token, or a Contact v
 | | Dispatch statuses |
 | :-- | :-- |
 | Personal | `opened` (logged on tap), `not_sent` |
-| Bulk | `queued`, `handed_over`, `failed`, `delivered`, `bounced`, `complained` (forward-only in that order) |
+| Bulk | `queued`, `handed_over`, `failed`, `delivered`, `bounced`, `complained` (forward-only in that order); `cancelled` (only from `queued`, final) |
 
-**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent` or `failed`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced; none is Not sent.
+**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced; none is Not sent.
 
 ### The Dispatch module (`dispatch.py`)
 
@@ -32,9 +32,11 @@ log = Dispatches(engine, clock)
 log.record(**dispatch) -> Recorded(id, created)
 log.record_on(conn, *, household_id, channel, mode, sender_id, language, message_version, client_id,
               contact_id=None, ceremonies=(), assets=(), send_run_id=None, sending_account=None,
-              email_stream=None, provider=None, provider_message_id=None, status=None) -> Recorded
+              email_stream=None, provider=None, provider_message_id=None, status=None,
+              bulk_run_id=None, email_id=None) -> Recorded
 log.record_status(dispatch_id, status, *, at, source="provider", provider_event_id=None,
                   detail_code=None, provider=None, provider_message_id=None, moves=True) -> bool
+log.record_status_on(conn, ...)        # the same, in the caller's transaction
 log.mark_not_sent(dispatch_id, *, by, manages=False)
 log.household_of(dispatch_id)
 log.history(household_id)              # newest first, with status events
@@ -50,7 +52,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### The message (`invitation_message.py`)
 
-`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name. No Guest names, needs or answers. `message_version` is a hash of the English wording.
+`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name. A [Bulk Run](sending-account.md#bulk-runs-spec-45-191) also passes `card_address` (the Hero Asset: the first invited Ceremony's Shared-by-default asset), added as a link. No Guest names, needs or answers. `message_version` is a hash of the English wording.
 
 ### Endpoints (`dispatch_routes.py`)
 

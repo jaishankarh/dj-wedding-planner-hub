@@ -186,7 +186,7 @@ Staff sign-in needs more parameters, and the app **refuses to start** in staging
 | Parameter | Value |
 | :-- | :-- |
 | `/wedding/<env>/code-hash-key` | SecureString, at least 32 random characters, never reused: hashes One-Time Codes |
-| `/wedding/<env>/link-hash-key` | SecureString, at least 32 random characters, a different value from the code hash key: hashes Magic Link tokens. Set it once and never change it after invitations go out: a new value breaks every link already sent ([Magic Links](features/magic-links.md)) |
+| `/wedding/<env>/link-hash-key` | SecureString, at least 32 random characters, a different value from the code hash key: hashes Magic Link tokens. Set it once and never change it after invitations go out: a new value breaks every link already sent ([Magic Links](features/magic-links.md)). The ops function reads this same parameter for Bulk emails: don't enter a second copy |
 | `/wedding/<env>/docs-pass-key` | SecureString, at least 32 random characters, a different value: signs Docs Passes |
 | `/wedding/<env>/super-admin-email` and `/wedding/<env>/super-admin-name` | the Super Admin's address and name |
 

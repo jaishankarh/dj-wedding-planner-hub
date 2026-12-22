@@ -120,6 +120,8 @@ In the app, as an Admin (or the Super Admin): **Hot Periods** on the home screen
 
 ### Before a Bulk send evening
 
+Follow the [Admin manual's checklist](manuals/admin.md#bulk-send-emailing-many-households-at-once). Emails that stay **Waiting** are covered by [The email queue isn't emptying](#the-email-queue-isnt-emptying); if only Bulk emails wait and the logs show `render_not_ready`, `link-hash-key` or `ops/app-origin` is missing. **Cancel the waiting emails** on the run stops a mistaken send.
+
 A few hours before, open **Hot Periods** and check the evening's Hot Period says **Active now** or **Upcoming** and **Schedule in place**. If it says **Schedule not in place**, tap **Retry**; if that fails twice, look at the logs below.
 
 ### Check a Hot Period's warm pings

@@ -555,10 +555,40 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and later **Queued**, **Delivered** or **Bounced** for Bulk sends. Tick **Only those not sent the Invitation** to see who is left.
+1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced** (a cancelled or failed email counts as not sent). Tick **Only those not sent the Invitation** to see who is left.
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
+
+## Bulk send (emailing many Households at once)
+
+**What it's for:** emailing the Invitation to many Households in one go, from the Sending Account. Each Household gets it in its Preferred Language, listing its own Ceremonies, with the invitation card (as a link) and its own Household Link. One email goes to each of its email addresses. A set sent like this is a **Bulk Run**.
+
+**Who can do it:** you, and anyone you grant **Bulk Send** (no Role has it by default): grant it under **People → Permissions**. You reach every accepted Household. A holder without **Reach every Household** can email, see and cancel only their own Circle.
+
+**Steps**
+1. On Home, tap **Bulk send**.
+2. Choose who: **Side**, **Inviter**, **Ceremony**, or **Only Households with an email address**. Households already sent the Invitation (any way) are left out unless you tick **Send again to Households already sent**. Proposed Households and Households invited to no Ceremony are never included. Tap **Preview**: nothing is sent and no link is made.
+3. Read the preview: how many emails go within 24 hours and how many wait; the Sending Account (on Gmail there is no delivery or bounce status, and replies land in the Gmail inbox, not the Triage Inbox); one Household's email as it will read; who has **No email address** and which addresses are **Bouncing or complained** (neither is emailed: hand them to their Inviter).
+4. **Links.** A Household Link is shown once and never stored, so every Bulk Run makes a new one. If a Household already had a link (from an earlier email, a copied link or a Personal send), **the earlier link stops working** once the new email goes. This matters most with **Send again**. The preview says how many Households this affects. All addresses of one Household get the same link.
+5. Tap **Continue to send**, leave **Keep the app ready for the next 6 hours** ticked for an evening send (it adds a [Hot Period](admin.md#hot-periods-keeping-the-app-ready)), and tap **Send**.
+6. The run's screen shows each address: **Waiting**, **Handed over** (**Handed over to Gmail** on Gmail), **Failed** or **Cancelled**. **Past Bulk Runs** lists every run with who started it, when, the filters and the counts. Inviters see the same status on My Circle.
+7. **Cancel the waiting emails** withdraws those not yet handed over. Emails already handed over can't be taken back.
+
+**A Bulk send evening checklist**
+- A day before: preview, and give the Inviters the list of Households with no email address.
+- Check the Sending Account is ready (the preview warns if not) and note how many emails will wait.
+- On Gmail, check the daily budget covers the evening; the rest goes over the following days.
+- Send with **Keep the app ready** ticked, then check **Hot Periods** says **Schedule in place**.
+- Send a Side or one Inviter first and open the run to see it going before doing the rest.
+
+**If it goes wrong**
+- *Emails stay **Waiting**:* the worker runs every 5 minutes; tap **Refresh**. On Gmail they may be waiting for the daily budget. If nothing moves for 15 minutes, ask the Super Admin to check **Settings → Email** (a refused Gmail sign-in holds everything; nothing is lost).
+- *Emails **Failed**:* open the run to see which addresses; check the address on the Household, fix it, and send again to that Household (its earlier link stops working).
+- *"The list has changed since you previewed it":* a Household or address changed, or 30 minutes passed. Preview again.
+- *"The Sending Account can't send at the moment":* nothing was written; ask the Super Admin.
+- *Sent by mistake:* cancel at once. For emails already gone, revoke the Household's link on its **Links** section if the link must not work.
+- *A Household is missing:* it may already be sent, have an email still waiting, have no email address, be invited to no Ceremony or be outside your reach.
 
 ## Health Notes
 
