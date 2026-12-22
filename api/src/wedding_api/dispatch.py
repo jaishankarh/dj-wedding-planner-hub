@@ -1,0 +1,358 @@
+"""The Dispatch module: the Dispatch log (Spec 4.4, #214), the only writer and reader of
+Invitation Dispatches, for every mode and Channel.
+
+    log = Dispatches(engine, clock)
+    log.record(household_id=, channel=, mode=, sender_id=, language=, message_version=, client_id=,
+               contact_id=, ceremonies=, assets=, send_run_id=, sending_account=, email_stream=,
+               provider=, provider_message_id=, status=)            -> Recorded(id, created)
+    log.record_on(conn, ...)                                        the same, in the caller's transaction
+    log.record_status(dispatch_id, status, at=, source=, provider_event_id=, detail_code=,
+                      provider=, provider_message_id=, moves=True)  -> True, or False for a repeat
+    log.mark_not_sent(dispatch_id, by=, manages=False)              Personal only
+    log.history(household_id)                                       newest first, with status events
+    log.invitation_status(household_id)                             -> {"status", "mode"}
+    log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
+
+`record` takes only a live, accepted Household (`households.NotFound` otherwise) and a Contact that
+belongs to it and fits the Channel. It is idempotent on `client_id`, so a retried tap never makes
+two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
+and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
+history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`
+or `failed`. Callers check reach first (`require_household`), and `status_query` joins it.
+
+No method checks the message: the log never holds its text, the Household Link or a Contact value.
+Nothing here logs; the route layer logs ids and codes only (ADR-021).
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+
+import sqlalchemy as sa
+
+from . import ceremonies as programme
+from . import schedule_changes
+from .access import Reach
+from .households import Households, NotFound
+
+CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post_courier")
+PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
+NEEDS_CONTACT = ("email", "whatsapp")  # a Signal or Telegram share may let the sender pick the chat
+PHONE_APPS = ("whatsapp", "signal", "telegram")
+LANGUAGES = ("en", "kn", "ta", "hi")
+SENDING_ACCOUNTS = ("wedding_domain", "gmail")
+SOURCES = ("tap", "sender", "provider")
+FIRST_BULK_STATUSES = ("queued", "handed_over")
+# Forward-only order of a Bulk Dispatch's status.
+_RANK = {"queued": 0, "handed_over": 1, "failed": 2, "delivered": 3, "bounced": 4, "complained": 5}
+# Dispatches that don't count as having told the Household.
+NOT_COUNTED = ("not_sent", "failed")
+_NOT_COUNTED_SQL = ", ".join(f"'{s}'" for s in NOT_COUNTED)
+
+
+class Refused(Exception):
+    """A Dispatch or status that doesn't fit; `code` names why, never the value."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+class NotAllowed(Exception):
+    """Only the sender or a Manage Invitations holder may mark a Dispatch Not sent."""
+
+
+@dataclass(frozen=True)
+class Recorded:
+    id: uuid.UUID
+    created: bool
+
+
+def _status_sql(alias: str = "h") -> str:
+    """The latest counted Dispatch of the `households` row `alias`: its Invitation status and mode."""
+    return (
+        "SELECT CASE d.status WHEN 'queued' THEN 'queued' WHEN 'opened' THEN 'sent'"
+        " WHEN 'handed_over' THEN 'sent' WHEN 'delivered' THEN 'delivered' ELSE 'bounced' END AS status, d.mode"
+        f" FROM invitation_dispatches d WHERE d.household_id = {alias}.id AND d.status NOT IN ({_NOT_COUNTED_SQL})"
+        " ORDER BY d.created_at DESC, d.seq DESC LIMIT 1"
+    )
+
+
+def reach_of_ceremony(conn: sa.Connection, ceremony_id) -> dict:
+    """Spec 3.1's reach: the live Households already sent an Invitation listing this Ceremony."""
+    households = conn.execute(
+        sa.text(
+            "SELECT count(DISTINCT d.household_id) FROM invitation_dispatches d"
+            " JOIN dispatch_ceremonies dc ON dc.dispatch_id = d.id"
+            " JOIN households h ON h.id = d.household_id AND h.removed_at IS NULL"
+            f" WHERE dc.ceremony_id = :c AND d.status NOT IN ({_NOT_COUNTED_SQL})"
+        ),
+        {"c": ceremony_id},
+    ).scalar_one()
+    return {"households": households, "no_invitations_sent_yet": households == 0}
+
+
+schedule_changes.set_reach_provider(reach_of_ceremony)
+
+
+class Dispatches:
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
+        self._engine = engine
+        self._clock = clock
+        self._households = Households(engine, clock)
+
+    # --- writes ---------------------------------------------------------------------------------
+
+    def record(self, **dispatch) -> Recorded:
+        with self._engine.begin() as conn:
+            return self.record_on(conn, **dispatch)
+
+    def record_on(
+        self, conn: sa.Connection, *, household_id: uuid.UUID, channel: str, mode: str, sender_id: uuid.UUID,
+        language: str, message_version: str, client_id: uuid.UUID, contact_id: uuid.UUID | None = None,
+        ceremonies: list = (), assets: list = (), send_run_id: uuid.UUID | None = None,
+        sending_account: str | None = None, email_stream: str | None = None, provider: str | None = None,
+        provider_message_id: str | None = None, status: str | None = None,
+    ) -> Recorded:
+        """One Dispatch and its first status event. `assets` are (asset_id, "attached"|"linked")."""
+        found = self._by_client_id(conn, client_id, household_id, sender_id)
+        if found is not None:
+            return found
+        self._households.lock(conn, household_id)
+        bulk_fields = (sending_account, email_stream, provider, provider_message_id, status)
+        if mode == "personal":
+            if channel not in PERSONAL_CHANNELS:
+                raise Refused("invalid_channel")
+            if any(v is not None for v in bulk_fields):
+                raise Refused("invalid_mode_fields")
+            status, source = "opened", "tap"
+        elif mode == "bulk":
+            if channel != "email":
+                raise Refused("invalid_channel")
+            status = status or "queued"
+            if sending_account not in SENDING_ACCOUNTS or status not in FIRST_BULK_STATUSES:
+                raise Refused("invalid_mode_fields")
+            source = "provider"
+        else:  # Hand Delivery and Post/Courier: Spec 5.2 adds their statuses
+            raise Refused("invalid_channel")
+        if language not in LANGUAGES:
+            raise Refused("invalid_language")
+        if not isinstance(message_version, str) or not 0 < len(message_version) <= 64:
+            raise Refused("invalid_message_version")
+        self._check_contact(conn, household_id, channel, mode, contact_id)
+        ceremonies = list(dict.fromkeys(ceremonies))
+        if not all(programme.exists(conn, c, include_removed=True) for c in ceremonies):
+            raise Refused("invalid_ceremonies")
+        now, dispatch_id = self._clock(), uuid.uuid4()
+        made = conn.execute(
+            sa.text(
+                "INSERT INTO invitation_dispatches (id, household_id, channel, mode, sender_id, contact_id, language,"
+                " message_version, send_run_id, client_id, sending_account, email_stream, provider,"
+                " provider_message_id, status, status_at, created_at)"
+                " VALUES (:id, :household, :channel, :mode, :sender, :contact, :language, :version, :run, :client,"
+                " :account, :stream, :provider, :message, :status, :now, :now)"
+                " ON CONFLICT (client_id) DO NOTHING RETURNING id"
+            ),
+            {
+                "id": dispatch_id, "household": household_id, "channel": channel, "mode": mode, "sender": sender_id,
+                "contact": contact_id, "language": language, "version": message_version, "run": send_run_id,
+                "client": client_id, "account": sending_account, "stream": email_stream, "provider": provider,
+                "message": provider_message_id, "status": status, "now": now,
+            },
+        ).first()
+        if made is None:  # the same client id, recorded at the same moment
+            return self._by_client_id(conn, client_id, household_id, sender_id)
+        for position, ceremony_id in enumerate(ceremonies):
+            conn.execute(
+                sa.text("INSERT INTO dispatch_ceremonies (dispatch_id, ceremony_id, position) VALUES (:d, :c, :p)"),
+                {"d": dispatch_id, "c": ceremony_id, "p": position},
+            )
+        for asset_id, how in assets:
+            conn.execute(
+                sa.text("INSERT INTO dispatch_assets (dispatch_id, asset_id, how) VALUES (:d, :a, :how)"),
+                {"d": dispatch_id, "a": asset_id, "how": how},
+            )
+        self._event(conn, dispatch_id, status, now, source)
+        return Recorded(dispatch_id, True)
+
+    def record_status(
+        self, dispatch_id: uuid.UUID, status: str, *, at: datetime, source: str = "provider",
+        provider_event_id: str | None = None, detail_code: str | None = None, provider: str | None = None,
+        provider_message_id: str | None = None, moves: bool = True,
+    ) -> bool:
+        """Appends a status event to a Bulk Dispatch and, unless it is behind the current status or
+        `moves` is False (a transient bounce, a delay), makes it current. False for a repeated event."""
+        if status not in _RANK or source not in SOURCES:
+            raise Refused("invalid_status")
+        with self._engine.begin() as conn:
+            row = self._locked(conn, dispatch_id)
+            if row.mode != "bulk":
+                raise Refused("not_bulk")
+            if not self._event(conn, dispatch_id, status, at, source, provider_event_id, detail_code):
+                return False
+            conn.execute(
+                sa.text(
+                    "UPDATE invitation_dispatches SET provider = coalesce(:provider, provider),"
+                    " provider_message_id = coalesce(:message, provider_message_id) WHERE id = :id"
+                ),
+                {"id": dispatch_id, "provider": provider, "message": provider_message_id},
+            )
+            if moves and _RANK[status] > _RANK[row.status]:
+                self._move(conn, dispatch_id, status, at)
+        return True
+
+    def mark_not_sent(self, dispatch_id: uuid.UUID, *, by: uuid.UUID, manages: bool = False) -> None:
+        """"I didn't send it": Personal only, by its sender or (`manages`) a Manage Invitations holder."""
+        with self._engine.begin() as conn:
+            row = self._locked(conn, dispatch_id)
+            if row.sender_id != by and not manages:
+                raise NotAllowed
+            if row.mode != "personal":
+                raise Refused("not_personal")
+            if row.status == "not_sent":
+                return
+            now = self._clock()
+            self._event(conn, dispatch_id, "not_sent", now, "sender")
+            self._move(conn, dispatch_id, "not_sent", now)
+
+    # --- reads ----------------------------------------------------------------------------------
+
+    def household_of(self, dispatch_id: uuid.UUID) -> uuid.UUID | None:
+        with self._engine.connect() as conn:
+            return conn.execute(
+                sa.text("SELECT household_id FROM invitation_dispatches WHERE id = :id"), {"id": dispatch_id}
+            ).scalar()
+
+    def history(self, household_id: uuid.UUID) -> list[dict]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(
+                    "SELECT d.id, d.channel, d.mode, d.sender_id, u.name AS sender_name, c.kind AS contact_kind,"
+                    " d.language, d.status, d.created_at, d.sending_account"
+                    " FROM invitation_dispatches d JOIN users u ON u.id = d.sender_id"
+                    " LEFT JOIN contacts c ON c.id = d.contact_id"
+                    " WHERE d.household_id = :h ORDER BY d.created_at DESC, d.seq DESC"
+                ),
+                {"h": household_id},
+            ).all()
+            ids = [r.id for r in rows]
+            listed: dict = {}
+            for r in conn.execute(
+                sa.text(
+                    f"SELECT dc.dispatch_id, dc.ceremony_id AS id, {programme.name_sql('dc.ceremony_id')} AS name"
+                    " FROM dispatch_ceremonies dc WHERE dc.dispatch_id = ANY(:ids) ORDER BY dc.position"
+                ),
+                {"ids": ids},
+            ):
+                listed.setdefault(r.dispatch_id, []).append({"id": str(r.id), "name": r.name})
+            assets: dict = {}
+            for r in conn.execute(
+                sa.text("SELECT dispatch_id, asset_id, how FROM dispatch_assets WHERE dispatch_id = ANY(:ids)"), {"ids": ids}
+            ):
+                assets.setdefault(r.dispatch_id, []).append({"id": str(r.asset_id), "how": r.how})
+            events: dict = {}
+            for r in conn.execute(
+                sa.text(
+                    "SELECT dispatch_id, status, at, source, detail_code FROM dispatch_status_events"
+                    " WHERE dispatch_id = ANY(:ids) ORDER BY seq"
+                ),
+                {"ids": ids},
+            ):
+                events.setdefault(r.dispatch_id, []).append(
+                    {"status": r.status, "at": r.at.isoformat(), "source": r.source, "detail_code": r.detail_code}
+                )
+        return [
+            {
+                "id": str(r.id), "channel": r.channel, "mode": r.mode,
+                "sender": {"id": str(r.sender_id), "name": r.sender_name},
+                "contact_kind": r.contact_kind, "language": r.language, "status": r.status,
+                "sending_account": r.sending_account, "at": r.created_at.isoformat(),
+                "ceremonies": listed.get(r.id, []), "assets": assets.get(r.id, []), "events": events.get(r.id, []),
+            }
+            for r in rows
+        ]
+
+    def invitation_status(self, household_id: uuid.UUID) -> dict:
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                sa.text(
+                    "SELECT coalesce(s.status, 'not_sent') AS status, s.mode FROM households h"
+                    f" LEFT JOIN LATERAL ({_status_sql('h')}) s ON true WHERE h.id = :h"
+                ),
+                {"h": household_id},
+            ).one_or_none()
+        return {"status": row.status, "mode": row.mode} if row else {"status": "not_sent", "mode": None}
+
+    @staticmethod
+    def status_query(reach: Reach) -> tuple[str, dict]:
+        """(SQL, params) giving every live Household in `reach` with columns `household_id`, `status`
+        (`not_sent`, `queued`, `sent`, `delivered`, `bounced`) and `mode`, to join."""
+        clause, params = reach.clause("sh")
+        return (
+            "SELECT sh.id AS household_id, coalesce(s.status, 'not_sent') AS status, s.mode FROM households sh"
+            f" LEFT JOIN LATERAL ({_status_sql('sh')}) s ON true WHERE sh.removed_at IS NULL AND {clause}",
+            params,
+        )
+
+    # --- private --------------------------------------------------------------------------------
+
+    @staticmethod
+    def _by_client_id(conn, client_id, household_id, sender_id) -> Recorded | None:
+        row = conn.execute(
+            sa.text("SELECT id, household_id, sender_id FROM invitation_dispatches WHERE client_id = :c"), {"c": client_id}
+        ).one_or_none()
+        if row is None:
+            return None
+        if row.household_id != household_id or row.sender_id != sender_id:
+            raise Refused("client_id_used")
+        return Recorded(row.id, False)
+
+    @staticmethod
+    def _check_contact(conn, household_id, channel: str, mode: str, contact_id) -> None:
+        if contact_id is None:
+            if channel in NEEDS_CONTACT or mode == "bulk":
+                raise Refused("invalid_contact")
+            return
+        row = conn.execute(
+            sa.text(
+                "SELECT c.kind, c.apps FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL"
+            ),
+            {"h": household_id, "c": contact_id},
+        ).one_or_none()
+        if row is None:
+            raise Refused("invalid_contact")
+        fits = row.kind == "email" if channel == "email" else row.kind == "phone" and channel in row.apps
+        if not fits:
+            raise Refused("invalid_contact")
+
+    @staticmethod
+    def _locked(conn, dispatch_id):
+        row = conn.execute(
+            sa.text("SELECT mode, status, sender_id FROM invitation_dispatches WHERE id = :id FOR UPDATE"), {"id": dispatch_id}
+        ).one_or_none()
+        if row is None:
+            raise NotFound
+        return row
+
+    @staticmethod
+    def _move(conn, dispatch_id, status: str, at: datetime) -> None:
+        conn.execute(
+            sa.text("UPDATE invitation_dispatches SET status = :s, status_at = :at WHERE id = :id"),
+            {"id": dispatch_id, "s": status, "at": at},
+        )
+
+    @staticmethod
+    def _event(conn, dispatch_id, status, at, source, provider_event_id=None, detail_code=None) -> bool:
+        return conn.execute(
+            sa.text(
+                "INSERT INTO dispatch_status_events (id, dispatch_id, status, at, source, provider_event_id, detail_code)"
+                " VALUES (:id, :d, :s, :at, :source, :event, :detail)"
+                " ON CONFLICT (provider_event_id) DO NOTHING RETURNING id"
+            ),
+            {"id": uuid.uuid4(), "d": dispatch_id, "s": status, "at": at, "source": source,
+             "event": provider_event_id, "detail": detail_code},
+        ).first() is not None

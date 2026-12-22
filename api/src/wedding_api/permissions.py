@@ -128,8 +128,8 @@ register(
     "accept_for_anyone", "Households", "Accept or reject any Proposed Household, under any of its proposers.",
 )
 register(
-    "send_to_circle", "Invitations", "See and send Invitations to the Households in your Circle.",
-    default_roles=("inviter",), household_scoped=True,
+    "send_to_circle", "Invitations", "Send Invitations personally to the Households within your reach.",
+    default_roles=("inviter", "admin"), household_scoped=True,
 )
 register(
     "fix_contacts", "Households", "Correct the Contact details of a Household in your Circle.",

@@ -23,13 +23,14 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from .access import Reach
+from .dispatch import Dispatches
 from .households import Households, NotFound
 
 _LIST = (
     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel,"
     " (SELECT count(*) FROM guests g WHERE g.household_id = h.id AND g.removed_at IS NULL) AS guest_count,"
-    " {reasons} AS reasons"
-    " FROM households h WHERE h.removed_at IS NULL AND {reach}"
+    " {reasons} AS reasons{status}"
+    " FROM households h{join} WHERE h.removed_at IS NULL AND {reach}{filter}"
     " ORDER BY lower(h.name), h.id LIMIT :limit OFFSET :offset"
 )
 
@@ -46,14 +47,27 @@ class Circle:
 
     # --- reads ----------------------------------------------------------------------------------
 
-    def list(self, reach: Reach, limit: int = 100, offset: int = 0) -> dict:
-        """Every Household in `reach` with why it is there, by name; paged."""
+    def list(
+        self, reach: Reach, limit: int = 100, offset: int = 0,
+        status_reach: Reach | None = None, invitation_status: str | None = None,
+    ) -> dict:
+        """Every Household in `reach` with why it is there, by name; paged. With `status_reach` (Send to
+        Circle's, Spec 4.4) each carries its `invitation_status`, and `invitation_status` filters on it."""
         reach_sql, reach_params = reach.clause("h")
         reasons_sql, reasons_params = reach.reasons("h")
+        params = {**reach_params, **reasons_params, "limit": max(1, min(limit, 200)), "offset": max(0, offset)}
+        status = join = only = ""
+        if status_reach is not None:
+            status_sql, status_params = Dispatches.status_query(status_reach)
+            join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
+            status = ", st.status AS invitation_status, st.mode AS invitation_mode"
+            params.update(status_params)
+            if invitation_status is not None:
+                only = " AND st.status = :invitation_status"
+                params["invitation_status"] = invitation_status
         with self._engine.connect() as conn:
             rows = conn.execute(
-                sa.text(_LIST.format(reasons=reasons_sql, reach=reach_sql)),
-                {**reach_params, **reasons_params, "limit": max(1, min(limit, 200)), "offset": max(0, offset)},
+                sa.text(_LIST.format(reasons=reasons_sql, reach=reach_sql, status=status, join=join, filter=only)), params
             ).all()
         return {
             "households": [
@@ -61,6 +75,10 @@ class Circle:
                     "id": str(r.id), "name": r.name, "default_side": r.default_side, "guest_count": r.guest_count,
                     "preferred_language": r.preferred_language, "preferred_channel": r.preferred_channel,
                     "reasons": list(r.reasons),
+                    **(
+                        {"invitation_status": {"status": r.invitation_status, "mode": r.invitation_mode}}
+                        if status_reach is not None and r.invitation_status is not None else {}
+                    ),
                 }
                 for r in rows
             ]

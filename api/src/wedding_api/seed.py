@@ -26,6 +26,7 @@ from .seed_grants import grants_step
 from .seed_health_notes import health_notes_step
 from .seed_households import households_step
 from .seed_circles import circles_step
+from .seed_dispatches import dispatches_step
 from .seed_invitations import invitations_step
 from .seed_proposals import proposals_step
 from .seed_quotas import quotas_step
@@ -111,6 +112,7 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     health_notes_step,
     invitations_step,
     rsvps_step,
+    dispatches_step,
     help_number_step,
     replies_step,
     assets_step,

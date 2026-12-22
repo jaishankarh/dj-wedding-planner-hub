@@ -24,6 +24,7 @@ from .client_errors import ReportLimiter, client_errors_router
 from .schedule_changes import schedule_changes_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
+from .dispatch_routes import dispatch_router
 from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .help_number import help_number_router
@@ -172,6 +173,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(link_home_router(engine, clock, providers.storage))
         api.include_router(link_management_router(engine, api.state.links, clock, settings.app_origin))
         api.include_router(rsvp_router(engine, clock))
+        api.include_router(dispatch_router(engine, api.state.links, clock, settings))
 
     @api.get("/api/health")
     def health():

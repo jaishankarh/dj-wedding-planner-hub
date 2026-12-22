@@ -26,6 +26,7 @@ adding one (sending, RSVPs, Circles) adds its entry here with `ids_refusal=OUTSI
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -33,6 +34,7 @@ from wedding_api.magic_links import NOT_FOUND_BODY
 from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_routes
 from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
 from wedding_api.seed_ceremonies import ceremony_id
+from wedding_api.seed_dispatches import dispatch_id
 from wedding_api.seed_data import SeedContact, SeedGuest, SeedHousehold
 
 
@@ -179,6 +181,23 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
         Entry(
             "POST", "/api/households/{household_id}/guests/{guest_id}/individual-invitations/{ceremony_id}/end",
             lambda t: Probe({**_hg(t), "ceremony_id": str(ceremony_id("haldi"))}, {}), ok_status=409, ids_refusal=OUTSIDE_REACH,
+        ),
+        # Personal sends and the Dispatch log (Spec 4.4, #214): Send to Circle. The seed sent this Inviter's
+        # Household and the Known Seed Guest's, so "Not sent" has a Dispatch to aim at either way.
+        Entry("GET", "/api/households/{household_id}/invitation/compose", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry("POST", "/api/households/{household_id}/invitation/compose", lambda t: Probe(_h(t), {}), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "POST", "/api/households/{household_id}/dispatches",
+            lambda t: Probe(_h(t), {
+                "client_id": str(uuid.uuid5(t.household.id, "probe")), "channel": "telegram", "language": "en",
+                "message_version": "0123456789ab", "ceremony_ids": [str(ceremony_id("reception"))],
+            }),
+            ok_status=201, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry("GET", "/api/households/{household_id}/dispatches", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "POST", "/api/dispatches/{dispatch_id}/not-sent",
+            lambda t: Probe({"dispatch_id": str(dispatch_id(t.household.key))}), ids_refusal=OUTSIDE_REACH,
         ),
         # A Ceremony's Invited screen and bulk (#173): no Household in the path; counts, lists and sets join reach.
         Entry("GET", "/api/ceremonies/{ceremony_id}/invited", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
