@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { LinkAsset, LinkExternalLinks } from "./linkTypes";
+import { LANGUAGE_NAMES } from "./i18n";
+import { ASSET_KEYS, type LinkAsset, type LinkExternalLinks } from "./linkTypes";
 import { useT } from "./useT";
 
 // A Ceremony's Assets and External Links on the link pages (Spec 4.3, #206), read-only. Addresses are the public
@@ -23,18 +24,20 @@ export function CeremonyMedia({ assets = [], links = {} }: { assets?: LinkAsset[
 function Asset({ asset }: { asset: LinkAsset }) {
   const t = useT();
   const [failed, setFailed] = useState(false);
-  if (failed) return <NewTab href={asset.url}>{t("link.media.open", { label: asset.label })}</NewTab>;
+  // What it is, in the page's language; the staff-written label stays with staff.
+  const label = t(ASSET_KEYS[asset.kind]) + (asset.language ? ` · ${LANGUAGE_NAMES[asset.language]}` : "");
+  if (failed) return <NewTab href={asset.url}>{t("link.media.open", { label })}</NewTab>;
   if (asset.content_type.startsWith("image/"))
     return (
-      <img src={asset.url} alt={asset.label} loading="lazy" decoding="async" onError={() => setFailed(true)}
+      <img src={asset.url} alt={label} loading="lazy" decoding="async" onError={() => setFailed(true)}
         className="aspect-[5/7] w-full rounded-lg bg-stone-100 object-contain" />
     );
   if (asset.content_type.startsWith("video/"))
     return (
-      <video src={asset.url} aria-label={asset.label} controls playsInline preload="none" onError={() => setFailed(true)}
+      <video src={asset.url} aria-label={label} controls playsInline preload="none" onError={() => setFailed(true)}
         className="aspect-video w-full rounded-lg bg-stone-100" />
     );
-  return <NewTab href={asset.url}>{t("link.media.open_pdf", { label: asset.label })}</NewTab>;
+  return <NewTab href={asset.url}>{t("link.media.open_pdf", { label })}</NewTab>;
 }
 
 function NewTab({ href, children }: { href: string; children: string }) {

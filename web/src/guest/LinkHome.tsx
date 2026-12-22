@@ -8,7 +8,7 @@ import { useT } from "./useT";
 // The Household home and the Guest home (Spec 4.3, #195): who is in the Household and the Ceremonies
 // each is invited to. A Guest Link opens on its own Guest, with the rest of the Household after.
 
-export function LinkHome({ home }: { home: LinkHomeData }) {
+export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () => void }) {
   const t = useT();
   const gate = useAnswerGate();
   const own = home.guests.find((g) => g.id === home.opens_on);
@@ -44,7 +44,7 @@ export function LinkHome({ home }: { home: LinkHomeData }) {
       )}
     </>
   );
-  return gate.open ? <Attendance home={home}>{page}</Attendance> : page;
+  return gate.open ? <Attendance home={home} onStale={onStale}>{page}</Attendance> : page;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

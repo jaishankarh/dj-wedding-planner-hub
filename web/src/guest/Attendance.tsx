@@ -18,7 +18,7 @@ type Saved = {
   at: string;
   overridden: boolean;
 };
-type Status = "clean" | "saving" | "saved" | "failed" | "changed";
+type Status = "clean" | "saving" | "saved" | "failed" | "changed" | "refreshed";
 
 const ANSWER_KEYS: Record<Answer, CatalogueKey> = { attending: "rsvp.attending", not_attending: "rsvp.not_attending" };
 const BY_KEYS: Record<Saved["by"]["kind"], CatalogueKey> = {
@@ -38,15 +38,16 @@ type Page = {
 };
 const Answers = createContext<Page>({ saved: null, draft: new Map(), choose: () => {}, pairs: [], loadFailed: false, retry: () => {} });
 
-export function Attendance({ home, children }: { home: LinkHomeData; children: ReactNode }) {
+export function Attendance({ home, onStale, children }: { home: LinkHomeData; onStale: () => void; children: ReactNode }) {
   const t = useT();
   const [saved, setSaved] = useState<Map<string, Saved> | null>(null);
-  const [draft, setDraft] = useState<Map<string, Answer>>(new Map());
+  const [choices, setDraft] = useState<Map<string, Answer>>(new Map());
   const [status, setStatus] = useState<Status>("clean");
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const token = linkToken(window.location.hash) ?? "";
   const pairs = home.guests.flatMap((g) => g.ceremonies.map((c) => pairKey(g.id, c)));
+  const draft = new Map([...choices].filter(([key]) => pairs.includes(key))); // a choice for a row now gone is dropped
 
   async function fetchAnswers(): Promise<Map<string, Saved>> {
     const response = await linkFetch("/link/rsvp", token);
@@ -66,12 +67,12 @@ export function Attendance({ home, children }: { home: LinkHomeData; children: R
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, attempt]);
 
-  /** A choice equal to what is saved isn't a change. */
+  /** A choice equal to what is saved isn't a change, except while a save is on its way: what is saved is changing. */
   function withChoices(before: Map<string, Answer>, keys: string[], answer: Answer): Map<string, Answer> {
     const next = new Map(before);
     for (const key of keys) {
       if (saved?.get(key)?.overridden) continue;
-      if (saved?.get(key)?.answer === answer) next.delete(key);
+      if (status !== "saving" && saved?.get(key)?.answer === answer) next.delete(key);
       else next.set(key, answer);
     }
     return next;
@@ -79,7 +80,7 @@ export function Attendance({ home, children }: { home: LinkHomeData; children: R
 
   function choose(keys: string[], answer: Answer) {
     setDraft((before) => withChoices(before, keys, answer));
-    setStatus("clean");
+    if (status !== "saving") setStatus("clean");
   }
 
   async function save() {
@@ -98,17 +99,23 @@ export function Attendance({ home, children }: { home: LinkHomeData; children: R
         setDraft((now) => new Map([...now].filter(([key]) => !found.get(key)?.overridden)));
         return setStatus("changed");
       }
+      if (response.status === 404) {
+        // The link was stopped, or who is invited changed, while the page was open: ask for the page again.
+        onStale();
+        return setStatus("refreshed");
+      }
       if (!response.ok) return setStatus("failed");
-      setSaved(byPair((await response.json()).answers));
+      const found = byPair((await response.json()).answers);
+      setSaved(found);
       // Anything chosen while saving stays to be saved.
-      setDraft((now) => new Map([...now].filter(([key, answer]) => sent.get(key) !== answer)));
+      setDraft((now) => new Map([...now].filter(([key, answer]) => found.get(key)?.answer !== answer)));
       setStatus("saved");
     } catch {
       setStatus("failed");
     }
   }
 
-  const problem = status === "failed" ? t("rsvp.failed") : status === "changed" ? t("rsvp.changed") : null;
+  const problem = status === "failed" ? t("rsvp.failed") : status === "changed" ? t("rsvp.changed") : status === "refreshed" ? t("rsvp.refreshed") : null;
   const note = status === "saving" ? t("rsvp.saving") : draft.size > 0 ? (problem ? "" : t("rsvp.unsaved")) : status === "saved" ? t("rsvp.saved") : "";
 
   return (

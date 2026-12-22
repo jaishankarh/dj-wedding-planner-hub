@@ -1165,19 +1165,29 @@ class Households:
         return match + ")"
 
     @staticmethod
-    def link_guest_ids(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | None = None, lock: bool = False) -> set | None:
+    def link_guest_ids(
+        conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | None, now: datetime, lock: bool = False
+    ) -> set | None:
         """The live Guests a Magic Link of this Household reaches (Spec 4.3), or None: the Household is removed
-        or not accepted, or `guest_id` (a Guest Link's own Guest) is no longer in it. `lock` holds its row."""
+        or not accepted, or `guest_id` (a Guest Link's own Guest) is no longer in it or now a minor (who never
+        has a Guest Link, even one left live by a moved first Ceremony or changed bands). `lock` holds its row."""
         found = conn.execute(
             sa.text(f"SELECT 1 FROM households WHERE id = :id AND removed_at IS NULL AND {ACCEPTED_SQL}" + (" FOR UPDATE" if lock else "")),
             {"id": household_id},
         ).first()
         if found is None:
             return None
-        ids = set(conn.execute(
-            sa.text("SELECT id FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
-        ).scalars())
-        return None if guest_id is not None and guest_id not in ids else ids
+        guests = {g.id: g for g in conn.execute(
+            sa.text("SELECT id, birth_date, stated_age FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
+        )}
+        if guest_id is not None:
+            own = guests.get(guest_id)
+            if own is None:
+                return None
+            reference = first_ceremony_date(conn, now.astimezone(WEDDING_TZ).date())
+            if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference) != "adult":
+                return None
+        return set(guests)
 
     def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
         """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and

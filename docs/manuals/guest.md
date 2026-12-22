@@ -48,6 +48,7 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 - *"Not saved. Your choices are still here"*: check your connection and tap **Save answers** again. Don't close the page first.
 - *An answer can't be tapped and says it was set by the family hosting*: ask the person who invited you to change it.
 - *"One answer was set by the family hosting … meanwhile"*: look at the answers, then tap **Save answers** again.
+- *"The invitation has changed"*: who is invited to what changed while your page was open. The page now shows the current invitation with your choices kept; check them, then tap **Save answers** again.
 - *A person or a Ceremony is missing*: tell the person who invited you.
 - *"This link doesn't work"* when saving or opening: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
 

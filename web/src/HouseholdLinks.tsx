@@ -88,7 +88,7 @@ function LinkRow({ who, guestId, state, minor, base, reload }: { who: string; gu
         <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
           <p className="text-sm text-stone-800">{CONFIRM[confirming].ask}</p>
           <button type="button" disabled={busy} onClick={() => send(confirming)} className={primary}>{CONFIRM[confirming].yes}</button>
-          <button type="button" onClick={() => setConfirming(null)} className={secondary}>{CONFIRM[confirming].no}</button>
+          <button type="button" disabled={busy} onClick={() => setConfirming(null)} className={secondary}>{CONFIRM[confirming].no}</button>
         </div>
       ) : (
         (!minor || state.live) && (
@@ -97,10 +97,10 @@ function LinkRow({ who, guestId, state, minor, base, reload }: { who: string; gu
               <button type="button" disabled={busy} aria-label={`Get link: ${who}`} onClick={() => send("")} className={secondary}>Get link</button>
             )}
             {!minor && state.live && (
-              <button type="button" aria-label={`New link: ${who}`} onClick={() => setConfirming("reissue")} className={secondary}>New link</button>
+              <button type="button" disabled={busy} aria-label={`New link: ${who}`} onClick={() => setConfirming("reissue")} className={secondary}>New link</button>
             )}
             {state.live && (
-              <button type="button" aria-label={`Stop this link: ${who}`} onClick={() => setConfirming("revoke")} className={secondary}>Stop this link</button>
+              <button type="button" disabled={busy} aria-label={`Stop this link: ${who}`} onClick={() => setConfirming("revoke")} className={secondary}>Stop this link</button>
             )}
           </div>
         )

@@ -58,7 +58,7 @@ export function LinkPage() {
         <LanguagePicker onPick={pick} />
         <Eyebrow />
         {result.state === "ok" ? (
-          <LinkHome home={result.home} />
+          <LinkHome home={result.home} onStale={() => setAttempt((n) => n + 1)} />
         ) : result.state === "checking" ? (
           <Checking />
         ) : result.state === "failed" ? (

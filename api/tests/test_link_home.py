@@ -163,9 +163,9 @@ def test_a_ceremony_shows_its_assets_with_their_public_address_and_its_external_
     shown = ceremonies_of(client, links)
 
     clip, card = sorted(shown[MUHURTHAM]["assets"], key=lambda a: a["kind"] != "video")
-    assert set(card) == set(clip) == {"id", "kind", "label", "url", "content_type"}
-    assert (card["kind"], card["label"], card["content_type"]) == ("card", "Muhurtham card (sample)", "image/png")
-    assert (clip["kind"], clip["label"], clip["content_type"]) == ("video", "Muhurtham clip (sample)", "video/mp4")
+    assert set(card) == set(clip) == {"id", "kind", "language", "url", "content_type"}
+    assert (card["kind"], card["language"], card["content_type"]) == ("card", None, "image/png")
+    assert (clip["kind"], clip["language"], clip["content_type"]) == ("video", None, "video/mp4")
     served = client.get(card["url"])
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"
     assert set(shown[MUHURTHAM]["external_links"]) == {"photo_album", "live_stream"}
@@ -192,12 +192,13 @@ def test_the_pages_language_picks_the_shared_asset_first_and_retired_ones_are_go
 
     token = links.issue(household=FIRST.id)
 
-    def labels(language):
-        shown = by_id(home(client, token, f"?lang={language}").json()["ceremonies"])[RECEPTION]
-        return [a["label"] for a in shown["assets"]]
+    def shown(language):
+        answer = home(client, token, f"?lang={language}")
+        assert "Kannada card" not in answer.text  # a label is staff wording, for staff only
+        return [a["language"] for a in by_id(answer.json()["ceremonies"])[RECEPTION]["assets"]]
 
-    assert labels("kn") == ["Kannada card", "Reception card (sample)"]
-    assert labels("en") == ["Reception card (sample)", "Kannada card"]
+    assert shown("kn") == ["kn", None]
+    assert shown("en") == [None, "kn"]
 
 
 # --- Answer routes: the flag Spec 4.1's Privacy Notice gate reads -----------------------------

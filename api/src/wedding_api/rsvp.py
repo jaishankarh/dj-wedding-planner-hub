@@ -1,6 +1,6 @@
 """RSVP answers (Spec 4.3, #196): attendance per Guest per Ceremony. The only writer of them.
 
-    read(conn, scope) -> {"answers": [...]} | None                     what a Magic Link may see
+    read(conn, scope, now) -> {"answers": [...]} | None                what a Magic Link may see
     answer_attendance(conn, actor, household_id, answers)              in the caller's transaction
 
     GET /api/link/rsvp               the answers in the link's Household, with who last changed each
@@ -11,8 +11,8 @@ Rules:
 - a Household Link and a Guest Link answer for any Guest of their own Household (ADR-022);
 - all or nothing: a Guest outside the Household, or a Ceremony the resolver doesn't give that Guest,
   refuses the whole batch as `OutOfScope` (to a link: the same 404 as an unknown link);
-- a Household that is removed or not accepted, or a Guest Link whose Guest is removed, is `OutOfScope`
-  too; the Household's row is locked for the write;
+- a Household that is removed or not accepted, a Guest Link whose Guest is removed or now a minor, or a
+  link revoked meanwhile, is `OutOfScope` too; the Household's row is locked for the write;
 - only a changed answer is written, with its provenance and one Household history entry; an unchanged
   one keeps who and when;
 - a change to an answer the Super Admin has overridden refuses the batch (`override_lock.Overridden`);
@@ -36,10 +36,10 @@ from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse
 
 from . import logs, override_lock, overrides
-from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony
+from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony, name_sql
 from .households import Households
 from .invitations import invited_in_household
-from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, link_scope
+from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, is_live_on, link_scope
 from .permissions import SUPER_ADMIN
 
 
@@ -103,8 +103,8 @@ def answer_attendance(
     The caller has already decided this actor may act for this Household."""
     wanted = _parse(answers)
     now = now or datetime.now(UTC)
-    guests = Households.link_guest_ids(conn, household_id, actor.guest_id, lock=True)
-    if guests is None:
+    guests = Households.link_guest_ids(conn, household_id, actor.guest_id, now, lock=True)
+    if guests is None or (actor.kind != STAFF and not is_live_on(conn, actor.id)):
         raise OutOfScope
     invited = invited_in_household(conn, household_id)
     if any(guest not in guests or ceremony not in invited.get(guest, ()) for guest, ceremony in wanted):
@@ -140,7 +140,7 @@ def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | N
          "how": actor.how, "behalf": staff, "at": now},
     )
     names = conn.execute(
-        sa.text("SELECT g.name AS guest, c.name AS ceremony FROM guests g, ceremonies c WHERE g.id = :g AND c.id = :c"),
+        sa.text(f"SELECT g.name AS guest, {name_sql(':c')} AS ceremony FROM guests g WHERE g.id = :g"),
         {"g": guest_id, "c": ceremony_id},
     ).one()
     Households._record(
@@ -151,9 +151,9 @@ def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | N
     )
 
 
-def read(conn: sa.Connection, scope: LinkScope) -> dict | None:
+def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
     """The answers this link may see, in Guest then programme order; None when there is nothing left to show."""
-    guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id)
+    guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id, now)
     if guests is None:
         return None
     invited = invited_in_household(conn, scope.household_id)
@@ -189,7 +189,7 @@ def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     @router.get("/api/link/rsvp")
     def the_answers(scope: LinkScope = Depends(link_scope)):
         with engine.connect() as conn:
-            found = read(conn, scope)
+            found = read(conn, scope, clock())
         if found is None:
             raise LinkNotFound
         return found
@@ -200,7 +200,7 @@ def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
         try:
             with engine.begin() as conn:
                 answer_attendance(conn, Actor.of_link(scope), scope.household_id, answers, clock())
-                return read(conn, scope)
+                return read(conn, scope, clock())
         except Invalid as error:
             return JSONResponse({"error": error.code}, status_code=422)
         except OutOfScope:

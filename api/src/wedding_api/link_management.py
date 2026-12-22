@@ -12,7 +12,7 @@ Rules:
   and nowhere else. Getting it again means reissuing (ADR-030);
 - a minor never gets a Guest Link (`409 minor_no_guest_link`); `Households` revokes a Guest's link
   when a change makes them a minor or removes them. One left live by a moved first Ceremony or
-  changed Age Group settings is listed as live and can be revoked here;
+  changed Age Group settings opens nothing, and is listed as live and can be revoked here;
 - an unknown, removed or not accepted Household, or a Guest not live in it, is `404 not_found`;
 - each change writes a Household history entry and one log line, ids and enums only, never the token.
 

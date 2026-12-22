@@ -1,10 +1,11 @@
 // What `GET /api/link/home` answers (api/src/wedding_api/link_home.py). Ceremony text is already in the page's language.
 
 import type { CatalogueKey } from "./catalogue";
+import type { Language } from "./i18n";
 
 export type AgeGroup = "adult" | "teen" | "child" | "infant";
 export type LinkGuest = { id: string; name: string; age_group: AgeGroup; ceremonies: string[] };
-export type LinkAsset = { id: string; kind: "card" | "image" | "video"; label: string; url: string; content_type: string };
+export type LinkAsset = { id: string; kind: "card" | "image" | "video"; language: Language | null; url: string; content_type: string };
 export type LinkExternalLinks = { photo_album?: string; live_stream?: string };
 export type LinkCeremony = {
   id: string;
@@ -34,4 +35,7 @@ export const AGE_GROUP_KEYS: Record<AgeGroup, CatalogueKey> = {
 };
 export const KIND_KEYS: Record<LinkCeremony["kind"], CatalogueKey> = {
   marriage: "ceremony.kind.marriage", reception_party: "ceremony.kind.reception_party",
+};
+export const ASSET_KEYS: Record<LinkAsset["kind"], CatalogueKey> = {
+  card: "link.media.card", image: "link.media.image", video: "link.media.video",
 };

@@ -309,3 +309,10 @@ def test_a_reported_error_keeps_at_most_fifty_frames(lines):
     logs.event("signed in", exc=logs.ReportedError(type="Error", frames=frames), user=USER)
 
     assert [f["line"] for f in lines[0]["exception"]["frames"]] == list(range(50))
+
+
+def test_an_override_target_of_two_ids_is_logged_but_not_one_with_anything_else_in_it(lines):
+    pair = f"{USER}:{USER}"
+    for target in (pair, f"{USER}:Meera", f"{pair}:x"):
+        logs.event("x", target=target)
+    assert [line["target"] for line in lines] == [pair, MASK, MASK]

@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
+from . import ceremonies
 from .invitations import invited_in_household
 from .seed_data import SEED_NAMESPACE, build_cast, staff_id
 
@@ -37,7 +38,7 @@ def rsvps_step(conn: sa.Connection, ctx) -> None:
     by = conn.execute(sa.text("SELECT id FROM users WHERE id = :id"), {"id": staff_id(BY)}).scalar()
     if by is None:
         return
-    names = {r.id: r.name for r in conn.execute(sa.text("SELECT id, name FROM ceremonies"))}
+    names = {uuid.UUID(c["id"]): c["name"] for c in ceremonies.ceremonies(conn)}
     for index, how, answer_of in PLAN:
         household = cast.households[index]
         invited = invited_in_household(conn, household.id)

@@ -984,7 +984,7 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 **Steps**
 
 1. Tap **Ceremonies**, open the Ceremony and find **Assets & links**. (A Ceremony that is still *Date to be announced* works too: a "save the date" card can go first.)
-2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something clear ("Wedding card, Kannada"). **Guests see the label** beside the file on their link pages, so keep it polite and free of staff notes. Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
+2. Under **File**, tap and choose the file on your phone. The **Label** fills in from the file's name: change it to something clear ("Wedding card, Kannada"). Only staff see the label: Guests see *Invitation card*, *Picture* or *Video*, and the language you pick, in their own language. Check the **Kind**: Card, Image or Video, and the **Language** (or leave *Any language*).
 3. Tap **Upload**. When the app has checked the file you'll see **Uploaded** and the asset appears in the list with a preview (a picture, a video player, or a link that opens the PDF in a new tab), its kind, size, who uploaded it and when.
 4. To use it, tap **Copy address** on the asset and paste the address into a message.
 

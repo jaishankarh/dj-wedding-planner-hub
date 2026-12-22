@@ -23,18 +23,19 @@ const entry = (a: Answer) => ({ by: { kind: "household_link" }, at: "2026-12-20T
 
 /** A stand-in API holding the answers; `fail` sets the status the next saves answer with. */
 function serve(initial: Answer[] = []) {
-  const api = { answers: initial.map(entry), sent: [] as Answer[][], fail: 0 };
+  const api = { answers: initial.map(entry), sent: [] as Answer[][], fail: 0, hold: null as Promise<void> | null, home: { status: 200, body: HOME as unknown } };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
       if (url === "/config.json") return reply({ environment: "dev", release: "x", apiBase: "/api" });
-      if (url.startsWith("/api/link/home")) return reply(HOME);
+      if (url.startsWith("/api/link/home")) return reply(api.home.body, api.home.status);
       if (url === "/api/link/rsvp") return reply({ answers: api.answers });
       if (url === "/api/link/rsvp/attendance") {
         const sent: Answer[] = JSON.parse(String(init!.body)).answers;
         api.sent.push(sent);
+        if (api.hold) await api.hold;
         if (api.fail) return reply({ error: api.fail === 409 ? "overridden" : "x" }, api.fail);
         for (const a of sent) api.answers = [...api.answers.filter((o) => o.guest_id !== a.guest_id || o.ceremony_id !== a.ceremony_id), entry(a)];
         return reply({ answers: api.answers });
@@ -147,5 +148,55 @@ describe("answering who is coming", () => {
     api.fail = 0;
     await userEvent.click(save());
     await waitFor(() => expect(api.sent.at(-1)).toEqual([{ guest_id: "g1", ceremony_id: "c2", answer: "attending" }]));
+  });
+
+  it("keeps a choice changed back while the save is on its way, and sends one save at a time", async () => {
+    const api = serve([{ guest_id: "g1", ceremony_id: "c1", answer: "not_attending" }]);
+    await open();
+    let release = () => {};
+    api.hold = new Promise((resolve) => (release = resolve));
+
+    await userEvent.click(button("Asha Fakename", "Muhurtham", "Attending"));
+    await userEvent.click(save());
+    await userEvent.click(button("Asha Fakename", "Muhurtham", "Not attending"));
+    expect(screen.getByRole("status")).toHaveTextContent("Saving");
+    expect(save()).toBeDisabled();
+    release();
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Changes not saved yet"));
+    expect(pressed("Asha Fakename", "Muhurtham")).toEqual(["Not attending"]);
+    await userEvent.click(save());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"));
+    expect(api.sent.map((sent) => sent[0].answer)).toEqual(["attending", "not_attending"]);
+  });
+
+  it("shows that the link doesn't work when it was stopped while the page was open", async () => {
+    const api = serve();
+    await open();
+    api.fail = 404;
+    api.home = { status: 404, body: { error: "link_not_found" } };
+
+    await userEvent.click(button("Asha Fakename", "Muhurtham", "Attending"));
+    await userEvent.click(save());
+
+    expect(await screen.findByRole("heading", { name: "This link doesn't work" })).toBeInTheDocument();
+  });
+
+  it("shows the invitation again, keeping the other choices, when it changed while the page was open", async () => {
+    const api = serve();
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Everyone is coming to everything" }));
+    api.fail = 404;
+    api.home = { status: 200, body: { ...HOME, guests: [HOME.guests[0]] } };
+
+    await userEvent.click(save());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The invitation has changed");
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Bala Fakename, Beach Party" })).not.toBeInTheDocument());
+    expect(pressed("Asha Fakename", "Muhurtham")).toEqual(["Attending"]);
+    api.fail = 0;
+    await userEvent.click(save());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"));
+    expect(api.sent.at(-1)!.map((a) => a.guest_id)).toEqual(["g1", "g1"]);
   });
 });

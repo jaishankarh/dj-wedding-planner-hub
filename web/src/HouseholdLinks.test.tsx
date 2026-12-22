@@ -133,4 +133,16 @@ describe("Links on a Household", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("There's already a live link");
   });
+
+  it("can't be cancelled or repeated while a new link is being made", async () => {
+    serve({});
+    render(<HouseholdLinks householdId="h1" />);
+    await userEvent.click(await screen.findByRole("button", { name: "New link: Household Link" }));
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+
+    await userEvent.click(screen.getByRole("button", { name: "Yes, make a new link" }));
+
+    expect(screen.getByRole("button", { name: "Yes, make a new link" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep the current link" })).toBeDisabled();
+  });
 });

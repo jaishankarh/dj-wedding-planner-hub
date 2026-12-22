@@ -111,13 +111,25 @@
     "en": "Watch live",
     "note": "Button on a wedding event's card that opens the live video stream of that event, in a new tab"
   },
+  "link.media.card": {
+    "en": "Invitation card",
+    "note": "Names a wedding event's invitation card, for a screen reader or on a button that opens it"
+  },
+  "link.media.image": {
+    "en": "Picture",
+    "note": "Names a picture on a wedding event's card, for a screen reader or on a button that opens it"
+  },
+  "link.media.video": {
+    "en": "Video",
+    "note": "Names a short video on a wedding event's card, for a screen reader or on a button that opens it"
+  },
   "link.media.open": {
     "en": "Open {label}",
-    "note": "Link shown when a picture or video won't load; {label} is the file's name as the family typed it, e.g. Wedding card"
+    "note": "Link shown when a picture or video won't load; {label} is what it is, e.g. Invitation card, and the file's language if it has one"
   },
   "link.media.open_pdf": {
     "en": "Open {label} (PDF)",
-    "note": "Link that opens an invitation card saved as a PDF file; {label} is the file's name as the family typed it"
+    "note": "Link that opens an invitation card saved as a PDF file; {label} is what it is, e.g. Invitation card, and the file's language if it has one"
   },
   "link.invited": {
     "en": "Invited: {names}",
@@ -174,6 +186,10 @@
   "rsvp.changed": {
     "en": "One answer was set by the family hosting the wedding meanwhile. Check, then press Save again.",
     "note": "Shown when saving was refused because an answer had just been fixed by the hosting family"
+  },
+  "rsvp.refreshed": {
+    "en": "The invitation has changed. Check your answers, then press Save again.",
+    "note": "Shown when saving was refused because who is invited to what changed while the page was open; the page now shows the current invitation"
   },
   "rsvp.overridden": {
     "en": "Set by the family hosting. Please ask them if it needs to change.",

@@ -153,5 +153,5 @@ Seed keys come from the Seed Cast ([seed data](seed-data.md)): `household-001` â
 ## Known issues
 
 - An issued link can be seen only when it is issued: showing or sending it again means reissuing it, which breaks the earlier copy. Deriving the token from the link's id with a second key (so the app can show the same link again) is still open on #120; #205 built "shown once", and derivation can be added later without changing what exists.
-- A Guest who becomes a minor without being edited (the first Ceremony's date moves, or the Age Group bands change) keeps a live Guest Link until someone stops it under **Links**.
+- A Guest who becomes a minor without being edited (the first Ceremony's date moves, or the Age Group bands change) keeps a live row for their Guest Link until someone stops it under **Links**, but it opens nothing: `Households.link_guest_ids`, asked by every route that shows or writes anything, refuses a minor's own link.
 - In dev, React's StrictMode runs the page's effect twice, so `GET /api/link/home` is called twice; production builds call it once.

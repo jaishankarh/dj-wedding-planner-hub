@@ -89,6 +89,14 @@ def revoke_on(
     ).rowcount)
 
 
+def is_live_on(conn: sa.Connection, link_id: uuid.UUID) -> bool:
+    """Whether this link is still live, asked in the caller's transaction: a write that has locked the
+    Household's row asks again, as the link may have been revoked since `link_scope` resolved it."""
+    return conn.execute(
+        sa.text("SELECT 1 FROM magic_links WHERE id = :id AND revoked_at IS NULL"), {"id": link_id}
+    ).first() is not None
+
+
 def log_change(what: str, household: uuid.UUID, guest: uuid.UUID | None, by: uuid.UUID | None) -> None:
     """The one log line of a link `issued`, `reissued` or `revoked`: ids and the kind, never the token."""
     named = {} if guest is None else {"guest": guest}

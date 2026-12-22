@@ -5,7 +5,7 @@
     {"kind", "language", "opens_on", "household": {"name"},
      "guests": [{"id", "name", "age_group", "ceremonies": [ceremony id, ...]}],
      "ceremonies": [{"id", "name", "kind", "city", "date", "date_tba", "start_time", "venue", "venue_tba",
-                     "assets": [{"id", "kind", "label", "url", "content_type"}],
+                     "assets": [{"id", "kind", "language", "url", "content_type"}],
                      "external_links": {"photo_album"?, "live_stream"?}}]}
 
 Both kinds of link show their one Household; a Guest Link **opens on** its own Guest (`opens_on`, listed
@@ -14,7 +14,7 @@ the Ceremonies the Invitation resolver gives them, and `ceremonies` holds each o
 programme order, rendered by `ceremonies.for_guest`, with its Ceremony Assets (`ceremony_assets.ready_assets`
 for the page's language: public addresses) and External Links (#206). Only those Ceremonies are asked for, so
 nothing of another is sent. A Household that is removed or not accepted, or a
-Guest Link whose Guest is removed, answers exactly like an unknown link.
+Guest Link whose Guest is removed or now a minor, answers exactly like an unknown link.
 
 `lang` picks the language of the Ceremonies' text; without it (or one we don't have) it is the
 Household's Preferred Language. Nothing here is logged beyond the request line (ADR-021).
@@ -38,7 +38,6 @@ from .providers import ObjectStorage
 
 def _ceremonies(conn: sa.Connection, storage: ObjectStorage, ids: list[uuid.UUID], language: str) -> list[dict]:
     assets = ceremony_assets.ready_assets(conn, storage, ids, language)
-    labels = ceremony_assets.labels(conn, [a["id"] for found in assets.values() for a in found])
     links = external_links.links_by_ceremony(conn, ids)
     found = []
     for ceremony_id in ids:
@@ -48,7 +47,7 @@ def _ceremonies(conn: sa.Connection, storage: ObjectStorage, ids: list[uuid.UUID
                 **{k: v for k, v in shown.items() if k != "dated"},
                 "date_tba": not shown["dated"],
                 "assets": [
-                    {"id": a["id"], "kind": a["kind"], "label": labels[a["id"]], "url": a["address"], "content_type": a["content_type"]}
+                    {"id": a["id"], "kind": a["kind"], "language": a["language"], "url": a["address"], "content_type": a["content_type"]}
                     for a in assets[ceremony_id]
                 ],
                 "external_links": links.get(str(ceremony_id), {}),
@@ -58,10 +57,10 @@ def _ceremonies(conn: sa.Connection, storage: ObjectStorage, ids: list[uuid.UUID
 
 
 def home(
-    conn: sa.Connection, households: Households, storage: ObjectStorage, scope: LinkScope, language: str | None = None
+    conn: sa.Connection, households: Households, storage: ObjectStorage, scope: LinkScope, now: datetime, language: str | None = None
 ) -> dict | None:
     """The home of this link's Household, or None when there is nothing left to show."""
-    if households.link_guest_ids(conn, scope.household_id, scope.guest_id) is None:
+    if households.link_guest_ids(conn, scope.household_id, scope.guest_id, now) is None:
         return None
     household = households.for_link(conn, scope.household_id)
     if household is None:
@@ -97,7 +96,7 @@ def link_home_router(engine: sa.Engine, clock: Callable[[], datetime], storage: 
     @router.get("/api/link/home")
     def the_home(lang: str | None = None, scope: LinkScope = Depends(link_scope)):
         with engine.connect() as conn:
-            found = home(conn, households, storage, scope, lang)
+            found = home(conn, households, storage, scope, clock(), lang)
         if found is None:
             raise LinkNotFound
         return found

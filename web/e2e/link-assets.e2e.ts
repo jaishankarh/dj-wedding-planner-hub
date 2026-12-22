@@ -9,7 +9,7 @@ test("a Household Link shows the Muhurtham's card, clip and links", async ({ pag
   await page.goto(`/h?lang=en#${issueLink("household-005")}`);
   const muhurtham = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Muhurtham" }) });
 
-  const card = muhurtham.getByRole("img", { name: "Muhurtham card (sample)" });
+  const card = muhurtham.getByRole("img", { name: "Invitation card" });
   await card.scrollIntoViewIfNeeded(); // it loads lazily
   await expect.poll(() => card.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 

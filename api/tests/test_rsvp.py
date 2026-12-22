@@ -6,7 +6,7 @@ import pytest
 
 from conftest import query
 from staff_harness import Clock, clock, client, dev_db, make_client, sign_in_as  # noqa: F401 (fixtures)
-from wedding_api import logs
+from wedding_api import logs, rsvp
 from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_data import build_cast, staff_id
 
@@ -66,7 +66,7 @@ def test_a_household_link_answers_any_of_its_guests_and_no_answer_stays_apart_fr
 
 
 def test_a_guest_link_answers_for_its_whole_household_and_is_named(client, links):
-    own, other = FIRST.guests[1], FIRST.guests[0]
+    own, other = FIRST.guests[0], FIRST.guests[1]  # the first Guest of a seed Household is always an adult
     token = links.issue(household=FIRST.id, guest=own.id)
 
     saved = answers(put(client, token, (other.id, MUHURTHAM, "attending")))
@@ -139,13 +139,14 @@ def test_a_wrong_body_is_refused_without_echoing_it(client, links, dev_db, body,
     assert rows(dev_db) == before
 
 
-@pytest.mark.parametrize("gone", ["household", "guest", "proposed"])
+@pytest.mark.parametrize("gone", ["household", "guest", "proposed", "minor"])
 def test_a_link_whose_household_or_guest_is_gone_neither_reads_nor_writes(client, links, dev_db, gone):
     guest = FIRST.guests[0]
     token = links.issue(household=FIRST.id, guest=guest.id)
     changes = {
         "household": f"UPDATE households SET removed_at = now() WHERE id = '{FIRST.id}'",
         "guest": f"UPDATE guests SET removed_at = now() WHERE id = '{guest.id}'",
+        "minor": f"UPDATE guests SET stated_age = 10, birth_date = NULL WHERE id = '{guest.id}'",  # not through the app, so not revoked
         "proposed": f"UPDATE households SET planning_status = 'proposed', accepted_at = NULL, accepted_by = NULL WHERE id = '{FIRST.id}'",
     }
     query(dev_db, changes[gone])
@@ -166,6 +167,17 @@ def test_an_answer_for_a_ceremony_no_longer_invited_to_is_kept_but_not_shown(cli
     assert rows(dev_db) == before
 
 
+def test_a_link_revoked_while_its_answer_was_on_the_way_writes_nothing(client, links, dev_db):
+    scope = links.resolve(links.issue(household=FIRST.id))
+    links.revoke(scope.link_id)
+    before = rows(dev_db)
+    answer = {"guest_id": str(FIRST.guests[0].id), "ceremony_id": MUHURTHAM, "answer": "attending"}
+
+    with pytest.raises(rsvp.OutOfScope), client.app.state.engine.begin() as conn:
+        rsvp.answer_attendance(conn, rsvp.Actor.of_link(scope), FIRST.id, [answer])
+    assert rows(dev_db) == before
+
+
 def history(client, household):
     admin = client
     sign_in_as(admin, "super-admin")
@@ -175,7 +187,7 @@ def history(client, household):
 
 
 def test_each_change_is_in_the_household_history_naming_the_link(client, links, make_client):
-    guest, own = FIRST.guests[0], FIRST.guests[1]
+    own, guest = FIRST.guests[0], FIRST.guests[1]
     put(client, links.issue(household=FIRST.id), (guest.id, MUHURTHAM, "attending"))
     put(client, links.issue(household=FIRST.id, guest=own.id), (guest.id, MUHURTHAM, "not_attending"))
 
