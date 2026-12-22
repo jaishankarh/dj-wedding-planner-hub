@@ -279,6 +279,50 @@ describe("Imports", () => {
     expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
   });
 
+  it("says who each Household is proposed by, what waits, what is accepted, merged or over Quota", async () => {
+    const none = { household: {}, contacts: [], guests: [] };
+    const base = { default_side: "bride", guests: [], contacts: [], errors: [], warnings: [], changes: none };
+    const nikhil = { email: "nikhil@example.test", row: 2, name: "Nikhil Fakename" };
+    const planned = {
+      id: "b3", total: 9, page: 1, page_size: 50, summary: { households: { create: 2, update: 2, skip: 1, error: 4 }, guests: 5 },
+      households: [
+        { ...base, name: "Over", action: "error", proposer: nikhil, errors: [{ row: 7, field: "proposer", code: "over_quota", quota: 20, used: 20 }] },
+        { ...base, name: "Nobody", action: "error", proposer: { ...nikhil, name: null }, errors: [{ row: 8, field: "proposer", code: "unknown_proposer" }] },
+        { ...base, name: "Not mine", action: "error", proposer: nikhil, errors: [{ row: 9, field: "status", code: "cannot_accept_for_proposer" }, { row: 9, field: "status", code: "invalid_status", allowed: ["proposed", "accepted"] }] },
+        { ...base, name: "Twice", action: "error", proposer: nikhil, errors: [{ row: 10, field: "household", code: "already_proposed", matches: [{ name: "Kelkar family" }] }] },
+        { ...base, name: "Waits", action: "create", proposer: nikhil, status: "proposed", accepts: false, warnings: [{ row: 2, field: "phone", code: "shared_with_accepted", households: ["Kelkar parents"] }] },
+        { ...base, name: "Accepted", action: "create", proposer: nikhil, status: "accepted", accepts: true },
+        { ...base, name: "Merges", action: "update", proposer: nikhil, accepts: false, merge: { name: "Kelkar family", proposers: ["Rohan Makebelieve"], several: false } },
+        { ...base, name: "Decides", action: "update", proposer: nikhil, status: "accepted", accepts: true },
+        { ...base, name: "Elsewhere", action: "skip", proposer: nikhil, warnings: [{ row: 6, field: "household", code: "proposal_not_yours" }] },
+      ],
+    };
+    serve({
+      "/api/imports": { status: 201, body: { id: "b3", status: "previewed", summary: planned.summary } },
+      "/api/imports/b3/preview": { body: planned },
+      "/api/imports/b3/apply": { body: { id: "b3", status: "applied", households_created: 2, households_proposed: 1, households_updated: 2, guests_created: 3 } },
+    });
+    render(<App />);
+    await userEvent.upload(await screen.findByLabelText("Guest list (CSV or Excel file)"), csv);
+
+    const [over, nobody, notMine, twice, waits, accepted, merges, decides, elsewhere] = await screen.findAllByTestId("planned");
+    expect(over).toHaveTextContent("Row 7: this would take the proposer over their Invitation Quota (20 of 20 Households used");
+    expect(nobody).toHaveTextContent("Row 8: Proposer isn't the staff email of anyone in the app");
+    expect(notMine).toHaveTextContent("Row 9: Status is Accepted, but you can't accept for this proposer");
+    expect(notMine).toHaveTextContent("Row 9: Status isn't one of: proposed, accepted");
+    expect(twice).toHaveTextContent("Row 10: this proposer already proposed a Household with the same phone or email (Kelkar family)");
+    expect(waits).toHaveTextContent("Proposed by Nikhil Fakename: waits for Acceptance");
+    expect(waits).toHaveTextContent("Row 2: Phone is also used by Kelkar parents, already accepted");
+    expect(accepted).toHaveTextContent("Accepted for Nikhil Fakename");
+    expect(merges).toHaveTextContent("Same phone or email as Kelkar family, proposed by Rohan Makebelieve. The two are merged into one Household.");
+    expect(decides).toHaveTextContent("Accepts the proposal of Nikhil Fakename");
+    expect(elsewhere).toHaveTextContent("waiting for another Admin");
+    expect(elsewhere).not.toHaveTextContent("exactly like this");
+
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("2 Households and 3 Guests were added. 1 of them waits for Acceptance. 2 Households were updated.");
+  });
+
   it("offers to preview again when Apply says the preview is stale, and writes nothing", async () => {
     let again = false;
     const calls = serve({
