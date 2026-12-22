@@ -51,3 +51,17 @@ test("a replaced link shows the friendly answer", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "This link doesn't work" })).toBeVisible();
 });
+
+test("a Household says who is coming, and it is still there after a reload", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-014")}`);
+
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  await expect(page.getByRole("status")).toHaveText("Changes not saved yet");
+  await page.getByRole("button", { name: "Save answers" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+
+  await page.reload();
+  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Reception" }) });
+  await expect(card.getByRole("button", { name: "Attending", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(card).not.toContainText("Not answered yet");
+});

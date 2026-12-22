@@ -6,7 +6,8 @@ kind lists must refuse anyone but the Super Admin with `409 overridden` while th
 Used by `test_overrides.py` over every kind in `overrides.REGISTRY`, so a later slice gets the test by
 registering. It drives the real HTTP API: the Super Admin overrides the kind's contract target with
 each route's `when` value, then the kind's `contract_actor` (someone who may normally write it) calls
-the route, and the override is lifted again.
+the route, and the override is lifted again. A route with `link_household` is called with that
+Household's Magic Link instead.
 """
 
 from fastapi.testclient import TestClient
@@ -32,7 +33,13 @@ def contract_failures(app, kind) -> list[str]:
             continue
         with engine.connect() as conn:
             path, body = route.call(conn, target)
-        answer = actor.request(route.method, path, json=body)
+        if route.link_household:  # a Magic Link route: the Household's own link calls it, not a signed-in person
+            with engine.connect() as conn:
+                household = route.link_household(conn, target)
+            headers = {"X-Link-Token": app.state.links.reissue(household=household)}
+            answer = TestClient(app, base_url="https://testserver").request(route.method, path, json=body, headers=headers)
+        else:
+            answer = actor.request(route.method, path, json=body)
         if answer.status_code != 409 or answer.json().get("error") != "overridden":
             failures.append(f"{kind.name}: {route.method} {route.path} answered HTTP {answer.status_code}, not 409 overridden")
         boss.post(lift, json={})

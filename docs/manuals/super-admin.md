@@ -797,6 +797,8 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 
 An **Exclusion** (a Guest left out) or an **Individual Invitation** (a Guest invited alone) can be overridden too: today through the Overrides API (`POST /api/overrides` with kind `exclusion` or `individual_invitation` and target `<guest id>:<ceremony id>`), and lifted from the **Overrides** screen. While an Exclusion is overridden, nobody else can end the Household Invitation it belongs to. An override that breaks a rule (for example leaving out someone from a Ceremony the Household isn't invited to) is refused and changes nothing. Your everyday invites and ends follow the same rules as everyone's.
 
+A Guest's **attendance** answer for a Ceremony can be overridden too, so that the Household can see it but not change it. There is no button for it yet: use the Overrides API (`POST /api/overrides` with kind `attendance`, target `<guest id>:<ceremony id>` and value `{"answer": "attending"}` or `{"answer": "not_attending"}`), and lift it from the **Overrides** screen. Their link says it was set by the family hosting.
+
 ### The Overrides screen and history
 
 **What it's for:** your final words in one place. **Overrides** on the home screen lists every value overridden right now (what, which item, its value, since when, your reason) and the full history of overrides, changes and lifts, newest first.

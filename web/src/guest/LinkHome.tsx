@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { useAnswerGate } from "./answerGate";
+import { Attendance, CeremonyAttendance, EveryoneComing } from "./Attendance";
 import { AGE_GROUP_KEYS, KIND_KEYS, type LinkCeremony, type LinkGuest, type LinkHomeData } from "./linkTypes";
 import { useT } from "./useT";
 
@@ -14,13 +15,14 @@ export function LinkHome({ home }: { home: LinkHomeData }) {
   const mine = home.ceremonies.filter((c) => own?.ceremonies.includes(c.id));
   const rest = home.ceremonies.filter((c) => !mine.includes(c));
   const cards = (ceremonies: LinkCeremony[]) => ceremonies.map((c) => <CeremonyCard key={c.id} ceremony={c} guests={home.guests} />);
-  return (
+  const page = (
     <>
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">{own ? own.name : home.household.name}</h1>
         {own && <p className="text-base text-stone-600">{home.household.name}</p>}
       </header>
       <div data-testid="gate-slot" className="empty:hidden">{gate.notice}</div>
+      <EveryoneComing />
       {own ? (
         <>
           <Section title={t("link.your_ceremonies")}>{mine.length > 0 ? cards(mine) : <p className="text-base text-stone-600">{t("link.no_ceremonies")}</p>}</Section>
@@ -41,6 +43,7 @@ export function LinkHome({ home }: { home: LinkHomeData }) {
       )}
     </>
   );
+  return gate.open ? <Attendance home={home}>{page}</Attendance> : page;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -89,7 +92,11 @@ function CeremonyCard({ ceremony, guests }: { ceremony: LinkCeremony; guests: Li
         {ceremony.start_time && ` · ${ceremony.start_time}`}
       </p>
       <p className="text-base text-stone-700">{`${ceremony.venue}, ${ceremony.city}`}</p>
-      <p className="text-sm text-stone-600">{t("link.invited", { names: invited.map((g) => g.name).join(", ") })}</p>
+      <CeremonyAttendance
+        ceremony={ceremony}
+        guests={invited}
+        fallback={<p className="text-sm text-stone-600">{t("link.invited", { names: invited.map((g) => g.name).join(", ") })}</p>}
+      />
     </article>
   );
 }

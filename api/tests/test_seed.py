@@ -488,3 +488,27 @@ def test_seeding_invitations_twice_or_resetting_changes_nothing(dev_db, capsys):
 
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, INVITATIONS_SQL) == first
+
+
+ATTENDANCE_SQL = "SELECT guest_id::text, ceremony_id::text, answer, actor_kind, how, on_behalf, at FROM attendance ORDER BY 1, 2"
+
+
+def test_seed_gives_answered_partly_answered_and_unanswered_households_and_a_second_run_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, ATTENDANCE_SQL)
+    per_household = dict(query(
+        dev_db,
+        "SELECT h.id::text, count(a.guest_id) FROM households h JOIN guests g ON g.household_id = h.id"
+        " LEFT JOIN attendance a ON a.guest_id = g.id GROUP BY h.id",
+    ))
+    cast = build_cast()
+    answered = per_household[str(cast.households[10].id)]
+    assert answered == 2 * len(cast.households[10].guests)  # everyone, both Ceremonies
+    assert 0 < per_household[str(cast.households[9].id)] < len(cast.households[9].guests)  # partly
+    assert per_household[str(cast.households[0].id)] == 0
+
+    run(capsys, "seed")
+    assert query(dev_db, ATTENDANCE_SQL) == first
+
+    assert run(capsys, "reset-and-seed")[0] == 0
+    assert query(dev_db, ATTENDANCE_SQL) == first

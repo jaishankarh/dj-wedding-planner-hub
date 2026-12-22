@@ -23,6 +23,24 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 - **How they read:** `ceremonies.for_guest`, once per Ceremony, in programme order.
 - Nothing about cost, Contacts or Staff Notes is in the answer (a test pins the exact keys).
 
+## Attendance and the RSVP module (#196)
+
+`api/src/wedding_api/rsvp.py` is the **only writer of RSVP answers** (seed steps aside). `read(conn, scope)` gives what a link may see; `answer_attendance(conn, actor, household_id, answers, now=None)` writes in the caller's transaction and returns how many answers changed. An `Actor` is `household_link`, `guest_link` or `staff`, with the link's or User's id, `how` (`app`, `phone`, `in_person`, `family_list`), a Guest Link's own Guest, and a staff User's Role (for the override lock). Staff recording (#199) calls the same function, after its own Permission and reach checks.
+
+**Data** (migration `0043`, expand): `attendance` (`guest_id`, `ceremony_id` as the key; `answer` `attending` or `not_attending`; `actor_kind`, `link_id` or `user_id`, `how`, `on_behalf` (true for staff), `at`). No row means not yet answered. The same migration adds `household_history.link_id`.
+
+| Route | Notes |
+| :-- | :-- |
+| `GET /api/link/rsvp` | `{answers: [{guest_id, ceremony_id, answer, by: {kind, name?}, at, on_behalf, overridden}]}`: only pairs the resolver still gives, live Guests. `name` is the Guest of a Guest Link, or the staff person. |
+| `PUT /api/link/rsvp/attendance` | Answer route. `{answers: [{guest_id, ceremony_id, answer}]}` (1 to 500), answers as above. All or nothing. |
+
+- **Who may answer what:** a Household Link and a Guest Link answer for any Guest of their own Household (ADR-022, 2026-12-20).
+- **Refusals:** a Guest or Ceremony outside the link's Household, unknown, or not given by the resolver; a removed or Proposed Household; a Guest Link whose Guest is removed: all `404 link_not_found`, nothing written. The Household check is `Households.link_guest_ids` (locks the row for a write), shared with `link_home`. A wrong body is `422` `invalid_body`, `unknown_answer` or `duplicate_answer`, never echoing what was sent.
+- **Only changes write:** an unchanged answer keeps who and when. Each change appends an `attendance_answered` Household history entry (Guest, Ceremony, old and new), with `link_id` for a link; the history read names it "Household Link" or "<name>'s Guest Link".
+- **Super Admin Override:** kind `attendance`, target `<guest id>:<ceremony id>`, value `{"answer": …}` ([super-admin-override.md](super-admin-override.md)). A batch that changes an overridden answer is `409 overridden`; sending it unchanged is fine.
+- A Date to be announced Ceremony takes answers, and there is no deadline check. Answers for a Ceremony a Guest is no longer invited to are kept, not shown.
+- Logs: `attendance answered` with `household`, `actor_kind`, `count`.
+
 ## Answer routes and the gate slot: the two hooks for Spec 4.1
 
 - **API:** a Magic Link route that writes takes `Depends(answer_scope)` instead of `link_scope`. It is the same check, flagged as an answer route; the Privacy Notice gate (#207) goes inside `magic_links.answer_scope` and so covers every one. `route_policy.answer_routes(app)` lists them, and the inventory fails for a Magic Link write route without the flag unless it is in `route_policy.NOT_ANSWERS` (for writes that must work before acceptance, like #168's language).
@@ -32,12 +50,22 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 
 `web/src/guest/`: `LinkPage.tsx` (reads the token, fetches, picks the language; checking, broken and failed states), `LinkHome.tsx` (the two homes), `LanguagePicker.tsx`, `HelpLine.tsx`. The language is `?lang=` when picked, else the Household's Preferred Language, else (no Household to go by) the browser's. Picking one rewrites `?lang=` and keeps the fragment; saving it as the Preferred Language is #168. A `404` is "This link doesn't work"; any other failure says to try again, so a server hiccup never tells a family its link is dead.
 
+`Attendance.tsx` holds the answers for the page. Each Ceremony card has a row per invited Guest (two `aria-pressed` buttons; nothing pressed and "Not answered yet" when unanswered; who last changed it and when). **Everyone is coming to everything** fills every row not overridden. Choices stay on the page until the one **Save answers** button (sticky at the bottom); a failed save keeps them, and a `409` reloads the answers and keeps the rest. The controls show only when the gate is open; until the answers load, a card shows "Invited: names".
+
 ## Tests
 
 - `api/tests/test_link_home.py`: both homes, Exclusion and Individual Invitation, Date and Venue to be announced, languages, removed Household or Guest, exact keys, logs, the answer-route inventory.
 - `api/tests/cross_household.py`: the catalogue entry (another Household's link, revoked, none).
 - `web/src/guest/LinkPage.test.tsx`, `web/e2e/link.e2e.ts`; screenshots `link-household`, `link-household-kn`, `link-guest`, `link-broken`.
 
+- `api/tests/test_rsvp.py`: answering through both links, what's refused, provenance and history, override, logs; `cross_household.py` has both routes; `test_seed.py` and `test_migrations.py` cover the seed and `0043`.
+- `web/src/guest/Attendance.test.tsx`, `web/src/HouseholdHistory.test.tsx`, `web/e2e/link.e2e.ts`; screenshot `link-household-answered`.
+
+**Seed** (`seed_rsvps.py`): four Households answered by `admin-1` by phone or in person (the 11th all attending, the 10th partly, the 13th mixed, the 5th not attending); the rest, the Known Seed Guest's included, unanswered.
+
 ## Known issues
+
+- Erasure (#213) must register an eraser for `attendance` (the history entries hold Guest names too).
+- There is no staff screen that shows attendance or overrides it yet (#199); an `attendance` override is set through the Overrides API.
 
 - The language picked on the page isn't saved for the Household yet (#168).

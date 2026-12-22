@@ -72,6 +72,13 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
         # Takes no ids: it can only ever answer about the caller's own link.
         Entry("GET", "/api/link"),
         Entry("GET", "/api/link/home"),
+        Entry("GET", "/api/link/rsvp"),
+        # Every seed Household is invited to the Reception. Another Household's Guest is exactly like an unknown link.
+        Entry(
+            "PUT", "/api/link/rsvp/attendance",
+            lambda t: Probe(json={"answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
+            ids_refusal=(404, NOT_FOUND_BODY),
+        ),
     ]
 }
 

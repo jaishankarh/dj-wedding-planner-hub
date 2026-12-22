@@ -38,13 +38,13 @@ def _ceremony(conn: sa.Connection, ceremony_id: uuid.UUID, language: str) -> dic
 
 def home(conn: sa.Connection, households: Households, scope: LinkScope, language: str | None = None) -> dict | None:
     """The home of this link's Household, or None when there is nothing left to show."""
+    if households.link_guest_ids(conn, scope.household_id, scope.guest_id) is None:
+        return None
     household = households.for_link(conn, scope.household_id)
     if household is None:
         return None
     guests = household["guests"]
     if scope.guest_id is not None:
-        if all(g["id"] != scope.guest_id for g in guests):
-            return None
         guests = sorted(guests, key=lambda g: g["id"] != scope.guest_id)  # their own first; the rest keep their order
     if language not in translations.LANGUAGES:
         language = household["preferred_language"]

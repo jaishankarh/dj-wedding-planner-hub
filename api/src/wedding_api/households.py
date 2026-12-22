@@ -395,6 +395,16 @@ def _warnings(unreachable, over_cap) -> list[str]:
 ACCEPTED_SQL = "planning_status = 'accepted'"
 
 
+def _history_actor(row) -> dict | None:
+    """Who made a history entry: a User, or a Magic Link by its plain name. None for seed data."""
+    if row.actor_id:
+        return {"id": str(row.actor_id), "name": row.actor_name}
+    if row.link_id:
+        name = f"{row.link_guest}'s Guest Link" if row.link_guest else "Household Link"
+        return {"id": str(row.link_id), "name": name, "link": True}
+    return None
+
+
 class Households:
     def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], reach: Reach | None = None):
         self._engine = engine
@@ -1035,8 +1045,10 @@ class Households:
             ).scalar_one()
             rows = conn.execute(
                 sa.text(
-                    "SELECT e.id, e.at, e.action, e.how, e.guest_id, e.contact_id, e.changes, e.actor_id, u.name AS actor_name"
+                    "SELECT e.id, e.at, e.action, e.how, e.guest_id, e.contact_id, e.changes, e.actor_id, u.name AS actor_name,"
+                    " e.link_id, lg.name AS link_guest"
                     " FROM household_history e LEFT JOIN users u ON u.id = e.actor_id"
+                    " LEFT JOIN magic_links ml ON ml.id = e.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
                     " WHERE e.household_id = :id ORDER BY e.seq DESC LIMIT :limit OFFSET :offset"
                 ),
                 {"id": household_id, "limit": limit, "offset": offset},
@@ -1048,7 +1060,7 @@ class Households:
                     "at": _iso(r.at),
                     "action": r.action,
                     "how": r.how,
-                    "actor": {"id": str(r.actor_id), "name": r.actor_name} if r.actor_id else None,
+                    "actor": _history_actor(r),
                     "guest_id": str(r.guest_id) if r.guest_id else None,
                     "contact_id": str(r.contact_id) if r.contact_id else None,
                     "changes": r.changes,
@@ -1129,6 +1141,21 @@ class Households:
         except InvalidContact:
             pass
         return match + ")"
+
+    @staticmethod
+    def link_guest_ids(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | None = None, lock: bool = False) -> set | None:
+        """The live Guests a Magic Link of this Household reaches (Spec 4.3), or None: the Household is removed
+        or not accepted, or `guest_id` (a Guest Link's own Guest) is no longer in it. `lock` holds its row."""
+        found = conn.execute(
+            sa.text(f"SELECT 1 FROM households WHERE id = :id AND removed_at IS NULL AND {ACCEPTED_SQL}" + (" FOR UPDATE" if lock else "")),
+            {"id": household_id},
+        ).first()
+        if found is None:
+            return None
+        ids = set(conn.execute(
+            sa.text("SELECT id FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
+        ).scalars())
+        return None if guest_id is not None and guest_id not in ids else ids
 
     def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
         """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and
@@ -1258,19 +1285,22 @@ class Households:
             conn.info.pop(SOURCE_KEY, None)
 
     @staticmethod
-    def _record(conn, household_id, actor_id, how, action, changes: dict, at: datetime, guest_id=None, contact_id=None) -> None:
-        """One Household history entry. `changes` is {field: [old, new]}, stored as {field: {old, new}}."""
+    def _record(
+        conn, household_id, actor_id, how, action, changes: dict, at: datetime, guest_id=None, contact_id=None, link_id=None
+    ) -> None:
+        """One Household history entry. `changes` is {field: [old, new]}, stored as {field: {old, new}}.
+        `link_id` names the Magic Link that made the change, where no User (`actor_id`) did."""
         stored = {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}
         if SOURCE_KEY in conn.info:
             stored["import_batch_id"] = {"old": None, "new": conn.info[SOURCE_KEY]}
         conn.execute(
             sa.text(
-                "INSERT INTO household_history (id, household_id, guest_id, contact_id, actor_id, how, action, changes, at)"
-                " VALUES (:id, :household, :guest, :contact, :actor, :how, :action, :changes, :at)"
+                "INSERT INTO household_history (id, household_id, guest_id, contact_id, actor_id, link_id, how, action, changes, at)"
+                " VALUES (:id, :household, :guest, :contact, :actor, :link, :how, :action, :changes, :at)"
             ).bindparams(sa.bindparam("changes", type_=JSONB)),
             {
                 "id": uuid.uuid4(), "household": household_id, "guest": guest_id, "contact": contact_id,
-                "actor": actor_id, "how": how, "action": action,
+                "actor": actor_id, "link": link_id, "how": how, "action": action,
                 "changes": stored, "at": at,
             },
         )

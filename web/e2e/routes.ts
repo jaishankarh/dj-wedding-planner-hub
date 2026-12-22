@@ -163,6 +163,7 @@ export const routes: Record<string, Route> = {
   // Kannada, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h?lang=en", link: { household: "household-007" } },
   "link-household-kn": { path: "/h?lang=kn", link: { household: "household-007" } },
+  "link-household-answered": { path: "/h?lang=en", link: { household: "household-013" } }, // seeded attendance answers (#196)
   "link-guest": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)

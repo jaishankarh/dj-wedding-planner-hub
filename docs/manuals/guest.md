@@ -28,6 +28,29 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 - *Some lines are in English though you picked another language*: those aren't translated yet; everything else is.
 - *"This link doesn't work"*: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
 
+## Answering who is coming
+
+**What it's for:** telling the families which of you will come to each Ceremony.
+
+**Who can do it:** anyone with your Household Link or a Guest Link. Either one answers for everyone in your family.
+
+**Steps**
+
+1. Open your link. Under each Ceremony there is a line for each of you who is invited.
+2. Tap **Attending** or **Not attending**. *Not answered yet* means nobody has said.
+3. If all of you are coming to everything, tap **Everyone is coming to everything**, then change the ones who aren't.
+4. Tap **Save answers** at the bottom, and wait for **Saved**.
+
+You can change an answer at any time, even while a Ceremony's date is to be announced. Under each answer you can see who last changed it and when.
+
+**If something goes wrong**
+
+- *"Not saved. Your choices are still here"*: check your connection and tap **Save answers** again. Don't close the page first.
+- *An answer can't be tapped and says it was set by the family hosting*: ask the person who invited you to change it.
+- *"One answer was set by the family hosting … meanwhile"*: look at the answers, then tap **Save answers** again.
+- *A person or a Ceremony is missing*: tell the person who invited you.
+- *"This link doesn't work"* when saving or opening: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
+
 ## "Something went wrong"
 
 **What it's for:** if a page of the wedding site breaks, it shows **Something went wrong** with a short **Reference** (8 letters and digits, such as `3f2b8f0e`) and a **Reload** button. The site has already told the wedding's helpers what broke, on which page and which phone, without anything you typed into the page or your personal link; the reference lets them find exactly what happened.
