@@ -2,14 +2,16 @@ import { expect, test } from "./fixtures";
 import { issueLink } from "./helpers";
 
 // Ceremony Assets and External Links on the link pages (Spec 4.3, #206), on the production build under the exact
-// CSP (fixtures.ts fails on any violation). household-005 is invited to the Muhurtham, which has the seed's card,
-// clip and links.
+// CSP (fixtures.ts fails on any violation). household-005 is invited to the Muhurtham and the Reception: the clip and
+// links are the Muhurtham's, the card the Reception's (the `assets-retired` route retires the Muhurtham's).
 
-test("a Household Link shows the Muhurtham's card, clip and links", async ({ page }) => {
+test("a Household Link shows its Ceremonies' card, clip and links", async ({ page }) => {
   await page.goto(`/h?lang=en#${issueLink("household-005")}`);
   const muhurtham = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Muhurtham" }) });
 
-  const card = muhurtham.getByRole("img", { name: "Invitation card" });
+  const reception = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Reception", exact: true }) });
+
+  const card = reception.getByRole("img", { name: "Invitation card" });
   await card.scrollIntoViewIfNeeded(); // it loads lazily
   await expect.poll(() => card.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 
