@@ -52,6 +52,19 @@ describe("Contacts on a Household", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Can't be reached by Email: add an email address");
   });
 
+  it("badges an email address that bounces or was marked as spam, and says what to do", async () => {
+    const email = { ...postal, id: "c3", kind: "email", value: "rao@seed.invalid", address_lines: null, city: null, postal_code: null, country: null, bounce_state: "bouncing" };
+    serve({ "/api/households/h1": { body: { ...household, contacts: [email, { ...email, id: "c4", value: "son@seed.invalid", bounce_state: "complained" }, { ...email, id: "c5", value: "aunt@seed.invalid", bounce_state: "unsubscribed" }], warnings: [] } } });
+    render(<App />);
+
+    const [bouncing, complained, unsubscribed] = await screen.findAllByTestId("contact");
+    expect(within(bouncing).getByTestId("bounce-badge")).toHaveTextContent("Bouncing");
+    expect(bouncing).toHaveTextContent("Correct the address, or send their Invitation personally.");
+    expect(within(complained).getByTestId("bounce-badge")).toHaveTextContent("Marked as spam");
+    expect(within(unsubscribed).getByTestId("bounce-badge")).toHaveTextContent("Unsubscribed");
+    expect(unsubscribed).toHaveTextContent("They unsubscribed");
+  });
+
   it("adds a phone with WhatsApp ticked by default and says who else has it", async () => {
     const calls = serve({
       "/api/households/h1": { body: { ...household, contacts: [], warnings: [] } },

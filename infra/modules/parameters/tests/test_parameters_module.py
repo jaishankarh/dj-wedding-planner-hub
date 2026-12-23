@@ -50,6 +50,12 @@ class Origins(unittest.TestCase):
         self.assertEqual(unquote(app_origin["type"]), "String")
         self.assertNotIn("count", app_origin)
 
+    def test_the_ops_function_gets_its_own_copy_of_the_app_origin(self):
+        # The Email Queue worker puts Household Links and card addresses on it (Spec 4.5, #191).
+        ops = self.parameters["ops_app_origin"]
+        self.assertEqual(unquote(ops["name"]), "${local.prefix}/ops/app-origin")
+        self.assertNotIn("count", ops)
+
     def test_docs_origin_is_always_written(self):
         docs_origin = self.parameters["docs_origin"]
         self.assertEqual(unquote(docs_origin["name"]), "${local.prefix}/docs-origin")
@@ -60,6 +66,12 @@ class Origins(unittest.TestCase):
         self.assertEqual(parameters["app_origin"], "${local.app_origin}")
         self.assertEqual(docs["app_origin"], "${local.app_origin}")
         self.assertEqual(parameters["docs_origin"], "${module.docs.docs_origin}")
+
+    def test_the_ses_configuration_set_is_written_for_the_api_and_the_queue_worker(self):
+        # Every SES send names it, or no delivery events are published (Spec 4.5, #192).
+        parameter = self.parameters["ses_configuration_set"]
+        self.assertEqual(unquote(parameter["name"]), "${each.value}/ses-configuration-set")
+        self.assertEqual(module_call("parameters")["ses_configuration_set"], "${module.email.configuration_set}")
 
     def test_email_from_domain_is_always_written(self):
         # EMAIL_PROVIDER=aws refuses to start without EMAIL_FROM_DOMAIN (providers/registry.py).

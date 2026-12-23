@@ -84,6 +84,8 @@ class PlainMessage:
     subject: str
     text: str
     html: str | None = None
+    # Only for mail a person may stop (Bulk Invitations): see `providers.EmailSender.send`.
+    unsubscribe_line: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,36 @@ class MessageRef:
 
 @dataclass(frozen=True)
 class RenderContext:
+    """What a renderer may need beside `conn`: `links` (Magic Links; None where this process can't issue
+    them), `public_address` (a public file's permanent address from its key) and `now`."""
+
     app_origin: str | None = None
+    engine: sa.Engine | None = None
+    links: object | None = None
+    public_address: Callable[[str], str] | None = None
+    now: Callable[[], datetime] | None = None
+
+
+class RenderNotReady(Exception):
+    """A renderer can't render in this process (a setting is missing): the email stays queued."""
+
+
+class Withdrawn(Exception):
+    """A renderer's answer that the message must no longer go, and why: the email is Cancelled with
+    `code` as its error code."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+OUTCOMES: dict[str, Callable] = {}
+
+
+def register_outcome(kind: str, outcome: Callable) -> None:
+    """Told what became of a queued email of `kind`, in the transaction that records it:
+    `outcome(conn, id, status, at=, account=, provider=, provider_message_id=, error_code=)`."""
+    OUTCOMES[kind] = outcome
 
 
 RENDERERS: dict[str, Callable[[sa.Connection, str, RenderContext], PlainMessage | None]] = {}
@@ -138,7 +169,8 @@ def error_code_for(failure: Exception) -> str:
 class SendingAccount:
     def __init__(
         self, engine: sa.Engine, senders: dict[str, EmailSender | None], clock=None, app_origin: str | None = None,
-        oauth: GmailOAuth | None = None, tokens: RefreshTokenStore | None = None,
+        oauth: GmailOAuth | None = None, tokens: RefreshTokenStore | None = None, links=None,
+        public_address: Callable[[str], str] | None = None,
     ):
         """`senders` maps each account to its sender, or None where that account can't send here.
         `oauth` and `tokens` are Connect Gmail's pieces (None where Gmail can't be connected)."""
@@ -146,6 +178,7 @@ class SendingAccount:
         self._senders = senders
         self._oauth, self._tokens = oauth, tokens
         self.app_origin = app_origin
+        self._links, self._public_address = links, public_address
         self._now = clock or (lambda: datetime.now(UTC))
 
     # ---- The one way out --------------------------------------------------------------------
@@ -166,9 +199,10 @@ class SendingAccount:
         error_code: str | None = None
         if sender is None:
             error_code = "account_not_ready"
+            logs.event("email send failed", level="warning", stream=stream, account=account, error_code=error_code)
         else:
             try:
-                sent = sender.send(stream, recipient, message.subject, message.text, message.html)
+                sent = sender.send(stream, recipient, message.subject, message.text, message.html, message.unsubscribe_line)
             except GrantRefused as failure:
                 error_code = error_code_for(failure)
                 self.mark_grant_refused()
@@ -194,22 +228,33 @@ class SendingAccount:
     def _queue(self, stream, recipient, message: MessageRef, priority, origin, contact_id) -> EmailRecord:
         if priority == "code":
             raise ValueError("a code is sent at once: submit a PlainMessage")
-        account, email_id, now = self.chosen_account(), uuid.uuid4(), self._now()
         with self._engine.begin() as conn:
-            conn.execute(
-                sa.text(
-                    "INSERT INTO emails (id, stream, priority, recipient, contact_id, origin, sending_account, status, status_history,"
-                    " queued_at, message_kind, message_id) VALUES (:id, :stream, :priority, :recipient, :contact, :origin, :account,"
-                    " 'queued', CAST(:history AS jsonb), :now, :kind, :ref)"
-                ),
-                {
-                    "id": email_id, "stream": stream, "priority": priority, "recipient": recipient, "contact": contact_id,
-                    "origin": origin, "account": account, "history": json.dumps([{"status": "queued", "at": now.isoformat()}]),
-                    "now": now, "kind": message.kind, "ref": str(message.id),
-                },
-            )
-        logs.event("email queued", email=email_id, stream=stream, account=account, email_status="queued")
+            record = self.queue_on(conn, stream, recipient, message, origin, contact_id)
+        logs.event("email queued", email=record.id, stream=stream, account=record.sending_account, email_status="queued")
+        return record
+
+    def queue_on(self, conn: sa.Connection, stream: str, recipient: str, message: MessageRef, origin: str, contact_id=None) -> EmailRecord:
+        """Queue one `normal` email in the caller's transaction (a Bulk Run writes it with its Dispatch).
+        Nothing is logged: the caller logs once its transaction commits."""
+        check_stream(stream)
+        account = conn.execute(sa.text("SELECT chosen_account FROM sending_account_settings WHERE id = 1")).scalar_one()
+        email_id, now = uuid.uuid4(), self._now()
+        conn.execute(
+            sa.text(
+                "INSERT INTO emails (id, stream, priority, recipient, contact_id, origin, sending_account, status, status_history,"
+                " queued_at, message_kind, message_id) VALUES (:id, :stream, 'normal', :recipient, :contact, :origin, :account,"
+                " 'queued', CAST(:history AS jsonb), :now, :kind, :ref)"
+            ),
+            {
+                "id": email_id, "stream": stream, "recipient": recipient, "contact": contact_id,
+                "origin": origin, "account": account, "history": json.dumps([{"status": "queued", "at": now.isoformat()}]),
+                "now": now, "kind": message.kind, "ref": str(message.id),
+            },
+        )
         return EmailRecord(id=email_id, stream=stream, sending_account=account, status="queued")
+
+    def render_context(self) -> RenderContext:
+        return RenderContext(self.app_origin, self._engine, self._links, self._public_address, self._now)
 
     def sender_for(self, account: str):
         return self._senders.get(account)

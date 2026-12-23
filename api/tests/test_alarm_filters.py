@@ -47,7 +47,7 @@ def firing(line: dict) -> set[str]:
 class ExplodingSender:
     provider = "ses"
 
-    def send(self, stream, to, subject, text, html=None):
+    def send(self, stream, to, subject, text, html=None, unsubscribe_line=None):
         raise ProviderError("boom for someone@example.org")
 
 

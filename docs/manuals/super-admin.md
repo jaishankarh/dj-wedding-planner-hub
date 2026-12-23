@@ -538,6 +538,89 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
 
+## Sending an Invitation
+
+**What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.
+
+**Who can do it:** anyone with **Send to Circle** (you hold it, for every Household). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far.
+
+**Steps**
+1. Open **Households** and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
+2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like, and another email address if there is more than one.
+3. Tap **Open in my email app**, then press **Send** there. The send is recorded when you tap: the app can't know whether you pressed Send.
+
+**Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
+
+**If it goes wrong**
+- *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
+- *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
+- *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
+- *"There's no email address":* add one under Contacts.
+- *No address in your mail app, with a TEST note:* this is the test copy of the app, which only fills in allow-listed addresses. Type your own.
+
+## Seeing who has been sent
+
+**What it's for:** so nobody is missed or sent twice by accident.
+
+**Who can do it:** anyone with **Send to Circle**, for the Households they can open.
+
+**Steps**
+1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; an **Email skipped** label still marks the Household with the bad address. Tick **Only those not sent the Invitation** to see who is left.
+2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
+
+**If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
+
+## Bulk send (emailing many Households at once)
+
+**What it's for:** emailing the Invitation to many Households in one go, from the Sending Account. Each Household gets it in its Preferred Language, listing its own Ceremonies, with the invitation card (as a link) and its own Household Link. One email goes to each of its email addresses. A set sent like this is a **Bulk Run**.
+
+**Who can do it:** you, and anyone you grant **Bulk Send** (no Role has it by default): grant it under **People → Permissions**. You reach every accepted Household. A holder without **Reach every Household** can email, see and cancel only their own Circle.
+
+**Steps**
+1. On Home, tap **Bulk send**.
+2. Choose who: **Side**, **Inviter**, **Ceremony**, or **Only Households with an email address**. Households already sent the Invitation (any way) are left out unless you tick **Send again to Households already sent**. Proposed Households and Households invited to no Ceremony are never included. Tap **Preview**: nothing is sent and no link is made.
+3. Read the preview: how many emails go within 24 hours and how many wait; the Sending Account (on Gmail there is no delivery or bounce status, and replies land in the Gmail inbox, not the Triage Inbox); one Household's email as it will read; who has **No email address** and which addresses are **Bouncing, complained or unsubscribed** (none of these is emailed: hand them to their Inviter).
+4. **Links.** A Household Link is shown once and never stored, so every Bulk Run makes a new one. If a Household already had a link (from an earlier email, a copied link or a Personal send), **the earlier link stops working** once the new email goes. This matters most with **Send again**. The preview says how many Households this affects. Each email to a Household carries its own address of the same new link: all of them work, and revoking the Household Link stops them all. If someone makes or revokes that Household's link (a Personal send, or under **Links**) after you tap **Send** and before its email has gone, that email is **Cancelled** and says why, so the newer link keeps working.
+5. Tap **Continue to send**, leave **Keep the app ready for the next 6 hours** ticked for an evening send (it adds a [Hot Period](admin.md#hot-periods-keeping-the-app-ready)), and tap **Send**.
+6. The run's screen shows each address: **Waiting**, **Handed over** (**Handed over to Gmail** on Gmail), **Delivered**, **Bounced**, **Complained**, **Failed** or **Cancelled**, with a **Bouncing**, **Marked as spam** or **Unsubscribed** badge on a bad address. Delivered, Bounced and Complained come only from the Wedding domain, usually within minutes; a Gmail account reports nothing after the hand-over (see [Bounced and complained addresses](#bounced-and-complained-addresses)). **Past Bulk Runs** lists every run with who started it, when, the filters and the counts. Inviters see the same status on My Circle.
+7. **Cancel the waiting emails** withdraws those not yet handed over. Emails already handed over can't be taken back.
+
+**A Bulk send evening checklist**
+- A day before: preview, and give the Inviters the list of Households with no email address.
+- Check the Sending Account is ready (the preview warns if not) and note how many emails will wait.
+- On Gmail, check the daily budget covers the evening; the rest goes over the following days.
+- Send with **Keep the app ready** ticked, then check **Hot Periods** says **Schedule in place**.
+- Send a Side or one Inviter first and open the run to see it going before doing the rest.
+
+**If it goes wrong**
+- *Emails stay **Waiting**:* the worker runs every 5 minutes; tap **Refresh**. On Gmail they may be waiting for the daily budget. If nothing moves for 15 minutes, ask the Super Admin to check **Settings → Email** (a refused Gmail sign-in holds everything; nothing is lost).
+- *Emails **Failed**:* open the run to see which addresses; check the address on the Household, fix it, and send again to that Household (its earlier link stops working).
+- *"The list has changed since you previewed it":* a Household or address changed, or 30 minutes passed. Preview again.
+- *"The Sending Account can't send at the moment":* nothing was written; ask the Super Admin.
+- *An email shows **Cancelled: a newer Household Link had been made** (or **the Household Link had been revoked**):* nobody withdrew it by hand; the app did, to respect the newer change. If the family still needs it, check they got the newer link, or run a Bulk send to them again with **Send again**.
+- *Sent by mistake:* cancel at once. For emails already gone, revoke the Household's link on its **Links** section if the link must not work.
+- *A Household is missing:* it may already be sent, have an email still waiting, have no email address, be invited to no Ceremony or be outside your reach.
+
+### Bounced and complained addresses
+
+**What it's for:** reaching the families whose email didn't arrive, or who asked for no more of them.
+
+**Unsubscribing (Wedding domain only).** Each Bulk Invitation ends with an unsubscribe link, and many mail apps show an **Unsubscribe** button; Amazon SES runs the page behind both. It stops Bulk invitations to that address only: sign-in codes and welcome emails still go, and so does anything you send personally. A **Gmail** Sending Account has no link or button, and reports nothing.
+
+**Who can do it:** anyone who can open the Household sees the marks; **Manage Households** (yours) or the Household's Inviter, on My Circle, corrects the address.
+
+- **Bouncing:** the address permanently rejected our email (often a typing mistake). Later Bulk Runs skip it. Under **Contacts** it reads *"Email to this address came back. Correct the address, or send their Invitation personally."*
+- **Marked as spam** (**Complained** on the run): they reported the email, so Bulk email to that address stops. Under **Contacts** it reads *"They marked our email as spam, so Bulk email to it has stopped. Send their Invitation personally."*
+- **Unsubscribed:** they used the unsubscribe link or button. Under **Contacts** it reads *"They unsubscribed, so Bulk email to it has stopped. Send their Invitation personally."* The mark clears only if they subscribe again on that same page; you can't do it for them.
+
+**Steps**
+1. Open the Bulk Run, or the **Households** list and look for **Email skipped** (it marks all three kinds).
+2. Open the Household. Under **Contacts** the address carries the badge.
+3. Send their Invitation personally ([Sending an Invitation](#sending-an-invitation)). Only Email is offered so far, so if it is their only address, call them.
+4. For a bouncing address, ask the family for the right one and tap **Correct**: the mark clears, and a Bulk Run with **Send again** includes it.
+
+**If it goes wrong:** *a mark that seems wrong* can't be cleared by hand; correct the address to a working one. *Every email stays **Handed over** for hours on the Wedding domain:* delivery reports aren't arriving; tell a Tech Deputy (RUNBOOK, *Email isn't going out*).
+
 ## Health Notes
 
 A **Health Note** says a Guest is Diabetic, has High BP or another condition, with a short note, for the few people looking after them on the day. It is sealed with its own key, stored only with the Guest's consent, and never reaches Headcounts, AI, logs, exports or Vendors.

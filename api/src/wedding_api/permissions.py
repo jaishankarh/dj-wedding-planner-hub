@@ -73,7 +73,7 @@ register("set_bearing_side", "Costs", "Choose which Side bears a cost.")
 register("view_settlement", "Costs", "See the Settlement between the Sides.")
 
 # Sensitive access, granted one person at a time
-register("bulk_send", "Messages", "Email Households in bulk from the Sending Account.")
+register("bulk_send", "Messages", "Email Households in bulk from the Sending Account.", household_scoped=True)
 register("approve_travel_stay", "Travel & Stay", "Approve or decline Assistance Requests.")
 register("manage_setup", "Setup", "Maintain Places, Hotels and other setup; Schedule Changes are only proposed.")
 
@@ -128,8 +128,8 @@ register(
     "accept_for_anyone", "Households", "Accept or reject any Proposed Household, under any of its proposers.",
 )
 register(
-    "send_to_circle", "Invitations", "See and send Invitations to the Households in your Circle.",
-    default_roles=("inviter",), household_scoped=True,
+    "send_to_circle", "Invitations", "Send Invitations personally to the Households within your reach.",
+    default_roles=("inviter", "admin"), household_scoped=True,
 )
 register(
     "fix_contacts", "Households", "Correct the Contact details of a Household in your Circle.",

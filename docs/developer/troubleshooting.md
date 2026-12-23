@@ -203,6 +203,22 @@ Other failures:
 
 **Fixed:** `guards.tf` lists one ARN per service the stacks name resources in (acm, cloudfront, cloudwatch, ecr, events, kms, lambda, logs, scheduler, secretsmanager, ses, sns, sqs, ssm), plus IAM roles and policies. A new test fails on any ARN in the bootstrap whose service isn't spelled out. **A stack that starts using another such service adds a line to the `NoProductionByName` statement in `guards.tf`.** Re-running `cloudshell.sh` after a partly failed apply is safe: the state file in the repo folder remembers what was created, and the plan only adds what's missing.
 
+## Bootstrap: "MalformedPolicyDocument: IAM resource path must either be \*, root, or start with user/, role/, policy/, ..."
+
+**Symptom:** the bootstrap apply fails on the staging deploy role's policy and the staging boundary; other resources apply.
+
+**Why:** an IAM ARN must name its kind of resource. To save characters, the role and policy ARNs of the production guard had been merged into `arn:aws:iam::<account>:*wedding-production-*`, which the offline IAM model accepted.
+
+**Fixed:** `guards.tf` names `role/` and `policy/` separately again, and `PolicyArns` in `infra/bootstrap/tests` fails on any IAM ARN without its kind. Re-run `cloudshell.sh`: the plan only adds what's missing.
+
+## Bootstrap: "LimitExceeded: Maximum policy size exceeded" (or "Cannot exceed quota for PolicySize")
+
+**Symptom:** the bootstrap apply fails on a role's inline policy or a boundary with `LimitExceeded`.
+
+**Why:** IAM caps one role's inline policies together at 10,240 characters, a managed policy (the boundaries) at 6,144 and a trust policy at 2,048, not counting spaces. The staging role and its boundary both carry the whole staging guard, so a new deny statement can push them over (caught before release: the SES statement took the staging role to 10,346).
+
+**Fixed:** the outright denials with no condition are one statement, `BootstrapOnly`, and `PolicySizes` in `infra/bootstrap/tests` renders every policy and fails above 95% of its limit. When it fails, merge statements that have the same effect, condition and resources, or shorten lists with a wildcard that denies no less. Never drop a denial to make room.
+
 ## A stack apply fails on `ReservedConcurrentExecutions`
 
 **What you see:** `tofu apply` for a stack fails creating a Lambda function with an error that reserved concurrency would leave too little unreserved.
@@ -333,3 +349,7 @@ Other failures:
 **Why:** a branch's migrations were **re-parented** onto main's newer head (renumbered, as AGENTS.md asks before the final push), but the session's dev database `wedding_dev` had already run them under their old numbers. Its recorded revision now names a different migration, so the next one re-adds a column it already has. Only local dev databases see this: the API tests make a fresh database per test, CI and staging start from a fresh or reset database, and production only ever runs migrations from `main`.
 
 **Fix:** recreate the dev database (seed data only): `source scripts/dev/common.sh && dropdb -h 127.0.0.1 -p "$WEDDING_PG_PORT" -U postgres --force wedding_dev && scripts/dev/session-start.sh`. Seen with Spec 2.3's imports migrations (re-parented twice, now `0039`–`0042`).
+
+## A Bulk email shows Cancelled, or its link doesn't work
+
+**Cancelled: a newer Household Link had been made** (or **revoked**) is deliberate: the link changed after Send and before the email went ([Bulk Runs](features/sending-account.md#bulk-runs-spec-45-191)). A Bulk email's link that stops working right after a rollback to a release from before migration `0047` works again once the newer release is deployed ([magic-links](features/magic-links.md#known-issues)).

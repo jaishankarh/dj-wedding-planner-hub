@@ -168,9 +168,18 @@ class SentEmail:
     provider_message_id: str
 
 
+UNSUBSCRIBE_URL_MARKER = "{unsubscribe_url}"  # where a provider puts its unsubscribe address
+
+
 class EmailSender(Protocol):
-    def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
-        """`stream` is one of `STREAMS`; anything else raises `ProviderError`."""
+    def send(
+        self, stream: str, to: str, subject: str, text: str, html: str | None = None, unsubscribe_line: str | None = None
+    ) -> SentEmail:
+        """`stream` is one of `STREAMS`; anything else raises `ProviderError`.
+
+        `unsubscribe_line` is given only for mail a person may stop (Bulk Invitations): a translated line
+        holding `UNSUBSCRIBE_URL_MARKER`. A provider that can unsubscribe people itself (SES list
+        management) adds the line with its own address in place of the marker; the others ignore it."""
         ...
 
 

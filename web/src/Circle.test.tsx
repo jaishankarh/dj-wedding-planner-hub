@@ -47,6 +47,19 @@ describe("My Circle", () => {
     expect(screen.getByTestId("reason")).toHaveTextContent("Accepted under you");
   });
 
+  it("badges a Household with a skipped email address and a bounced Invitation", async () => {
+    serve({
+      "/api/circle": {
+        body: { households: [{ id: "h1", name: "Aiyar family, Delhi", default_side: "groom", guest_count: 2, reasons: [], bouncing_email: true, invitation_status: { status: "bounced", mode: "bulk" } }] },
+      },
+    });
+    render(<App />);
+
+    const item = await screen.findByTestId("circle-household");
+    expect(within(item).getByTestId("bounce-badge")).toHaveTextContent("Email skipped");
+    expect(within(item).getByTestId("invitation-status")).toHaveTextContent("Bounced or complained · send personally");
+  });
+
   it("says so when nobody has been accepted under the Inviter yet", async () => {
     serve({ "/api/circle": { body: { households: [] } } });
     render(<App />);

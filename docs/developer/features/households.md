@@ -29,7 +29,7 @@ One migration creates the whole of Spec 2.1's data model, so #136 and #138 need 
 | Method and path | Needs | Notes |
 | :-- | :-- | :-- |
 | `POST /households` | `manage_households` | `{name, default_side, preferred_language?, preferred_channel?, home_city?, home_location?, how?, guests?: [{name, side?, …}], contacts?: [{kind, value or postal fields, apps?}]}`. Guests without a Side take `default_side`; each Contact is linked as `POST …/contacts` would (a phone or email another Household has is that same Contact; the same value twice is `409 already_linked`; errors are `contacts.<n>.<field>`), with one `contact_added` history entry each. `201` with the Household. |
-| `GET /households` | `manage_households` | `q` (Household or live Guest name, any case; `%` and `_` are literal), `side` (default Side or any live Guest's Side), `language`, `limit` (1–200, default 50), `offset`. `{households: [{id, name, default_side, preferred_language, preferred_channel, home_city, guest_count, sides: {bride, groom}, warnings}], total}`, by name. Removed Households excluded. |
+| `GET /households` | `manage_households` | `q` (Household or live Guest name, any case; `%` and `_` are literal), `side` (default Side or any live Guest's Side), `language`, `limit` (1–200, default 50), `offset`. `{households: [{id, name, default_side, preferred_language, preferred_channel, home_city, guest_count, sides: {bride, groom}, warnings}], total}`, by name. Removed Households excluded. A holder of Send to Circle also gets `invitation_status` per row and the `invitation_status=` filter ([invitation-dispatch.md](invitation-dispatch.md)). |
 | `GET /households/{household_id}` | `manage_households` | `{id, name, default_side, preferred_language, preferred_channel, home_city, created_at, removed, guests: [{id, name, side, diet, food_needs, access_needs, staff_note, origin}], contacts, warnings}` (Contacts and warnings: see #136 below). Guests by name; removed Guests left out. A removed Household still answers, with `removed: true`. |
 | `PATCH /households/{household_id}` | `manage_households` | Any of `name`, `default_side`, `preferred_language`, `preferred_channel`, `home_city`, `home_location`, and `how`. `preferred_channel: null` and a blank `home_city` clear them. Changing `default_side` never changes existing Guests. |
 | `POST /households/{household_id}/guests` | `manage_households` | `{name, side?, how?}` plus the #138 details. `201` with the Household. |
@@ -67,6 +67,10 @@ Every route needs `manage_households` (Admin Role default; the Super Admin holds
 - Search is `LIKE` on lower-cased names with no index on Guest names; fine for hundreds of Households.
 
 ## Sections added by later tickets
+
+### Bouncing and complained email Contacts (Spec 4.5, #192)
+
+`contacts.bounce_state` (`none`, `bouncing`, `complained`, `unsubscribed`) and `bounce_state_at` (migrations `0046` and `0048`, phase `expand`) are set from SES events ([sending account](sending-account.md#delivery-events-192)). It belongs to the address, so correcting it (a relink to another Contact) clears it. `GET /api/households/{id}` returns it per Contact and the list returns `bouncing_email` per Household (`households.BOUNCING_SQL`); My Circle and the Circle Household view return the same, through the same reach.
 
 ### The Household Size Cap (#141)
 

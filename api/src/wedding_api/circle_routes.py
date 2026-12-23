@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 
 from . import logs
 from .circle import Circle
+from .dispatch_access import status_access
 from .households import Conflict, Invalid, NotFound
 from .route_policy import parse_uuid, require, require_household
 
@@ -57,8 +58,11 @@ def circle_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter
             return JSONResponse({"error": exc.code, **exc.details}, status_code=409)
 
     @router.get("/api/circle")
-    def mine(request: Request, limit: int = 100, offset: int = 0, actor=require(NEEDS)):
-        return circle.list(reach(request, actor), limit, offset)
+    def mine(request: Request, limit: int = 100, offset: int = 0, invitation_status: str | None = None, actor=require(NEEDS)):
+        status_reach, refused = status_access(request, actor, invitation_status)
+        if refused is not None:
+            return refused
+        return circle.list(reach(request, actor), limit, offset, status_reach, invitation_status)
 
     @router.get("/api/circle/{household_id}")
     def view(request: Request, household_id: str, actor=require_household(NEEDS)):

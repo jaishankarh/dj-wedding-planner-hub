@@ -34,6 +34,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
+from .dispatch_access import status_access
 from .households import Conflict, Households, Invalid, NeedsEnterRsvps, NotFound
 from .route_policy import FORBIDDEN_BODY, may_enter_rsvps, parse_uuid, refuse, require, require_household
 
@@ -90,6 +91,7 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         request: Request,
         q: str | None = None, side: str | None = None, language: str | None = None,
         unreachable: str | None = None, over_cap: str | None = None, not_invited: str | None = None,
+        invitation_status: str | None = None,
         limit: int = 50, offset: int = 0, actor=require(NEEDS),
     ):
         flags = {"true": True, "false": False, None: None}
@@ -99,8 +101,12 @@ def households_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
             return _invalid(Invalid({"over_cap": "invalid_over_cap"}))
         if not_invited not in flags:
             return _invalid(Invalid({"not_invited": "invalid_not_invited"}))
+        status_reach, refused = status_access(request, actor, invitation_status)
+        if refused is not None:
+            return refused
         return run(lambda: _scoped(request, households, actor).search(
             q, side, language, limit, offset, unreachable=flags[unreachable], over_cap=flags[over_cap], not_invited=flags[not_invited],
+            status_reach=status_reach, invitation_status=invitation_status,
         ))
 
     @router.get("/api/households/{household_id}")

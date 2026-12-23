@@ -44,9 +44,11 @@ class AllowListEmailSender:
     def provider(self) -> str:
         return self._inner.provider  # type: ignore[attr-defined]
 
-    def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
+    def send(
+        self, stream: str, to: str, subject: str, text: str, html: str | None = None, unsubscribe_line: str | None = None
+    ) -> SentEmail:
         mailbox = mailbox_of(to)
         if mailbox is None or mailbox not in self.allow_list:
             logs.event("staging email refused", level="warning", stream=stream)
             raise RecipientRefused("recipient is not on staging's email allow-list")
-        return self._inner.send(stream, to, SUBJECT_PREFIX + subject, text, html)
+        return self._inner.send(stream, to, SUBJECT_PREFIX + subject, text, html, unsubscribe_line)

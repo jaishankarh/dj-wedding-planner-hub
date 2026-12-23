@@ -75,7 +75,8 @@ def test_the_list_shows_each_household_with_guest_count_side_mix_channel_and_lan
             "id": made["id"], "name": "Rao family, Mysuru", "default_side": "bride", "preferred_language": "kn",
             "preferred_channel": "whatsapp", "home_city": "Mysuru", "guest_count": 3,
             "proposer": {"id": str(staff_id("admin-1")), "name": "Arvind Seedwell"},  # Spec 2.2: created means accepted under the creator
-            "sides": {"bride": 2, "groom": 1}, "warnings": ["unreachable_on_preferred_channel"],
+            "sides": {"bride": 2, "groom": 1}, "warnings": ["unreachable_on_preferred_channel"], "bouncing_email": False,
+            "invitation_status": {"status": "not_sent", "mode": None},  # Spec 4.4: shown to Send to Circle holders
         }
     ]
 
@@ -378,7 +379,8 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
     needs = {
         (method, route.path): [d.call.required_permission for d in route.dependant.dependencies if hasattr(d.call, "required_permission")]
         for route in _flat_routes(app.routes)
-        if getattr(route, "path", "").startswith("/api/households") and "invitation" not in route.path  # Spec 3.3's own
+        if getattr(route, "path", "").startswith("/api/households") and "invitation" not in route.path  # Spec 3.3's and 4.4's own
+        and not route.path.endswith("/dispatches")  # Spec 4.4: Send to Circle
         for method in route.methods
     }
     assert len(needs) == 17  # Spec 2.1's twelve, the Contact correction record (#130) and four link routes (#205)

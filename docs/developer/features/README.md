@@ -38,6 +38,7 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
 - [invitations.md](invitations.md): Household Invitations and the Invitation resolver (`invited_ceremonies`, `household_invitations`, `invited_guests`, `invited_households`), how later specs call it (Spec 3.3).
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
+- [invitation-dispatch.md](invitation-dispatch.md): the Dispatch log and Personal sends (Spec 4.4): the Dispatch module later specs write through, Invitation status, the Invitation Message, the `mailto:` link and the on-device outbox.
 - [triage-inbox.md](triage-inbox.md): the Triage Inbox (Spec 5.3): the inbound email provider, the Triage module filing Replies and matching them to a Household, Handle Replies, the `/api/replies` routes, the dev Receive an email form.
 - [card-qr.md](card-qr.md): the Card QR (Spec 5.1): the Help Number (setting, history, the public read and the "link not found" line) and the Card QR artwork for the printer; the `/card` page and its codes as they land.
 - [hot-periods.md](hot-periods.md): Hot Periods and warm pings (Spec 4.5): the module, the reconcile rule and *not in place*, the scheduler provider, the `/events` warm ping, the IAM.

@@ -63,13 +63,30 @@ class Topic(unittest.TestCase):
 
 
 class MetricFilters(unittest.TestCase):
-    def test_each_pattern_comes_from_the_shared_file_and_reads_the_api_log_group(self):
+    def test_each_pattern_comes_from_the_shared_file_and_reads_the_right_log_group(self):
+        api, ops = "${var.api_log_group_name}", "${var.ops_log_group_name}"
+        # resource -> (pattern in filters.json, log group)
+        wanted = {
+            "api_errors": ("api_errors", api),
+            "client_errors": ("client_errors", api),
+            "email_send_failed": ("email_send_failed", api),
+            # The queue worker and SES's Reject events log to the ops function's group (#192).
+            "email_send_failed_ops": ("email_send_failed", ops),
+        }
         filters = resources(DOC, "aws_cloudwatch_log_metric_filter")
-        self.assertEqual(set(filters), set(FILTERS))
+        self.assertEqual(set(filters), set(wanted))
+        self.assertEqual({pattern for pattern, _ in wanted.values()}, set(FILTERS))
         for name, body in filters.items():
-            self.assertEqual(unquote(body["pattern"]), f"${{local.filters.{name}}}")
-            self.assertEqual(unquote(body["log_group_name"]), "${var.api_log_group_name}")
+            pattern, group = wanted[name]
+            self.assertEqual(unquote(body["pattern"]), f"${{local.filters.{pattern}}}")
+            self.assertEqual(unquote(body["log_group_name"]), group)
             self.assertEqual(unquote(body["metric_transformation"][0]["value"]), "1")
+
+    def test_both_failed_send_filters_feed_the_one_alarm_and_it_waits_for_them(self):
+        filters = resources(DOC, "aws_cloudwatch_log_metric_filter")
+        metrics = {filters[n]["metric_transformation"][0]["name"] for n in ("email_send_failed", "email_send_failed_ops")}
+        self.assertEqual(len(metrics), 1)
+        self.assertIn("aws_cloudwatch_log_metric_filter.email_send_failed_ops", SOURCE.split('resource "aws_cloudwatch_metric_alarm" "log"')[1])
 
 
 class Alarms(unittest.TestCase):

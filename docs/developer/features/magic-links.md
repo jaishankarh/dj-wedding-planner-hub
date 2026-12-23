@@ -19,14 +19,18 @@ Every Guest-facing request is scoped by its **Magic Link** in one place. A reque
 | `token_hash` | HMAC-SHA-256 of the token under `LINK_HASH_KEY`, hex; unique. Never the token |
 | `issued_at`, `issued_by` | when, and which User (null when the system or `issue-link` issued it) |
 | `revoked_at`, `revoked_by` | when it stopped working, and who did it (null by: reissued by the system) |
+| `issued_for` | the send the link was made for (`bulk-run:<id>:<household>:`), else null (migration `0047`, phase `expand`) |
 
-Partial unique indexes `magic_links_one_live_household` and `magic_links_one_live_guest` allow at most one live (unrevoked) link per Household and per Guest, whatever races. A Guest Link is separate from its Household's Household Link.
+`magic_link_tokens` (migration `0047`): `token_hash` (primary key), `link_id`, `created_at`. Further tokens of one link, one per further Bulk email carrying it. `resolve` accepts a hash from either table, and only while the link row is live.
+
+Partial unique indexes `magic_links_one_live_household` and `magic_links_one_live_guest` allow at most one live (unrevoked) link per Household and per Guest, whatever races. One link can have several tokens. A Guest Link is separate from its Household's Household Link.
 
 ## Tokens
 
 - 16 random bytes from `secrets` (128 bits), base64url without padding: **22 characters** (`[A-Za-z0-9_-]`; the last one is always `A`, `Q`, `g` or `w`).
 - Only `HMAC-SHA-256(LINK_HASH_KEY, token)` is stored. A database leak alone gives no working link. The key is its own, never the code hash key (start-up refuses the same value).
 - The token is returned once, by `issue`/`reissue`. It never goes into a log line (the request line logs the route template, and the logging module's pattern net masks token-shaped strings anyway), never into an API address and never into the database.
+- Every token is random, Bulk email's included. A retried hand-over or a second address gets another token of the same link (`add_token_on`), so nothing delivered stops working ([Bulk Runs](sending-account.md#bulk-runs-spec-45-191)). The ops function reads the same key.
 - **Changing `LINK_HASH_KEY` breaks every link already sent.** Set it once per environment and never rotate it after invitations go out, except as a breach response ([RUNBOOK](../../RUNBOOK.md#suspected-data-breach)).
 
 ## The module: `api/src/wedding_api/magic_links.py`
@@ -82,7 +86,10 @@ The handler must then reach only data inside `scope.household_id` (and, for a Gu
 ```python
 managing = LinkManagement(engine, links, clock, settings.app_origin)
 sent = managing.sendable_link(household_id, guest_id=None, actor_id=user.id)   # SendableLink(address, replaced)
+managing.sendable_link(household_id, actor_id=user.id, once="bulk-run:<id>", since=confirmed_at)
 ```
+
+With `once`, the first call makes the link and later calls add a token to it; `LinkWithdrawn` (`link_revoked` or `link_replaced`) if it has since stopped, or if another link was issued or revoked after `since`.
 
 The only way a message gets a link. It **issues** where none is live and otherwise **reissues**, and `replaced=True` then means the link in earlier messages has just stopped working, which the sender must warn about. Call it once per message actually being made to send, never for a preview. It checks no access (the caller has), writes the history and log lines, and raises `households.NotFound`, `MinorNoGuestLink` or `LinkExists` (a race: try again). Never store or log the address.
 
@@ -152,6 +159,8 @@ Seed keys come from the Seed Cast ([seed data](seed-data.md)): `household-001` â
 
 ## Known issues
 
+- **Fixed (#191):** Bulk tokens were an HMAC of the run and Household under the link hash key, so a key holder could rebuild live links, against ADR-030's random tokens. They are now random, one per email, all of one link.
+- A release from before migration `0047` opens only a link's first token: after rolling back, the second and later emails of a Bulk Run show "This link doesn't work" until the newer release is back.
 - An issued link can be seen only when it is issued: showing or sending it again means reissuing it, which breaks the earlier copy. Deriving the token from the link's id with a second key (so the app can show the same link again) is still open on #120; #205 built "shown once", and derivation can be added later without changing what exists.
 - A Guest who becomes a minor without being edited (the first Ceremony's date moves, or the Age Group bands change) keeps a live row for their Guest Link until someone stops it under **Links**, but it opens nothing: `Households.link_guest_ids`, asked by every route that shows or writes anything, refuses a minor's own link.
 - In dev, React's StrictMode runs the page's effect twice, so `GET /api/link/home` is called twice; production builds call it once.

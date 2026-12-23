@@ -9,6 +9,9 @@ migrator credential and no database owner credential reaches a GitHub runner
 The payload may carry "request_id" (the deploy runner passes its run's): every log
 line of the invocation carries it, or a fresh one when it is missing or not a UUID.
 
+An SES event from EventBridge (`"source": "aws.ses"`, the Wedding domain's delivery status, Spec 4.5,
+#192) runs `email-event` (`email_events.py`) with the event itself.
+
 A successful run returns the same report `wedding-ops` prints. A refusal or an
 unknown command raises `OpsFailed`: Lambda then sets FunctionError, so the workflow
 step fails without parsing the payload. The message is the JSON report (no
@@ -33,8 +36,10 @@ def handler(event, context=None) -> dict:
 
 
 def _handle(event) -> dict:
+    if isinstance(event, dict) and event.get("source") == "aws.ses":  # EventBridge (infra/modules/email_events)
+        return _run("email-event", event=event)
     command = event.get("command") if isinstance(event, dict) else None
-    allowed = sorted(set(ops.COMMANDS) - ops.CLI_ONLY)
+    allowed = sorted(set(ops.COMMANDS) - ops.CLI_ONLY - ops.EVENT_ONLY)
     if not isinstance(command, str) or command not in allowed:
         raise OpsFailed(json.dumps({"command": str(command), "result": "unknown-command", "allowed": allowed}))
     params: dict[str, str] = {}
@@ -43,6 +48,10 @@ def _handle(event) -> dict:
         if not isinstance(email, str) or not email.strip():
             raise OpsFailed(json.dumps({"command": command, "result": "missing-email"}))
         params["email"] = email
+    return _run(command, **params)
+
+
+def _run(command: str, **params) -> dict:
     try:
         code, report = ops.run(command, **params)
     except SystemExit as missing:  # no migrator credential in SSM yet (#68)

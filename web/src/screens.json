@@ -34,5 +34,6 @@
   "/health-notes": "health-notes",
   "/health-notes/views": "health-note-views",
   "/triage": "triage",
-  "/this-phone": "this-phone"
+  "/this-phone": "this-phone",
+  "/bulk-send": "bulk-send"
 }

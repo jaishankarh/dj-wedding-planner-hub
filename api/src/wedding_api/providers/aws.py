@@ -10,12 +10,14 @@ from __future__ import annotations
 import base64
 import json
 import time
+from html import escape
 from urllib.parse import quote
 
 from .. import logs
 from . import (
     SCHEDULE_EXPRESSION,
     SCHEDULE_TIMEZONE,
+    UNSUBSCRIBE_URL_MARKER,
     UPLOAD_FORM_SECONDS,
     ObjectInfo,
     ObjectNotFound,
@@ -34,6 +36,7 @@ from . import (
 from . import sealed_format
 
 REGION = "ap-south-1"
+SES_UNSUBSCRIBE_URL = "{{amazonSESUnsubscribeUrl}}"  # SES replaces it in text and HTML, at most twice
 
 
 class S3Storage:
@@ -131,6 +134,13 @@ class S3Storage:
         response = self._s3.get_object(Bucket=name, Key=key, Range=f"bytes=0-{int(count) - 1}")
         return response["Body"].read()
 
+    @classmethod
+    def addresses_only(cls, public_origin: str) -> "S3Storage":
+        """For building public addresses alone (the Email Queue worker): no client, no buckets."""
+        storage = cls.__new__(cls)
+        storage._public_origin = public_origin.rstrip("/")
+        return storage
+
     def public_address(self, bucket, key):
         check_public_asset(bucket, key)
         if not self._public_origin:
@@ -145,12 +155,29 @@ def _missing(error) -> bool:
 class SesEmailSender:
     provider = "ses"
 
-    def __init__(self, client, from_domain: str):
+    def __init__(
+        self, client, from_domain: str, configuration_set: str | None = None, contact_list: tuple[str, str] | None = None
+    ):
         self._ses = client
         self._domain = from_domain
+        # (contact list, topic) for SES list management (ADR-029, 2026-12-23); None until the bootstrap made it.
+        self._contact_list = contact_list
+        # The environment's configuration set: SES publishes delivery events only for sends naming it.
+        self._configuration_set = configuration_set
 
-    def send(self, stream, to, subject, text, html=None):
+    def send(self, stream, to, subject, text, html=None, unsubscribe_line=None):
         check_stream(stream)
+        managed = {}
+        if unsubscribe_line is not None and self._contact_list:
+            # SES adds the unsubscribe headers, hosts the page, puts each recipient's address where the
+            # placeholder is, and refuses (a bounce) a recipient who unsubscribed from the topic.
+            name, topic = self._contact_list
+            managed = {"ListManagementOptions": {"ContactListName": name, "TopicName": topic}}
+            line = unsubscribe_line.replace(UNSUBSCRIBE_URL_MARKER, SES_UNSUBSCRIBE_URL)
+            text = f"{text}\n\n{line}"
+            if html is not None:
+                link = f'<a href="{SES_UNSUBSCRIBE_URL}">{SES_UNSUBSCRIBE_URL}</a>'
+                html += f"<p>{escape(unsubscribe_line).replace(UNSUBSCRIBE_URL_MARKER, link)}</p>"
         body = {"Text": {"Data": text, "Charset": "UTF-8"}}
         if html is not None:
             body["Html"] = {"Data": html, "Charset": "UTF-8"}
@@ -159,6 +186,8 @@ class SesEmailSender:
             Destination={"ToAddresses": [to]},
             Content={"Simple": {"Subject": {"Data": subject, "Charset": "UTF-8"}, "Body": body}},
             EmailTags=[{"Name": "stream", "Value": stream}],
+            **({"ConfigurationSetName": self._configuration_set} if self._configuration_set else {}),
+            **managed,
         )
         return SentEmail(self.provider, response["MessageId"])
 
@@ -219,10 +248,12 @@ def build_kms_sealed_data(id_proofs_key_arn: str, health_notes_key_arn: str) -> 
     )
 
 
-def build_ses_sender(from_domain: str) -> SesEmailSender:
+def build_ses_sender(
+    from_domain: str, configuration_set: str | None = None, contact_list: tuple[str, str] | None = None
+) -> SesEmailSender:
     import boto3
 
-    return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain)
+    return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain, configuration_set, contact_list)
 
 
 class SsmRefreshTokenStore:

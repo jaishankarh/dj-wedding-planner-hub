@@ -46,7 +46,7 @@ An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means 
 | `api-error-lines` | 5 error lines (component `api`) | "errors in the last hour by route" | One route, started at a deploy: [roll back](#roll-back-a-bad-release). A database error on every route: check Supabase status ([slow or blank](#guests-say-the-site-is-slow-or-blank)). Follow one failure with "one request ID across components" (paste a `request_id` from an error line over `REQUEST-ID-OR-REFERENCE`). |
 | `api-lambda-errors`, `ops-lambda-errors` | 1 failed invocation | same | `ops` failing: the last deploy's run summary names the step. `api` failing: the function crashed before logging; read its log group's newest stream. |
 | `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. |
-| `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
+| `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group, and in the ops function's (the email queue worker and SES Rejects log there) | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
 | `client-errors` | 10 `client error` lines (component `web`) | "client errors by screen and Release" | One screen and Release: a deploy broke it, roll back. Many screens: check the CSP violations (`kind` = `csp_violation`) and the CDN. Then [Find a reference](#find-a-something-went-wrong-reference). |
 
 The fourth saved query, "refused Permission checks" (`event = "permission refused"` by `permission` and `route`), has no alarm: run it when staff say a button is missing or after a Permission change.
@@ -119,6 +119,8 @@ Add `-f 'inputs[request_id]=<id>'`, `-f 'inputs[text]=<text>'` or `-f 'inputs[jo
 In the app, as an Admin (or the Super Admin): **Hot Periods** on the home screen. **Add** a name, a start and an end (India time); the app keeps itself ready during that window, with a warm ping every 5 minutes. **Switch off** or **Delete** one to turn it off; shorten it by editing its end. Ceremony days will be offered by default (Spec 4.5, #193). The Admin manual's *Hot Periods* section has the steps.
 
 ### Before a Bulk send evening
+
+Follow the [Admin manual's checklist](manuals/admin.md#bulk-send-emailing-many-households-at-once). Emails that stay **Waiting** are covered by [The email queue isn't emptying](#the-email-queue-isnt-emptying); if only Bulk emails wait and the logs show `render_not_ready`, `link-hash-key` or `ops/app-origin` is missing. **Cancel the waiting emails** on the run stops a mistaken send.
 
 A few hours before, open **Hot Periods** and check the evening's Hot Period says **Active now** or **Upcoming** and **Schedule in place**. If it says **Schedule not in place**, tap **Retry**; if that fails twice, look at the logs below.
 
@@ -271,9 +273,14 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 
 1. **SES → Account dashboard:** check that the account is **out of the sandbox** and not paused, and check bounce and complaint rates. In the sandbox, SES sends only to verified addresses (200 a day): request production access in Mumbai, and meanwhile verify the family mailbox as an email identity so staging's codes arrive ([steps](#move-the-domains-dns-to-route-53), step 5).
 2. **SES → Verified identities:** the wedding domain must show *Verified*, with DKIM *Successful*.
-3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced).
+3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced). If Wedding domain emails stay **Handed over**, delivery reports aren't arriving: in SES (Mumbai) the configuration set `wedding-<env>-ses` needs its event destination, EventBridge needs the rule `wedding-<env>-ses-events` (both from OpenTofu), and Read logs shows an `email event` line for each report (`result` `unknown` means no such email).
 4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
 5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
+6. **One person gets nothing, sign-in codes included:** their address is probably on SES's account suppression list after a bounce or a spam report (SES → Configuration → Suppression list, Mumbai). Once the address is known to be good and they want our mail, remove it there. This is the one change made by hand in the console.
+
+## Turn on unsubscribe for Bulk invitations
+
+Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), `cd infra/bootstrap && TF_VAR_dmarc_report_email=<family mailbox> bash cloudshell.sh` (details: [getting-started](developer/getting-started.md#bootstrap-the-aws-account)), then deploy. Check on staging before production: send a Bulk run to one allow-listed address, confirm the email ends with an unsubscribe link, use it, and confirm the address shows **Unsubscribed** and the next preview leaves it out. Staging and production share the contact list but use separate topics; on SES's page don't choose "unsubscribe from all" unless you mean to stop both. The open checks are under Known issues in [sending account](developer/features/sending-account.md#known-issues).
 
 ## Gmail grant refused
 
@@ -359,6 +366,7 @@ Every push to `main` deploys to staging by itself once CI has finished on that c
 - *A step failed* (`FAIL <step>: <why>` in the runner's output): read [Try a branch on staging](#try-a-branch-on-staging) below, the same steps run. Until the human setup (#96, #68, #80) is done every run fails at its first AWS step: expected.
 - *No run appeared*: a push whose CI was cancelled by a newer push deploys nothing (the newer one does). Pull requests never deploy. If the role variable `AWS_ROLE_DEPLOY_STAGING` isn't set, the jobs are skipped.
 - To put `main` on staging again without a push, run **Deploy branch to staging** on `main`.
+- **Before the merge of the SES delivery events work (#192):** re-apply the bootstrap from CloudShell before the next staging deploy (`bash cloudshell.sh`, [getting-started](developer/getting-started.md#bootstrap-the-aws-account)). The staging deploy role gained `events:*` on `wedding-staging-*` rules; without it `apply-infra` fails.
 
 ## Move the domain's DNS to Route 53
 

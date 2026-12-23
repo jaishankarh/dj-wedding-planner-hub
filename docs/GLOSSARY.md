@@ -205,7 +205,31 @@ _Avoid_: Override, manual translation, review
 The Channel a Household is best reached on; the default suggestion when sending.
 
 **Invitation Dispatch**:
-One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable). **Bulk** mode sends from the Sending Account (Email only; Bulk Send Permission only).
+One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable; **Opened**, or **Not sent** once the sender says they didn't). **Bulk** mode sends from the Sending Account (Email only; Bulk Send Permission only; Queued, Handed over, Delivered, Bounced, Complained, Failed or Cancelled).
+
+**Bouncing** (email Contact):
+An email address the Wedding domain's delivery reports say permanently rejects mail. Bulk email skips it until it is corrected, and its Household needs a Personal send. An address marked as spam is **complained** and skipped the same way. A Gmail Sending Account reports neither.
+_Avoid_: Dead, invalid, blocked
+
+**Unsubscribed** (email Contact):
+An address whose person used the unsubscribe link or button on a Bulk Invitation from the Wedding domain. Amazon SES keeps that record and the app copies it: Bulk email skips the address and its Household needs a Personal send. Sign-in codes and welcome emails still go. It ends only if the person subscribes again on SES's page.
+_Avoid_: Opted out, blocked, suppressed
+
+**Bulk Run**:
+One Bulk send: a holder of Bulk Send chooses accepted Households and confirms, which makes one Bulk Invitation Dispatch and one Email Queue entry per email Contact. It records who started it, when, its filters, its counts and the Sending Account, and can be **cancelled**: its still-waiting emails are withdrawn.
+_Avoid_: Campaign, blast, batch, mailing
+
+**Dispatch log**:
+Every Invitation Dispatch of every Household, Personal and Bulk, with its status history.
+_Avoid_: send history, outbox, message log
+
+**Invitation status**:
+A Household's sending state worked out from its Dispatches: Not sent, Queued, Sent, Delivered or Bounced.
+_Avoid_: delivery status (that's one Dispatch's), invite state
+
+**Invitation Message**:
+The one message every digital Invitation carries, in the Household's Preferred Language.
+_Avoid_: template, invite text
 
 **Hand Delivery**:
 A printed card carried to one Household: who is delivering it (by default its Proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.

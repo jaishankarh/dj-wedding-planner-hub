@@ -61,7 +61,13 @@ def _ses_email(settings):
     from .aws import build_ses_sender
     from .email_failures import FailureLoggingEmailSender
 
-    return FailureLoggingEmailSender(build_ses_sender(settings.email_from_domain))
+    if bool(settings.ses_contact_list) != bool(settings.ses_contact_topic):
+        missing = "SES_CONTACT_TOPIC" if settings.ses_contact_list else "SES_CONTACT_LIST"
+        raise ProviderConfigError(f"refusing to start: SES list management is half configured: {missing} is missing")
+    contact_list = (settings.ses_contact_list, settings.ses_contact_topic) if settings.ses_contact_list else None
+    return FailureLoggingEmailSender(
+        build_ses_sender(settings.email_from_domain, settings.ses_configuration_set, contact_list)
+    )
 
 
 def _fake_sealed_data(settings):
@@ -287,6 +293,20 @@ def build_translator(settings: Settings) -> Translator:
     (kind,) = [k for k in KINDS if k.name == "translation"]
     choice = check_choices(settings, (kind,))["translation"]
     return kind.build[choice](settings)
+
+
+def build_public_address(settings: Settings) -> Callable[[str], str] | None:
+    """A public file's permanent address from its key, for the ops function's `send-queue` worker, which
+    holds no storage provider. None outside dev without the app's origin."""
+    if settings.app_env == "dev":
+        storage = _fake_storage(settings)
+    elif settings.app_origin:
+        from .aws import S3Storage
+
+        storage = S3Storage.addresses_only(settings.app_origin)
+    else:
+        return None
+    return lambda key: storage.public_address("public", key)
 
 
 def build_email_senders(settings: Settings) -> dict[str, object | None]:

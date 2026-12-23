@@ -64,6 +64,7 @@ flowchart LR
   API -. "Gmail Sending Account" .-> GMAIL
   JOBS -. "queued email on Gmail" .-> GMAIL
   SES --> INB --> DB
+  SES -->|"delivery, bounce, complaint, unsubscribe events (EventBridge rule)"| OPS
   API --> BR
   API --> GM
   BK --> DB

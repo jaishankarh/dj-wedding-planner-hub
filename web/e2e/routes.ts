@@ -112,6 +112,11 @@ export const routes: Record<string, Route> = {
   // Spec 2.2 (#130): My Circle and a Circle Household (the Known Seed Guest's is accepted under inviter-1); the Contact correction record on the Admin's Household screen.
   "my-circle": { path: "/circle", signedIn: true, as: "inviter-1" },
   "circle-household": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  // Sending an Invitation personally (Spec 4.4, #214): the Known Seed Household was already sent one (the seed),
+  // and a live link makes the sheet ask before making another. `dispatch-history` is its history on the Circle view.
+  "send-invitation-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation"] },
+  "send-invitation": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message"] },
+  "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
   "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
@@ -193,6 +198,16 @@ export const routes: Record<string, Route> = {
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
+  // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
+  "bulk-send": { path: "/bulk-send", signedIn: true },
+  "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
+  "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },
+  "bulk-runs": { path: "/bulk-send/runs", signedIn: true },
+  "bulk-run-detail": { path: "/bulk-send/runs/4068d9c3-2b24-549a-988b-219a32935e02", signedIn: true },
+  // Spec 4.5 (#192): the seeded bounce (seed_bulk.py): its Household, with the bouncing address, and in its Inviter's Circle.
+  "household-bouncing": { path: "/households/4effa9fd-d89f-5c7f-a10e-1760b0415f3b", signedIn: true },
+  "circle-bouncing": { path: "/circle", signedIn: true },
+  "circle-bouncing-household": { path: "/circle/4effa9fd-d89f-5c7f-a10e-1760b0415f3b", signedIn: true },
   "settings-email": { path: "/settings/email", signedIn: true, gmail: "not_connected" }, // with the daily budget and the Email Queue summary (#189)
   // Spec 4.5 (#188): Connect Gmail. Connected (not in use), and a refused grant (Gmail chosen, Google revoked it).
   "settings-email-connected": { path: "/settings/email", signedIn: true, gmail: "connected" },

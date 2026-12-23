@@ -45,6 +45,13 @@ class Settings:
     private_bucket: str | None = None
     public_bucket: str | None = None
     email_from_domain: str | None = None  # mail goes from <stream>@<domain>
+    # The stack's SES configuration set (Spec 4.5, #192): every SES send names it, so its delivery
+    # events are published. Written to SSM by the stack; None sends without one (no status).
+    ses_configuration_set: str | None = None
+    # SES list management for Bulk Invitations (ADR-029): the account's one contact list and this
+    # environment's topic, written to SSM by the bootstrap. Both or neither.
+    ses_contact_list: str | None = None
+    ses_contact_topic: str | None = None
     # The ID Proofs and Health Notes KMS keys (Spec 0.2, #158), written to SSM by the stack.
     id_proofs_key_arn: str | None = None
     health_notes_key_arn: str | None = None
@@ -107,6 +114,13 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         prefix = env.get("SSM_PREFIX") or f"/wedding/{app_env}/"
         for key, value in _read_ssm(prefix, ssm_client).items():
             env.setdefault(key, value)
+        # The ops function reads only its own path, except this one parameter of the API's, named by the
+        # stack: the Email Queue worker puts Household Links in Bulk emails, and they must be hashed with
+        # the very key the API checks them with (one copy, so the two can't differ).
+        if env.get("LINK_HASH_KEY_PARAMETER") and not env.get("LINK_HASH_KEY"):
+            value = _read_parameter(env["LINK_HASH_KEY_PARAMETER"], ssm_client)
+            if value:
+                env["LINK_HASH_KEY"] = value
 
     database_url = env.get("DATABASE_URL") or None
     migrator_url = env.get("MIGRATOR_DATABASE_URL") or None
@@ -127,6 +141,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         private_bucket=env.get("PRIVATE_BUCKET") or None,
         public_bucket=env.get("PUBLIC_BUCKET") or None,
         email_from_domain=env.get("EMAIL_FROM_DOMAIN") or None,
+        ses_configuration_set=env.get("SES_CONFIGURATION_SET") or None,
+        ses_contact_list=env.get("SES_CONTACT_LIST") or None,
+        ses_contact_topic=env.get("SES_CONTACT_TOPIC") or None,
         id_proofs_key_arn=env.get("ID_PROOFS_KEY_ARN") or None,
         health_notes_key_arn=env.get("HEALTH_NOTES_KEY_ARN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,
@@ -196,6 +213,18 @@ def check_sign_in_secrets(settings: Settings) -> None:
         problems.append("SUPER_ADMIN_NAME is missing")
     if problems:
         raise SettingsError(f"sign-in settings are not usable in {settings.app_env}: " + "; ".join(problems))
+
+
+def _read_parameter(name: str, client=None) -> str | None:
+    """One parameter's value, or None while it hasn't been entered."""
+    if client is None:
+        import boto3
+
+        client = boto3.client("ssm")
+    try:
+        return client.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+    except client.exceptions.ParameterNotFound:
+        return None
 
 
 def _read_ssm(prefix: str, client=None) -> dict[str, str]:

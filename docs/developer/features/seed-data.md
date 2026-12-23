@@ -42,7 +42,10 @@ Spec 0.4 (issue #8), ticket #92. Decisions: [ADR-020](../../adr/020-staging-for-
 - **One allow-list.** The same `EMAIL_ALLOW_LIST` also configures staging's email guard ([staging-safety.md](staging-safety.md)); the check uses the same `mailbox_of` comparison, so a list entry written with capitals or a `+tag` still matches.
 - **Settings:** `SEED_SIZE` (`standard` or `large`), `FAMILY_MAILBOX`, `EMAIL_ALLOW_LIST`. In staging all come from SSM under the ops function's prefix (human step: enter `family-mailbox` and `email-allow-list` there).
 
+- **Dispatches** (`seed_dispatches.py`, after the attendance answers, Spec 4.4 #214): a few Households sent their Invitation personally, one then marked Not sent; the rest never sent ([invitation-dispatch.md](invitation-dispatch.md)).
 - **Attendance answers** (`seed_rsvps.py`, after the Invitations, Spec 4.3 #196): four Households answered by `admin-1` (all attending, partly, mixed, not attending), with their history entries; the rest, the Known Seed Guest's included, unanswered. Inserts only, so an answer changed in the app survives a re-seed. See [rsvp.md](rsvp.md).
+
+- **Bulk Runs** (`seed_bulk.py`, after the Personal Dispatches, #191): the Super Admin's run with one Household each handed over, delivered, bounced (that address marked bouncing) and failed, and a cancelled one by `inviter-3` over their own Circle. No Email Queue rows.
 
 ## Permissions and access checks
 

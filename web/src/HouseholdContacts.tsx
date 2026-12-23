@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BOUNCE_ADVICE, BOUNCE_WORDS, BounceBadge } from "./dispatch/status";
 import { apiFetch } from "./api";
 import { COUNTRY_OPTIONS, countryName, DEFAULT_COUNTRY } from "./countries";
 import type { Contact } from "./Households";
@@ -171,6 +172,14 @@ function ContactRow({ household, base, contact, onChanged }: { household: Contac
         <p className="text-sm text-stone-600">{contact.apps.length ? contact.apps.map((a) => APP_LABELS[a]).join(" · ") : "No messaging apps"}</p>
       )}
       <p className="text-sm text-stone-600">{owner ? `${owner.name}'s own` : "The Household's"}</p>
+      {contact.bounce_state && contact.bounce_state !== "none" && (
+        <>
+          <BounceBadge>{BOUNCE_WORDS[contact.bounce_state]}</BounceBadge>
+          <p className="text-sm text-amber-800">
+            {BOUNCE_ADVICE[contact.bounce_state]}
+          </p>
+        </>
+      )}
       {contact.shared_with.length > 0 && <p className="text-sm text-amber-800">{sharedText(contact.shared_with)}</p>}
       {mode === "view" && (
         <div className="flex gap-4">
