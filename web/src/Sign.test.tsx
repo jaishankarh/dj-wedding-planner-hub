@@ -119,9 +119,9 @@ describe("signed-in home", () => {
     expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/auth/sign-out" && init?.method === "POST")).toBe(true);
   });
 
-  it("sends a signed-out visitor to sign in and remembers the page", async () => {
-    window.history.replaceState(null, "", "/");
-    serve({ "/api/auth/me": () => ({ status: 401 }) });
+  it("sends a signed-out visitor to a staff screen to sign in and remembers the page", async () => {
+    window.history.replaceState(null, "", "/my-access");
+    serve({ "/api/auth/me": () => ({ status: 401 }), "/api/my-access": () => ({ status: 401 }), "/api/my-quota": () => ({ status: 401 }) });
     render(<App />);
 
     await waitFor(() => expect(window.location.pathname).toBe("/sign-in"));

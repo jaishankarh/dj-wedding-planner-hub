@@ -23,6 +23,7 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [docs-pass.md](docs-pass.md): the Docs Pass (15-minute signed cookie for the docs site), its endpoint, the edge function, contract vectors and key rotation.
 - [sending-account.md](sending-account.md): the Sending Account module (`submit`), the Email record, Settings → Email, how other specs send email (Spec 4.5).
 - [staging-safety.md](staging-safety.md): staging can't email a real person: the email allow-list guard, `[TEST]` subjects, the TEST/DEV banner, noindex.
+- [public-pages.md](public-pages.md): the signed-out home and privacy pages, and the public contact address (#378).
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
 - [logging-and-alarms.md](logging-and-alarms.md): the one logging module (JSON lines, field kinds, the pattern net), Request IDs from browser to API to the ops function, the request line, the suite-wide no-seed-person test.
 - [rsvp.md](rsvp.md): the link pages and the RSVP (Spec 4.3): `GET /api/link/home`, answer routes and the gate slot.
