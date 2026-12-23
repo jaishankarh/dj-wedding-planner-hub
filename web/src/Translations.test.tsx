@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -136,10 +136,10 @@ describe("Translations screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Put back the machine translation (Tamil)" }));
     await userEvent.click(screen.getByRole("button", { name: "Translate again (Hindi)" }));
 
-    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
       "/api/staff/translations/guest.preview.greeting/ta/revert",
       "/api/staff/translations/guest.preview.greeting/hi/retry",
-    ]);
+    ]));
   });
 
   it("shows legal wording read-only to someone without Edit Legal Translations", async () => {

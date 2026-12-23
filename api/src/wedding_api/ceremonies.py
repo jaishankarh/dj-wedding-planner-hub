@@ -202,10 +202,12 @@ def for_guest(conn: sa.Connection, ceremony_id, language: str | None) -> dict | 
     return {
         "id": str(row.id),
         "name": name_in(conn, row.id, language),
+        "kind": row.kind,
         "dated": row.date is not None,
         "date": format_date(row.date, "full", locale=where) if row.date is not None else translations.text(conn, "ceremony.date_tba", language),
         "start_time": format_time(row.start_time, "short", locale=where) if row.date is not None and row.start_time is not None else None,
         "venue": row.venue if row.venue is not None else translations.text(conn, "ceremony.venue_tba", language),
+        "venue_tba": row.venue is None,
         "city": row.city,
     }
 

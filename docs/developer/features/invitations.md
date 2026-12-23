@@ -63,6 +63,7 @@ An Individual Invitation made **before** its Household was invited stays; while 
 | Call | Returns |
 | :-- | :-- |
 | `invited_ceremonies(conn, guest_id)` | `[{"ceremony_id", "source"}]` in programme order; `source` is `household` or `individual` |
+| `invited_in_household(conn, household_id)` | `{guest_id: [ceremony_id]}` in programme order: a whole Household at once, for the link pages (#195) |
 | `household_invitations(conn, household_id)` | per listed Ceremony: `ceremony`, `invited`, `invitation`, `guests` (`id`, `name`, `invited`, `source`, `excluded`, `added_after_invitation`, `individually_invited`, `also_covered`) |
 
 **Added after the Invitation** (#171) is worked out on read (`FLAGS_SQL`): a live Guest whose `created_at` is after a live Household Invitation's, where that Invitation has at least one live Exclusion, the Guest is not excluded and there is no review row. Staff-added and Household-added (origin `household`) Guests are flagged alike.

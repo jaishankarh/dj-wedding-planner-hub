@@ -42,6 +42,8 @@ Spec 0.4 (issue #8), ticket #92. Decisions: [ADR-020](../../adr/020-staging-for-
 - **One allow-list.** The same `EMAIL_ALLOW_LIST` also configures staging's email guard ([staging-safety.md](staging-safety.md)); the check uses the same `mailbox_of` comparison, so a list entry written with capitals or a `+tag` still matches.
 - **Settings:** `SEED_SIZE` (`standard` or `large`), `FAMILY_MAILBOX`, `EMAIL_ALLOW_LIST`. In staging all come from SSM under the ops function's prefix (human step: enter `family-mailbox` and `email-allow-list` there).
 
+- **Attendance answers** (`seed_rsvps.py`, after the Invitations, Spec 4.3 #196): four Households answered by `admin-1` (all attending, partly, mixed, not attending), with their history entries; the rest, the Known Seed Guest's included, unanswered. Inserts only, so an answer changed in the app survives a re-seed. See [rsvp.md](rsvp.md).
+
 ## Permissions and access checks
 
 Ops-only (migrator credential); not reachable through the API. Seeded people sign in only through the normal flow ([staff-sign-in.md](staff-sign-in.md)).

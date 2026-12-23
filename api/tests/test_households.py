@@ -381,7 +381,7 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
         if getattr(route, "path", "").startswith("/api/households") and "invitation" not in route.path  # Spec 3.3's own
         for method in route.methods
     }
-    assert len(needs) == 13  # Spec 2.1's twelve and the Contact correction record (#130)
+    assert len(needs) == 17  # Spec 2.1's twelve, the Contact correction record (#130) and four link routes (#205)
     assert all(found == ["manage_households"] for found in needs.values()), needs
 
 

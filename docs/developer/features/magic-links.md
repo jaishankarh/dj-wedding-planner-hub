@@ -4,7 +4,7 @@ Spec 0.2 (issue #6), ticket #155. Decisions: [ADR-024](../../adr/024-privacy-not
 
 ## What it does
 
-Every Guest-facing request is scoped by its **Magic Link** in one place. A request's **Link Scope** is what its link lets it reach: one Household (a Household Link), or one Guest in it (a Guest Link). Nothing yet shows Household data: `GET /api/link` answers only the link's kind, so the link pages of Spec 4.3 can land. Admin revoke and reissue endpoints and screens, and sending links, come with Spec 4.3; Households and Guests themselves with Spec 2.1.
+Every Guest-facing request is scoped by its **Magic Link** in one place. A request's **Link Scope** is what its link lets it reach: one Household (a Household Link), or one Guest in it (a Guest Link). The pages a link opens are in [rsvp.md](rsvp.md) (Spec 4.3).
 
 ## Data
 
@@ -48,18 +48,51 @@ Every Magic Link route takes it: `def handler(scope: LinkScope = Depends(link_sc
 
 The handler must then reach only data inside `scope.household_id` (and, for a Guest Link, what ADR-024 lets `scope.guest_id` see). Ids in a path or body are checked against the scope, never trusted.
 
+**Answer routes.** A route that writes takes `answer_scope` instead: the same check, flagged so one place can refuse answers until the Privacy Notice is accepted (Spec 4.1, #207). `route_policy.answer_routes(app)` lists them.
+
 ## Endpoints
 
 | Route | Policy | Answer |
 | :-- | :-- | :-- |
 | `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}` and nothing else |
+| `GET /api/link/home` | `MAGIC_LINK` | the Household home or Guest home ([rsvp.md](rsvp.md)) |
+| `GET /api/link/rsvp` | `MAGIC_LINK` | the Household's attendance answers ([rsvp.md](rsvp.md)) |
+| `PUT /api/link/rsvp/attendance` | `MAGIC_LINK`, answer route | answer who is coming |
+
+## Staff link management (Spec 4.3, #205)
+
+`api/src/wedding_api/link_management.py`, over `MagicLinks`. All four need `manage_households`, take `require_household` (outside reach is `404 not_found`) and are in the staff cross-Household catalogue. Every answer is `Cache-Control: no-store`. `{household_id}` is under `/api/households/{household_id}/links`; without `guest_id` a request is about the Household Link.
+
+| Route | Body | Answer |
+| :-- | :-- | :-- |
+| `GET …/links` | | `{"household": {"live", "issued_at", "issued_by": {"id", "name"} or null}, "guests": [{"guest_id", "name", "minor", "live", "issued_at", "issued_by"}]}`; never a token |
+| `POST …/links` | `{"guest_id"?}` | `201 {"link"}`; `409 link_exists` if one is live (also when two requests race: the Household row lock, then the one-live-link index) |
+| `POST …/links/reissue` | `{"guest_id"?}` | `200 {"link"}`; the old one stops at once (issues one if none was live) |
+| `POST …/links/revoke` | `{"guest_id"?}` | `200 {}`; `409 no_live_link` |
+
+- `link` is `<origin>/h#<token>` or `/g#<token>` (`magic_links.link_address`: `APP_ORIGIN`, else the dev web app; `issue-link` uses it too).
+- **Shown once** (ADR-030): only the hash is stored, so the address is in the answer that issues it and nowhere else. No route reads a link back. If the builder chooses a keyed derivation later (#120), adding it is purely additive: a new way to make and re-read tokens for new links, with no change to what is stored for these.
+- **Minors** (Age Group other than Adult) get `409 minor_no_guest_link` on issue and reissue, and on revoke when there is nothing to stop. A Guest not live in the Household is `404`, as is a removed or not accepted Household. A bad body is `422 invalid_request` with a code per field (unknown fields are refused, so a mistyped `guest_id` never acts on the Household Link).
+- **Automatic revocation**, in `Households`, in the change's own transaction: a birth date or age that makes a Guest a minor (Bulk Import too), removing a Guest, removing a Household (all its links).
+- Each change writes a Household history entry (`link_issued`, `link_reissued`, `link_revoked`; `guest_id` set for a Guest Link; `changes.link` is `household` or `guest`) and a `link issued` / `link reissued` / `link revoked` log line (`household`, `guest`, `by`, `kind`).
+- **Web:** the **Links** section of the Household screen, `web/src/HouseholdLinks.tsx`. The issued link is held only until the next action.
+
+### `sendable_link`, for sending (Specs 4.4, 4.5)
+
+```python
+managing = LinkManagement(engine, links, clock, settings.app_origin)
+sent = managing.sendable_link(household_id, guest_id=None, actor_id=user.id)   # SendableLink(address, replaced)
+```
+
+The only way a message gets a link. It **issues** where none is live and otherwise **reissues**, and `replaced=True` then means the link in earlier messages has just stopped working, which the sender must warn about. Call it once per message actually being made to send, never for a preview. It checks no access (the caller has), writes the history and log lines, and raises `households.NotFound`, `MinorNoGuestLink` or `LinkExists` (a race: try again). Never store or log the address.
 
 ## Route policy and inventory
 
 `route_policy.MAGIC_LINK` lists every Magic Link route; `GET /api/link` is its first entry. `undeclared_routes(app)` (the inventory test, [people-and-permissions](people-and-permissions.md)) now also fails for:
 
 - a route in `MAGIC_LINK` that doesn't take `link_scope` (`GET /x: a Magic Link route must take link_scope`);
-- a route that takes `link_scope` but isn't in `MAGIC_LINK` (`GET /x: takes link_scope but isn't in MAGIC_LINK`).
+- a route that takes `link_scope` but isn't in `MAGIC_LINK` (`GET /x: takes link_scope but isn't in MAGIC_LINK`);
+- a Magic Link write route (not `GET`) that takes plain `link_scope` and isn't in `NOT_ANSWERS` (`PUT /x: a Magic Link write route must take answer_scope`).
 
 ## The cross-Household test catalogue
 
@@ -89,9 +122,9 @@ It also fails when a Magic Link route (listed or taking the dependency) has no e
 
 **Adding a Magic Link route (Spec 2.1 and later):** add `(METHOD, path)` to `MAGIC_LINK`, give the handler `Depends(link_scope)`, and add its `Entry` to `CATALOGUE` in the same change. Staff routes that reach Household data join the catalogue when Specs 2.1 and 2.2 add a staff side to the runner (Circles).
 
-## Web: the link landing
+## Web: the link pages
 
-`web/src/LinkLanding.tsx` at `/h` and `/g` (placeholder until Spec 4.3): reads the token from `window.location.hash` (`linkToken` in `web/src/api.ts`), calls `GET /api/link` through `linkFetch(path, token)`, which sends it only in `X-Link-Token`, and shows "Your family's invitation link works", "Your personal invitation link works" or "This link doesn't work" (no token, a malformed one, or a 404). The text is English until Spec 4.2's translation layer. CloudFront's app-routes function already serves the app shell for `/h` and `/g`; the fragment never reaches it. Screenshot routes `link-household`, `link-guest`, `link-broken` (`web/e2e/routes.ts`; a `link` route issues a fresh link with `issue-link` first).
+`web/src/guest/LinkPage.tsx` at `/h` and `/g`: reads the token from `window.location.hash` (`linkToken` in `web/src/api.ts`) and calls `GET /api/link/home` through `linkFetch(path, token)`, which sends it only in `X-Link-Token`. A missing or malformed token, or a 404, shows "This link doesn't work". What the pages show is in [rsvp.md](rsvp.md). CloudFront's app-routes function already serves the app shell for `/h` and `/g`; the fragment never reaches it. A `link` route in `web/e2e/routes.ts` issues a fresh link with `issue-link` first.
 
 ## Trying a link in dev: `wedding-ops issue-link`
 
@@ -111,12 +144,14 @@ Seed keys come from the Seed Cast ([seed data](seed-data.md)): `household-001` �
 
 - `api/tests/test_magic_links.py`: the module (token shape and randomness, only hashes stored and keyed, resolve, revoke, reissue, one live link per Household and Guest, the database's own refusal).
 - `api/tests/test_link_route.py`: `GET /api/link` (kinds, the identical 404s, no-store, a token in query, path or cookie ignored, no token in any log line).
+- `api/tests/test_link_management.py` (staff routes, minors, automatic revocation, the race, `sendable_link`), `web/src/HouseholdLinks.test.tsx`, `web/e2e/household-links.e2e.ts`; screenshots `household-links`, `household-link-replace`, `household-link-shown`.
 - `api/tests/test_cross_household.py` with the catalogue `api/tests/cross_household.py`.
 - `api/tests/test_ops.py` (`issue-link`), `test_migrations.py` (`0014` from `0013` and from empty), `test_super_admin_config.py` (the start-up refusal).
-- `web/src/LinkLanding.test.tsx`, `web/e2e/link.e2e.ts`.
+- `web/src/guest/LinkPage.test.tsx`, `web/e2e/link.e2e.ts`.
 - The release-compat smoke calls Magic Link routes with a dev Household Link it issues in-process.
 
 ## Known issues
 
-- An issued link can be seen only when it is issued: showing or sending it again means reissuing it, which breaks the earlier copy. Deriving the token from the link's id with a second key (so the app can show the same link again) is an open question on #120, to settle before Spec 4.3 (#205).
-- In dev, React's StrictMode runs the landing's effect twice, so `GET /api/link` is called twice; production builds call it once.
+- An issued link can be seen only when it is issued: showing or sending it again means reissuing it, which breaks the earlier copy. Deriving the token from the link's id with a second key (so the app can show the same link again) is still open on #120; #205 built "shown once", and derivation can be added later without changing what exists.
+- A Guest who becomes a minor without being edited (the first Ceremony's date moves, or the Age Group bands change) keeps a live row for their Guest Link until someone stops it under **Links**, but it opens nothing: `Households.link_guest_ids`, asked by every route that shows or writes anything, refuses a minor's own link.
+- In dev, React's StrictMode runs the page's effect twice, so `GET /api/link/home` is called twice; production builds call it once.
