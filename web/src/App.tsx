@@ -10,7 +10,8 @@ import { GuestTextPreview } from "./guest/GuestTextPreview";
 import { LinkPage } from "./guest/LinkPage";
 import { HealthNotes, HealthNoteViews } from "./HealthNotesScreens";
 import { HelpNumberSetup } from "./HelpNumberSetup";
-import { Home } from "./Home";
+import { PrivacyPage } from "./guest/PrivacyPage";
+import { HomeScreen } from "./HomeScreen";
 import { HotPeriods } from "./HotPeriods";
 import { HouseholdHistory } from "./HouseholdHistory";
 import { HouseholdDetail, Households } from "./Households";
@@ -41,12 +42,13 @@ import { UpdateBanner } from "./UpdateBanner";
 import { usePath } from "./router";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
-// screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
+// screens by (#149). `/` is the signed-in home (the public page when signed out), `/status` the system status page; any other path shows home.
 // `/ceremonies[/new|/<id>[/propose]]`, `/schedule-changes[/<id>]`, `/households[/<id>[/history]]` and `/triage[/<id>]` name their screen by the first segment.
 const SCREENS: Record<string, () => ReactNode> = {
   "link-household": () => <LinkPage />, // the link pages, `/h#<token>` and `/g#<token>` (Spec 4.3)
   "link-guest": () => <LinkPage />,
   "sign-in": () => <SignIn />,
+  privacy: () => <PrivacyPage />, // public, signed out or in (#378)
   status: () => <Shell />,
   people: () => <People />,
   "my-access": () => <MyAccess />,
@@ -106,7 +108,7 @@ function TriageScreen({ path }: { path: string }) {
 }
 
 // Guest pages never show the Update banner (#259): installing is never something a Guest thinks about.
-const GUEST_SCREENS = new Set(["link-household", "link-guest", "guest-text"]);
+const GUEST_SCREENS = new Set(["link-household", "link-guest", "guest-text", "privacy"]);
 
 /** Every screen sits under the environment banner, inside the error boundary ("Something went wrong"). */
 export function App() {
@@ -129,7 +131,7 @@ export function App() {
     : name === "circle" ? () => <CircleScreen path={path} />
     : name === "acceptance-queue" ? () => <AcceptanceScreen path={path} />
     : name === "triage" ? () => <TriageScreen path={path} />
-    : SCREENS[name] ?? (() => <Home />);
+    : SCREENS[name] ?? (() => <HomeScreen />);
   return (
     <>
       <EnvBanner />

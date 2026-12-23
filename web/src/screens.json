@@ -1,6 +1,7 @@
 {
   "/": "home",
   "/sign-in": "sign-in",
+  "/privacy": "privacy",
   "/status": "status",
   "/people": "people",
   "/my-access": "my-access",

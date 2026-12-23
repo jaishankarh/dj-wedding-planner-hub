@@ -242,5 +242,238 @@
   "message.invitation.unsubscribe": {
     "en": "To stop getting invitation emails at this address: {unsubscribe_url}",
     "note": "The last line of an invitation emailed to many families; keep {unsubscribe_url} at the end."
+  },
+  "public.home.eyebrow": {
+    "en": "The wedding of",
+    "note": "Public home page: small line above the couple's names"
+  },
+  "public.home.couple_bride": {
+    "en": "Deepa",
+    "note": "Public home page: the bride's first name, shown large"
+  },
+  "public.home.couple_groom": {
+    "en": "Jaishankar",
+    "note": "Public home page: the groom's first name, shown large"
+  },
+  "public.home.intro": {
+    "en": "This is a private website for one family wedding. The two families use it to send invitations, collect RSVPs and arrange travel and stay for their guests.",
+    "note": "Public home page: what the site is"
+  },
+  "public.home.invited_title": {
+    "en": "If you are invited",
+    "note": "Public home page: section heading"
+  },
+  "public.home.invited_body": {
+    "en": "The families will send you your own private link. Open it to reply for your household. There is nothing to sign up for.",
+    "note": "Public home page: how a guest gets in"
+  },
+  "public.home.signup_title": {
+    "en": "No public sign-up",
+    "note": "Public home page: section heading"
+  },
+  "public.home.signup_body": {
+    "en": "There is no public sign-up and nothing is sold here. Only people the families invite, and the few who help them organise the wedding, can use it.",
+    "note": "Public home page: who can use the site"
+  },
+  "public.home.email_title": {
+    "en": "Email we send",
+    "note": "Public home page: section heading"
+  },
+  "public.home.email_body": {
+    "en": "We email only the people the families have invited and the helpers who organise the wedding: invitations, one-time sign-in codes, replies to messages, and news about ceremonies, travel and stay. We send no advertising. To stop our emails, reply to one or write to us.",
+    "note": "Public home page: what email the site sends"
+  },
+  "public.contact.title": {
+    "en": "Contact",
+    "note": "Public pages: section heading above the contact address"
+  },
+  "public.contact.body": {
+    "en": "Write to the families at",
+    "note": "Public pages: shown just before the contact email address"
+  },
+  "public.contact.none": {
+    "en": "Please ask the family member who invited you.",
+    "note": "Public pages: shown when no contact email address is set up"
+  },
+  "public.nav.label": {
+    "en": "More pages",
+    "note": "Public pages: name of the footer links, read aloud by screen readers"
+  },
+  "public.nav.home": {
+    "en": "Home",
+    "note": "Public pages: link to the home page"
+  },
+  "public.nav.privacy": {
+    "en": "Privacy",
+    "note": "Public pages: link to the privacy page"
+  },
+  "public.nav.staff": {
+    "en": "Staff sign-in",
+    "note": "Public home page: link for the people who organise the wedding"
+  },
+  "privacy.title": {
+    "en": "Privacy",
+    "note": "Privacy page: page heading",
+    "legal": true
+  },
+  "privacy.intro": {
+    "en": "What this website keeps about you, why, and what you can ask us to do.",
+    "note": "Privacy page: line under the heading",
+    "legal": true
+  },
+  "privacy.who.title": {
+    "en": "Who is responsible",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.who.body": {
+    "en": "Jaishankar Hebballi is responsible for your details, on behalf of the families of the bride and the groom.",
+    "note": "Privacy page: who is responsible",
+    "legal": true
+  },
+  "privacy.collect.title": {
+    "en": "What we collect",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.collect.people": {
+    "en": "Your name, household, phone numbers, email addresses, postal address, home city and preferred language.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.collect.answers": {
+    "en": "Which ceremonies you will attend, your diet and access needs, and age or birth date where it is needed.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.collect.travel": {
+    "en": "Your travel and stay needs, tickets and bookings, and messages you send us.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.collect.health": {
+    "en": "Health notes, only if you choose to give them and agree first.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.collect.id": {
+    "en": "An identity document, only when a hotel or ticket booking needs one. Use a masked Aadhaar. We never store Aadhaar numbers.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.collect.technical": {
+    "en": "Technical records of how the site is working, and one sign-in cookie for organisers. We use no advertising or tracking cookies.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.collect.children": {
+    "en": "An adult of the household enters the details of any child.",
+    "note": "Privacy page: line under the list",
+    "legal": true
+  },
+  "privacy.why.title": {
+    "en": "Why we collect it",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.why.body": {
+    "en": "Only to run this wedding: to invite you, know who is coming, arrange food, travel and stay, help you on the day, and work out the families' own costs. Guests are never charged. We do not sell your details or use them for advertising.",
+    "note": "Privacy page: why",
+    "legal": true
+  },
+  "privacy.see.title": {
+    "en": "Who sees it",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.see.body": {
+    "en": "The organisers in the two families and the helpers they appoint, each only as far as their job needs. Health notes and identity documents are seen only by people given permission for them, and each viewing is recorded.",
+    "note": "Privacy page: who sees it",
+    "legal": true
+  },
+  "privacy.see.vendors": {
+    "en": "Hotels, caterers and drivers get only what they need to serve you, for example names and dates for a room, or meal counts.",
+    "note": "Privacy page: who sees it, outside the families",
+    "legal": true
+  },
+  "privacy.see.link": {
+    "en": "Anyone who has your household's private link can see and change your household's answers, so please do not forward it.",
+    "note": "Privacy page: warning about the private link",
+    "legal": true
+  },
+  "privacy.where.title": {
+    "en": "Where it is kept",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.where.body": {
+    "en": "Your details are stored on servers in India. The exceptions are listed below.",
+    "note": "Privacy page: where data is stored",
+    "legal": true
+  },
+  "privacy.services.title": {
+    "en": "Services that handle it",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.services.aws": {
+    "en": "Amazon Web Services, in Mumbai: runs the website, keeps files and backups, and sends email.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.services.database": {
+    "en": "Supabase, in Mumbai: keeps the database.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.services.ai": {
+    "en": "Bills from hotels and cab agencies may be read by an AI service hosted in India to record costs. To estimate numbers such as meals, an AI service in India sees totals only, never names.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.services.google": {
+    "en": "Google: translates the fixed wording of our pages (never your name or answers) and searches for places. If the families send email through Gmail, your address and the message pass through Google and a copy stays in that mailbox. Google may handle these outside India.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.services.messaging": {
+    "en": "WhatsApp, Signal or Telegram: if an organiser sends you a message there, that service handles it, possibly outside India.",
+    "note": "Privacy page: list item",
+    "legal": true
+  },
+  "privacy.keep.title": {
+    "en": "How long we keep it",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.keep.body": {
+    "en": "Your details are deleted within 90 days of the last ceremony. Locked backup copies can last a few days longer. Messages already sent stay in the mailboxes and apps that received them.",
+    "note": "Privacy page: retention",
+    "legal": true
+  },
+  "privacy.keep.record": {
+    "en": "Before deleting, the families keep one final list of who was invited and who attended, and a record of how they shared the costs.",
+    "note": "Privacy page: what is kept after deletion",
+    "legal": true
+  },
+  "privacy.rights.title": {
+    "en": "Seeing, correcting or deleting your details",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.rights.body": {
+    "en": "Your private link shows your household's answers, and you can correct them there. To see everything we hold, correct it, delete it or withdraw your consent, write to us or ask the family member who invited you.",
+    "note": "Privacy page: rights",
+    "legal": true
+  },
+  "privacy.stop.title": {
+    "en": "Stopping our emails",
+    "note": "Privacy page: section heading",
+    "legal": true
+  },
+  "privacy.stop.body": {
+    "en": "Reply to any email from us, or write to us, and ask us to stop. We will stop emailing that address. You can still reply to the invitation through a family member.",
+    "note": "Privacy page: how to stop emails",
+    "legal": true
   }
 }

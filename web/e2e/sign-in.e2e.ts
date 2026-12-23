@@ -73,9 +73,9 @@ test("resending gives a new code and the old one stops working", async ({ page }
   await expect(page).toHaveURL("/");
 });
 
-test("a signed-out visit is bounced to sign in, and signing in returns to the wanted page", async ({ page }) => {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/sign-in$/);
+test("a signed-out visit to a staff screen is bounced to sign in, and signing in returns to the wanted page", async ({ page }) => {
+  await page.goto("/my-access");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fmy-access$/);
 
   await signIn(page, "/status");
 
@@ -88,9 +88,9 @@ test("a session ended elsewhere bounces the next screen back to sign in", async 
   await expect(page.getByTestId("me-name")).toBeVisible();
 
   await context.clearCookies();
-  await page.goto("/");
+  await page.goto("/my-access");
 
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fmy-access$/);
 });
 
 test("home lists my devices, and signing out others takes effect on the other device's next request", async ({ page, browser }) => {

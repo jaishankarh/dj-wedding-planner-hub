@@ -137,6 +137,16 @@ You can't change or deactivate the Super Admin (you), make a second Super Admin,
 - *No confirmation email arrived*: check spam, then ask a Tech Deputy to check `ALERT_EMAILS` holds your address and redeploy.
 - *Someone new becomes a Tech Deputy*: add their address to `ALERT_EMAILS` (GitHub → Settings → Secrets and variables → Actions → Variables), then deploy; they confirm the email AWS sends them.
 
+## The public pages
+
+**What it's for:** anyone who opens the app's address without signing in sees a page for Deepa and Jaishankar's wedding, with a **Privacy** page. Companies checking the address (Amazon, Google) read these. **Who can do it:** anyone can read them; no Permission.
+
+- **Staff** tap **Staff sign-in** at the foot.
+- **The contact address** is the family mailbox. Enter it once in AWS (Parameter Store, Mumbai) as `/wedding/<env>/family-mailbox`; it shows after the next deploy.
+- **Read the privacy wording on staging** before the first production deploy. It names you as responsible. To change words, ask for a change to the app; translations are corrected on **Translations**.
+- **What you promise there:** delete everything within 90 days of the last Ceremony, and stop emailing anyone who asks (change or remove their email on their Household).
+- *If something goes wrong*: no address under **Contact** means the parameter is missing or not a plain email address.
+
 ## The app's address
 
 The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding.com. Staging, with test data only, is at https://staging.thedjwedding.com. The domain is renewed at GoDaddy: auto-renew is on, and the family mailbox stays as its contact.
