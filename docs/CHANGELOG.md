@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.
 - Fixed before release (ADR-029 amendment): the bootstrap's staging role and boundary fit IAM's policy size limits again, with a size test for every bootstrap policy; a newer resubscribe now beats an older unsubscribe that arrives after it. Updated: troubleshooting, the sending account page.
 - Unsubscribe and suppression from Amazon SES (ADR-029 amendment): the account suppression list is on for bounces and complaints; Bulk Invitations (only) carry SES's unsubscribe link and headers; unsubscribed addresses are badged **Unsubscribed** and left out of Bulk (migration `0048`); the list label **Bouncing email** is now **Email skipped**. Gmail gets none of this. **Re-apply the bootstrap** to turn it on. [sending account](developer/features/sending-account.md), [households](developer/features/households.md), [getting started](developer/getting-started.md), [RUNBOOK](RUNBOOK.md), [super admin](manuals/super-admin.md), [admin](manuals/admin.md), [inviter](manuals/inviter.md) manuals, glossary **Unsubscribed**.

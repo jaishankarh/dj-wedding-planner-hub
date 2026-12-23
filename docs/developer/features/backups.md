@@ -13,7 +13,7 @@ Ported from the SAM template that used to live in `ops/db-backup/` (removed in #
 | Schedule | `rate(1 hour)` | `rate(1 hour)` |
 | Kept (lifecycle expiry) | 7 days | 30 days |
 | Locked (Object Lock, governance) | 1 day | 7 days |
-| Reserved concurrency | none (the new account's quota) | 1 (runs never overlap) |
+| Reserved concurrency | none (the new account's quota) | none until the quota is raised, then 1 (runs never overlap) |
 
 Staging is backed up too (seed data only) so the module, alarms and restore tool are proven there first; its short lock keeps it easy to tear down.
 
