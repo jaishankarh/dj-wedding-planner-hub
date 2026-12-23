@@ -203,6 +203,14 @@ Other failures:
 
 **Fixed:** `guards.tf` lists one ARN per service the stacks name resources in (acm, cloudfront, cloudwatch, ecr, events, kms, lambda, logs, scheduler, secretsmanager, ses, sns, sqs, ssm), plus IAM roles and policies. A new test fails on any ARN in the bootstrap whose service isn't spelled out. **A stack that starts using another such service adds a line to the `NoProductionByName` statement in `guards.tf`.** Re-running `cloudshell.sh` after a partly failed apply is safe: the state file in the repo folder remembers what was created, and the plan only adds what's missing.
 
+## Bootstrap: "MalformedPolicyDocument: IAM resource path must either be \*, root, or start with user/, role/, policy/, ..."
+
+**Symptom:** the bootstrap apply fails on the staging deploy role's policy and the staging boundary; other resources apply.
+
+**Why:** an IAM ARN must name its kind of resource. To save characters, the role and policy ARNs of the production guard had been merged into `arn:aws:iam::<account>:*wedding-production-*`, which the offline IAM model accepted.
+
+**Fixed:** `guards.tf` names `role/` and `policy/` separately again, and `PolicyArns` in `infra/bootstrap/tests` fails on any IAM ARN without its kind. Re-run `cloudshell.sh`: the plan only adds what's missing.
+
 ## Bootstrap: "LimitExceeded: Maximum policy size exceeded" (or "Cannot exceed quota for PolicySize")
 
 **Symptom:** the bootstrap apply fails on a role's inline policy or a boundary with `LimitExceeded`.

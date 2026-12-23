@@ -177,7 +177,8 @@ data "aws_iam_policy_document" "guard_staging" {
       "arn:aws:ssm:*:*:*${local.production_prefix}*",
       "arn:aws:s3:::${local.production_prefix}*",
       "arn:aws:ssm:*:*:parameter/wedding/production/*",
-      "arn:aws:iam::${local.account_id}:*${local.production_prefix}*",
+      "arn:aws:iam::*:role/${local.production_prefix}*",
+      "arn:aws:iam::*:policy/${local.production_prefix}*",
     ]
   }
 

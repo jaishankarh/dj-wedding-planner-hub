@@ -565,6 +565,25 @@ class PolicySizes(unittest.TestCase):
             self.assert_fits(f"bucket policy {key}", self.size(policy["policy"]), self.BUCKET)
 
 
+class PolicyArns(unittest.TestCase):
+    """IAM refuses a policy naming a badly formed ARN (MalformedPolicyDocument), which only the real apply
+    would show: an IAM ARN's resource must be `*`, `root` or start with its kind."""
+
+    IAM_KINDS = ("user/", "role/", "policy/", "group/", "instance-profile/", "mfa/", "oidc-provider/",
+                 "saml-provider/", "server-certificate/")
+
+    def test_every_iam_arn_names_its_kind_of_resource(self):
+        documents = [name for name in ROOT.data["aws_iam_policy_document"]]
+        checked = 0
+        for name in documents:
+            for found in re.findall(r'"(arn:aws[\w-]*:iam:[^"]*)"', ROOT.rendered(name)):
+                resource = found.split(":", 5)[5]
+                checked += 1
+                with self.subTest(document=name, arn=found):
+                    self.assertTrue(resource in ("*", "root") or resource.startswith(self.IAM_KINDS), found)
+        self.assertGreater(checked, 0)
+
+
 class RegionStateAndSecrets(unittest.TestCase):
     def test_everything_is_in_mumbai(self):
         providers = [p["aws"] for p in ROOT.raw["provider"] if "aws" in p]
