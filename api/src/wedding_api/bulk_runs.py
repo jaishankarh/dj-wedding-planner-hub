@@ -41,7 +41,7 @@ from . import ceremonies, ceremony_assets, email_queue
 from .access import Reach
 from .dispatch import NOT_COUNTED, Dispatches
 from .households import NotFound
-from .invitation_message import compose_message, invited_ceremony_ids, message_version
+from .invitation_message import compose_message, invited_ceremony_ids, message_version, unsubscribe_line
 from .invitations import ANY_INVITED_SQL, invited_households
 from .link_management import LinkManagement, LinkWithdrawn
 from .sending_account import (
@@ -492,8 +492,9 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         conn.execute(
             sa.text("INSERT INTO dispatch_assets (dispatch_id, asset_id, how) VALUES (:d, :a, 'linked')"), {"d": row.id, "a": hero.id}
         )
+    footer = unsubscribe_line(conn, row.language)
     conn.commit()
-    return PlainMessage(message.subject, message.text)
+    return PlainMessage(message.subject, message.text, unsubscribe_line=footer)
 
 
 def settled(conn: sa.Connection, ref_id: str, status: str, *, at, account, provider, provider_message_id, error_code) -> None:

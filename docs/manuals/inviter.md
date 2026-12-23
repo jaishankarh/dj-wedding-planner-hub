@@ -218,7 +218,7 @@ The Households list is for Admins and the Super Admin. You put families forward 
 
 **If it goes wrong:** the same messages as when proposing: *"Phone number isn't a phone number we can use"* means check the digits (a number outside India needs its `+` and country code); *"This Household already has that Contact"* means it is listed already. Nothing is saved when a message appears.
 
-**Bouncing email.** If a Household is labelled **Bouncing email**, open it: the address is marked **Bouncing** (our email came back) or **Marked as spam**. Send their Invitation personally (below), and if it is bouncing, **Correct** the address once the family gives you the right one; the mark then clears.
+**Email skipped.** If a Household is labelled **Email skipped**, open it: the address is marked **Bouncing** (our email came back), **Marked as spam** or **Unsubscribed** (they stopped our invitation emails). Send their Invitation personally (below), and if it is bouncing, **Correct** the address once the family gives you the right one; the mark then clears.
 
 ## Health Notes
 

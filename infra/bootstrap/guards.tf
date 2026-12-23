@@ -108,6 +108,16 @@ data "aws_iam_policy_document" "guard_common" {
     resources   = [aws_kms_key.state.arn]
   }
 
+  # SES's account suppression settings and its one contact list are the bootstrap's (ses.tf).
+  statement {
+    sid    = "SesSuppressionAndContactListAreTheBootstraps"
+    effect = "Deny"
+    actions = [
+      "ses:PutAccountSuppressionAttributes", "ses:CreateContactList", "ses:UpdateContactList", "ses:DeleteContactList",
+    ]
+    resources = ["*"]
+  }
+
   statement {
     sid       = "NoLongLivedCredentials"
     effect    = "Deny"

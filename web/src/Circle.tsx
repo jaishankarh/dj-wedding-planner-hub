@@ -87,7 +87,7 @@ export function MyCircle() {
                   <span className="text-sm text-stone-600">{SIDE_LABELS[h.default_side]} · {h.guest_count === 1 ? "1 Guest" : `${h.guest_count} Guests`}</span>
                   <Reasons reasons={h.reasons} />
                   {h.invitation_status && <StatusBadge status={h.invitation_status} />}
-                  {h.bouncing_email && <BounceBadge>Bouncing email</BounceBadge>}
+                  {h.bouncing_email && <BounceBadge>Email skipped</BounceBadge>}
                 </Link>
               </li>
             ))}

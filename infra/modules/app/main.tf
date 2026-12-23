@@ -114,6 +114,8 @@ locals {
   # The key Magic Links are hashed with (entered by hand under the API's path). The queue worker reads exactly this
   # one of the API's parameters, to put Household Links in Bulk emails (Spec 4.5, #191).
   link_hash_key_parameter = "${var.api_parameter_path}/link-hash-key"
+  # The account's one SES contact list (bootstrap, ADR-029): a Bulk Invitation is sent naming it.
+  ses_contact_list_arn = "arn:aws:ses:${local.region}:${local.account_id}:contact-list/wedding"
   # Bedrock's India geographic inference profiles (ADR-025); they run in ap-south-1 and ap-south-2.
   india_profiles = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/in.anthropic.*"
 }
@@ -240,7 +242,7 @@ data "aws_iam_policy_document" "api" {
   statement {
     sid       = "SendMail"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*", local.ses_contact_list_arn]
   }
 
   # Bill Reading (Spec 7.2, #256; ADR-025): Claude only through Bedrock's India inference profile
@@ -325,7 +327,7 @@ data "aws_iam_policy_document" "ops" {
   statement {
     sid       = "SendMail"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*"]
+    resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*", local.ses_contact_list_arn]
   }
 }
 

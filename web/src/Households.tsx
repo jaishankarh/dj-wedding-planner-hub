@@ -261,7 +261,7 @@ export function Households() {
                   </span>
                   {h.proposer && <span className="text-sm text-stone-500" data-testid="household-proposer">Proposer: {h.proposer.name}</span>}
                   {h.invitation_status && <StatusBadge status={h.invitation_status} />}
-                  {h.bouncing_email && <BounceBadge>Bouncing email</BounceBadge>}
+                  {h.bouncing_email && <BounceBadge>Email skipped</BounceBadge>}
                 </Link>
               </li>
             ))}

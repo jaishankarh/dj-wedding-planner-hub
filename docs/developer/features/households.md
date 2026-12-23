@@ -70,7 +70,7 @@ Every route needs `manage_households` (Admin Role default; the Super Admin holds
 
 ### Bouncing and complained email Contacts (Spec 4.5, #192)
 
-`contacts.bounce_state` (`none`, `bouncing`, `complained`) and `bounce_state_at` (migration `0046`, phase `expand`) are set from SES events ([sending account](sending-account.md#delivery-events-192)). It belongs to the address, so correcting it (a relink to another Contact) clears it. `GET /api/households/{id}` returns it per Contact and the list returns `bouncing_email` per Household (`households.BOUNCING_SQL`); My Circle and the Circle Household view return the same, through the same reach.
+`contacts.bounce_state` (`none`, `bouncing`, `complained`, `unsubscribed`) and `bounce_state_at` (migrations `0046` and `0048`, phase `expand`) are set from SES events ([sending account](sending-account.md#delivery-events-192)). It belongs to the address, so correcting it (a relink to another Contact) clears it. `GET /api/households/{id}` returns it per Contact and the list returns `bouncing_email` per Household (`households.BOUNCING_SQL`); My Circle and the Circle Household view return the same, through the same reach.
 
 ### The Household Size Cap (#141)
 

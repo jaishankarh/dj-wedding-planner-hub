@@ -46,11 +46,11 @@ SENDERS = (MODULES / "email_events" / "main.tf").read_text()
 
 
 class Events(unittest.TestCase):
-    def test_ses_publishes_the_five_delivery_events_to_the_default_bus(self):
+    def test_ses_publishes_delivery_and_subscription_events_to_the_default_bus(self):
         destination = RESOURCES["aws_sesv2_configuration_set_event_destination"]["events"]
         self.assertEqual(destination["configuration_set_name"], "${var.configuration_set}")
         [block] = destination["event_destination"]
-        self.assertEqual(block["matching_event_types"], ["DELIVERY", "BOUNCE", "COMPLAINT", "REJECT", "DELIVERY_DELAY"])
+        self.assertEqual(block["matching_event_types"], ["DELIVERY", "BOUNCE", "COMPLAINT", "REJECT", "DELIVERY_DELAY", "SUBSCRIPTION"])
         self.assertIn(":event-bus/default", block["event_bridge_destination"][0]["event_bus_arn"])
 
     def test_the_rule_matches_only_this_stacks_configuration_set(self):

@@ -175,7 +175,9 @@ def _hand_over(sending: SendingAccount, sender, account, row, context) -> tuple[
                 status = "cancelled"
             elif status == "handed_over":
                 try:
-                    sent = sender.send(row.stream, row.recipient, message.subject, message.text, message.html)
+                    sent = sender.send(
+                        row.stream, row.recipient, message.subject, message.text, message.html, message.unsubscribe_line
+                    )
                 except GrantRefused:
                     return "held", None
                 except Exception as failure:  # noqa: BLE001

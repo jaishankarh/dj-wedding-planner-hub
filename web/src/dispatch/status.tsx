@@ -18,7 +18,7 @@ export function StatusBadge({ status }: { status: InvitationStatus }) {
 }
 
 /** What SES reported about an email address (Spec 4.5, #192): a permanent bounce, or marked as spam. */
-export type BounceState = "none" | "bouncing" | "complained";
+export type BounceState = "none" | "bouncing" | "complained" | "unsubscribed";
 
 export function BounceBadge({ children }: { children: string }) {
   return (
@@ -28,7 +28,12 @@ export function BounceBadge({ children }: { children: string }) {
   );
 }
 
-export const BOUNCE_WORDS: Record<Exclude<BounceState, "none">, string> = { bouncing: "Bouncing", complained: "Marked as spam" };
+export const BOUNCE_WORDS: Record<Exclude<BounceState, "none">, string> = { bouncing: "Bouncing", complained: "Marked as spam", unsubscribed: "Unsubscribed" };
+export const BOUNCE_ADVICE: Record<Exclude<BounceState, "none">, string> = {
+  bouncing: "Email to this address came back. Correct the address, or send their Invitation personally.",
+  complained: "They marked our email as spam, so Bulk email to it has stopped. Send their Invitation personally.",
+  unsubscribed: "They unsubscribed, so Bulk email to it has stopped. Send their Invitation personally.",
+};
 
 /** Why a Bulk email was cancelled when the app, not a person, withdrew it. */
 const CANCEL_REASONS: Record<string, string> = {

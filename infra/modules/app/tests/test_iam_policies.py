@@ -76,6 +76,17 @@ class ApiNeverTheMigratorCredential(unittest.TestCase):
         self.assertFalse(ops.can("ssm:GetParameter", f"{SSM}{API_PATH}/database-url"))
 
 
+class SendingWithListManagement(unittest.TestCase):
+    """ADR-029: a Bulk Invitation names the account's contact list; neither function may change it."""
+
+    def test_both_senders_may_send_with_the_contact_list_and_nothing_else_on_it(self):
+        contact_list = f"arn:aws:ses:{REGION}:{ACCOUNT_ID}:contact-list/wedding"
+        for name, role in FUNCTION_ROLES.items():
+            self.assertTrue(role.can("ses:SendEmail", contact_list), name)
+            for action in ("ses:UpdateContact", "ses:DeleteContact", "ses:DeleteContactList", "ses:UpdateContactList"):
+                self.assertFalse(role.can(action, contact_list), f"{name} {action}")
+
+
 class LinkHashKey(unittest.TestCase):
     """Bulk emails (#191): the queue worker reads the one key Household Links are hashed with."""
 

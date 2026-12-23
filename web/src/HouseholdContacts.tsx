@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BOUNCE_WORDS, BounceBadge } from "./dispatch/status";
+import { BOUNCE_ADVICE, BOUNCE_WORDS, BounceBadge } from "./dispatch/status";
 import { apiFetch } from "./api";
 import { COUNTRY_OPTIONS, countryName, DEFAULT_COUNTRY } from "./countries";
 import type { Contact } from "./Households";
@@ -176,9 +176,7 @@ function ContactRow({ household, base, contact, onChanged }: { household: Contac
         <>
           <BounceBadge>{BOUNCE_WORDS[contact.bounce_state]}</BounceBadge>
           <p className="text-sm text-amber-800">
-            {contact.bounce_state === "bouncing"
-              ? "Email to this address came back. Correct the address, or send their Invitation personally."
-              : "They marked our email as spam, so Bulk email to it has stopped. Send their Invitation personally."}
+            {BOUNCE_ADVICE[contact.bounce_state]}
           </p>
         </>
       )}

@@ -251,7 +251,7 @@ class FakeEmailSender:
         self._from_address = from_address
         self._now = now
 
-    def send(self, stream, to, subject, text, html=None):
+    def send(self, stream, to, subject, text, html=None, unsubscribe_line=None):
         check_stream(stream)
         self.outbox.mkdir(parents=True, exist_ok=True)
         message_id = f"fake-{uuid.uuid4().hex}"
@@ -266,6 +266,7 @@ class FakeEmailSender:
             "subject": subject,
             "text": text,
             "html": html,
+            "unsubscribe_line": unsubscribe_line,  # what SES would add, with its own unsubscribe address
         }
         (self.outbox / f"{seq:06d}-{message_id}.json").write_text(json.dumps(record))
         return SentEmail(self.provider, message_id)
@@ -312,10 +313,10 @@ class FakeGmailSender(FakeEmailSender):
         super().__init__(root, now=now, provider="fake-gmail", from_address=GMAIL_FAKE_ADDRESS)
         self._google = FakeGoogleOAuth(root)
 
-    def send(self, stream, to, subject, text, html=None):
+    def send(self, stream, to, subject, text, html=None, unsubscribe_line=None):
         if self._google.revoked:
             raise GrantRefused("the fake grant is revoked")
-        return super().send(stream, to, subject, text, html)
+        return super().send(stream, to, subject, text, html)  # Gmail has no list management
 
 
 class FakeRefreshTokenStore:

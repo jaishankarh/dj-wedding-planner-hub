@@ -491,6 +491,43 @@ class LogsPermissions(unittest.TestCase):
         self.assertEqual(ROOT.role(LOGS_PRODUCTION).permissions_boundary, "<aws_iam_policy.production_boundary.arn>")
 
 
+class SesSuppressionAndListManagement(unittest.TestCase):
+    """ADR-029 (2026-12-23): unsubscribe and suppression are SES's, set once for the account."""
+
+    def test_bounces_and_complaints_go_to_the_account_suppression_list(self):
+        (body,) = ROOT.resources["aws_sesv2_account_suppression_attributes"].values()
+        self.assertEqual(sorted(body["suppressed_reasons"]), ["BOUNCE", "COMPLAINT"])
+
+    def test_one_contact_list_with_a_topic_for_each_environment_that_is_never_destroyed(self):
+        (body,) = ROOT.resources["aws_sesv2_contact_list"].values()
+        self.assertEqual(ROOT.resolve(body["contact_list_name"]), "wedding")
+        topics = {ROOT.resolve(t["topic_name"]): t["default_subscription_status"] for t in body["topic"]}
+        self.assertEqual(topics, {"invitations": "OPT_IN", "staging-test": "OPT_IN"})
+        self.assertTrue(body["lifecycle"][0]["prevent_destroy"])
+
+    def test_each_environment_is_told_its_list_and_topic_on_both_parameter_paths(self):
+        self.assertEqual(ROOT.locals["ses_topics"], {"production": "invitations", "staging": "staging-test"})
+        written = (ROOT.directory / "ses.tf").read_text()
+        for promised in (
+            'for environment, topic in local.ses_topics', '["/wedding/${environment}", "/wedding/${environment}/ops"]',
+            '"${path}/ses-contact-list"  = local.ses_contact_list', '"${path}/ses-contact-topic" = topic',
+        ):
+            self.assertIn(promised, written)
+        (parameters,) = [b for b in ROOT.resources["aws_ssm_parameter"].values() if "ses_list" in b["for_each"]]
+        self.assertEqual(parameters["value"], "${each.value}")
+
+    def test_no_deploy_role_can_change_them(self):
+        for name in (STAGING, PRODUCTION):
+            role = ROOT.role(name)
+            for action, resource in (
+                ("ses:PutAccountSuppressionAttributes", "*"),
+                ("ses:DeleteContactList", arn("ses", "contact-list/wedding")),
+                ("ses:UpdateContactList", arn("ses", "contact-list/wedding")),
+                ("ses:CreateContactList", arn("ses", "contact-list/wedding")),
+            ):
+                self.assertFalse(role.can(action, resource), f"{name} {action}")
+
+
 class RegionStateAndSecrets(unittest.TestCase):
     def test_everything_is_in_mumbai(self):
         providers = [p["aws"] for p in ROOT.raw["provider"] if "aws" in p]
@@ -545,9 +582,11 @@ class RegionStateAndSecrets(unittest.TestCase):
 
     def test_no_secret_values_reach_state(self):
         # Secrets are entered by hand into SSM; the bootstrap must not manage any.
-        for rtype in ("aws_ssm_parameter", "aws_secretsmanager_secret_version", "aws_iam_access_key",
-                      "aws_iam_user", "github_actions_secret"):
+        for rtype in ("aws_secretsmanager_secret_version", "aws_iam_access_key", "aws_iam_user", "github_actions_secret"):
             self.assertNotIn(rtype, ROOT.resources)
+        # The one kind of parameter it writes: plain names of SES's contact list and topics (ses.tf), no secret.
+        self.assertEqual(list(ROOT.resources["aws_ssm_parameter"]), ["ses_list"])
+        self.assertEqual(ROOT.resources["aws_ssm_parameter"]["ses_list"]["type"], "String")
         for name in ROOT.variables:
             self.assertNotRegex(name, r"(?i)token|secret|password|key")
 

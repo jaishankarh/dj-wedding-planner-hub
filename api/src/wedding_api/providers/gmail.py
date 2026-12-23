@@ -111,7 +111,9 @@ class GmailSender:
         self._token_url, self._send_url, self._now = token_url, send_url, now
         self._access: tuple[str, float] | None = None  # (access token, expires at)
 
-    def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
+    def send(
+        self, stream: str, to: str, subject: str, text: str, html: str | None = None, unsubscribe_line: str | None = None
+    ) -> SentEmail:
         check_stream(stream)
         message = EmailMessage()
         message["To"] = to

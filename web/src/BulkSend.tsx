@@ -20,7 +20,7 @@ type Preview = {
   emails: number;
   recipients: { household_id: string; name: string; addresses: string[] }[];
   no_email: Household[];
-  bouncing: (Household & { address: string; state: "bouncing" | "complained" })[];
+  bouncing: (Household & { address: string; state: Exclude<BounceState, "none"> })[];
   already_sent: number;
   already_waiting: number;
   links_replaced: number;
@@ -281,8 +281,8 @@ function PreviewView({ preview, sendAgain }: { preview: Preview; sendAgain: bool
           rows={preview.no_email.map((h) => ({ key: h.household_id, name: h.name, detail: h.inviter_name ? `Inviter: ${h.inviter_name}` : "No Inviter" }))} />
       )}
       {preview.bouncing.length > 0 && (
-        <NotSent title={`Bouncing or complained (${preview.bouncing.length})`} hint="Not emailed. Ask their Inviter for a better address."
-          rows={preview.bouncing.map((h) => ({ key: `${h.household_id}-${h.address}`, name: h.name, detail: `${h.address} · ${h.state === "complained" ? "Complained" : "Bouncing"}${h.inviter_name ? ` · Inviter: ${h.inviter_name}` : ""}` }))} />
+        <NotSent title={`Bouncing, complained or unsubscribed (${preview.bouncing.length})`} hint="Not emailed. Ask their Inviter for a better address."
+          rows={preview.bouncing.map((h) => ({ key: `${h.household_id}-${h.address}`, name: h.name, detail: `${h.address} · ${h.state === "complained" ? "Complained" : BOUNCE_WORDS[h.state]}${h.inviter_name ? ` · Inviter: ${h.inviter_name}` : ""}` }))} />
       )}
       {preview.recipients.length > 0 && (
         <details className={card}>

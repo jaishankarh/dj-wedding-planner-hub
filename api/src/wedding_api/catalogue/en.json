@@ -238,5 +238,9 @@
   "message.invitation.signoff": {
     "en": "With love,\n{sender_name}",
     "note": "End of the Invitation Message, signed with the name of the person sending it."
+  },
+  "message.invitation.unsubscribe": {
+    "en": "To stop getting invitation emails at this address: {unsubscribe_url}",
+    "note": "The last line of an invitation emailed to many families; keep {unsubscribe_url} at the end."
   }
 }

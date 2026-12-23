@@ -21,6 +21,7 @@ import sqlalchemy as sa
 
 from . import ceremonies, translations
 from .invitations import household_invitations
+from .providers import UNSUBSCRIBE_URL_MARKER
 
 LINK_PLACEHOLDER = "{household_link}"
 _KEYS = tuple(
@@ -42,6 +43,11 @@ def message_version() -> str:
     """A short hash of the English wording: it changes whenever any of it does."""
     entries = translations.catalogue()
     return hashlib.sha256("\n".join(entries[k].english for k in _KEYS).encode()).hexdigest()[:12]
+
+
+def unsubscribe_line(conn: sa.Connection, language: str) -> str:
+    """The line under a Bulk Invitation that stops them; the email provider fills in the address."""
+    return translations.render(conn, "message.invitation.unsubscribe", language, {"unsubscribe_url": UNSUBSCRIBE_URL_MARKER})
 
 
 def invited_ceremony_ids(conn: sa.Connection, household_id: uuid.UUID) -> list[uuid.UUID]:

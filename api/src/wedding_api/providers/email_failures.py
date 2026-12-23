@@ -24,9 +24,11 @@ class FailureLoggingEmailSender:
     def provider(self) -> str:
         return self._inner.provider  # type: ignore[attr-defined]
 
-    def send(self, stream: str, to: str, subject: str, text: str, html: str | None = None) -> SentEmail:
+    def send(
+        self, stream: str, to: str, subject: str, text: str, html: str | None = None, unsubscribe_line: str | None = None
+    ) -> SentEmail:
         try:
-            return self._inner.send(stream, to, subject, text, html)
+            return self._inner.send(stream, to, subject, text, html, unsubscribe_line)
         except GrantRefused:
             raise  # the Sending Account raises this event itself, at most once an hour (sending_account.py)
         except Exception as failure:

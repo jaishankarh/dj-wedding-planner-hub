@@ -276,6 +276,11 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 3. In the app, **Invitation Dispatch** rows show per-email status (sent, delivered, bounced). If Wedding domain emails stay **Handed over**, delivery reports aren't arriving: in SES (Mumbai) the configuration set `wedding-<env>-ses` needs its event destination, EventBridge needs the rule `wedding-<env>-ses-events` (both from OpenTofu), and Read logs shows an `email event` line for each report (`result` `unknown` means no such email).
 4. An `email send failed` line (and the `email-send-failed` alarm) is a send SES or the sender rejected: the line holds the Email Stream and the error type, never the address. `MessageRejected` or `AccountSuspended` point at SES; `RecipientRefused` is staging's allow-list working as designed (it logs `staging email refused` instead and is not an alarm).
 5. If SES is paused for complaints, stop Bulk sends. Personal mode (each sender's own mail or WhatsApp) still works.
+6. **One person gets nothing, sign-in codes included:** their address is probably on SES's account suppression list after a bounce or a spam report (SES → Configuration → Suppression list, Mumbai). Once the address is known to be good and they want our mail, remove it there. This is the one change made by hand in the console.
+
+## Turn on unsubscribe for Bulk invitations
+
+Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), `cd infra/bootstrap && TF_VAR_dmarc_report_email=<family mailbox> bash cloudshell.sh` (details: [getting-started](developer/getting-started.md#bootstrap-the-aws-account)), then deploy. Check on staging before production: send a Bulk run to one allow-listed address, confirm the email ends with an unsubscribe link, use it, and confirm the address shows **Unsubscribed** and the next preview leaves it out. Staging and production share the contact list but use separate topics; on SES's page don't choose "unsubscribe from all" unless you mean to stop both. The open checks are under Known issues in [sending account](developer/features/sending-account.md#known-issues).
 
 ## Gmail grant refused
 

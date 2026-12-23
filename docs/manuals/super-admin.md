@@ -555,7 +555,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; a **Bouncing email** label still marks the Household with the bad address. Tick **Only those not sent the Invitation** to see who is left.
+1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; an **Email skipped** label still marks the Household with the bad address. Tick **Only those not sent the Invitation** to see who is left.
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
@@ -569,10 +569,10 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps**
 1. On Home, tap **Bulk send**.
 2. Choose who: **Side**, **Inviter**, **Ceremony**, or **Only Households with an email address**. Households already sent the Invitation (any way) are left out unless you tick **Send again to Households already sent**. Proposed Households and Households invited to no Ceremony are never included. Tap **Preview**: nothing is sent and no link is made.
-3. Read the preview: how many emails go within 24 hours and how many wait; the Sending Account (on Gmail there is no delivery or bounce status, and replies land in the Gmail inbox, not the Triage Inbox); one Household's email as it will read; who has **No email address** and which addresses are **Bouncing or complained** (neither is emailed: hand them to their Inviter).
+3. Read the preview: how many emails go within 24 hours and how many wait; the Sending Account (on Gmail there is no delivery or bounce status, and replies land in the Gmail inbox, not the Triage Inbox); one Household's email as it will read; who has **No email address** and which addresses are **Bouncing, complained or unsubscribed** (none of these is emailed: hand them to their Inviter).
 4. **Links.** A Household Link is shown once and never stored, so every Bulk Run makes a new one. If a Household already had a link (from an earlier email, a copied link or a Personal send), **the earlier link stops working** once the new email goes. This matters most with **Send again**. The preview says how many Households this affects. Each email to a Household carries its own address of the same new link: all of them work, and revoking the Household Link stops them all. If someone makes or revokes that Household's link (a Personal send, or under **Links**) after you tap **Send** and before its email has gone, that email is **Cancelled** and says why, so the newer link keeps working.
 5. Tap **Continue to send**, leave **Keep the app ready for the next 6 hours** ticked for an evening send (it adds a [Hot Period](admin.md#hot-periods-keeping-the-app-ready)), and tap **Send**.
-6. The run's screen shows each address: **Waiting**, **Handed over** (**Handed over to Gmail** on Gmail), **Delivered**, **Bounced**, **Complained**, **Failed** or **Cancelled**, with a **Bouncing** or **Marked as spam** badge on a bad address. Delivered, Bounced and Complained come only from the Wedding domain, usually within minutes; a Gmail account reports nothing after the hand-over (see [Bounced and complained addresses](#bounced-and-complained-addresses)). **Past Bulk Runs** lists every run with who started it, when, the filters and the counts. Inviters see the same status on My Circle.
+6. The run's screen shows each address: **Waiting**, **Handed over** (**Handed over to Gmail** on Gmail), **Delivered**, **Bounced**, **Complained**, **Failed** or **Cancelled**, with a **Bouncing**, **Marked as spam** or **Unsubscribed** badge on a bad address. Delivered, Bounced and Complained come only from the Wedding domain, usually within minutes; a Gmail account reports nothing after the hand-over (see [Bounced and complained addresses](#bounced-and-complained-addresses)). **Past Bulk Runs** lists every run with who started it, when, the filters and the counts. Inviters see the same status on My Circle.
 7. **Cancel the waiting emails** withdraws those not yet handed over. Emails already handed over can't be taken back.
 
 **A Bulk send evening checklist**
@@ -593,15 +593,18 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 ### Bounced and complained addresses
 
-**What it's for:** reaching the families whose email didn't arrive.
+**What it's for:** reaching the families whose email didn't arrive, or who asked for no more of them.
+
+**Unsubscribing (Wedding domain only).** Each Bulk Invitation ends with an unsubscribe link, and many mail apps show an **Unsubscribe** button; Amazon SES runs the page behind both. It stops Bulk invitations to that address only: sign-in codes and welcome emails still go, and so does anything you send personally. A **Gmail** Sending Account has no link or button, and reports nothing.
 
 **Who can do it:** anyone who can open the Household sees the marks; **Manage Households** (yours) or the Household's Inviter, on My Circle, corrects the address.
 
 - **Bouncing:** the address permanently rejected our email (often a typing mistake). Later Bulk Runs skip it. Under **Contacts** it reads *"Email to this address came back. Correct the address, or send their Invitation personally."*
 - **Marked as spam** (**Complained** on the run): they reported the email, so Bulk email to that address stops. Under **Contacts** it reads *"They marked our email as spam, so Bulk email to it has stopped. Send their Invitation personally."*
+- **Unsubscribed:** they used the unsubscribe link or button. Under **Contacts** it reads *"They unsubscribed, so Bulk email to it has stopped. Send their Invitation personally."* The mark clears only if they subscribe again on that same page; you can't do it for them.
 
 **Steps**
-1. Open the Bulk Run, or the **Households** list and look for **Bouncing email** (it marks both kinds).
+1. Open the Bulk Run, or the **Households** list and look for **Email skipped** (it marks all three kinds).
 2. Open the Household. Under **Contacts** the address carries the badge.
 3. Send their Invitation personally ([Sending an Invitation](#sending-an-invitation)). Only Email is offered so far, so if it is their only address, call them.
 4. For a bouncing address, ask the family for the right one and tap **Correct**: the mark clears, and a Bulk Run with **Send again** includes it.

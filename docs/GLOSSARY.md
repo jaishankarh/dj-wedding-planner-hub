@@ -211,6 +211,10 @@ One sending of an accepted Household's Invitation, recording its Channel, its mo
 An email address the Wedding domain's delivery reports say permanently rejects mail. Bulk email skips it until it is corrected, and its Household needs a Personal send. An address marked as spam is **complained** and skipped the same way. A Gmail Sending Account reports neither.
 _Avoid_: Dead, invalid, blocked
 
+**Unsubscribed** (email Contact):
+An address whose person used the unsubscribe link or button on a Bulk Invitation from the Wedding domain. Amazon SES keeps that record and the app copies it: Bulk email skips the address and its Household needs a Personal send. Sign-in codes and welcome emails still go. It ends only if the person subscribes again on SES's page.
+_Avoid_: Opted out, blocked, suppressed
+
 **Bulk Run**:
 One Bulk send: a holder of Bulk Send chooses accepted Households and confirms, which makes one Bulk Invitation Dispatch and one Email Queue entry per email Contact. It records who started it, when, its filters, its counts and the Sending Account, and can be **cancelled**: its still-waiting emails are withdrawn.
 _Avoid_: Campaign, blast, batch, mailing

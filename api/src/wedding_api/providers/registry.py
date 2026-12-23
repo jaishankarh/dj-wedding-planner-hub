@@ -61,7 +61,13 @@ def _ses_email(settings):
     from .aws import build_ses_sender
     from .email_failures import FailureLoggingEmailSender
 
-    return FailureLoggingEmailSender(build_ses_sender(settings.email_from_domain, settings.ses_configuration_set))
+    if bool(settings.ses_contact_list) != bool(settings.ses_contact_topic):
+        missing = "SES_CONTACT_TOPIC" if settings.ses_contact_list else "SES_CONTACT_LIST"
+        raise ProviderConfigError(f"refusing to start: SES list management is half configured: {missing} is missing")
+    contact_list = (settings.ses_contact_list, settings.ses_contact_topic) if settings.ses_contact_list else None
+    return FailureLoggingEmailSender(
+        build_ses_sender(settings.email_from_domain, settings.ses_configuration_set, contact_list)
+    )
 
 
 def _fake_sealed_data(settings):

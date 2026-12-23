@@ -256,10 +256,10 @@ def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None
     )
     return email_queue.run_once(sending)
 def email_event(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, event: dict) -> dict:
-    """Record one SES delivery, bounce or complaint event (Spec 4.5, #192): what EventBridge sends."""
+    """Record one SES delivery, bounce, complaint or subscription event (Spec 4.5, #192): what EventBridge sends."""
     from . import email_events
 
-    return email_events.record(engine, event, datetime.now(UTC))
+    return email_events.record(engine, event, datetime.now(UTC), topic=settings.ses_contact_topic if settings else None)
 
 
 def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:

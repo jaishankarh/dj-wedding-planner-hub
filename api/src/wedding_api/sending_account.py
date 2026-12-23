@@ -84,6 +84,8 @@ class PlainMessage:
     subject: str
     text: str
     html: str | None = None
+    # Only for mail a person may stop (Bulk Invitations): see `providers.EmailSender.send`.
+    unsubscribe_line: str | None = None
 
 
 @dataclass(frozen=True)
@@ -200,7 +202,7 @@ class SendingAccount:
             logs.event("email send failed", level="warning", stream=stream, account=account, error_code=error_code)
         else:
             try:
-                sent = sender.send(stream, recipient, message.subject, message.text, message.html)
+                sent = sender.send(stream, recipient, message.subject, message.text, message.html, message.unsubscribe_line)
             except GrantRefused as failure:
                 error_code = error_code_for(failure)
                 self.mark_grant_refused()
