@@ -1,9 +1,9 @@
 """The normalizer (Spec 2.3): one mapped row of strings in, clean values and field-level errors out.
 
 Pure: no database, no clock of its own (`today` is passed in), never raises on bad input. Phones, emails
-and postal addresses go through the one shared `contact_normalise` (so the same number is the same
-Contact however it was typed); choices (Side, Preferred Channel, Preferred Language, Diet, Food Needs,
-Access Needs) are read through synonym tables; a value that can't be accepted becomes an error
+(a proposer's staff email too) and postal addresses go through the one shared `contact_normalise` (so the
+same number is the same Contact however it was typed); choices (Side, Preferred Channel, Preferred Language, Diet, Food Needs,
+Access Needs, status) are read through synonym tables; a value that can't be accepted becomes an error
 `(field, code)` that never carries the value. Blank means "not given" and takes Spec 2.1's default.
 
 Lists in one cell (Food Needs, Access Needs) are separated by commas, semicolons or slashes. Birth
@@ -57,7 +57,12 @@ _ACCESS_NEEDS = {
     "walking help": "walking_help", "walking_help": "walking_help", "walking aid": "walking_help",
     "walking stick": "walking_help", "needs walking help": "walking_help", "help walking": "walking_help",
 }
+_STATUSES = {
+    "proposed": "proposed", "propose": "proposed", "pending": "proposed", "waiting": "proposed", "new": "proposed",
+    "accepted": "accepted", "accept": "accepted", "approved": "accepted", "confirmed": "accepted",
+}
 ALLOWED = {
+    "invalid_status": ["proposed", "accepted"],
     "invalid_channel": list(CHANNELS), "invalid_language": list(LANGUAGES), "invalid_diet": list(DIETS),
     "invalid_food_needs": list(FOOD_NEEDS), "invalid_access_needs": list(ACCESS_NEEDS),
 }
@@ -83,6 +88,8 @@ class NormalRow:
     access_needs: list[str] = field(default_factory=list)
     birth_date: date | None = None
     stated_age: int | None = None
+    proposer: str | None = None  # a staff email, lower-cased; who it is, and whether they may propose, is the planner's
+    status: str | None = None  # "proposed" or "accepted"
     errors: list[tuple[str, str]] = field(default_factory=list)  # (field, code)
 
 
@@ -185,6 +192,12 @@ def normalise_row(raw: dict[ImportField, str], today: date | None = None, may_en
     row.food_needs = _choices(cell(ImportField.FOOD_NEEDS), _FOOD_NEEDS, "food_needs", "invalid_food_needs", row)
     row.access_needs = _choices(cell(ImportField.ACCESS_NEEDS), _ACCESS_NEEDS, "access_needs", "invalid_access_needs", row)
     _ages(row, cell(ImportField.BIRTH_DATE), cell(ImportField.AGE), today, may_enter_ages)
+    if cell(ImportField.PROPOSER):
+        try:
+            row.proposer = normalise_email(cell(ImportField.PROPOSER))
+        except InvalidContact:
+            row.errors.append(("proposer", "invalid_email"))
+    row.status = _choice(cell(ImportField.STATUS), _STATUSES, "status", "invalid_status", row)
     return row
 
 

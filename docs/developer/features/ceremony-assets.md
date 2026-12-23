@@ -10,7 +10,7 @@ Spec 3.2 (issue #19), tickets #178 and #179. Decisions: [ADR-032](../../adr/032-
 
 ### Data (migration `0027`, phase `expand`, no downgrade)
 
-`ceremony_assets`: `id` (UUID), `ceremony_id` (references `ceremonies`), `kind` (`card`, `image`, `video`; `CHECK`), `label` (1–80, staff-only), `status` (`uploading`, `ready`, `failed`; text with a `CHECK` so a later expand can extend it; since ADR-033 every new row is `ready`, the other two only survive on rows an older version left behind), `failure_code` (set exactly when `failed`), `storage_key` (unique), `content_type`, `size_bytes` (the file's size in bytes), `original_file_name` (1–200, staff-only), `uploaded_by`, `uploaded_at`, `confirmed_at`. Leftover unfinished or failed rows stay until staff remove them. A Ceremony that is Date to be announced takes assets like any other.
+`ceremony_assets`: `id` (UUID), `ceremony_id` (references `ceremonies`), `kind` (`card`, `image`, `video`; `CHECK`), `label` (1–80, staff-written, staff-only), `status` (`uploading`, `ready`, `failed`; text with a `CHECK` so a later expand can extend it; since ADR-033 every new row is `ready`, the other two only survive on rows an older version left behind), `failure_code` (set exactly when `failed`), `storage_key` (unique), `content_type`, `size_bytes` (the file's size in bytes), `original_file_name` (1–200, staff-only), `uploaded_by`, `uploaded_at`, `confirmed_at`. Leftover unfinished or failed rows stay until staff remove them. A Ceremony that is Date to be announced takes assets like any other.
 
 ### Upload (ADR-033)
 
@@ -27,7 +27,7 @@ An asset id used under a different Ceremony's path is `404 not_found` for remove
 
 ### Listing
 
-`GET /api/ceremonies/{ceremony_id}/assets` → `{assets: [...]}` oldest first, each `{id, ceremony_id, kind, label, status, content_type, size, file_name, uploaded_by (name), uploaded_at, address, failure}`. `address` is the provider's `public_address` and is present only once *ready*; `failure` is `{code, message}` for a failed one. File name and label are staff-only (this endpoint is staff-only).
+`GET /api/ceremonies/{ceremony_id}/assets` → `{assets: [...]}` oldest first, each `{id, ceremony_id, kind, label, status, content_type, size, file_name, uploaded_by (name), uploaded_at, address, failure}`. `address` is the provider's `public_address` and is present only once *ready*; `failure` is `{code, message}` for a failed one. File name and label are staff-only.
 
 ### Keeping assets right (#179; migration `0028`, expand, no downgrade)
 
@@ -50,7 +50,9 @@ An asset id under another Ceremony's path is `404` everywhere. A retired asset c
 
 ### The read interface (for Spec 4.4 and later)
 
-`ceremony_assets.ready_assets(conn, storage, ceremony_ids, language=None) -> {ceremony_id: [asset, ...]}`. A module function, not an endpoint: there is no new Guest-facing route. Every requested Ceremony id is a key, exactly as given (text or UUID) (an empty list when it has no assets); an empty input gives `{}`. Only assets that are *ready*, not retired and not deleted are returned: uploading, failed, retired and deleted ones never are. Per Ceremony the order is: the asset **Shared by default for `language`** first (with `language=None`, the Shared by default *any-language* asset); then every **any-language** asset; then **the rest** (other languages, and the same language when not shared); each group by `position`, then upload time. Each asset is `{id, ceremony_id, kind, language, content_type, size, address}`: codes only (`card`/`image`/`video`, `en`/`kn`/`ta`/`hi`/`None`), never a label, file name or display text; Guest-facing wording belongs to the screens that show it (Spec 4.2). External Links come from `external_links.links_by_ceremony`.
+`ceremony_assets.ready_assets(conn, storage, ceremony_ids, language=None) -> {ceremony_id: [asset, ...]}`. A module function, not an endpoint. Every requested Ceremony id is a key, exactly as given (text or UUID) (an empty list when it has no assets); an empty input gives `{}`. Only assets that are *ready*, not retired and not deleted are returned: uploading, failed, retired and deleted ones never are. Per Ceremony the order is: the asset **Shared by default for `language`** first (with `language=None`, the Shared by default *any-language* asset); then every **any-language** asset; then **the rest** (other languages, and the same language when not shared); each group by `position`, then upload time. Each asset is `{id, ceremony_id, kind, language, content_type, size, address}`: codes only (`card`/`image`/`video`, `en`/`kn`/`ta`/`hi`/`None`), never a label, file name or display text; Guest-facing wording belongs to the screens that show it (Spec 4.2).
+
+**Where Guests see them (Spec 4.3, #206).** `GET /api/link/home` ([rsvp.md](rsvp.md)) sends, per Ceremony on the page, each asset's id, kind, language, public address and content type, plus the External Links; `web/src/guest/CeremonyMedia.tsx` shows them. They name a file by its kind and language from the Catalogue; the label and file name are never sent. The addresses are on the app's own origin (CloudFront `/ceremony-assets/*`; the fake's `/api/dev/public/*`), so the CSP's `default-src 'self'` covers images and video without widening. External Links come from `external_links.links_by_ceremony`.
 
 ### Keys and addresses
 

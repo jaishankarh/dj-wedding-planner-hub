@@ -85,6 +85,7 @@ def sign_in_with(client, email):
 
 def sign_in_as(client, key):
     """Sign `client` in as the seeded person with this roster key (`super-admin`, `admin-1`, ...)."""
+    client.seed_key = key
     return sign_in_with(client, seed_email(key))
 
 

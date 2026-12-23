@@ -63,6 +63,7 @@ An Individual Invitation made **before** its Household was invited stays; while 
 | Call | Returns |
 | :-- | :-- |
 | `invited_ceremonies(conn, guest_id)` | `[{"ceremony_id", "source"}]` in programme order; `source` is `household` or `individual` |
+| `invited_in_household(conn, household_id)` | `{guest_id: [ceremony_id]}` in programme order: a whole Household at once, for the link pages (#195) |
 | `household_invitations(conn, household_id)` | per listed Ceremony: `ceremony`, `invited`, `invitation`, `guests` (`id`, `name`, `invited`, `source`, `excluded`, `added_after_invitation`, `individually_invited`, `also_covered`) |
 
 **Added after the Invitation** (#171) is worked out on read (`FLAGS_SQL`): a live Guest whose `created_at` is after a live Household Invitation's, where that Invitation has at least one live Exclusion, the Guest is not excluded and there is no review row. Staff-added and Household-added (origin `household`) Guests are flagged alike.
@@ -105,7 +106,7 @@ The **Invitations** section on the Admin's Household screen (`Households.tsx`, b
 
 ### Default Invitations and the Acceptance hook (#174)
 
-- `apply_default_invitations(conn, household_id, actor_id, now, made="default_invitation")` invites a just-accepted Household to every live Default Invitation Ceremony (Household Invitation `how` `default_invitation`, history `invited_how` the same), in the **caller's transaction**. Callers: `planning.Planning.accept` (single Acceptance and the Acceptance Queue are that one route; Spec 2.3's Bulk Import must call `accept` too, or this function with `made="bulk_import"`) and `households.Households.create` (an Admin's direct create is accepted in one step). A failure there fails the Acceptance (`test_default_invitations.py` proves the Household stays Proposed).
+- `apply_default_invitations(conn, household_id, actor_id, now, made="default_invitation")` invites a just-accepted Household to every live Default Invitation Ceremony (Household Invitation `how` `default_invitation`, history `invited_how` the same), in the **caller's transaction**. Callers: `planning.Planning.accept` (single Acceptance and the Acceptance Queue are that one route; Spec 2.3's Bulk Import accepts through the same code, `accept_on`) and `households.Households.create` (an Admin's direct create is accepted in one step). A failure there fails the Acceptance (`test_default_invitations.py` proves the Household stays Proposed).
 - `set_default(actor, ceremony_id, body)` and `PUT /api/ceremonies/{ceremony_id}/default-invitation` (`manage_invitations`, reach joined): `{"on": bool, "invite_existing"?: bool}` → `{"default_invitation": {"on", "since", "by"}, "preview": <bulk invite preview> | null}`; on with `invite_existing` answers a bulk invite preview of every accepted Household in reach (apply it with `…/invited/apply`); off ends nothing. `422 invalid_on`, `invalid_invite_existing`; `404` unknown Ceremony. `GET …/invited` carries `default_invitation`. Log line `default invitation set` (`ceremony`, `outcome` on/off, `by`).
 - Web: the **Default Invitation** card on the Invited screen (Turn on, with "preview the others" or "new ones only"; Turn off).
 

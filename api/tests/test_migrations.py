@@ -721,3 +721,31 @@ def test_the_hotels_revision_is_an_expand_that_upgrades_from_the_vendors_revisio
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)
     engine.dispose()
+
+
+def test_the_attendance_revision_is_an_expand_that_upgrades_a_database_with_history_on_it(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0042")
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+    query(empty_db, "INSERT INTO household_history (id, household_id, how, action) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', 'app', 'household_created')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM attendance") == [(0,)]
+    assert query(empty_db, "SELECT link_id FROM household_history") == [(None,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0043")
+    assert revision.down_revision == "0042" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # an answer needs a real Guest and Ceremony
+        query(
+            empty_db,
+            "INSERT INTO attendance (guest_id, ceremony_id, answer, actor_kind, link_id, how, on_behalf, at)"
+            " VALUES (gen_random_uuid(), gen_random_uuid(), 'attending', 'household_link', gen_random_uuid(), 'app', false, now())",
+        )
+    engine.dispose()

@@ -57,7 +57,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import health_notes, planning_settings
+from . import health_notes, magic_links, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
@@ -395,6 +395,16 @@ def _warnings(unreachable, over_cap) -> list[str]:
 ACCEPTED_SQL = "planning_status = 'accepted'"
 
 
+def _history_actor(row) -> dict | None:
+    """Who made a history entry: a User, or a Magic Link by its plain name. None for seed data."""
+    if row.actor_id:
+        return {"id": str(row.actor_id), "name": row.actor_name}
+    if row.link_id:
+        name = f"{row.link_guest}'s Guest Link" if row.link_guest else "Household Link"
+        return {"id": str(row.link_id), "name": name, "link": True}
+    return None
+
+
 class Households:
     def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], reach: Reach | None = None):
         self._engine = engine
@@ -599,6 +609,8 @@ class Households:
                 {"id": guest_id, "now": now, "actor": actor_id, "how": how, **{k: v[1] for k, v in changes.items()}},
             )
             self._record(conn, household_id, actor_id, how, "guest_changed", changes, now, guest_id=guest_id)
+        if any(k in AGE_FIELDS for k in changes) and now_group != "adult":  # a minor never has a Guest Link (#205)
+            self._revoke_link(conn, household_id, guest_id, actor_id, how, now)
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
@@ -622,6 +634,8 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
             health_notes.delete_for_household(conn, household_id, actor_id, now)
+            for link in magic_links.MagicLinks.live_on(conn, household_id):
+                self._revoke_link(conn, household_id, link.guest_id, actor_id, how, now)
         return self.get(household_id)
 
     def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
@@ -646,6 +660,7 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
             health_notes.delete_for_guest(conn, guest_id, actor_id, now)
+            self._revoke_link(conn, household_id, guest_id, actor_id, how, now)
             owned = conn.execute(
                 sa.text(
                     "UPDATE household_contacts SET owner_guest_id = NULL, updated_at = :now"
@@ -1035,8 +1050,10 @@ class Households:
             ).scalar_one()
             rows = conn.execute(
                 sa.text(
-                    "SELECT e.id, e.at, e.action, e.how, e.guest_id, e.contact_id, e.changes, e.actor_id, u.name AS actor_name"
+                    "SELECT e.id, e.at, e.action, e.how, e.guest_id, e.contact_id, e.changes, e.actor_id, u.name AS actor_name,"
+                    " e.link_id, lg.name AS link_guest"
                     " FROM household_history e LEFT JOIN users u ON u.id = e.actor_id"
+                    " LEFT JOIN magic_links ml ON ml.id = e.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
                     " WHERE e.household_id = :id ORDER BY e.seq DESC LIMIT :limit OFFSET :offset"
                 ),
                 {"id": household_id, "limit": limit, "offset": offset},
@@ -1048,7 +1065,7 @@ class Households:
                     "at": _iso(r.at),
                     "action": r.action,
                     "how": r.how,
-                    "actor": {"id": str(r.actor_id), "name": r.actor_name} if r.actor_id else None,
+                    "actor": _history_actor(r),
                     "guest_id": str(r.guest_id) if r.guest_id else None,
                     "contact_id": str(r.contact_id) if r.contact_id else None,
                     "changes": r.changes,
@@ -1059,6 +1076,23 @@ class Households:
         }
 
     # --- internals ------------------------------------------------------------------------------
+
+    @classmethod
+    def record_link(cls, conn: sa.Connection, household_id, guest_id, actor_id, how: str, action: str, now: datetime) -> None:
+        """The Household history entry of a Magic Link change (`link_issued`, `link_reissued`,
+        `link_revoked`): the Guest's id for a Guest Link, and which kind; never the token."""
+        kind = magic_links.HOUSEHOLD if guest_id is None else magic_links.GUEST
+        cls._record(conn, household_id, actor_id, how, action, {"link": [None, kind]}, now, guest_id=guest_id)
+
+    def _revoke_link(self, conn: sa.Connection, household_id, guest_id, actor_id, how: str, now: datetime) -> None:
+        """Revokes the live link, if any, with its history entry and log line, in the caller's transaction."""
+        if magic_links.revoke_on(conn, household_id, guest_id, by=actor_id, now=now):
+            self.record_link(conn, household_id, guest_id, actor_id, how, "link_revoked", now)
+            magic_links.log_change("revoked", household_id, guest_id, actor_id)
+
+    def lock(self, conn: sa.Connection, household_id: uuid.UUID) -> None:
+        """Locks a live, accepted Household for the caller's transaction (link management); NotFound otherwise."""
+        self._lock_household(conn, household_id)
 
     @staticmethod
     def _lock_household(conn: sa.Connection, household_id: uuid.UUID):
@@ -1129,6 +1163,60 @@ class Households:
         except InvalidContact:
             pass
         return match + ")"
+
+    @staticmethod
+    def link_guest_ids(
+        conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | None, now: datetime, lock: bool = False
+    ) -> set | None:
+        """The live Guests a Magic Link of this Household reaches (Spec 4.3), or None: the Household is removed
+        or not accepted, or `guest_id` (a Guest Link's own Guest) is no longer in it or now a minor (who never
+        has a Guest Link, even one left live by a moved first Ceremony or changed bands). `lock` holds its row."""
+        found = conn.execute(
+            sa.text(f"SELECT 1 FROM households WHERE id = :id AND removed_at IS NULL AND {ACCEPTED_SQL}" + (" FOR UPDATE" if lock else "")),
+            {"id": household_id},
+        ).first()
+        if found is None:
+            return None
+        guests = {g.id: g for g in conn.execute(
+            sa.text("SELECT id, birth_date, stated_age FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
+        )}
+        if guest_id is not None:
+            own = guests.get(guest_id)
+            if own is None:
+                return None
+            reference = first_ceremony_date(conn, now.astimezone(WEDDING_TZ).date())
+            if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference) != "adult":
+                return None
+        return set(guests)
+
+    def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
+        """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and
+        its Guests' names and Age Groups, nothing staff wrote. None unless it is accepted and not removed."""
+        row = conn.execute(
+            sa.text(
+                "SELECT name, preferred_language FROM households"
+                " WHERE id = :id AND removed_at IS NULL AND planning_status = 'accepted'"
+            ),
+            {"id": household_id},
+        ).one_or_none()
+        if row is None:
+            return None
+        guests = conn.execute(
+            sa.text(
+                "SELECT id, name, birth_date, stated_age FROM guests"
+                " WHERE household_id = :id AND removed_at IS NULL ORDER BY lower(name), id"
+            ),
+            {"id": household_id},
+        ).all()
+        edges, reference = self._bands_and_reference(conn)
+        return {
+            "name": row.name,
+            "preferred_language": row.preferred_language,
+            "guests": [
+                {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference)}
+                for g in guests
+            ],
+        }
 
     def _bands_and_reference(self, conn: sa.Connection) -> tuple[dict, date]:
         """The band edges (Spec 1.2's settings, read fresh) and the reference date for Age Groups."""
@@ -1229,19 +1317,22 @@ class Households:
             conn.info.pop(SOURCE_KEY, None)
 
     @staticmethod
-    def _record(conn, household_id, actor_id, how, action, changes: dict, at: datetime, guest_id=None, contact_id=None) -> None:
-        """One Household history entry. `changes` is {field: [old, new]}, stored as {field: {old, new}}."""
+    def _record(
+        conn, household_id, actor_id, how, action, changes: dict, at: datetime, guest_id=None, contact_id=None, link_id=None
+    ) -> None:
+        """One Household history entry. `changes` is {field: [old, new]}, stored as {field: {old, new}}.
+        `link_id` names the Magic Link that made the change, where no User (`actor_id`) did."""
         stored = {k: {"old": _plain(old), "new": _plain(new)} for k, (old, new) in changes.items()}
         if SOURCE_KEY in conn.info:
             stored["import_batch_id"] = {"old": None, "new": conn.info[SOURCE_KEY]}
         conn.execute(
             sa.text(
-                "INSERT INTO household_history (id, household_id, guest_id, contact_id, actor_id, how, action, changes, at)"
-                " VALUES (:id, :household, :guest, :contact, :actor, :how, :action, :changes, :at)"
+                "INSERT INTO household_history (id, household_id, guest_id, contact_id, actor_id, link_id, how, action, changes, at)"
+                " VALUES (:id, :household, :guest, :contact, :actor, :link, :how, :action, :changes, :at)"
             ).bindparams(sa.bindparam("changes", type_=JSONB)),
             {
                 "id": uuid.uuid4(), "household": household_id, "guest": guest_id, "contact": contact_id,
-                "actor": actor_id, "how": how, "action": action,
+                "actor": actor_id, "link": link_id, "how": how, "action": action,
                 "changes": stored, "at": at,
             },
         )

@@ -56,6 +56,7 @@ MAX_FRAMES = 20
 
 _EVENT_NAME = re.compile(r"^[a-z]([a-z -]{0,62}[a-z])?$")
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+_UUID_PAIR = re.compile(f"{_UUID.pattern}:{_UUID.pattern}")  # e.g. an Override's "<guest>:<ceremony>"
 _EMAIL = re.compile(r"[^\s@\"]+@[^\s@\"]+")
 _PHONE_OR_DIGITS = re.compile(r"\+?\(?\d[\d\s().-]{6,}\d")
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{20,}")
@@ -89,7 +90,7 @@ def _id(value):
         return str(value)
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
-    if isinstance(value, str) and _UUID.fullmatch(value):
+    if isinstance(value, str) and (_UUID.fullmatch(value) or _UUID_PAIR.fullmatch(value)):
         return value.lower()
     return MASK
 

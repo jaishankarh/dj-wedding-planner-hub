@@ -3,10 +3,13 @@ Apply or Cancel. Through the HTTP API against a real PostgreSQL with the seed we
 read back through Spec 2.1's endpoints. Nothing here reads the import tables except to prove that
 a preview leaves nothing behind."""
 
+import csv
+import io
+
 import pytest
 
 from conftest import query, roles_env  # noqa: F401
-from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
+from staff_harness import client, clock, dev_db, make_client, outbox, seed_email, sign_in_as  # noqa: F401
 from wedding_api.import_mapper import ImportField
 from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast
 
@@ -28,7 +31,23 @@ def admin(client):
     return client
 
 
+def with_proposer(person, text, status="Accepted"):
+    """The sheet with the proposer and status columns of #146 filled in: the person uploading, their Households accepted
+    at once. These suites are about everything else; `test_import_proposers.py` is about those two columns."""
+    if not isinstance(text, str) or not text.startswith("Household name,") or ",proposer" in text.split("\n", 1)[0]:
+        return text
+    rows = list(csv.reader(io.StringIO(text)))
+    width, who = len(rows[0]), seed_email(getattr(person, "seed_key", "admin-1"))
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow([*rows[0], "proposer", "status"])
+    for cells in rows[1:]:
+        writer.writerow([*cells, *[""] * (width - len(cells)), who, status] if any(cells) else cells)
+    return out.getvalue()
+
+
 def upload(person, text=SHEET, name="family.csv", kind=None):
+    text = with_proposer(person, text)
     data = text if isinstance(text, bytes) else text.encode()
     return person.post("/api/imports", files={"file": (name, data, "text/csv")}, data={"kind": kind} if kind else {})
 
@@ -72,7 +91,7 @@ def test_apply_creates_the_households_readable_through_the_households_endpoints(
     applied = admin.post(f"/api/imports/{batch}/apply")
 
     assert applied.status_code == 200, applied.text
-    assert applied.json() == {"id": batch, "status": "applied", "households_created": 2, "households_updated": 0, "guests_created": 4, "guests_updated": 0}
+    assert applied.json() == {"id": batch, "status": "applied", "households_created": 2, "households_proposed": 0, "households_updated": 0, "guests_created": 4, "guests_updated": 0}
     listing = households(admin, "Rao family")
     assert [h["name"] for h in listing] == ["Rao family Mysuru"]
     rao = admin.get(f"/api/households/{listing[0]['id']}").json()
@@ -201,18 +220,19 @@ def test_a_household_over_the_size_cap_is_an_error_row_not_a_failed_apply(admin,
 
 
 def test_apply_is_all_or_nothing_when_a_household_cannot_be_written(admin, monkeypatch):
-    from wedding_api.households import Households, Invalid
+    from wedding_api.households import Invalid
+    from wedding_api.planning import Planning
 
     batch = upload(admin).json()["id"]
-    real, calls = Households.create_on, []
+    real, calls = Planning.propose_on, []
 
-    def second_one_fails(self, conn, actor_id, body, enter_rsvps=False):
+    def second_one_fails(self, conn, actor_id, proposer_id, body, *args, **kwargs):
         calls.append(body["name"])
         if len(calls) == 2:
             raise Invalid({"name": "required"})
-        return real(self, conn, actor_id, body, enter_rsvps)
+        return real(self, conn, actor_id, proposer_id, body, *args, **kwargs)
 
-    monkeypatch.setattr(Households, "create_on", second_one_fails)
+    monkeypatch.setattr(Planning, "propose_on", second_one_fails)
 
     applied = admin.post(f"/api/imports/{batch}/apply")
 
@@ -252,7 +272,7 @@ def test_a_file_that_is_not_the_template_is_refused_with_a_reason_and_nothing_is
 
 
 def test_a_csv_with_a_bom_and_semicolons_reads_like_the_template(admin):
-    text = "\ufeff" + SHEET.replace(",", ";")
+    text = "\ufeff" + with_proposer(admin, SHEET).replace(",", ";")
 
     assert upload(admin, text).json()["summary"]["guests"] == 4
 
@@ -401,7 +421,7 @@ def test_a_file_between_4_and_5_mb_is_refused_with_413_and_nothing_is_kept(admin
 
 def test_a_file_just_under_4_mb_is_read(admin):
     filler = "x" * 100
-    text = SHEET + "".join(f"# {filler}\n" for _ in range((4 * 1024 * 1024 - len(SHEET) - 1000) // 104))
+    text = with_proposer(admin, SHEET) + "".join(f"# {filler}\n" for _ in range((4 * 1024 * 1024 - len(SHEET) - 1000) // 104))
     assert len(text) < 4 * 1024 * 1024
 
     response = upload(admin, text)
