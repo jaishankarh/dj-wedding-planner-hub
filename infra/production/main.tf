@@ -108,11 +108,13 @@ module "stack" {
     aws           = aws
     aws.us_east_1 = aws.us_east_1
   }
-  environment              = "production"
-  noindex                  = false
-  ecr_keep_images          = 50
-  api_reserved_concurrency = 20
-  ops_reserved_concurrency = 2
+  environment     = "production"
+  noindex         = false
+  ecr_keep_images = 50
+  # Nothing reserved while the account's Lambda quota is too small for it (ADR-013, 2026-12-23).
+  # Once AWS raises the quota: API 20, ops 2, backup 1.
+  api_reserved_concurrency = null
+  ops_reserved_concurrency = null
   image_uri                = var.image_uri
   backup_image_uri         = var.backup_image_uri
   domain                   = var.domain
@@ -123,7 +125,7 @@ module "stack" {
   backup_schedule             = "rate(1 hour)"
   backup_retention_days       = 30
   backup_lock_days            = 7
-  backup_reserved_concurrency = 1
+  backup_reserved_concurrency = null
 }
 
 output "stack" {

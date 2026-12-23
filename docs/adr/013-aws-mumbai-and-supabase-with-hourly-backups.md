@@ -1,6 +1,6 @@
 # ADR-013: AWS Mumbai + Supabase Postgres, with Hourly Portable Backups
 
-- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods; amended 2026-12-17, session 4: production on Supabase Pro from C − 66 until 2 weeks after the last Ceremony; amended 2026-12-18: deployed with OpenTofu, ADR-027)
+- **Status:** Decided (2026-12-16; amended 2026-12-17: scheduled tasks and Hot Periods; amended 2026-12-17, session 4: production on Supabase Pro from C − 66 until 2 weeks after the last Ceremony; amended 2026-12-18: deployed with OpenTofu, ADR-027; amended 2026-12-23: no reserved concurrency until the Lambda quota is raised)
 - **Context:** ADR-012 requires everything that can stay in India to stay in India, with every provider swappable. Email has to be Amazon SES in Mumbai, so an AWS account is needed anyway. Traffic is near zero most days, with bursts when invitations go out and around Ceremonies. The cheapest India-region PostgreSQL is Supabase Free in Mumbai, but it pauses after a week of low database activity, and in 2025 Supabase temporarily could not create or restore projects in Mumbai.
 - **Decision:**
   - **Everything except the database runs on AWS, Mumbai (`ap-south-1`):**
@@ -30,3 +30,5 @@
   - Cloudflare R2, Cloudflare Pages, Neon and Resend are no longer in the stack.
   - Losing the database costs at most about an hour of changes.
   - A restore drill should be run once before invitations go out.
+
+**Amendment, 2026-12-23 (#377): production reserves no Lambda concurrency for now.** The account's concurrent-executions quota in Mumbai is too small for any reservation, so an apply that reserves fails. The builder, who is the only user until the increase arrives, chose to go live without it. Until then the account quota itself bounds the API, a backup run can overlap the next, and every function (both Environments) shares the same few slots, so requests can be throttled. **Restore API 20, ops 2 and backup 1 as soon as the quota is raised, and before the first Bulk send:** without the cap a raised quota would let a burst exhaust the database connections.

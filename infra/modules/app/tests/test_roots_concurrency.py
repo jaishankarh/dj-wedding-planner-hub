@@ -2,7 +2,8 @@
 
 A new AWS account's Lambda quota is 10 and AWS keeps 10 unreserved, so any reservation
 fails the apply (the first staging deploy, 2026-12-20). Staging holds seed data only and
-reserves nothing; production keeps its reservation and needs the quota increase first.
+reserves nothing. Production reserves nothing either until the quota is raised (ADR-013,
+2026-12-23).
 """
 
 import pathlib
@@ -28,10 +29,11 @@ class Concurrency(unittest.TestCase):
         self.assertIsNone(stack["api_reserved_concurrency"])
         self.assertIsNone(stack["ops_reserved_concurrency"])
 
-    def test_production_keeps_its_reservation(self):
+    def test_production_reserves_nothing_until_the_quota_is_raised(self):
         stack = stack_call("production")
-        self.assertEqual(stack["api_reserved_concurrency"], 20)
-        self.assertEqual(stack["ops_reserved_concurrency"], 2)
+        self.assertIsNone(stack["api_reserved_concurrency"])
+        self.assertIsNone(stack["ops_reserved_concurrency"])
+        self.assertIsNone(stack["backup_reserved_concurrency"])
 
 
 if __name__ == "__main__":
