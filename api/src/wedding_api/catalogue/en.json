@@ -74,5 +74,137 @@
   "help_number.line": {
     "en": "Can't get in? Call {name} on {phone}.",
     "note": "Line on the \"link not found\" and Card QR pages; {name} is the helper's name as an Admin wrote it, {phone} their phone number (a tap-to-call link)"
+  },
+  "guest.fallback.retry": {
+    "en": "Try again",
+    "note": "Button under the \"Something went wrong\" line on a Guest page; loads the page again"
+  },
+  "link.eyebrow": {
+    "en": "Wedding invitation",
+    "note": "Small line above the family's name at the top of every Household Link and Guest Link page"
+  },
+  "link.household": {
+    "en": "Your Household",
+    "note": "Heading above the list of the family members invited together, on the Household Link"
+  },
+  "link.ceremonies": {
+    "en": "Ceremonies",
+    "note": "Heading above the wedding events (Haldi, Muhurtham, Reception…) this family is invited to"
+  },
+  "link.your_ceremonies": {
+    "en": "Your Ceremonies",
+    "note": "Heading on a Guest Link above the wedding events this one person is invited to"
+  },
+  "link.others": {
+    "en": "Others in your Household",
+    "note": "Heading on a Guest Link above the rest of the family and the events only they are invited to"
+  },
+  "link.no_ceremonies": {
+    "en": "No Ceremonies yet",
+    "note": "Shown beside a family member who isn't invited to any wedding event so far"
+  },
+  "link.media.photo_album": {
+    "en": "Photo album",
+    "note": "Button on a wedding event's card that opens the online album of photos of that event, in a new tab"
+  },
+  "link.media.live_stream": {
+    "en": "Watch live",
+    "note": "Button on a wedding event's card that opens the live video stream of that event, in a new tab"
+  },
+  "link.media.card": {
+    "en": "Invitation card",
+    "note": "Names a wedding event's invitation card, for a screen reader or on a button that opens it"
+  },
+  "link.media.image": {
+    "en": "Picture",
+    "note": "Names a picture on a wedding event's card, for a screen reader or on a button that opens it"
+  },
+  "link.media.video": {
+    "en": "Video",
+    "note": "Names a short video on a wedding event's card, for a screen reader or on a button that opens it"
+  },
+  "link.media.open": {
+    "en": "Open {label}",
+    "note": "Link shown when a picture or video won't load; {label} is what it is, e.g. Invitation card, and the file's language if it has one"
+  },
+  "link.media.open_pdf": {
+    "en": "Open {label} (PDF)",
+    "note": "Link that opens an invitation card saved as a PDF file; {label} is what it is, e.g. Invitation card, and the file's language if it has one"
+  },
+  "link.invited": {
+    "en": "Invited: {names}",
+    "note": "Line on a wedding event's card naming who in this family is invited to it; {names} is their names, separated by commas"
+  },
+  "ceremony.kind.marriage": {
+    "en": "Marriage",
+    "note": "Kind of wedding event: the marriage rites, as opposed to the receptions and parties"
+  },
+  "ceremony.kind.reception_party": {
+    "en": "Reception & Party",
+    "note": "Kind of wedding event: the receptions and parties, as opposed to the marriage rites"
+  },
+  "age_group.adult": {
+    "en": "Adult",
+    "note": "A family member's Age Group, shown beside their name"
+  },
+  "age_group.teen": {
+    "en": "Teen",
+    "note": "A family member's Age Group (about 13 to 17), shown beside their name"
+  },
+  "age_group.child": {
+    "en": "Child",
+    "note": "A family member's Age Group (about 5 to 12), shown beside their name"
+  },
+  "age_group.infant": {
+    "en": "Infant",
+    "note": "A family member's Age Group (under about 5), shown beside their name"
+  },
+  "rsvp.unanswered": {
+    "en": "Not answered yet",
+    "note": "Shown under a family member's name in a wedding event when nobody has said whether they are coming; different from \"Not attending\""
+  },
+  "rsvp.everyone": {
+    "en": "Everyone is coming to everything",
+    "note": "Button above the wedding events that marks every invited family member as attending, to adjust before saving"
+  },
+  "rsvp.saving": {
+    "en": "Saving…",
+    "note": "Shown while the answers are being sent"
+  },
+  "rsvp.saved": {
+    "en": "Saved",
+    "note": "Shown after the answers were saved"
+  },
+  "rsvp.unsaved": {
+    "en": "Changes not saved yet",
+    "note": "Shown while the page has answers that haven't been sent; the Save button is beside it"
+  },
+  "rsvp.failed": {
+    "en": "Not saved. Your choices are still here; please try again.",
+    "note": "Shown when sending the answers failed"
+  },
+  "rsvp.changed": {
+    "en": "One answer was set by the family hosting the wedding meanwhile. Check, then press Save again.",
+    "note": "Shown when saving was refused because an answer had just been fixed by the hosting family"
+  },
+  "rsvp.refreshed": {
+    "en": "The invitation has changed. Check your answers, then press Save again.",
+    "note": "Shown when saving was refused because who is invited to what changed while the page was open; the page now shows the current invitation"
+  },
+  "rsvp.overridden": {
+    "en": "Set by the family hosting. Please ask them if it needs to change.",
+    "note": "Under an answer the Household can't change because the hosting family fixed it"
+  },
+  "rsvp.by.household_link": {
+    "en": "Updated on the Household Link, {when}",
+    "note": "Under an answer: it was last changed on the whole family's link; {when} is the date and time"
+  },
+  "rsvp.by.guest_link": {
+    "en": "Updated on {name}'s Guest Link, {when}",
+    "note": "Under an answer: it was last changed on one family member's own link; {name} is that person, {when} the date and time"
+  },
+  "rsvp.by.staff": {
+    "en": "Entered for you by {name}, {when}",
+    "note": "Under an answer someone from the hosting families recorded for the Household, e.g. after a phone call; {name} is that person, {when} the date and time"
   }
 }

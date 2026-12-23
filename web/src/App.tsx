@@ -5,6 +5,7 @@ import { CeremonyKinds } from "./CeremonyKinds";
 import { screenFor } from "./clientErrors";
 import { EnvBanner } from "./EnvBanner";
 import { GuestTextPreview } from "./guest/GuestTextPreview";
+import { LinkPage } from "./guest/LinkPage";
 import { HealthNotes, HealthNoteViews } from "./HealthNotesScreens";
 import { HelpNumberSetup } from "./HelpNumberSetup";
 import { Home } from "./Home";
@@ -15,7 +16,6 @@ import { AcceptanceDetail, AcceptanceQueue } from "./AcceptanceQueue";
 import { CircleHousehold, MyCircle } from "./Circle";
 import { IdProofs } from "./IdProofs";
 import { Imports } from "./Imports";
-import { LinkLanding } from "./LinkLanding";
 import { MyAccess } from "./MyAccess";
 import { Overrides } from "./Overrides";
 import { People } from "./People";
@@ -42,8 +42,8 @@ import { usePath } from "./router";
 // screens by (#149). `/` is the signed-in home, `/status` the system status page; any other path shows home.
 // `/ceremonies[/new|/<id>[/propose]]`, `/schedule-changes[/<id>]`, `/households[/<id>[/history]]` and `/triage[/<id>]` name their screen by the first segment.
 const SCREENS: Record<string, () => ReactNode> = {
-  "link-household": () => <LinkLanding />, // the Magic Link landings, `/h#<token>` and `/g#<token>`
-  "link-guest": () => <LinkLanding />,
+  "link-household": () => <LinkPage />, // the link pages, `/h#<token>` and `/g#<token>` (Spec 4.3)
+  "link-guest": () => <LinkPage />,
   "sign-in": () => <SignIn />,
   status: () => <Shell />,
   people: () => <People />,

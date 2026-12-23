@@ -1,0 +1,294 @@
+"""RSVP answers (Spec 4.3, #196): attendance per Guest per Ceremony. The only writer of them.
+
+    read(conn, scope, now) -> {"answers": [...]} | None                what a Magic Link may see
+    answer_attendance(conn, actor, household_id, answers)              in the caller's transaction
+
+    GET /api/link/rsvp               the answers in the link's Household, with who last changed each
+    PUT /api/link/rsvp/attendance    {"answers": [{"guest_id", "ceremony_id", "answer"}]} (answer route)
+
+Rules:
+- `answer` is `attending` or `not_attending`; no row means not yet answered;
+- a Household Link and a Guest Link answer for any Guest of their own Household (ADR-022);
+- all or nothing: a Guest outside the Household, or a Ceremony the resolver doesn't give that Guest,
+  refuses the whole batch as `OutOfScope` (to a link: the same 404 as an unknown link);
+- a Household that is removed or not accepted, a Guest Link whose Guest is removed or now a minor, or a
+  link revoked meanwhile, is `OutOfScope` too; the Household's row is locked for the write;
+- only a changed answer is written, with its provenance and one Household history entry; an unchanged
+  one keeps who and when;
+- a change to an answer the Super Admin has overridden refuses the batch (`override_lock.Overridden`);
+  sending it unchanged is fine;
+- an answer for a Ceremony the Guest is no longer invited to is kept but not shown;
+- logs carry ids, the actor's kind and counts only.
+
+Erasure (#213) must register an eraser for `attendance`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import sqlalchemy as sa
+from fastapi import APIRouter, Body, Depends
+from fastapi.responses import JSONResponse
+
+from . import logs, override_lock, overrides
+from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony, name_sql
+from .households import Households
+from .invitations import invited_in_household
+from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, is_live_on, link_scope
+from .permissions import SUPER_ADMIN
+
+
+ATTENDANCE = "attendance"  # the Override kind: target "<guest>:<ceremony>"
+ANSWERS = ("attending", "not_attending")
+MAX_ANSWERS = 500  # far above a full Household times every Ceremony
+HOUSEHOLD_LINK, GUEST_LINK, STAFF = "household_link", "guest_link", "staff"
+
+logs.register_field("actor_kind", "enum")
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Who is answering: a Magic Link (`id` is the link's) or a staff User (`id` is theirs)."""
+
+    kind: str  # HOUSEHOLD_LINK | GUEST_LINK | STAFF
+    id: uuid.UUID
+    how: str = "app"  # how the answer was heard: app, phone, in_person, family_list
+    guest_id: uuid.UUID | None = None  # a Guest Link's own Guest
+    role: str | None = None  # a staff User's Role (the override lock lets the Super Admin through)
+
+    @classmethod
+    def of_link(cls, scope: LinkScope) -> "Actor":
+        return cls(GUEST_LINK if scope.kind == GUEST else HOUSEHOLD_LINK, scope.link_id, guest_id=scope.guest_id)
+
+
+class Invalid(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class OutOfScope(Exception):
+    pass
+
+
+def _parse(answers: Any) -> dict[tuple[uuid.UUID, uuid.UUID], str]:
+    """{(Guest id, Ceremony id): answer}. Never echoes what was sent."""
+    if not isinstance(answers, list) or not 0 < len(answers) <= MAX_ANSWERS:
+        raise Invalid("invalid_body")
+    out: dict[tuple[uuid.UUID, uuid.UUID], str] = {}
+    for item in answers:
+        if not isinstance(item, dict) or set(item) != {"guest_id", "ceremony_id", "answer"}:
+            raise Invalid("invalid_body")
+        try:
+            pair = (uuid.UUID(item["guest_id"]), uuid.UUID(item["ceremony_id"]))
+        except (ValueError, TypeError, AttributeError):
+            raise Invalid("invalid_body") from None
+        if item["answer"] not in ANSWERS:
+            raise Invalid("unknown_answer")
+        if pair in out:
+            raise Invalid("duplicate_answer")
+        out[pair] = item["answer"]
+    return out
+
+
+def answer_attendance(
+    conn: sa.Connection, actor: Actor, household_id: uuid.UUID, answers: Any, now: datetime | None = None
+) -> int:
+    """Write these attendance answers for this Household, in the caller's transaction. Returns how many changed.
+    The caller has already decided this actor may act for this Household."""
+    wanted = _parse(answers)
+    now = now or datetime.now(UTC)
+    guests = Households.link_guest_ids(conn, household_id, actor.guest_id, now, lock=True)
+    if guests is None or (actor.kind != STAFF and not is_live_on(conn, actor.id)):
+        raise OutOfScope
+    invited = invited_in_household(conn, household_id)
+    if any(guest not in guests or ceremony not in invited.get(guest, ()) for guest, ceremony in wanted):
+        raise OutOfScope
+    current = {
+        (r.guest_id, r.ceremony_id): r.answer
+        for r in conn.execute(
+            sa.text("SELECT guest_id, ceremony_id, answer FROM attendance WHERE guest_id = ANY(:g)"), {"g": list(guests)}
+        )
+    }
+    changed = {pair: answer for pair, answer in wanted.items() if current.get(pair) != answer}
+    for guest, ceremony in changed:
+        override_lock.check(conn, ATTENDANCE, f"{guest}:{ceremony}", actor)
+    for (guest, ceremony), answer in changed.items():
+        _write(conn, actor, household_id, guest, ceremony, current.get((guest, ceremony)), answer, now)
+    if changed:
+        logs.event("attendance answered", household=household_id, actor_kind=actor.kind, count=len(changed))
+    return len(changed)
+
+
+def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | None, new: str, now: datetime) -> None:
+    staff = actor.kind == STAFF
+    link_id, user_id = (None, actor.id) if staff else (actor.id, None)
+    conn.execute(
+        sa.text(
+            "INSERT INTO attendance (guest_id, ceremony_id, answer, actor_kind, link_id, user_id, how, on_behalf, at)"
+            " VALUES (:g, :c, :answer, :kind, :link, :user, :how, :behalf, :at)"
+            " ON CONFLICT (guest_id, ceremony_id) DO UPDATE SET answer = EXCLUDED.answer, actor_kind = EXCLUDED.actor_kind,"
+            " link_id = EXCLUDED.link_id, user_id = EXCLUDED.user_id, how = EXCLUDED.how,"
+            " on_behalf = EXCLUDED.on_behalf, at = EXCLUDED.at"
+        ),
+        {"g": guest_id, "c": ceremony_id, "answer": new, "kind": actor.kind, "link": link_id, "user": user_id,
+         "how": actor.how, "behalf": staff, "at": now},
+    )
+    names = conn.execute(
+        sa.text(f"SELECT g.name AS guest, {name_sql(':c')} AS ceremony FROM guests g WHERE g.id = :g"),
+        {"g": guest_id, "c": ceremony_id},
+    ).one()
+    Households._record(
+        conn, household_id, user_id, actor.how, "attendance_answered",
+        {"guest": [None, names.guest], "ceremony_id": [None, str(ceremony_id)], "ceremony": [None, names.ceremony],
+         "attendance": [old, new]},
+        now, guest_id=guest_id, link_id=link_id,
+    )
+
+
+def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
+    """The answers this link may see, in Guest then programme order; None when there is nothing left to show."""
+    guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id, now)
+    if guests is None:
+        return None
+    invited = invited_in_household(conn, scope.household_id)
+    rows = conn.execute(
+        sa.text(
+            "SELECT a.guest_id, a.ceremony_id, a.answer, a.actor_kind, a.on_behalf, a.at, u.name AS user_name, lg.name AS link_guest"
+            f" FROM attendance a JOIN ({LISTED_SQL}) c ON c.id = a.ceremony_id JOIN guests g ON g.id = a.guest_id"
+            " LEFT JOIN users u ON u.id = a.user_id"
+            " LEFT JOIN magic_links ml ON ml.id = a.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
+            f" WHERE a.guest_id = ANY(:g){PROGRAMME_ORDER}, lower(g.name), g.id"
+        ),
+        {"g": list(guests)},
+    ).all()
+    rows = [r for r in rows if r.ceremony_id in invited.get(r.guest_id, ())]
+    locked = override_lock.status(conn, ATTENDANCE, [f"{r.guest_id}:{r.ceremony_id}" for r in rows])
+    out = []
+    for r in rows:
+        by = {"kind": r.actor_kind}
+        name = r.user_name if r.actor_kind == STAFF else r.link_guest
+        if name:
+            by["name"] = name
+        out.append({
+            "guest_id": str(r.guest_id), "ceremony_id": str(r.ceremony_id), "answer": r.answer, "by": by,
+            "at": r.at.astimezone(UTC).isoformat(), "on_behalf": r.on_behalf,
+            "overridden": f"{r.guest_id}:{r.ceremony_id}" in locked,
+        })
+    return {"answers": out}
+
+
+def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/api/link/rsvp")
+    def the_answers(scope: LinkScope = Depends(link_scope)):
+        with engine.connect() as conn:
+            found = read(conn, scope, clock())
+        if found is None:
+            raise LinkNotFound
+        return found
+
+    @router.put("/api/link/rsvp/attendance")
+    def answer(body: Any = Body(None), scope: LinkScope = Depends(answer_scope)):
+        answers = body.get("answers") if isinstance(body, dict) and set(body) == {"answers"} else None
+        try:
+            with engine.begin() as conn:
+                answer_attendance(conn, Actor.of_link(scope), scope.household_id, answers, clock())
+                return read(conn, scope, clock())
+        except Invalid as error:
+            return JSONResponse({"error": error.code}, status_code=422)
+        except OutOfScope:
+            raise LinkNotFound from None
+        except override_lock.Overridden:
+            return JSONResponse(override_lock.OVERRIDDEN_BODY, status_code=409)
+
+    return router
+
+
+# ---- Super Admin Override: one kind in Spec 1.2's registry ---------------------------------------
+
+
+def _target(conn: sa.Connection, target: str):
+    """(Guest id, Ceremony id, Household id, Guest name, Ceremony name) for a live Guest and a listed Ceremony."""
+    first, _, second = str(target).partition(":")
+    try:
+        guest_id, ceremony_id = uuid.UUID(first), uuid.UUID(second)
+    except ValueError:
+        return None
+    guest = conn.execute(
+        sa.text(
+            "SELECT g.name, g.household_id FROM guests g JOIN households h ON h.id = g.household_id"
+            " AND h.removed_at IS NULL AND h.planning_status = 'accepted' WHERE g.id = :g AND g.removed_at IS NULL"
+        ),
+        {"g": guest_id},
+    ).one_or_none()
+    found = listed_ceremony(conn, ceremony_id)
+    return (guest_id, ceremony_id, guest.household_id, guest.name, found["name"]) if guest and found else None
+
+
+def _describe(conn: sa.Connection, target: str) -> str | None:
+    found = _target(conn, target)
+    return f"{found[3]} · {found[4]}" if found else None
+
+
+def _read_answer(conn: sa.Connection, target: str) -> dict:
+    found = _target(conn, target)
+    answer = None
+    if found:
+        answer = conn.execute(
+            sa.text("SELECT answer FROM attendance WHERE guest_id = :g AND ceremony_id = :c"), {"g": found[0], "c": found[1]}
+        ).scalar()
+    return {"answer": answer}
+
+
+def _validate(value) -> dict:
+    if not isinstance(value, dict) or set(value) != {"answer"} or value["answer"] not in ANSWERS:
+        raise overrides.OverrideError("invalid_value")
+    return {"answer": value["answer"]}
+
+
+def _apply(conn, target, value, by) -> None:
+    guest_id, ceremony_id, household_id, _, _ = _target(conn, target)
+    actor = Actor(STAFF, by.id, role=SUPER_ADMIN)
+    try:
+        answer_attendance(
+            conn, actor, household_id,
+            [{"guest_id": str(guest_id), "ceremony_id": str(ceremony_id), "answer": value["answer"]}],
+        )
+    except OutOfScope:
+        raise overrides.OverrideError("not_invited", 409) from None
+
+
+def _show(value) -> str:
+    return {"attending": "Attending", "not_attending": "Not attending"}.get((value or {}).get("answer"), "Not yet answered")
+
+
+def _contract_target(conn) -> str:
+    from .seed_ceremonies import ceremony_id
+    from .seed_data import build_cast
+
+    return f"{build_cast().households[0].guests[0].id}:{ceremony_id('reception')}"  # no seeded answer
+
+
+def _contract_call(conn, target) -> tuple[str, dict]:
+    guest, ceremony = target.split(":")
+    return "/api/link/rsvp/attendance", {"answers": [{"guest_id": guest, "ceremony_id": ceremony, "answer": "not_attending"}]}
+
+
+overrides.register(overrides.Kind(
+    name=ATTENDANCE, label="Attendance", target_label="Guest and Ceremony",
+    describe=_describe, read=_read_answer, validate=_validate, apply=_apply, show=_show,
+    contract_target=_contract_target,
+    write_routes=(
+        overrides.WriteRoute(
+            "PUT", "/api/link/rsvp/attendance", {"answer": "attending"}, _contract_call,
+            link_household=lambda conn, target: _target(conn, target)[2],
+        ),
+    ),
+))

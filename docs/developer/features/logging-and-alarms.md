@@ -45,7 +45,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 
 | Kind | Accepts | Fields today |
 | :-- | :-- | :-- |
-| `id` | a UUID (lower-cased) or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `guest` (the Guest a Health Note event or refusal is about, Spec 2.4; never their name), `target` (the person an Override is about), `reply` (a Reply in the Triage Inbox, Spec 5.3) |
+| `id` | a UUID, two UUIDs joined by `:` (an Override target such as `<guest>:<ceremony>`), both lower-cased, or a non-negative integer | `user` (the signed-in User), `by` (who did it), `person` (who it was done to), `id` (the row made or changed), `rsvp_request`, `household` (the Household a refusal or planning event is about, Spec 2.2), `guest` (the Guest a Health Note event or refusal is about, Spec 2.4; never their name), `target` (the person an Override is about), `reply` (a Reply in the Triage Inbox, Spec 5.3) |
 | `enum` | a lowercase token, `^[a-z0-9][a-z0-9_.:-]{0,63}$` | `role`, `outcome`, `command`, `result`, `match` and `state` (a Reply's match and state, Spec 5.3) |
 | `http_method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` | `method` |
 | `route` | a route template (`/api/access/people/{person_id}`) or `unmatched` | `route` |
@@ -65,6 +65,7 @@ logs.event("sign-in code not sent", level="warning", exc=failure, user=user.id)
 | `reported_label` | any string: the net, then 100 characters. Client error reports only | `browser`, `os` |
 | `email_stream` | an Email Stream: `invites`, `rsvp`, `codes`, `updates` | `stream` |
 | `id` / `enum` (registered by `sending_account.py`) | as `id` / `enum` | `email` (an Email record's id), `account`, `email_status`, `error_code` |
+| `enum` (registered by `rsvp.py`) | as `enum` | `actor_kind` (`household_link`, `guest_link`, `staff`) |
 | `logger` | a dotted logger name | `logger` (library lines) |
 | `enum`, `count` (Bill Reading, #256) | as `enum`, `count` | `provider`, `error_kind`; `files`, `pages`, `input_tokens`, `output_tokens` |
 
@@ -120,6 +121,7 @@ Every logger propagates to the root, so uvicorn, SQLAlchemy, botocore and Python
 | `bulk invitations refused` | info | `ceremony`, `outcome` (`refused`), `by` (#173) | `invitations_routes.py` |
 | `default invitation set` | info | `ceremony`, `outcome` (`on`, `off`), `by` (#174) | `invitations_routes.py` |
 | `invitation reviewed` | info | `household`, `ceremony`, `id` (the Guest), `outcome` (`reviewed`), `by` (#171) | `invitations_routes.py` |
+| `link issued` / `link reissued` / `link revoked` | info | `household`, `guest` (Guest Links only), `by`, `kind` (`household`, `guest`); never the token (Spec 4.3 #205) | `magic_links.log_change` |
 | `link refused` | info | `route` (never the token) | `magic_links.link_scope`: a missing, unknown or revoked Magic Link ([magic-links.md](magic-links.md)) |
 | `sign-in code sent` / `sign-in code not sent` | info / warning | `user` (the failure itself is the `email not handed over` line, with its `error_code`) | `auth.py` |
 | `signed in`, `signed out`, `docs pass issued` | info | `user` | `auth.py` |

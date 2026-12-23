@@ -55,12 +55,14 @@ class OverrideError(Exception):
 class WriteRoute:
     """A route that writes a kind's value. `when` is the value to override with first so that the route
     would otherwise act (e.g. not held, before a grant); `call(conn, target)` gives its concrete path
-    and JSON body for that target. Used by the registry contract test."""
+    and JSON body for that target. `link_household` marks a Magic Link route: it gives the Household
+    whose link calls it, in place of a signed-in person. Used by the registry contract test."""
 
     method: str
     path: str
     when: Any
     call: Callable[[sa.Connection, str], tuple[str, dict]]
+    link_household: Callable[[sa.Connection, str], uuid.UUID] | None = None
 
 
 @dataclass(frozen=True)
