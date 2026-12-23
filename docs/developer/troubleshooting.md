@@ -203,6 +203,14 @@ Other failures:
 
 **Fixed:** `guards.tf` lists one ARN per service the stacks name resources in (acm, cloudfront, cloudwatch, ecr, events, kms, lambda, logs, scheduler, secretsmanager, ses, sns, sqs, ssm), plus IAM roles and policies. A new test fails on any ARN in the bootstrap whose service isn't spelled out. **A stack that starts using another such service adds a line to the `NoProductionByName` statement in `guards.tf`.** Re-running `cloudshell.sh` after a partly failed apply is safe: the state file in the repo folder remembers what was created, and the plan only adds what's missing.
 
+## Bootstrap: "LimitExceeded: Maximum policy size exceeded" (or "Cannot exceed quota for PolicySize")
+
+**Symptom:** the bootstrap apply fails on a role's inline policy or a boundary with `LimitExceeded`.
+
+**Why:** IAM caps one role's inline policies together at 10,240 characters, a managed policy (the boundaries) at 6,144 and a trust policy at 2,048, not counting spaces. The staging role and its boundary both carry the whole staging guard, so a new deny statement can push them over (caught before release: the SES statement took the staging role to 10,346).
+
+**Fixed:** the outright denials with no condition are one statement, `BootstrapOnly`, and `PolicySizes` in `infra/bootstrap/tests` renders every policy and fails above 95% of its limit. When it fails, merge statements that have the same effect, condition and resources, or shorten lists with a wildcard that denies no less. Never drop a denial to make room.
+
 ## A stack apply fails on `ReservedConcurrentExecutions`
 
 **What you see:** `tofu apply` for a stack fails creating a Lambda function with an error that reserved concurrency would leave too little unreserved.

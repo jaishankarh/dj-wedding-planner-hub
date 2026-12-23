@@ -528,6 +528,43 @@ class SesSuppressionAndListManagement(unittest.TestCase):
                 self.assertFalse(role.can(action, resource), f"{name} {action}")
 
 
+class PolicySizes(unittest.TestCase):
+    """IAM refuses a policy over its size limit (LimitExceeded), which only the real apply would show.
+    Characters are counted without whitespace. Each stays at least 5% under, so a small change fits."""
+
+    INLINE = 10240  # all of one role's inline policies together
+    MANAGED = 6144
+    TRUST = 2048
+    BUCKET = 20 * 1024
+    HEADROOM = 0.95
+
+    def size(self, reference: str) -> int:
+        name = re.fullmatch(r"\$\{data\.aws_iam_policy_document\.(\w+)\.json\}", reference).group(1)
+        return len(re.sub(r"\s", "", ROOT.rendered(name)))
+
+    def assert_fits(self, what: str, size: int, limit: int):
+        with self.subTest(what):
+            self.assertLessEqual(size, int(limit * self.HEADROOM), f"{what}: {size} of {limit}")
+
+    def test_each_roles_inline_policies_fit_together(self):
+        for key, role in ROOT.resources["aws_iam_role"].items():
+            total = sum(self.size(p["policy"]) for p in ROOT.resources["aws_iam_role_policy"].values()
+                        if p["role"].startswith("${aws_iam_role." + key + "."))
+            self.assert_fits(f"inline policies of {key}", total, self.INLINE)
+
+    def test_managed_policies_fit(self):
+        for key, policy in ROOT.resources["aws_iam_policy"].items():
+            self.assert_fits(f"managed policy {key}", self.size(policy["policy"]), self.MANAGED)
+
+    def test_trust_policies_fit(self):
+        for key, role in ROOT.resources["aws_iam_role"].items():
+            self.assert_fits(f"trust policy of {key}", self.size(role["assume_role_policy"]), self.TRUST)
+
+    def test_bucket_policies_fit(self):
+        for key, policy in ROOT.resources["aws_s3_bucket_policy"].items():
+            self.assert_fits(f"bucket policy {key}", self.size(policy["policy"]), self.BUCKET)
+
+
 class RegionStateAndSecrets(unittest.TestCase):
     def test_everything_is_in_mumbai(self):
         providers = [p["aws"] for p in ROOT.raw["provider"] if "aws" in p]

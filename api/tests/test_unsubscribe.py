@@ -190,6 +190,16 @@ def test_subscribing_again_clears_the_mark_and_a_late_older_event_does_not_bring
     assert contact_of(boss, one)["bounce_state"] == "none"
 
 
+def test_a_newer_resubscribe_that_arrives_before_an_older_unsubscribe_wins(boss, dev_db):
+    run, sent = run_sent(boss, dev_db)
+    one = sent[0]
+
+    ops_lambda.handler(subscription(one, status="OptIn", at=LATER))
+    ops_lambda.handler(subscription(one))
+
+    assert contact_of(boss, one)["bounce_state"] == "none"
+
+
 @pytest.mark.parametrize("kind, state", [("Bounce", "bouncing"), ("Complaint", "complained")])
 def test_subscribing_again_never_clears_a_bounce_or_a_complaint(boss, dev_db, kind, state):
     run, sent = run_sent(boss, dev_db)

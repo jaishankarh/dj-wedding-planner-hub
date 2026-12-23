@@ -159,6 +159,7 @@ Wedding domain only. Code: `api/src/wedding_api/email_events.py`, `ops_lambda.py
 
 ## Known issues
 
+- **Fixed before release:** a resubscribe that arrived before an older unsubscribe left no time on the unmarked Contact, so the older one won. Subscribing again now records `bounce_state_at` on an unmarked Contact too.
 - **Unsubscribe is unproven on real AWS.** Checked against AWS's documentation (the archived `awsdocs/amazon-ses-developer-guide` and search results of the current pages) and the botocore service model, not against SES. To check on the first staging Bulk send: the footer link and the mail app's unsubscribe button appear; unsubscribing moves the address to **Unsubscribed**; a second send to it is reported as an `UnsubscribedRecipient` bounce; the `Subscription` event reaches EventBridge with the configuration set tag; `SendEmail` with the contact list is allowed by the functions' IAM policy. Also unchecked: whether SES ever applies the contact list to mail sent without `ListManagementOptions` (we rely on it not doing so for codes).
 - Unsubscribing on SES's page lists both topics, and "unsubscribe from all" there stops both environments' invitations for that address. Staging mails only allow-listed addresses.
 - A preview doesn't show the unsubscribe line, and a Bulk email on Gmail has none.

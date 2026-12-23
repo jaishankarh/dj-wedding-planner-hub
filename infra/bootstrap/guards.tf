@@ -10,7 +10,7 @@ locals {
     "support:*", "health:*", "budgets:*", "ce:*", "organizations:Describe*", "organizations:List*",
     "bedrock:InvokeModel",
     # Requesting a CloudFront certificate in us-east-1 makes ACM look up AWS's own aws/acm key there and
-    # take a grant on it; CertificatesOrKeyUseMumbaiOrCloudFront below keeps both to Mumbai and us-east-1.
+    # take a grant on it; CertificatesMumbaiOrCloudFront below keeps both to Mumbai and us-east-1.
     "kms:DescribeKey", "kms:CreateGrant",
   ]
 
@@ -61,24 +61,12 @@ data "aws_iam_policy_document" "guard_common" {
     }
   }
 
-  # CloudFront certificates must be issued in us-east-1; nothing else may be.
+  # CloudFront certificates must be issued in us-east-1; nothing else may be. The certificate
+  # request's key lookup (kms:DescribeKey, read-only) and grant follow the certificate's regions.
   statement {
     sid       = "CertificatesMumbaiOrCloudFront"
     effect    = "Deny"
-    actions   = ["acm:*", "wafv2:*"]
-    resources = ["*"]
-    condition {
-      test     = "StringNotEquals"
-      variable = "aws:RequestedRegion"
-      values   = [local.region, "us-east-1"]
-    }
-  }
-
-  # The certificate request's key lookup (kms:DescribeKey, read-only) and grant follow the certificate's regions.
-  statement {
-    sid       = "CertificatesOrKeyUseMumbaiOrCloudFront"
-    effect    = "Deny"
-    actions   = ["kms:DescribeKey", "kms:CreateGrant"]
+    actions   = ["acm:*", "wafv2:*", "kms:DescribeKey", "kms:CreateGrant"]
     resources = ["*"]
     condition {
       test     = "StringNotEquals"
@@ -108,23 +96,6 @@ data "aws_iam_policy_document" "guard_common" {
     resources   = [aws_kms_key.state.arn]
   }
 
-  # SES's account suppression settings and its one contact list are the bootstrap's (ses.tf).
-  statement {
-    sid    = "SesSuppressionAndContactListAreTheBootstraps"
-    effect = "Deny"
-    actions = [
-      "ses:PutAccountSuppressionAttributes", "ses:CreateContactList", "ses:UpdateContactList", "ses:DeleteContactList",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid       = "NoLongLivedCredentials"
-    effect    = "Deny"
-    actions   = ["iam:CreateUser", "iam:CreateAccessKey", "iam:CreateLoginProfile", "iam:UpdateLoginProfile", "iam:CreateServiceSpecificCredential"]
-    resources = ["*"]
-  }
-
   # The wedding domain's DNS (#225, dns.tf). Deploys add their hosts' alias records and
   # their certificates' validation records (A, AAAA, CNAME) in the wedding zone and
   # nowhere else; the zone, its CAA and the mail records (email.tf) are the bootstrap's.
@@ -133,19 +104,6 @@ data "aws_iam_policy_document" "guard_common" {
     effect        = "Deny"
     actions       = ["route53:ChangeResourceRecordSets"]
     not_resources = [local.wedding_zone_arn]
-  }
-
-  statement {
-    sid    = "DnsZonesAreTheBootstraps"
-    effect = "Deny"
-    actions = [
-      "route53:CreateHostedZone", "route53:DeleteHostedZone", "route53:UpdateHostedZoneComment",
-      "route53:AssociateVPCWithHostedZone", "route53:DisassociateVPCFromHostedZone",
-      "route53:EnableHostedZoneDNSSEC", "route53:DisableHostedZoneDNSSEC",
-      "route53:CreateKeySigningKey", "route53:DeleteKeySigningKey",
-      "route53:ActivateKeySigningKey", "route53:DeactivateKeySigningKey",
-    ]
-    resources = ["*"]
   }
 
   statement {
@@ -172,10 +130,21 @@ data "aws_iam_policy_document" "guard_common" {
     }
   }
 
+  # What no deploy may do on anything. One statement, because IAM limits a policy's length:
+  # - SES's account suppression settings and its one contact list are the bootstrap's (ses.tf);
+  # - no long-lived credentials;
+  # - no boundary is ever dropped;
+  # - the DNS zone itself (create, delete, VPCs, DNSSEC and its keys) is the bootstrap's (dns.tf).
   statement {
-    sid       = "NeverDropABoundary"
-    effect    = "Deny"
-    actions   = ["iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary"]
+    sid    = "BootstrapOnly"
+    effect = "Deny"
+    actions = [
+      "ses:PutAccountSuppressionAttributes", "ses:CreateContactList", "ses:UpdateContactList", "ses:DeleteContactList",
+      "iam:CreateUser", "iam:CreateAccessKey", "iam:CreateLoginProfile", "iam:UpdateLoginProfile", "iam:CreateServiceSpecificCredential",
+      "iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary",
+      "route53:CreateHostedZone", "route53:DeleteHostedZone", "route53:UpdateHostedZoneComment",
+      "route53:*ssociateVPC*HostedZone", "route53:*HostedZoneDNSSEC", "route53:*KeySigningKey",
+    ]
     resources = ["*"]
   }
 }
@@ -208,8 +177,7 @@ data "aws_iam_policy_document" "guard_staging" {
       "arn:aws:ssm:*:*:*${local.production_prefix}*",
       "arn:aws:s3:::${local.production_prefix}*",
       "arn:aws:ssm:*:*:parameter/wedding/production/*",
-      "arn:aws:iam::${local.account_id}:role/${local.production_prefix}*",
-      "arn:aws:iam::${local.account_id}:policy/${local.production_prefix}*",
+      "arn:aws:iam::${local.account_id}:*${local.production_prefix}*",
     ]
   }
 

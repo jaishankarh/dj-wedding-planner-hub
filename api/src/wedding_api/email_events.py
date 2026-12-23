@@ -150,6 +150,8 @@ def record(engine: sa.Engine, event, now: datetime, topic: str | None = None) ->
 
 # Which marks each change may replace. A complaint is never downgraded, and unsubscribing or subscribing
 # again never touches a bounce: those two only move between `none` and `unsubscribed`, newest event wins.
+# So subscribing again records its time even on an unmarked Contact: an older unsubscribe that arrives
+# after it is then too old to count.
 _MARKS = {
     "bouncing": "UPDATE contacts SET bounce_state = 'bouncing', bounce_state_at = :at"
     " WHERE kind = 'email' AND value = :value AND bounce_state NOT IN ('bouncing', 'complained')",
@@ -159,7 +161,8 @@ _MARKS = {
     " WHERE kind = 'email' AND value = :value AND bounce_state IN ('none', 'unsubscribed')"
     " AND (bounce_state_at IS NULL OR bounce_state_at <= :at)",
     "subscribed": "UPDATE contacts SET bounce_state = 'none', bounce_state_at = :at"
-    " WHERE kind = 'email' AND value = :value AND bounce_state = 'unsubscribed' AND bounce_state_at <= :at",
+    " WHERE kind = 'email' AND value = :value AND bounce_state IN ('none', 'unsubscribed')"
+    " AND (bounce_state_at IS NULL OR bounce_state_at <= :at)",
 }
 
 

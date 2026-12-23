@@ -15,6 +15,7 @@ AdministratorAccess allows everything, ReadOnlyAccess allows read verbs.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 from dataclasses import dataclass, field
@@ -25,6 +26,15 @@ ACCOUNT_ID = "111122223333"
 REGION = "ap-south-1"
 
 _REF = re.compile(r"\$\{([^${}]+)\}")
+
+# What AWS assigns at apply time, at its real length, so a rendered policy is as long as the real one.
+ASSIGNED = {
+    "<aws_kms_key.state.arn>": f"arn:aws:kms:{REGION}:{ACCOUNT_ID}:key/11111111-2222-3333-4444-555555555555",
+    "<aws_iam_openid_connect_provider.github.arn>":
+        f"arn:aws:iam::{ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com",
+    "<aws_route53_zone.wedding.zone_id>": "Z0123456789ABCDEFGHIJ",
+    "<aws_s3_bucket.state.arn>": f"arn:aws:s3:::wedding-tofu-state-{ACCOUNT_ID}",
+}
 
 
 def _unquote(value):
@@ -124,6 +134,34 @@ class Root:
         statements.extend(Statement.from_hcl(self.resolve(s)) for s in body.get("statement", []))
         return statements
 
+    def rendered(self, name: str) -> str:
+        """The minified JSON `data.aws_iam_policy_document.<name>` renders, as IAM will receive it."""
+        def one_or_list(values):
+            return values[0] if len(values) == 1 else values
+
+        statements = []
+        for s in self._document("${data.aws_iam_policy_document." + name + ".json}"):
+            out = {"Sid": s.sid} if s.sid else {}
+            out["Effect"] = s.effect
+            for key, values in (("Action", s.actions), ("NotAction", s.not_actions),
+                                ("Resource", s.resources), ("NotResource", s.not_resources)):
+                if values:
+                    out[key] = one_or_list(values)
+            for p in s.principals:
+                out.setdefault("Principal", {})[p["type"]] = one_or_list(p["identifiers"])
+            if out.get("Principal") == {"*": "*"}:
+                out["Principal"] = "*"
+            for c in s.conditions:
+                out.setdefault("Condition", {}).setdefault(c.test, {})[c.variable] = one_or_list(c.values)
+            statements.append(out)
+        text = json.dumps({"Version": "2012-10-17", "Statement": statements}, separators=(",", ":"))
+        for placeholder, value in ASSIGNED.items():
+            text = text.replace(placeholder, value)
+        unknown = re.findall(r"<[a-z_]+\.[a-z0-9_.]+>", text)
+        if unknown:
+            raise ValueError(f"{name}: give these a realistic value in ASSIGNED: {sorted(set(unknown))}")
+        return text
+
     def role_names(self):
         return [self.resolve(b["name"]) for b in self.resources.get("aws_iam_role", {}).values()]
 
@@ -196,6 +234,7 @@ class Condition:
 @dataclass
 class Statement:
     effect: str
+    sid: str = ""
     actions: list = field(default_factory=list)
     not_actions: list = field(default_factory=list)
     resources: list = field(default_factory=list)
@@ -207,6 +246,7 @@ class Statement:
     def from_hcl(cls, s):
         return cls(
             effect=s.get("effect", "Allow"),
+            sid=s.get("sid", ""),
             actions=s.get("actions", []),
             not_actions=s.get("not_actions", []),
             resources=s.get("resources", []),
