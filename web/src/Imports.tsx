@@ -10,11 +10,12 @@ import { NoPermission } from "./NoPermission";
 // answers. The file is sent once as bytes; the API parses it in memory and never stores it. Columns set
 // to Ignore are dropped and never stored. A Household already in the app is an Update (old → new per field)
 // or a Skip (#145); a preview the guest list has outgrown is refused by Apply and offered again; Past imports
-// lists earlier batches.
+// lists earlier batches. Every Household names its proposer and waits for Acceptance unless the sheet says Accepted
+// and the uploader may accept for them; one that shares a Contact with a Proposed Household merges into it (#146).
 
 type Counts = { create: number; update: number; skip: number; error: number };
 type Summary = { households: Counts; guests: number; guest_actions?: { create: number; update: number; skip: number } };
-type Problem = { row: number; field: string; code: string; allowed?: string[]; matches?: { id: string; name: string }[] };
+type Problem = { row: number; field: string; code: string; allowed?: string[]; matches?: { id?: string; name: string }[]; households?: string[]; quota?: number; used?: number };
 type PlannedGuest = {
   name: string; side: string; row: number; diet?: string | null; food_needs?: string[]; access_needs?: string[];
   birth_date?: string | null; stated_age?: number | null; age_group?: string | null;
@@ -37,6 +38,10 @@ type PlannedHousehold = {
   warnings?: Problem[];
   match?: { id: string; name: string };
   changes?: Changes;
+  proposer?: { email: string; name: string | null } | null;
+  status?: "proposed" | "accepted";
+  accepts?: boolean;
+  merge?: { name: string; proposers: string[]; several: boolean };
 };
 type Preview = { id: string; summary: Summary; page: number; page_size: number; total: number; households: PlannedHousehold[] };
 type FieldSpec = { key: string; label: string; required: boolean };
@@ -69,7 +74,7 @@ const FIELD_LABELS: Record<string, string> = {
   household_name: "Household name", guest_name: "Guest name", side: "Side", phone: "Phone", phone_2: "Phone 2", phone_3: "Phone 3",
   email: "Email", email_2: "Email 2", address: "Address", city: "City", postal_code: "Postal code", country: "Country",
   preferred_channel: "Preferred channel", preferred_language: "Preferred language", diet: "Diet", food_needs: "Food needs",
-  access_needs: "Access needs", birth_date: "Birth date", age: "Age", guests: "Guests",
+  access_needs: "Access needs", birth_date: "Birth date", age: "Age", guests: "Guests", proposer: "Proposer", status: "Status", contacts: "A phone, email or address",
 };
 /** One casing for a field everywhere: the API's labels are the template's headings ("phone"), these are sentence case. */
 const fieldLabel = (f: { key: string; label: string }) => FIELD_LABELS[f.key] ?? f.label;
@@ -86,9 +91,15 @@ const CODE_LABELS: Record<string, string> = {
   shared_contact: "is also used by another Household in this file",
   same_name_exists: "A Household with this name already exists but shares no phone or email with this one. If it is the same family, this will be a duplicate: fix the Contacts in the app first.",
   minor_cannot_own_contact: "would make a Guest who owns a Contact a minor. Change who owns the Contact in the app first.",
+  unknown_proposer: "isn't the staff email of anyone in the app",
+  inactive_proposer: "is someone who is no longer active in the app",
+  cannot_propose: "is someone who can't propose Households",
+  cannot_accept_for_proposer: "is Accepted, but you can't accept for this proposer. Leave it blank to propose the Household to their Admin",
+  accepted_for_another: "is Accepted, but an earlier row already accepts this Household for another proposer",
+  proposal_not_yours: "Already proposed, and waiting for another Admin. Nothing is changed here: ask the proposer or their Admin to edit it.",
   ambiguous_guest: "is the name of more than one Guest already in the matching Household",
 };
-const CHOICE_CODES = new Set(["invalid_channel", "invalid_language", "invalid_diet", "invalid_food_needs", "invalid_access_needs"]);
+const CHOICE_CODES = new Set(["invalid_channel", "invalid_language", "invalid_diet", "invalid_food_needs", "invalid_access_needs", "invalid_status"]);
 const CHANNEL_LABELS: Record<string, string> = {
   email: "Email", whatsapp: "WhatsApp", signal: "Signal", telegram: "Telegram", hand_delivery: "Hand delivery", post: "Post",
 };
@@ -122,10 +133,21 @@ const words = (value: string) => value.replace(/_/g, " ");
 
 function describe(e: Problem): string {
   if (e.code === "ambiguous_match") return `Row ${e.row}: matches more than one Household already in the app (${(e.matches ?? []).map((m) => m.name).join("; ")}). Nothing is guessed: fix one of them in the app first.`;
-  if (e.code === "same_name_exists") return CODE_LABELS.same_name_exists;
+  if (e.code === "already_proposed") return `Row ${e.row}: this proposer already proposed a Household with the same phone or email (${(e.matches ?? []).map((m) => m.name).join("; ")}). Use that name, or correct the Contact.`;
+  if (e.code === "over_quota") return `Row ${e.row}: this would take the proposer over their Invitation Quota${e.quota === undefined ? "" : ` (${e.used} of ${e.quota} Households used, counting the rows above)`}. The Super Admin can raise it.`;
+  if (e.code === "shared_with_accepted") return `Row ${e.row}: ${FIELD_LABELS[e.field] ?? e.field} is also used by ${(e.households ?? []).join("; ")}, already accepted. This will be a separate Household.`;
+  if (e.code === "same_name_exists" || e.code === "proposal_not_yours") return CODE_LABELS[e.code];
   const field = FIELD_LABELS[e.field] ?? e.field;
   const what = CHOICE_CODES.has(e.code) && e.allowed?.length ? `isn't one of: ${e.allowed.map(words).join(", ")}` : (CODE_LABELS[e.code] ?? "is not valid");
   return `Row ${e.row}: ${field} ${what}`;
+}
+
+/** Who the Household counts against, and what Apply does with it: wait for Acceptance, or accept it now. */
+function proposal(h: PlannedHousehold): string | null {
+  if (!h.proposer?.name || h.action === "error" || h.action === "skip") return null;
+  if (h.merge) return `Proposed by ${h.proposer.name}`;
+  if (h.action === "create") return h.accepts ? `Accepted for ${h.proposer.name}` : `Proposed by ${h.proposer.name}: waits for Acceptance`;
+  return h.accepts ? `Accepts the proposal of ${h.proposer.name}` : null;
 }
 
 function guestLine(g: PlannedGuest): string {
@@ -245,7 +267,7 @@ export function Imports() {
       ) : (
         <section className={card}>
           <p className="text-sm text-stone-600">
-            One row per Guest. Rows with the same Household name become one Household. Nothing is saved until you press Apply.
+            One row per Guest. Rows with the same Household name become one Household. Each Household names its proposer by staff email, and waits for Acceptance unless its status is Accepted. Nothing is saved until you press Apply.
           </p>
           <p className="text-sm text-stone-600">Uploading an updated sheet again changes the Households already in the app; it never makes copies and never deletes anyone.</p>
           <a href="/api/imports/template.csv" download className={`${secondary} text-center`}>Download the template</a>
@@ -355,7 +377,7 @@ function MappingStep({ batch, file, fields, sheet, several, onPreview, onRefused
           );
         })}
       </ul>
-      {missing.length > 0 && <p role="status" className="text-sm text-amber-800">Still needed: {missing.map(fieldLabel).join(" and ")}.</p>}
+      {missing.length > 0 && <p role="status" className="text-sm text-amber-800">Still needed: {missing.map(fieldLabel).join(", ").replace(/, ([^,]*)$/, " and $1")}.</p>}
       {problem && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{problem}</p>}
       <div className="flex gap-3">
         <button type="button" disabled={busy} onClick={onBack} className={`${secondary} flex-1`}>{several ? "Other sheet" : "Other file"}</button>
@@ -463,8 +485,15 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
                 {h.errors.map((e, n) => <li key={n}>{describe(e)}</li>)}
               </ul>
             )}
+            {proposal(h) && <p data-testid="proposer" className="text-sm font-medium text-stone-700">{proposal(h)}</p>}
+            {h.merge && (
+              <p data-testid="merge" className="text-sm text-stone-700">
+                Same phone or email as <strong className="font-medium text-stone-900">{h.merge.name}</strong>, proposed by {h.merge.proposers.join(" and ")}. The two are merged into one Household{h.accepts ? " and accepted" : ""}; a Guest or Contact already there isn't added twice.
+                {h.merge.several && " Several Proposed Households match: this joins the oldest."}
+              </p>
+            )}
             {h.action === "update" && h.changes && <UpdateDiff changes={h.changes} />}
-            {h.action === "skip" && <p className="text-sm text-stone-600">Already in the app exactly like this: nothing to change.</p>}
+            {h.action === "skip" && !(h.warnings ?? []).some((w) => w.code === "proposal_not_yours") && <p className="text-sm text-stone-600">Already in the app exactly like this: nothing to change.</p>}
             {(h.action === "create" || h.action === "skip") && (
               <>
                 <p className="text-sm text-stone-600">{h.guests.length === 1 ? "1 Guest" : `${h.guests.length} Guests`}</p>
@@ -506,8 +535,9 @@ function PreviewScreen({ id, onDone, onRefused, onCancelled }: { id: string; onD
   );
 }
 
-function applied(body: { households_created: number; households_updated?: number; guests_created: number; guests_updated?: number }): string {
+function applied(body: { households_created: number; households_proposed?: number; households_updated?: number; guests_created: number; guests_updated?: number }): string {
   const parts = [`${body.households_created} Households and ${body.guests_created} Guests were added`];
+  if (body.households_proposed) parts.push(`${body.households_proposed} of them ${body.households_proposed === 1 ? "waits" : "wait"} for Acceptance`);
   if (body.households_updated) parts.push(`${body.households_updated} Households were updated`);
   if (body.guests_updated) parts.push(`${body.guests_updated} Guests were changed`);
   return `Done. ${parts.join(". ")}.`;

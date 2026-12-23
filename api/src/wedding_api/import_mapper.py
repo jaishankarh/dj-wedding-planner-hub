@@ -44,15 +44,18 @@ class ImportField(str, Enum):
     ACCESS_NEEDS = "access_needs"
     BIRTH_DATE = "birth_date"
     AGE = "age"
+    PROPOSER = "proposer"
+    STATUS = "status"
 
 
 TEMPLATE_HEADINGS = (
     "Household name", "Guest name", "Side", "phone", "email",
     "phone 2", "phone 3", "email 2", "address", "city", "postal code", "country",
     "preferred channel", "preferred language", "diet", "food needs", "access needs", "birth date", "age",
+    "proposer", "status",
 )
 LABELS = dict(zip(ImportField, TEMPLATE_HEADINGS, strict=True))
-REQUIRED = (ImportField.HOUSEHOLD_NAME, ImportField.GUEST_NAME)
+REQUIRED = (ImportField.HOUSEHOLD_NAME, ImportField.GUEST_NAME, ImportField.PROPOSER)
 
 # English heading synonyms, matched whole after `_normal` (lower case, punctuation as single spaces).
 # Keys are field names so a field added later by another ticket picks its synonyms up.
@@ -85,6 +88,11 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
     "access_needs": ("access needs", "accessibility", "accessibility needs", "mobility", "mobility needs", "special assistance", "assistance"),
     "birth_date": ("birth date", "date of birth", "dob", "birthday", "born", "birthdate"),
     "age": ("age", "age years", "age in years"),
+    "proposer": (
+        "proposer", "proposer email", "proposed by", "proposer s email", "inviter", "inviter email", "invited by", "added by",
+        "suggested by", "nominated by",
+    ),
+    "status": ("status", "planning status", "proposal status", "accepted or proposed", "proposed or accepted"),
 }
 # Whole words that mark a heading as health information: never suggested, whatever else matches.
 _HEALTH = re.compile(r"\b(health\w*|medical\w*|medic\w*|medicine\w*|illness\w*|disease\w*|disorder\w*|condition\w*|allerg\w*|diabet\w*|surgery|doctor|disabilit\w*|pregnan\w*|clinical)\b")
