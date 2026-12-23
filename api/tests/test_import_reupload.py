@@ -9,7 +9,7 @@ import sqlalchemy as sa
 
 from conftest import roles_env  # noqa: F401
 from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
-from test_import_csv import FORBIDDEN, households, preview
+from test_import_csv import FORBIDDEN, households, preview, with_proposer
 from test_import_csv import upload as upload_csv
 from wedding_api.seed_data import build_cast
 
@@ -213,7 +213,7 @@ def test_a_change_made_in_the_app_between_preview_and_apply_is_refused_as_stale_
     # Re-previewing (running the mapping again) recomputes it, and then Apply goes through.
     again = admin.post(
         f"/api/imports/{batch['id']}/mapping", data={"mapping": json.dumps(_template_mapping())},
-        files={"file": ("sheet.csv", edited.encode(), "text/csv")},
+        files={"file": ("sheet.csv", with_proposer(admin, edited).encode(), "text/csv")},
     )
     assert again.status_code == 200, again.text
     assert admin.post(f"/api/imports/{batch['id']}/apply").status_code == 200
@@ -222,7 +222,7 @@ def test_a_change_made_in_the_app_between_preview_and_apply_is_refused_as_stale_
 
 def _template_mapping():
     from wedding_api.import_mapper import ImportField, suggest_mapping
-    return {f.value: i for f, i in suggest_mapping(HEAD.split(",")).items()}
+    return {f.value: i for f, i in suggest_mapping([*HEAD.split(","), "proposer", "status"]).items()}
 
 
 def test_a_guest_added_in_the_app_or_a_household_created_with_the_same_name_makes_the_preview_stale(admin):
@@ -411,23 +411,25 @@ def test_a_reupload_making_a_guest_who_owns_a_contact_a_minor_is_a_row_error_not
     assert next(g for g in household(admin, "Rao family")["guests"] if g["name"] == "Suresh Rao")["stated_age"] == 40
 
 
-def test_a_household_outside_the_uploaders_reach_is_never_matched_named_or_changed(admin, make_client):
-    """Spec 2.2's reach (the one access check) holds for imports: a Proposed Household is in nobody's
-    reach, so a sheet row with its name and phone is a new Household and the proposal is untouched."""
-    inviter = make_client()
-    sign_in_as(inviter, "inviter-1")
-    proposed = inviter.post("/api/proposals", json={
-        "name": "Rao family Mysuru", "default_side": "bride", "contacts": [{"kind": "phone", "value": "98450 12345"}],
-        "guests": [{"name": "Suresh Rao"}],
-    })
-    assert proposed.status_code == 201, proposed.text
-    mine_before = inviter.get("/api/proposals/mine").json()
+def test_an_accepted_household_outside_the_uploaders_reach_is_never_matched_named_or_changed(client, make_client):
+    """Spec 2.2's reach (the one access check) holds for imports: for a person whose reach is their Circle, a sheet row
+    with the name and phone of somebody else's accepted Household is a new Household, and nothing says there is another."""
+    boss = make_client()
+    sign_in_as(boss, "super-admin")
+    apply_sheet(boss)
+    theirs = household(boss, "Rao family")
+    before = (theirs, boss.get(f"/api/households/{theirs['id']}/history").json())
+    person = next(p for p in boss.get("/api/people").json()["people"] if p["email"].startswith("inviter-1@"))["id"]
+    assert boss.post(f"/api/access/people/{person}/grants", json={"permission": "import_households"}).status_code in (200, 201)
+    sign_in_as(client, "inviter-1")
 
-    batch = upload(admin).json()
-    shown = rows(admin, batch["id"])
+    batch = client.post(
+        "/api/imports", files={"file": ("family.csv", with_proposer(client, SHEET, status="").encode(), "text/csv")}
+    ).json()
+    shown = rows(client, batch["id"])["Rao family Mysuru"]
 
-    assert shown["Rao family Mysuru"]["action"] == "create"
-    assert "match" not in shown["Rao family Mysuru"] or not shown["Rao family Mysuru"]["match"]
-    assert proposed.json()["id"] not in json.dumps(preview(admin, batch["id"]).json())
-    assert admin.post(f"/api/imports/{batch['id']}/apply").status_code == 200
-    assert inviter.get("/api/proposals/mine").json() == mine_before
+    assert shown["action"] == "create" and "match" not in shown and shown["warnings"] == []
+    assert theirs["id"] not in json.dumps(shown)
+    assert client.post(f"/api/imports/{batch['id']}/apply").status_code == 200
+    now = boss.get(f"/api/households/{theirs['id']}").json()
+    assert (now, boss.get(f"/api/households/{theirs['id']}/history").json()) == before

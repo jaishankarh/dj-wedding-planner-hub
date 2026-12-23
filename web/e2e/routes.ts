@@ -45,19 +45,30 @@ export const SECOND_SEED_HOUSEHOLD_ID = "de628070-bbd6-582f-b48e-1b0761e05905";
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
 export const IMPORT_SHEET = [
-  "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age",
-  'Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,12 Temple Rd,Mysuru,570002,WhatsApp,Kannada,veg,"no sugar, low salt",,,',
-  "Rao family Mysuru,Padma Rao,bride,,,09845012345,,,,,,vegetarian,,wheelchair,,",
-  "Iyer household,Gopal Iyer,groom,12345,,,,,,pigeon,,carnivore,,,31/02/2010,",
-  "Menon family,Latha Menon,groom,+91 98450 12345,,,,,,,,,,,,",
+  "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age,proposer,status",
+  'Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,12 Temple Rd,Mysuru,570002,WhatsApp,Kannada,veg,"no sugar, low salt",,,,meera.seedwell@seed.invalid,Accepted',
+  "Rao family Mysuru,Padma Rao,bride,,,09845012345,,,,,,vegetarian,,wheelchair,,,,",
+  "Iyer household,Gopal Iyer,groom,12345,,,,,,pigeon,,carnivore,,,31/02/2010,,inviter-1@seed.invalid,",
+  "Menon family,Latha Menon,groom,+91 98450 12345,,,,,,,,,,,,,inviter-1@seed.invalid,",
+].join("\n");
+
+// Spec 2.3 (#146): proposers and status. `inviter-2` has one place left of their Quota, so the second Household is over it;
+// an unknown proposer; and a row sharing the phone of the seed's Proposed "Hegde family" (`inviter-3`), which merges.
+export const IMPORT_PROPOSERS_SHEET = [
+  "Household name,Guest name,Side,phone,proposer,status",
+  "Kelkar family,Asha Kelkar,bride,98450 10001,inviter-2@seed.invalid,",
+  "Pai family,Chitra Pai,bride,98450 10002,inviter-2@seed.invalid,",
+  "Joshi family,Dev Joshi,groom,98450 10003,someone@seed.invalid,",
+  "Hegde parivar,Mala Hegde,groom,91000 00003,inviter-1@seed.invalid,",
+  "Desai family,Esha Desai,groom,98450 10004,inviter-1@seed.invalid,Accepted",
 ].join("\n");
 
 // Spec 2.3 (#145): a re-upload of the seed Household "Testwani family, Bengaluru" (matched by its name and phone):
 // a changed language and Guest detail, a second phone, and a new Guest, so the preview shows an Update with old -> new.
 export const IMPORT_UPDATE_SHEET = [
-  "Household name,Guest name,Side,phone,phone 2,preferred language,diet",
-  '"Testwani family, Bengaluru",Priya Testwani,groom,90000 00001,98450 77777,Kannada,jain',
-  '"Testwani family, Bengaluru",Ravi Testwani,groom,,,,veg',
+  "Household name,Guest name,Side,phone,phone 2,preferred language,diet,proposer",
+  '"Testwani family, Bengaluru",Priya Testwani,groom,90000 00001,98450 77777,Kannada,jain,inviter-1@seed.invalid',
+  '"Testwani family, Bengaluru",Ravi Testwani,groom,,,,veg,',
 ].join("\n");
 
 // The seeded Proposed Household waiting in `admin-1`'s Acceptance Queue (Spec 2.2, #127).
@@ -159,6 +170,7 @@ export const routes: Record<string, Route> = {
   },
   // Spec 2.3 (#145): an Update with old -> new, and the Past imports list (reached by cancelling a preview, which keeps nothing).
   "import-update": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "updated-list.csv", text: IMPORT_UPDATE_SHEET } },
+  "import-proposers": { path: "/imports", signedIn: true, pickFile: { label: "Guest list (CSV or Excel file)", name: "proposals.csv", text: IMPORT_PROPOSERS_SHEET } },
   "import-past": {
     path: "/imports", signedIn: true,
     pickFile: { label: "Guest list (CSV or Excel file)", name: "master-list.csv", text: IMPORT_SHEET, then: ["Cancel", "Past imports"] },

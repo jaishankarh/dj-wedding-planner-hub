@@ -91,7 +91,7 @@ One interface; each operation checks its rules and writes its `planning_history`
 | `reject(actor, id, {note?}, reach)` | status `rejected`, `rejected` history with the note |
 | `mine`, `view_own`, `queue`, `detail`, `contact_check` | the reads below |
 
-Quota counting (#128, below), merge, split and join (#129) and Change Proposer (#131) will be added here; Bulk Import (Spec 2.3) calls `propose` and `accept`, so an import can't bypass Acceptance.
+Quota counting (#128, below), merge, split and join (#129) and Change Proposer (#131) will be added here; Bulk Import (Spec 2.3, [bulk-import.md](bulk-import.md)) calls `propose_on`, `edit_on` and `accept_on`, the same methods on the caller's connection, with the sheet's proposer and the uploader as the one who entered it, so an import can't bypass Acceptance.
 
 ### Proposal reach (`access.py`)
 
@@ -149,7 +149,7 @@ No migration: the Quota is Spec 1.2's setting (`planning_settings.effective_quot
 ### Rules
 
 - **Usage** (in Households, never people) = the person's live proposals (`withdrawn_at` null) on `proposed` Households + `accepted` Households whose `proposer_id` is them. A merged Proposed Household counts for each live proposer until accepted, then only for the Proposer. Rejected, Withdrawn and joined proposals count nothing.
-- **Refusal** `409 {"error": "over_quota", "quota", "used", "message"}` for everyone, the Super Admin included (they raise the Quota). Applies to: `propose` (adds 1), `accept` (checks the **chosen Proposer**; adds 0, because the Household already counts as Proposed, so only a Quota lowered below the count refuses), Spec 2.1's `households.create` (adds 1: no way round Quotas), and later Change Proposer (#131, new Proposer, adds 1) and Bulk Import (Spec 2.3, through `propose`).
+- **Refusal** `409 {"error": "over_quota", "quota", "used", "message"}` for everyone, the Super Admin included (they raise the Quota). Applies to: `propose` (adds 1), `accept` (checks the **chosen Proposer**; adds 0, because the Household already counts as Proposed, so only a Quota lowered below the count refuses), Spec 2.1's `households.create` (adds 1: no way round Quotas), and later Change Proposer (#131, new Proposer, adds 1) and Bulk Import (Spec 2.3, through `propose_on`; its preview counts the same Quota in sheet order).
 - **Lowering a Quota** keeps every Household; it only blocks further proposals and Acceptances.
 - **Concurrency:** `planning.check_quota(conn, person, adding)` runs inside the write's transaction and first locks the person's `users` row (`FOR UPDATE`), so two proposals at once queue and the second counts the first's committed row. Lock order is Household, then user.
 

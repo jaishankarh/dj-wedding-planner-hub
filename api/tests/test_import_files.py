@@ -16,13 +16,14 @@ from wedding_api.import_mapper import ImportField, suggest_mapping
 
 FORBIDDEN = {"error": "forbidden", "message": "You don't have permission to do this."}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-HEADINGS = ["Family", "Name", "Mobile", "E-mail", "Side of family", "Health"]
+ME = "admin-1@seed.invalid"
+HEADINGS = ["Family", "Name", "Mobile", "E-mail", "Side of family", "Health", "Proposed by", "Status"]
 ROWS = [
-    ["Rao family Mysuru", "Suresh Rao", "98450 12345", "suresh@example.test", "Bride's side", "Diabetic, insulin"],
-    ["Rao family Mysuru", "Padma Rao", "", "", "bride", "Asthma"],
-    ["Iyer household", "Gopal Iyer", "09845099999", "", "groom", ""],
+    ["Rao family Mysuru", "Suresh Rao", "98450 12345", "suresh@example.test", "Bride's side", "Diabetic, insulin", ME, "Accepted"],
+    ["Rao family Mysuru", "Padma Rao", "", "", "bride", "Asthma", ME, "Accepted"],
+    ["Iyer household", "Gopal Iyer", "09845099999", "", "groom", "", ME, "Accepted"],
 ]
-MAPPING = {"household_name": 0, "guest_name": 1, "phone": 2, "email": 3, "side": 4}
+MAPPING = {"household_name": 0, "guest_name": 1, "phone": 2, "email": 3, "side": 4, "proposer": 6, "status": 7}
 
 
 @pytest.fixture
@@ -83,7 +84,7 @@ def households(person, q):
     return person.get("/api/households", params={"q": q, "limit": 200}).json()["households"]
 
 
-FAMILY = workbook({"Groom": [HEADINGS, *ROWS], "Bride": [HEADINGS, ["Nair family", "Latha Nair", "9845011111", "", "bride", ""]]})
+FAMILY = workbook({"Groom": [HEADINGS, *ROWS], "Bride": [HEADINGS, ["Nair family", "Latha Nair", "9845011111", "", "bride", "", ME, "Accepted"]]})
 
 
 # --- Excel: sheets, dates, formulas ------------------------------------------------------------
@@ -126,10 +127,10 @@ def test_a_sheet_must_be_chosen_when_there_are_several(admin):
 
 
 def test_excel_dates_read_as_dates_and_numbers_typed_as_numbers_keep_their_digits(admin):
-    data = workbook({"S": [["Family", "Name", "Mobile", "Joined"], ["Rao", "Suresh", 9845012345, datetime.date(2026, 3, 9)]]})
+    data = workbook({"S": [["Family", "Name", "Mobile", "Joined", "Proposer"], ["Rao", "Suresh", 9845012345, datetime.date(2026, 3, 9), ME]]})
     batch = upload(admin, data).json()
-    assert batch["sheets"][0]["sample"][0] == ["Rao", "Suresh", "9845012345", "2026-03-09"]
-    mapping = {"household_name": 0, "guest_name": 1, "phone": 2}
+    assert batch["sheets"][0]["sample"][0] == ["Rao", "Suresh", "9845012345", "2026-03-09", ME]
+    mapping = {"household_name": 0, "guest_name": 1, "phone": 2, "proposer": 4}
 
     shown = map_sheet(admin, batch["id"], mapping)
 
@@ -178,12 +179,12 @@ def test_the_field_list_offered_has_no_health_field_and_marks_the_required_ones(
 
     keys = [f["key"] for f in fields]
     assert not any(w in " ".join(keys + [f["label"] for f in fields]).lower() for w in ("health", "medical", "condition", "allerg", "illness"))
-    assert [f["key"] for f in fields if f["required"]] == ["household_name", "guest_name"]
+    assert [f["key"] for f in fields if f["required"]] == ["household_name", "guest_name", "proposer"]
 
 
 def test_the_admin_can_correct_the_mapping_or_ignore_a_column_and_unmapped_columns_are_never_stored(admin, dev_db):
     batch = upload(admin, FAMILY).json()["id"]
-    swapped = {"household_name": 1, "guest_name": 0, "side": 4}  # phone and email left out (ignored), and a wrong choice on purpose
+    swapped = {"household_name": 1, "guest_name": 0, "side": 4, "proposer": 6, "status": 7}  # phone and email left out (ignored), and a wrong choice on purpose
 
     shown = map_sheet(admin, batch, swapped, sheet="Groom")
 
@@ -213,7 +214,7 @@ def test_uploading_stores_only_sheet_metadata_never_a_cell_and_never_a_health_sa
 
 def test_the_mapping_step_refuses_a_different_file_than_the_one_uploaded(admin, dev_db):
     batch = upload(admin, FAMILY).json()["id"]
-    other = workbook({"Groom": [HEADINGS, ["Someone Else family", "Someone Else", "", "", "bride", ""]]})
+    other = workbook({"Groom": [HEADINGS, ["Someone Else family", "Someone Else", "", "", "bride", "", ME, "Accepted"]]})
 
     refused = map_sheet(admin, batch, sheet="Groom", data=other)
 
@@ -230,13 +231,13 @@ def test_the_mapping_step_needs_the_file(admin):
     assert refused.status_code == 422
 
 
-def test_household_name_and_guest_name_must_be_mapped(admin):
+def test_household_name_guest_name_and_proposer_must_be_mapped(admin):
     batch = upload(admin, FAMILY).json()["id"]
 
     refused = map_sheet(admin, batch, {"phone": 2}, sheet="Groom")
 
     assert refused.status_code == 422
-    assert refused.json() == {"error": "invalid_request", "fields": {"household_name": "not_mapped", "guest_name": "not_mapped"}}
+    assert refused.json() == {"error": "invalid_request", "fields": {"household_name": "not_mapped", "guest_name": "not_mapped", "proposer": "not_mapped"}}
     assert admin.get(f"/api/imports/{batch}").json()["status"] == "uploaded"
 
 
@@ -274,7 +275,7 @@ def test_a_health_column_never_reaches_any_response_after_apply(admin):
 
 def test_the_mapping_is_remembered_per_uploader_by_the_exact_set_of_headings(admin, make_client):
     first = upload(admin, FAMILY).json()["id"]
-    custom = {"household_name": 1, "guest_name": 0, "side": 4}
+    custom = {"household_name": 1, "guest_name": 0, "side": 4, "proposer": 6, "status": 7}
     map_sheet(admin, first, custom, sheet="Groom")
 
     again = upload(admin, FAMILY).json()["sheets"][0]
@@ -283,7 +284,7 @@ def test_the_mapping_is_remembered_per_uploader_by_the_exact_set_of_headings(adm
     # The same headings in another order are the same set: the mapping follows the headings, not the positions.
     shuffled = workbook({"S": [list(reversed(HEADINGS)), list(reversed(ROWS[0]))]})
     sheet = upload(admin, shuffled).json()["sheets"][0]
-    assert sheet["from_saved"] is True and sheet["suggested"] == {"household_name": 4, "guest_name": 5, "side": 1}
+    assert sheet["from_saved"] is True and sheet["suggested"] == {"household_name": 6, "guest_name": 7, "side": 3, "proposer": 1, "status": 0}
 
     # A different set of headings, and a different person, get the plain suggestions.
     other_headings = workbook({"S": [[*HEADINGS, "Extra"], [*ROWS[0], ""]]})
@@ -294,7 +295,7 @@ def test_the_mapping_is_remembered_per_uploader_by_the_exact_set_of_headings(adm
 
 
 def test_a_sheet_in_the_templates_own_headings_goes_straight_to_the_preview(admin):
-    text = "Household name,Guest name,Side,phone,email\nRao,Suresh,bride,98450 12345,\n"
+    text = f"Household name,Guest name,Side,phone,email,proposer\nRao,Suresh,bride,98450 12345,,{ME}\n"
 
     body = upload(admin, text, name="t.csv").json()
 
@@ -302,12 +303,12 @@ def test_a_sheet_in_the_templates_own_headings_goes_straight_to_the_preview(admi
 
 
 def test_a_csv_with_other_headings_goes_through_the_mapping_step_too(admin):
-    text = "\ufeffFamily;Name;Mobile;Side\nRao;Suresh;98450 12345;bride\n"
+    text = f"\ufeffFamily;Name;Mobile;Side;Invited by\nRao;Suresh;98450 12345;bride;{ME}\n"
 
     body = upload(admin, text, name="t.csv").json()
 
     assert body["status"] == "uploaded"
-    assert body["sheets"][0]["suggested"] == {"household_name": 0, "guest_name": 1, "phone": 2, "side": 3}
+    assert body["sheets"][0]["suggested"] == {"household_name": 0, "guest_name": 1, "phone": 2, "side": 3, "proposer": 4}
     assert map_sheet(admin, body["id"], body["sheets"][0]["suggested"]).json()["summary"]["guests"] == 1
 
 
@@ -315,7 +316,7 @@ def test_the_mapping_can_be_changed_again_from_the_preview(admin):
     batch = upload(admin, FAMILY).json()["id"]
     map_sheet(admin, batch, sheet="Groom")
 
-    again = map_sheet(admin, batch, {"household_name": 1, "guest_name": 0, "side": 4}, sheet="Bride")
+    again = map_sheet(admin, batch, {"household_name": 1, "guest_name": 0, "side": 4, "proposer": 6, "status": 7}, sheet="Bride")
 
     assert again.status_code == 200
     assert admin.get(f"/api/imports/{batch}/preview").json()["total"] == 1
@@ -456,7 +457,7 @@ def test_another_admin_gets_404_and_cannot_read_or_change_my_batch_or_its_mappin
     assert other.post(f"/api/imports/not-a-uuid/mapping", json={"mapping": MAPPING}).status_code == 404
     assert admin.get(f"/api/imports/{batch}").json()["status"] == "uploaded"
     # And the other person's mapping never becomes a suggestion for me.
-    map_sheet(other, upload(other, FAMILY).json()["id"], {"household_name": 1, "guest_name": 0, "side": 4}, sheet="Groom")
+    map_sheet(other, upload(other, FAMILY).json()["id"], {"household_name": 1, "guest_name": 0, "side": 4, "proposer": 6, "status": 7}, sheet="Groom")
     assert upload(admin, FAMILY).json()["sheets"][0]["from_saved"] is False
 
 
