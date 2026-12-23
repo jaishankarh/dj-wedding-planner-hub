@@ -564,13 +564,13 @@ All Health Notes are deleted with the ID Proofs after the wedding. The purge but
 
 **Steps**
 
-1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The template's first row holds the headings: `Household name`, `Guest name`, `Side`, `phone`, `email`, then the optional `phone 2`, `phone 3`, `email 2`, `address`, `city`, `postal code`, `country`, `preferred channel`, `preferred language`, `diet`, `food needs`, `access needs`, `birth date`, `age`; a family's own sheet with other headings works too (step 3).
+1. On **Households** tap **Import a guest list**, then **Download the template**. Open it in your spreadsheet. The template's first row holds the headings: `Household name`, `Guest name`, `Side`, `phone`, `email`, then the optional `phone 2`, `phone 3`, `email 2`, `address`, `city`, `postal code`, `country`, `preferred channel`, `preferred language`, `diet`, `food needs`, `access needs`, `birth date`, `age`, and the `proposer` (needed) and `status` columns explained in *Who proposes each Household* below; a family's own sheet with other headings works too (step 3).
 2. Fill it in with **one row per Guest**. Rows with the same Household name become one Household (capitals and extra spaces don't matter). **Side** is `bride` or `groom` (also "Bride's side" and the like); the Household's default Side is the first Side given in its rows. Put a phone number or email on any row of the Household: the same number typed twice is one Contact. Phones can be typed any way (`98450 12345`, `+91-9845012345`, `09845012345`); a number abroad needs its `+` country code. Up to three phones and two emails a row. Household-level columns (`preferred channel`, `preferred language`, the address) can be filled on any one row of the Household; if two rows of one Household disagree it is an error. Per-Guest columns: `diet` (veg, non veg, jain), `food needs` (no sugar, low salt, satvik, vegan), `access needs` (wheelchair, no stairs, walking help), several in one cell separated by commas, usual spellings accepted ("vegetarian", "sugar free", "ground floor"…). Give a `birth date` (`15/03/2010` or `2010-03-15`) or an `age` in whole years, not both: the preview shows the Age Group (Infant, Child, Teen, Adult) that follows. Only someone holding **Enter RSVPs** can import birth dates or ages. Blank cells take the usual defaults (no Diet, English, no Preferred Channel).
 3. Back on **Import a guest list** choose the file: an Excel workbook (`.xlsx`) as it is, or a CSV saved as **UTF-8** (commas or semicolons). Up to 5,000 rows, 60 columns and 4 MB (a bigger file is refused before it is sent; save fewer columns or split the sheet); the first row of the sheet must be its headings. Excel's cached values are read: a formula shows what Excel last calculated, and a formula Excel never calculated is blank. Dates come in as dates. Macro-enabled (`.xlsm`), old `.xls` and password-protected files are refused: save a plain `.xlsx` without a password.
    - **Several sheets:** the app asks **Which sheet?** (hidden sheets are marked). Import one sheet at a time; upload the file again for the next.
-   - **What is in each column?** The app guesses from English headings ("Family", "Name", "Mobile", "E-mail", "Side of family", …) and shows an example from each column. Change any column with its menu, or leave it on **Ignore**. A field has one column, and **Household name** and **Guest name** are needed before **Show the preview** works. Columns left on Ignore are dropped and never saved. Your choices are remembered for sheets with exactly the same headings, so uploading the master sheet again needs one tap. A sheet in the template's own headings skips this step. The app keeps no copy of your file: your phone or computer sends it again when you tap **Show the preview**, so don't change or replace the file in between (the app refuses a different file with "That isn't the file you uploaded a moment ago").
+   - **What is in each column?** The app guesses from English headings ("Family", "Name", "Mobile", "E-mail", "Side of family", …) and shows an example from each column. Change any column with its menu, or leave it on **Ignore**. A field has one column, and **Household name**, **Guest name** and **Proposer** are needed before **Show the preview** works. Columns left on Ignore are dropped and never saved. Your choices are remembered for sheets with exactly the same headings, so uploading the master sheet again needs one tap (choices saved before the Proposer column existed need it picked once). A sheet in the template's own headings skips this step. The app keeps no copy of your file: your phone or computer sends it again when you tap **Show the preview**, so don't change or replace the file in between (the app refuses a different file with "That isn't the file you uploaded a moment ago").
 4. Read the preview. The summary says how many Households will be created and how many Guests are in them. **Households with errors come first**, each saying the sheet row and what is wrong ("Row 14: Phone isn't a valid phone number"). Use **All**, **Error**, **Create**, **Update** or **Skip** (each with its count) to filter. A phone or email two Households in the file share is shown as an amber warning, not an error: check it is meant (one family's number on two Households, say), then Apply as usual. A Household with any error is left out as a whole; the others are still applied.
-5. Tap **Apply** to create the Households (all or none: if anything fails nothing is saved), or **Cancel** to throw the preview away. A preview you leave alone is deleted after 24 hours.
+5. Tap **Apply** to create or propose the Households (all or none: if anything fails nothing is saved), or **Cancel** to throw the preview away. A preview you leave alone is deleted after 24 hours.
 
 **If it goes wrong**
 
@@ -579,12 +579,31 @@ All Health Notes are deleted with the ID Proofs after the wedding. The purge but
 - "Nothing was saved because a Household couldn't be added": something changed since the preview (for example the Size Cap was lowered). Upload the file again.
 - "This preview has expired or was already used": upload the file again.
 - Uploading the same sheet twice is safe: the second preview shows every Household as **Skip** (see *Re-uploading an updated sheet*).
-- "The guest list changed after this preview was made": press **Preview again**, check the new preview and then Apply.
+- "The guest list changed after this preview was made" (also when a proposer's Quota, proposals or Admin changed): press **Preview again**, check the new preview and then Apply.
 - A file is refused with its reason: "has macros" (save as `.xlsx`), "old Excel file" (save as `.xlsx`), "password-protected or encrypted" (remove the password and save again), "far bigger than it looks once opened" (a corrupt or hostile file), "more than 5,000 rows" or "more than 60 columns" (split the sheet), "over 4 MB".
-- "Still needed: Household name and Guest name": point a column at each before the preview can be shown.
+- "Still needed: Household name, Guest name and Proposer": point a column at each before the preview can be shown.
 - Health notes in a family sheet are never read: there is no health field to map to, a column headed "Health" or "Medical" is never guessed (leave it on Ignore), and every column left on Ignore is dropped and never stored. The file itself is never kept, and neither is any column you left on Ignore: the app holds only the columns you matched, until you Apply or Cancel (or 24 hours pass).
 
 Imported Households show in each one's **Household history** as "From the family's list".
+
+### Who proposes each Household, and Accepted or Proposed
+
+**What it's for:** every Household on the list counts against somebody's **Invitation Quota**. The sheet says whose, and whether the Household goes straight onto the guest list or waits for an Admin's Acceptance, exactly as if that person had proposed it in the app.
+
+**Who can do it:** anyone with **Import Households** may name any proposer. Marking a Household **Accepted** works only where you could accept that proposer's Households in the **Acceptance Queue**: for you, every proposer. An Admin can accept only for themselves and the people who report to them; for anyone else's they leave the status blank.
+
+**Steps**
+
+1. Fill in `proposer` on at least one row of every Household with the **staff email** the person signs in with (capitals don't matter). They must be active and hold **Propose Households**. To propose a Household yourself, put your own email.
+2. Leave `status` blank (or `proposed`) and the Household waits in the Acceptance Queue of the proposer's Admin. Put `accepted` to accept it as it is imported. A Household that waits needs at least one phone, email or postal address.
+3. Read the line under each Household in the preview: "Proposed by …: waits for Acceptance", "Accepted for …" or "Accepts the proposal of …". After Apply the "Done" message says how many wait for Acceptance.
+
+**What the preview does**
+
+- **Quotas are counted in sheet order.** Each new Household takes one place of its proposer's Quota; the row that would go over is an Error ("this would take the proposer over their Invitation Quota (16 of 16 Households used, counting the rows above)") and so is every later one of theirs. Put the most important families first. A Household left out for another error takes no place. The limit holds for everyone, the Super Admin's own Households included; only the Super Admin can raise it (**Invitation Quotas**).
+- **The same phone or email as somebody else's Proposed Household:** the two are **merged** into one Household, the older one, as when two people propose the same family in the app. The card names it and who proposed it. It counts for each proposer until it is accepted. The family's name, Side and preferences stay as they were; the sheet's new Guests and Contacts are added, and any already there aren't added twice.
+- **A Household already accepted** is only updated: the sheet's proposer and status change nothing there. An Accepted Household never goes back to Proposed and its Proposer never changes through a sheet (use **Change Proposer** in the app). The proposer still has to be a real one, or the row is an Error.
+- **Its own proposal still waiting:** uploading it again updates it (only the Guests its proposer added). If its Admin is somebody else you can't edit it, so it is a **Skip** with an amber note.
 
 ### Re-uploading an updated sheet
 
@@ -596,7 +615,8 @@ Imported Households show in each one's **Household history** as "From the family
 
 - A group of rows (the rows with one Household name) is the Household already in the app when it has the **same name** (capitals and extra spaces don't matter) **and at least one Contact in common** (the same phone number, email address or postal address). A sheet cannot rename a Household: rename it in the app first. The same name with no Contact in common is a different family, so it is a new Household, and the preview warns "A Household with this name already exists but shares no phone or email" so you can check it isn't the same family.
 - **If a Household's only Contact changed in your sheet** (a new phone and no old phone, email or address left on any of its rows), the app can't tell it is the same Household, so it previews as a **Create** with that warning and Apply would make a duplicate. Fix it before you Apply: keep one old Contact on the family's rows for this upload (the new phone is added beside it), or change the Contact in the app first and then upload.
-- Only Households you can change in the app (your **reach** for Manage Households: every accepted Household for an Admin) are matched. A **Proposed** Household still waiting in an Acceptance Queue is not: a sheet row with its name and phone comes in as a new, accepted Household beside it, so accept or reject waiting proposals first. Merging into a Proposed Household comes with the proposer column (#146).
+- Of the accepted Households, only those you can change in the app (your **reach** for Manage Households: every accepted Household for an Admin) are matched. A row that matches none of them is then compared, by phone or email, with the **Proposed** ones still waiting: see *Who proposes each Household* above.
+- A Household that was **rejected** or withdrawn is not matched: uploading its rows again proposes it again, so take it out of the sheet.
 - Inside that Household a row is the same Guest when the **name** is the same (capitals and extra spaces ignored). A name that isn't there yet is a **new Guest**.
 
 **What you see in the preview**
@@ -641,10 +661,21 @@ Each error names the **row** in your sheet and the **column**. Fix that cell and
 | *is the name of more than one Guest already in the matching Household* | Two Guests of the Household in the app have the same name. Rename one in the app, then upload again. |
 | *Postal code isn't a 6-digit PIN code* / *Address, City is missing* / *Country isn't a country code like IN* | A postal address needs an address, a city and a PIN (India, the default) or a country code (`IN`, `GB`, `US`). All blank means no address. |
 | *Side isn't bride or groom* / *Side is missing* | Every Household needs a Side on at least one row. |
+| *Proposer is missing* | Every Household needs a proposer on at least one row. |
+| *Proposer isn't a valid email address* | Use the person's staff email, not their name. |
+| *Proposer isn't the staff email of anyone in the app* | Check the spelling, or have the Super Admin add the person first. |
+| *Proposer is someone who is no longer active* / *who can't propose Households* | Name another proposer, or ask the Super Admin to reactivate them or grant **Propose Households**. |
+| *Proposer / Status differs from an earlier row of this Household* | A Household has one proposer and one status. Keep one, or blank the other. |
+| *Status isn't one of: proposed, accepted* | Use one of the two, or leave it blank for proposed. |
+| *Status is Accepted, but you can't accept for this proposer* | Leave the status blank: the Household goes to the Acceptance Queue of that proposer's Admin. |
+| *Status is Accepted, but an earlier row already accepts this Household for another proposer* | Two rows would accept one Household for two people. Leave one status blank. |
+| *this would take the proposer over their Invitation Quota* | Remove Households, name another proposer, or ask the Super Admin to raise the Quota. Then upload again. |
+| *this proposer already proposed a Household with the same phone or email* | The same person would hold one family twice. Use the name the app has, or correct the phone or email. |
+| *A phone, email or address is missing* | A Household that waits for Acceptance needs a way to reach it. |
 | *Guest name repeats a Guest already in this Household* | The same Guest twice in one Household. Delete one row. |
 | *has more Guests than the Household Size Cap allows* | Split the Household or ask the Super Admin about the cap. |
 
-The amber **warnings** *Phone/Email is also used by another Household in this file* and *A Household with this name already exists but shares no phone or email* never stop an import: check they are meant, then Apply as usual.
+The amber **warnings** never stop an import: check they are meant, then Apply as usual. They are *Phone/Email is also used by another Household in this file*, *A Household with this name already exists but shares no phone or email*, *Phone/Email is also used by …, already accepted* (an accepted Household under another name has that number, so yours will be a separate Household) and *Already proposed, and waiting for another Admin* (nothing is changed).
 
 ## Error Alarms
 

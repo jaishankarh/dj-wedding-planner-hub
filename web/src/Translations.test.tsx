@@ -6,6 +6,14 @@ import { App } from "./App";
 type Route = { status?: number; body?: unknown };
 type Call = { path: string; method: string; body?: string };
 
+/** The first call of this method. A write hashes its body before fetch, so it can land just after the click. */
+const written = (calls: Call[], method: string) =>
+  waitFor(() => {
+    const call = calls.find((c) => c.method === method);
+    if (!call) throw new Error(`no ${method} yet`);
+    return call;
+  });
+
 function serve(routes: Record<string, Route | ((init?: RequestInit) => Route)>) {
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -93,7 +101,7 @@ describe("Translations screen", () => {
     await userEvent.type(kannada, "ನಮಸ್ಕಾರ, {{guest_name}!");
     await userEvent.click(screen.getByRole("button", { name: "Save Kannada" }));
 
-    const put = calls.find((c) => c.method === "PUT")!;
+    const put = await written(calls, "PUT");
     expect(put.path).toBe("/api/staff/translations/guest.preview.greeting/kn");
     expect(JSON.parse(put.body!)).toEqual({ text: "ನಮಸ್ಕಾರ, {guest_name}!" });
     expect(await screen.findByText(/Saved\. Guests now see this wording/)).toBeInTheDocument();
@@ -170,7 +178,7 @@ describe("Translations screen", () => {
     await userEvent.click(within(rules).getByLabelText("Coordinator"));
     await userEvent.click(within(rules).getByRole("button", { name: "Save" }));
 
-    const put = calls.find((c) => c.method === "PUT")!;
+    const put = await written(calls, "PUT");
     expect(JSON.parse(put.body!)).toEqual({ default_roles: ["admin", "inviter"] });
   });
 

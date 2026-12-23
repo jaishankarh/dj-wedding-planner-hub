@@ -4,7 +4,8 @@ against a real PostgreSQL with the seed wedding; Households are read back throug
 import pytest
 
 from conftest import query, roles_env  # noqa: F401
-from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
+from staff_harness import client, clock, dev_db, make_client, outbox, seed_email, sign_in_as  # noqa: F401
+from test_import_csv import with_proposer
 from wedding_api.seed_data import KNOWN_SEED_GUEST
 
 BASE = "Household name,Guest name,Side,phone,email"
@@ -28,6 +29,7 @@ def boss(client):
 
 
 def upload(person, text, name="family.csv"):
+    text = with_proposer(person, text)
     return person.post("/api/imports", files={"file": (name, text.encode(), "text/csv")})
 
 
@@ -294,10 +296,11 @@ def test_ages_need_enter_rsvps_so_without_it_the_row_is_an_error(client, make_cl
     person = next(p for p in client.get("/api/people").json()["people"] if p["email"].startswith("inviter-1@"))["id"]
     client.post(f"/api/access/people/{person}/grants", json={"permission": "import_households"})
 
-    planned = one(inviter, row(age="4"))
+    head, own = FULL + ",proposer", seed_email("inviter-1")  # an Inviter imports proposals of their own: they accept nobody's
+    planned = one(inviter, row(age="4", phone="98450 12345") + f",{own}", head)
 
     assert planned["errors"] == [{"row": 2, "field": "age", "code": "needs_enter_rsvps"}]
-    assert one(inviter, row())["action"] == "create"
+    assert one(inviter, row(phone="98450 12345") + f",{own}", head)["action"] == "create"
 
 
 # --- size cap, error rows and the rest ---------------------------------------------------------
@@ -331,7 +334,7 @@ def test_the_size_cap_still_makes_the_household_an_error_with_values_present(adm
 def test_the_template_lists_every_column_and_a_sheet_may_leave_the_optional_ones_out(admin):
     template = admin.get("/api/imports/template.csv").text.strip("\r\n")
 
-    assert template.split(",") == FULL.split(",") or [h.lower() for h in template.split(",")] == [h.lower() for h in FULL.split(",")]
+    assert [h.lower() for h in template.split(",")] == [h.lower() for h in FULL.split(",")] + ["proposer", "status"]
     assert upload(admin, BASE + "\nA family,Asha,bride,,\n").status_code == 201
     assert upload(admin, FULL + "\n" + row() + "\n").status_code == 201
 
