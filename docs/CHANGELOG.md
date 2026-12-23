@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Public pages (#378): a signed-out home page for Deepa and Jaishankar's wedding and a **Privacy** page at `/privacy`, in four languages, with `GET /api/public-contact` (the family mailbox from SSM, now needed in production too). Docs: Guest and Super Admin manuals, new [public pages](developer/features/public-pages.md) page, web-shell, getting-started.
 - Attendance on the links (Spec 4.3, #196): `GET /api/link/rsvp` and `PUT /api/link/rsvp/attendance`, the RSVP module (`rsvp.py`, migration `0043`), Attending / Not attending per Guest per Ceremony on the link pages, Household history entries naming the link, override kind `attendance`, seed answers; Guest and Super Admin manuals, `rsvp.md`.
 - Ceremony Assets and External Links on the link pages (Spec 4.3, #206): `GET /api/link/home` adds each shown Ceremony's `assets` and `external_links`; images, inline video, PDF and Watch live / Photo album links on the Ceremony cards. Docs: Guest, Admin and Super Admin manuals, rsvp, ceremony-assets.
 - Copying, revoking and reissuing links (Spec 4.3, #205): a **Links** section on the Household screen and `GET`/`POST /api/households/{id}/links[/reissue|/revoke]` (Manage Households); a link is shown once; a Guest turning minor or removed, and a removed Household, lose their links; `sendable_link` for Specs 4.4 and 4.5. Docs: Admin manual, RUNBOOK (breach), magic-links, households, logging-and-alarms.

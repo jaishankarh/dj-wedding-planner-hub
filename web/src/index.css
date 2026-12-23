@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  /* The public pages' formal serif (src/guest/PublicFrame), self-hosted; other scripts fall through. */
+  --font-formal: "Cormorant Garamond", "Noto Sans Kannada", "Noto Sans Tamil", "Noto Sans Devanagari", ui-serif, Georgia, serif;
+}
+
 /* Guest pages (src/guest): Kannada, Tamil and Devanagari from the self-hosted Noto Sans faces, Latin
    from the system font. Each face's unicode-range covers only its script. */
 .guest-text {

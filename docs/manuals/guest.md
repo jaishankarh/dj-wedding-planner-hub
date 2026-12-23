@@ -2,6 +2,22 @@
 
 _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
+## The wedding website and privacy
+
+**What it's for:** the front page of the wedding's address says what the site is, what email it sends and how to write to the families. **Privacy** (at the foot) says what is kept about you, who sees it, how long, and how to have it corrected or deleted.
+
+**Who can do it:** anyone, without signing in. Choose your language at the top.
+
+**Steps**
+
+1. Open the wedding website.
+2. Tap **Privacy** to read it; tap **Home** to come back.
+3. To ask about your details, or to stop our emails, write to the address under **Contact**, reply to an email from us, or ask the person who invited you.
+
+**If something goes wrong**
+
+- *No address under Contact*: ask the family member who invited you.
+
 ## Opening your Household Link or Guest Link
 
 **What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.

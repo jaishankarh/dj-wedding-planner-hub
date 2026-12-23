@@ -78,6 +78,11 @@ export const routes: Record<string, Route> = {
   status: "/status",
   "sign-in": "/sign-in",
   home: { path: "/", signedIn: true },
+  // #378: the public pages, signed out.
+  "public-home": "/?lang=en",
+  "public-home-kn": "/?lang=kn",
+  privacy: "/privacy?lang=en",
+  "privacy-kn": "/privacy?lang=kn",
   people: { path: "/people", signedIn: true },
   "access-person": { path: "/people", signedIn: true, click: ["Lakshmi Testrao Admin"] },
   "access-holders": { path: "/people", signedIn: true, click: ["Who holds what"] },

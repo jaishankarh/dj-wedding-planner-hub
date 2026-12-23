@@ -57,6 +57,7 @@ from .sending_account_routes import sending_account_router
 from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
+from .public_contact import public_contact_router
 from .translations import translations_router
 from .triage_routes import triage_router
 
@@ -166,6 +167,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(places_router(engine, clock))
         api.include_router(hotels_router(engine))
         api.include_router(vendors_router(engine))
+    api.include_router(public_contact_router(settings))
     api.include_router(events_router())
     if api.state.links is not None:
         api.include_router(link_router())

@@ -58,6 +58,8 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/translations/{language}"),
         # The Help Number (Spec 5.1, #273): what an Admin chose to publish for stuck Guests; rate-limited.
         ("GET", "/api/help-number"),
+        # The public pages' contact address (#378): the family mailbox from settings; no database read.
+        ("GET", "/api/public-contact"),
         # Dev-only routes for the fake providers (mounted only when APP_ENV=dev):
         ("GET", "/api/dev/files/{bucket}/{key:path}"),
         ("POST", "/api/dev/uploads/{bucket}"),  # the fake's direct uploads (a signed, expiring form)
