@@ -9,27 +9,21 @@ set), its Household Link and the sender's name: never Guest names, needs or answ
 word comes from the Catalogue (`message.invitation.*`, Spec 4.2) in the language asked for, falling
 back to English per string. Nothing is stored or logged. `message_version` names the English wording
 used, so each Dispatch can record which one it sent.
+Staff change the wording in `invitation_wording.py` (#219).
 """
 
 from __future__ import annotations
 
-import hashlib
 import uuid
 from dataclasses import dataclass
 
 import sqlalchemy as sa
 
-from . import ceremonies, translations
+from . import ceremonies, invitation_wording, translations
 from .invitations import household_invitations
 from .providers import UNSUBSCRIBE_URL_MARKER
 
 LINK_PLACEHOLDER = "{household_link}"
-_KEYS = tuple(
-    f"message.invitation.{name}"
-    for name in ("subject", "greeting", "intro", "ceremony", "ceremony_venue", "card", "link", "signoff")
-)
-
-
 @dataclass(frozen=True)
 class InvitationMessage:
     language: str
@@ -39,10 +33,9 @@ class InvitationMessage:
     message_version: str
 
 
-def message_version() -> str:
-    """A short hash of the English wording: it changes whenever any of it does."""
-    entries = translations.catalogue()
-    return hashlib.sha256("\n".join(entries[k].english for k in _KEYS).encode()).hexdigest()[:12]
+def message_version(conn: sa.Connection | None = None) -> str:
+    """The version of the wording in use; without a connection, the Catalogue's default."""
+    return invitation_wording.version(conn) if conn else invitation_wording.default_version()
 
 
 def unsubscribe_line(conn: sa.Connection, language: str) -> str:
@@ -64,8 +57,10 @@ def compose_message(
 ) -> InvitationMessage:
     name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
 
+    worded = invitation_wording.keys(conn)
+
     def say(key: str, **values) -> str:
-        return translations.render(conn, f"message.invitation.{key}", language, values)
+        return translations.render(conn, worded.get(key) or invitation_wording.catalogue_key(key), language, values)
 
     listed, lines = [], []
     for ceremony_id in invited_ceremony_ids(conn, household_id):
@@ -80,10 +75,10 @@ def compose_message(
     text = "\n\n".join(
         [
             say("greeting", household_name=name),
-            say("intro") + "\n" + "\n".join(lines),
+            say("intro", ceremonies="\n".join(lines)),
             *([say("card", address=card_address)] if card_address else []),
             say("link", link=link),
             say("signoff", sender_name=sender_name),
         ]
     )
-    return InvitationMessage(language, say("subject"), text, tuple(listed), message_version())
+    return InvitationMessage(language, say("subject"), text, tuple(listed), message_version(conn))

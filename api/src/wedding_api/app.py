@@ -61,6 +61,7 @@ from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .public_contact import public_contact_router
+from .invitation_wording_routes import invitation_wording_router
 from .translations import translations_router
 from .triage_routes import triage_router
 
@@ -167,6 +168,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         )
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
+        api.include_router(invitation_wording_router(engine, clock))
         api.include_router(ceremonies_router(engine))
         api.include_router(external_links_router(engine))
         api.include_router(ceremony_assets_router(engine, providers))

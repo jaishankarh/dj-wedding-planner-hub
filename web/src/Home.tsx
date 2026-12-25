@@ -139,6 +139,11 @@ export function Home() {
             Bulk send
           </a>
         )}
+        {access?.permissions.includes("manage_invitations") && (
+          <a href="/invitation-message" onClick={(e) => { e.preventDefault(); navigate("/invitation-message"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Invitation Message
+          </a>
+        )}
         {access?.permissions.includes("manage_hot_periods") && (
           <a href="/hot-periods" onClick={(e) => { e.preventDefault(); navigate("/hot-periods"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Hot Periods

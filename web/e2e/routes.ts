@@ -299,6 +299,10 @@ export const routes: Record<string, Route> = {
   "hot-periods-edit": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Edit Bulk send evening"] },
   "hot-periods-delete": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Delete Bulk send evening"] },
   "hot-periods-coordinator": { path: "/hot-periods", signedIn: true, as: "coordinator-1" },
+  // Spec 4.4 (#219): the Invitation Message settings and its preview (no link is made).
+  "invitation-message": { path: "/invitation-message", signedIn: true, as: "admin-1" },
+  "invitation-message-preview": { path: "/invitation-message", signedIn: true, as: "admin-1", select: [["Household to preview", KNOWN_SEED_HOUSEHOLD_ID]] },
+  "invitation-message-kannada": { path: "/invitation-message", signedIn: true, as: "admin-1", select: [["Household to preview", KNOWN_SEED_HOUSEHOLD_ID]], thenClick: ["Kannada"] },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",
   "guest-text-kn": "/dev/guest-text?lang=kn",

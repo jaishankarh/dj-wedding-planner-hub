@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Invitation Message wording (Spec 4.4, #219): holders of **Manage Invitations** edit the subject, greeting, introduction, link line and closing line, each change a version the Dispatch log records, and preview the message per Household in four languages. Docs: Admin and Super Admin manuals, invitation-dispatch, translations
 - Send an Invitation personally by WhatsApp, Signal or Telegram too, with a Channel and Contact chooser (Spec 4.4, #215); outside production no phone number goes into a link. Docs: Inviter, Admin and Super Admin manuals, invitation-dispatch, staging-safety.
 - Sending progress (Spec 4.4, #218): holders of Manage Invitations see Invitation status counts overall and per Inviter and open the Households behind each; the Households list filters by every Invitation status. Docs: Admin and Super Admin manuals, [invitation-dispatch](developer/features/invitation-dispatch.md), glossary **Sending progress**.
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
