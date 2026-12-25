@@ -65,7 +65,7 @@
 
 Requests for these get a polite no; each has a simpler outside answer.
 1. **Gift registry or gift tracking**, including a gifts-received log for thank-you notes.
-2. **Guest photo and video sharing.** A Ceremony can carry a link to an external album (e.g. a shared Google Photos album), shown on Itineraries.
+2. **A social photo feed:** likes, comments or a public gallery. Guests upload photos and videos and each Household gets the ones it appears in (ADR-034, BUILD-PLAN slice 10); a Ceremony can also carry a link to an external album, shown on Itineraries.
 3. **Live streaming.** A Ceremony can carry a link to an external stream (YouTube, Zoom).
 4. **Seating charts and table plans.**
 5. **Guest-to-guest chat, group chats or a social feed.**

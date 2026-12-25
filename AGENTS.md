@@ -9,7 +9,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 | What | Where |
 | :-- | :-- |
 | Shared language (use these terms, never their _Avoid_ words) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
-| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-030 |
+| Decisions and why (latest dated amendment wins) | [`docs/adr/`](docs/adr/) ADR-001 … ADR-034 |
 | Capabilities, Not Building list, stack | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) |
 | Slices, Timeline (offsets from C, the first Ceremony), deferred questions | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) |
 | Manuals (per Role) and developer manual | [`docs/README.md`](docs/README.md) |
@@ -21,13 +21,13 @@ Planning and running one Indian wedding across both families: proposing and invi
 These come from the ADRs. Breaking one needs an explicit decision recorded first, never a quiet workaround.
 
 **Data stays in India and stays safe**
-- Everything runs in AWS Mumbai (`ap-south-1`) plus Supabase Mumbai, behind provider-neutral interfaces (ADR-012, 013). The only exceptions: Personal-mode messaging apps, Google place search, and Google Cloud Translation for fixed text only.
+- Everything runs in AWS Mumbai (`ap-south-1`) plus Supabase Mumbai, behind provider-neutral interfaces (ADR-012, 013). The only exceptions: Personal-mode messaging apps, Google place search, Google Cloud Translation for fixed text only, and approved wedding photos and videos copied to the builder's Google Drive (ADR-034).
 - **Staging never holds real data.** Seed data only, allow-listed email, TEST banner. All real data is in production (ADR-020).
 - **One access check** for Magic Links and one for staff Permissions and Circles. Every endpoint has an automated test proving another Household's data can't be read or written through it. Link tokens are stored only as hashes (ADR-024).
 - **Access is by Permission, never by Role name.** The Super Admin holds every Permission. Super Admin Override is not a Permission and can't be granted (ADR-001, 022).
 - **Logs are scrubbed at the source** by the one logging module: no names, phones, emails, addresses, ID numbers or free text. The one exception: browser error reports keep their message after the pattern scrub (emails, phones, tokens masked), in the `reported_*` field kinds only (ADR-021, amended 2026-12-20). A test proves a known seed Guest never appears in a log line (ADR-021).
-- **AI:** Headcount suggestions see only de-identified aggregates from an allow-list (ADR-018). Bill Reading may see bill images, on Bedrock's India profile only, with no fallback outside India (ADR-025). Nothing else goes to a model.
-- **Every Consent is shown and accepted before its data is entered**, and recorded with its wording version (ADR-024).
+- **AI:** Headcount suggestions see only de-identified aggregates from an allow-list (ADR-018). Bill Reading may see bill images, on Bedrock's India profile only, with no fallback outside India (ADR-025). Face matching of wedding photos is allowed under ADR-034, in Mumbai only. Nothing else goes to a model.
+- **Every Consent is shown and accepted before its data is entered**, and recorded with its wording version (ADR-024). The one exception: staff naming a face in a wedding photo (ADR-034).
 - **ID Proofs only when a booking needs one.** Masked Aadhaar; Aadhaar numbers never stored (ADR-005). **Health Notes** are seen only with View Health Notes, every view is logged, and they never reach Headcounts, AI, logs, exports or Vendors (ADR-023).
 - Secrets live in SSM Parameter Store, never in the repo, logs or chat.
 

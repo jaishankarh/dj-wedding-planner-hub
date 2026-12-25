@@ -479,6 +479,28 @@ Where the app stands after the wedding, moved on only by the Super Admin, never 
 **Import Batch**:
 One spreadsheet (CSV or Excel) of Households loaded at once. The uploader says which column means what, reads a **preview** (every Household as Create, Update, Skip or Error, with old → new for each change) and only then presses Apply, which writes all of it or nothing. The file is never stored, nor any column the uploader left out; the mapped values and the preview are deleted when the batch is applied, cancelled or 24 hours old (statuses: uploaded, previewed, applied, cancelled, expired). Uploading an updated sheet again matches each Household by its name and a shared Contact, so reloading never duplicates anyone and never deletes anyone; a preview the guest list has outgrown is refused and made again. Every Household, Guest and Contact it writes records which Import Batch it came from. Every Household names the proposer whose Invitation Quota it counts against; Quotas are counted in sheet order and a Household that would exceed one is an Error. A status column sets each Household to Proposed (the default when blank) or Accepted, which works only if the uploader may accept for that proposer. One that shares a phone or email with another proposer's Proposed Household merges into it; an Accepted Household is never set back to Proposed.
 
+## Wedding Photos
+
+**Guest Upload**:
+One photo or video sent through the Photo Upload Page. Not a Ceremony Asset. It is *approved*, *held* or *disapproved*; only approved ones are copied to Google Drive, matched or shared (ADR-034).
+
+**Photo Upload Page**:
+The public page, reached by a printed QR code, where anyone can send Guest Uploads until staff close it. It never shows anyone else's files.
+
+**Listed Uploader**:
+Someone who confirmed a One-Time Code sent to an email on the guest list. Their Guest Uploads are approved at once. It gives no other access.
+_Avoid_: verified guest, registered guest
+
+**Unlisted Uploader**:
+Someone who gave only a name on the Photo Upload Page. Their Guest Uploads are held until approved.
+_Avoid_: anonymous user
+
+**Held Upload**:
+A Guest Upload waiting for approval. It stays in private storage and is not copied, matched or shared.
+
+**Manage Photos**:
+The Permission to see Guest Uploads, approve or disapprove them, and open or close the Photo Upload Page (Admins by default).
+
 ## Build & Deploy
 
 **Environment**:
