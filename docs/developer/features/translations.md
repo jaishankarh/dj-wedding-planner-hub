@@ -106,7 +106,7 @@ Only this module calls the `Translator` provider ([providers](providers.md#inter
 | `POST …/{key}/{language}/retry` | as above | Machine-translates now with the configured translator (pending or failed only, else `409 not_pending`). |
 | `GET /api/staff/translations/{key}/history` | `edit_translations` | `{key, changes}`: `language`, `action` (`corrected`, `reverted`), `old`, `new`, `by` (name), `at`, newest first. |
 
-`content_hash(conn, key, language)` is the SHA-256 of the text Guests are served (the `hash` in each row): Spec 4.1 treats a changed hash of a legal string as a new wording version. Logs carry the key, language, action and person id, never the text; validation errors never echo it.
+`content_hash(conn, key, language)` is the SHA-256 of the text Guests are served (the `hash` in each row). It doesn't version consent wording: a consent's version follows the English wording only (Spec 4.1), so correcting a translation asks nobody to agree again ([privacy-and-consent.md](privacy-and-consent.md)). Logs carry the key, language, action and person id, never the text; validation errors never echo it.
 
 ### The bundle endpoint
 

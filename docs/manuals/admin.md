@@ -151,6 +151,20 @@ When a new version of the app is out, a dark bar says **A new version of the app
 - *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
 - *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
 
+## When a Household asks you to delete its details
+
+**What it's for:** so a family's request reaches the one person who can act on it, the Super Admin.
+
+**Who can do it:** anyone can pass it on. Only the Super Admin can record, close or carry out a request.
+
+**Steps**
+
+1. If they have their **Household Link**, ask them to open it and tap **Delete our details** at the bottom ([Guest manual](guest.md#asking-to-delete-your-details)). The Super Admin is emailed at once.
+2. Otherwise tell the Super Admin the same day, by phone or in person, which Household asked and when. The Super Admin logs it.
+3. Don't remove or edit the Household yourself as a way of doing it: **Remove Household** hides it and deletes nothing.
+
+**If they change their mind:** they tap **Cancel request** on their link, or you tell the Super Admin.
+
 ## Staff directory and View ID Proofs
 
 **What it's for:** to see who is on the team and who reports to whom, to see who may view ID Proofs (and for which hotels), and to give or take away that one ability. ID Proofs are only shown when a booking needs one, so give it to as few people as the work needs.
@@ -230,6 +244,8 @@ Merge, split and join are in the proposal's history. **If it goes wrong:** "not_
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
 
 ### Copying, revoking and reissuing a link
+
+The first time a family (or an adult with a Guest Link) opens a link, they see the **Privacy Notice** and tap **I agree** before the invitation shows. Tell them to expect it. It comes back only when the notice itself changes.
 
 **What it's for:** every family has a **Household Link** to its own page of the wedding site, and each adult Guest can have a **Guest Link**. Here you get a link to send yourself, make a new one when a family has lost theirs or it went to the wrong person, or stop one.
 
@@ -417,7 +433,7 @@ A **Health Note** tells the few people looking after a Guest on the wedding days
 
 ### Recording a Health Note on a Guest's behalf
 
-**What it's for:** a relative phones and tells you about a condition. Until Guests can add their own on their link (later this year), you record it for them.
+**What it's for:** a relative phones and tells you about a condition. Guests can add their own on their link (see the Guest manual); this is for those who don't use it.
 
 **Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see (Admins: every Household).
 
@@ -435,9 +451,15 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 **If it goes wrong:** "The consent wording changed" means the screen is out of date: reload and read the new wording. "A child can't agree for themself" or "Choose an adult of this Household": pick the right person. If the Guest isn't found, the Household may be outside what you can see; ask an Admin.
 
+### A child's details on the family's own link
+
+On a Household Link or a grown-up's Guest Link, nothing optional about a child can be entered until an adult of that Household agrees there (**Give consent for …**, which is *guardian consent*). You don't do anything for it, and you can't give it for them on their link. If a family says they can't add a child's Health Note, ask them to tap **Give consent for …** first. If they take the consent back (**Your consents**), the child's birth date or age, Diet, Food and Access Needs and Health Note are deleted at once; the child stays on the list, still counted as a **Child** with no age, and the Household history says **Child's age, food and access needs deleted**. Don't type the details back in unless the family asks you to. Entering an age again sets their Age Group from it.
+
+Recording on a child's behalf from your own screens is unchanged: you still pick the parent or other adult who agreed.
+
 ### Withdrawing a Health Note when a Guest asks
 
-**What it's for:** a Guest can take their Health Note back at any time; until they can do it on their link, they ask you.
+**What it's for:** a Guest can take their Health Note back at any time on their link, or they can ask you.
 
 **Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see.
 
@@ -445,7 +467,7 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 ### What holders of View Health Notes see
 
-People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
+People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. A note a family added on its own link shows **Added on a Household or Guest Link** instead. Links never show what a note says, only that one is saved. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Invitations: who is asked to which Ceremony
 
 **What the Household sees:** its Household Link shows its own name, its Guests with their Age Group, and only the Ceremonies each is invited to, with day, time, venue and city; never Staff Notes, Contacts, costs or another Household.

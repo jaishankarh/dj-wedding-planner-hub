@@ -8,7 +8,7 @@ Spec 4.4 (issue #25), ticket #214. Decisions: [ADR-011](../../adr/011-channel-ag
 
 ### Data (migration `0044`, phase `expand`, no downgrade)
 
-- `invitation_dispatches`: Household, `guest_id` (migration `0049`: the Guest whose Guest Link it carried; null for a Household Link), `channel`, `mode` (`personal`, `bulk`), sender, Contact id, `language`, `message_version`, `send_run_id`, `client_id` (unique), `sending_account`, `email_stream`, `provider`, `provider_message_id`, `status`, `status_at`, `created_at`, `seq`.
+- `invitation_dispatches`: Household, `guest_id` (migration `0055`: the Guest whose Guest Link it carried; null for a Household Link), `channel`, `mode` (`personal`, `bulk`), sender, Contact id, `language`, `message_version`, `send_run_id`, `client_id` (unique), `sending_account`, `email_stream`, `provider`, `provider_message_id`, `status`, `status_at`, `created_at`, `seq`.
 - `dispatch_ceremonies` (Ceremony id and listed `position`) and `dispatch_assets` (asset id, `attached` or `linked`).
 - `dispatch_status_events`: `status`, `at`, `source` (`tap`, `sender`, `provider`), `provider_event_id` (unique), `detail_code`.
 

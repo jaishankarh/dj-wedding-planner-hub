@@ -1,7 +1,7 @@
 """The Guest a Bulk Invitation was for (Spec #383, #385).
 
-Revision ID: 0049
-Revises: 0048
+Revision ID: 0055
+Revises: 0054
 
 Expand only, so the previous API version still works: two nullable columns it neither reads nor writes.
 
@@ -13,8 +13,8 @@ Expand only, so the previous API version still works: two nullable columns it ne
 
 from alembic import op
 
-revision = "0049"
-down_revision = "0048"
+revision = "0055"
+down_revision = "0054"
 branch_labels = None
 depends_on = None
 

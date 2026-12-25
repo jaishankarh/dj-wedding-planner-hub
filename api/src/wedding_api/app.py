@@ -26,6 +26,7 @@ from .bulk_runs_routes import bulk_runs_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
 from .dispatch_routes import dispatch_router
+from .deletion_requests import deletion_requests_router
 from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .help_number import help_number_router
@@ -37,9 +38,15 @@ from .hot_periods import hot_periods_router
 from .households_routes import households_router
 from .invitations_routes import invitations_router
 from .imports_routes import imports_router
+from .link_consents import link_consents_router
 from .link_home import link_home_router
 from .link_management import link_management_router
-from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
+from .consents import ConsentRequired
+from .magic_links import (
+    LinkNotFound, MagicLinks, PrivacyNoticeRequired, link_not_found_response, link_router,
+    privacy_notice_required_response,
+)
+from .privacy_notice import PrivacyGate, privacy_notice_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp import rsvp_router
@@ -93,11 +100,19 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     )
     api.state.sending_account = sending
     api.state.links = links
+    api.state.privacy_gate = PrivacyGate(engine) if engine is not None else None
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
     api.add_exception_handler(Forbidden, forbidden_response)
     api.add_exception_handler(OutsideReach, outside_reach_response)
     api.add_exception_handler(LinkNotFound, link_not_found_response)
+    api.add_exception_handler(PrivacyNoticeRequired, privacy_notice_required_response)
+
+    @api.exception_handler(ConsentRequired)
+    async def consent_required(request: Request, exc: ConsentRequired):
+        return JSONResponse(
+            {"error": "consent_required", "kind": exc.kind}, status_code=409, headers={"Cache-Control": "no-store"}
+        )
 
     @api.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -179,8 +194,11 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.include_router(public_contact_router(settings))
     api.include_router(events_router())
     if api.state.links is not None:
-        api.include_router(link_router())
+        api.include_router(link_router(engine))
+        api.include_router(deletion_requests_router(engine, sending, clock))
+        api.include_router(privacy_notice_router(engine, clock, settings))
         api.include_router(link_home_router(engine, clock, providers.storage))
+        api.include_router(link_consents_router(engine, providers.sealed_data, clock))
         api.include_router(link_management_router(engine, api.state.links, clock, settings.app_origin))
         api.include_router(rsvp_router(engine, clock))
         api.include_router(dispatch_router(engine, api.state.links, clock, settings))

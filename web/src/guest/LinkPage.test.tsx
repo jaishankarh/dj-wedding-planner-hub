@@ -19,6 +19,7 @@ function serve(answer: (call: Call) => { status: number; body: unknown }, bundle
       const language = call.url.match(/^\/api\/translations\/(\w+)$/)?.[1];
       if (language) return new Response(JSON.stringify(bundles[language] ?? {}));
       if (call.url === "/api/link/rsvp") return new Response(JSON.stringify({ answers: [] }));
+      if (call.url === "/api/link/consents") return new Response(JSON.stringify({ consents: [] }));
       calls.push(call);
       const { status, body } = answer(call);
       return new Response(JSON.stringify(body), { status });
@@ -59,7 +60,7 @@ describe("the link pages (/h and /g)", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Fakename family" })).toBeInTheDocument();
-    expect(calls.map((c) => c.url)).toEqual(["/api/link/home"]);
+    expect(calls.map((c) => c.url)).toEqual(["/api/link/home", "/api/link"]); // the second: whether a Deletion Request waits
     expect(calls[0].headers.get("X-Link-Token")).toBe(TOKEN);
   });
 
@@ -90,15 +91,6 @@ describe("the link pages (/h and /g)", () => {
     const party = card("Beach Party");
     expect(party).toHaveTextContent("Date to be announced");
     expect(party).toHaveTextContent("Venue to be announced, Puducherry");
-  });
-
-  it("puts the gate slot before the Ceremonies, where answers go", async () => {
-    window.history.replaceState(null, "", `/h#${TOKEN}`);
-    serve(() => ({ status: 200, body: HOME }));
-    render(<App />);
-
-    const slot = await screen.findByTestId("gate-slot");
-    expect(slot.compareDocumentPosition(card("Muhurtham")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opens a Guest Link on its own Guest, with the rest of the Household after", async () => {

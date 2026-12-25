@@ -11,7 +11,7 @@ walked automatically: keep it green by never reading Health Notes outside `healt
 import json
 import re
 
-from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
+from staff_harness import accept_notice, client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from wedding_api import logs
 from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.route_policy import _flat_routes
@@ -68,6 +68,36 @@ def test_a_health_note_never_appears_outside_the_health_notes_routes_or_in_a_log
     logged = json.dumps(lines)
     assert MARKER not in logged and "high_bp" not in logged
     assert KNOWN_SEED_GUEST["name"] not in logged
+
+
+def test_a_note_added_on_a_link_never_appears_in_any_links_answer_or_in_a_log_line(client):
+    """The link routes too (Spec 4.1, #210): every GET route a Household Link can call, with its token."""
+    token = client.app.state.links.reissue(household=KNOWN.id)
+    accept_notice(client, token)
+    lines, leaks, walked = [], [], []
+
+    with logs.watch(lines.append):
+        added = client.put(
+            f"/api/link/guests/{GUEST.id}/health-note", headers={"X-Link-Token": token},
+            json={"conditions": ["high_bp", "other"], "note": MARKER,
+                  "consent": {"wording_version": WORDING_VERSION, "language": "en"}},
+        )
+        for path in get_routes(client.app):
+            if not path.startswith("/api/link"):
+                continue
+            url = fill(path).replace("/consent-wording/00000000-0000-0000-0000-000000000000", "/consent-wording/health_note")
+            url += f"?guest={GUEST.id}" if "consent-wording" in path else ""
+            response = client.get(url, headers={"X-Link-Token": token})
+            walked.append((path, response.status_code))
+            if MARKER in response.text or "high_bp" in response.text:
+                leaks.append(path)
+
+    assert added.status_code == 204
+    assert ("/api/link/consents", 200) in walked and ("/api/link/consent-wording/{kind}", 200) in walked
+    assert ("/api/link/home", 200) in walked
+    assert leaks == []
+    logged = json.dumps(lines)
+    assert MARKER not in logged and "high_bp" not in logged and KNOWN_SEED_GUEST["name"] not in logged
 
 
 def test_the_guard_would_catch_a_route_that_leaks_the_note(client):

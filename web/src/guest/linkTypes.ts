@@ -39,3 +39,32 @@ export const KIND_KEYS: Record<LinkCeremony["kind"], CatalogueKey> = {
 export const ASSET_KEYS: Record<LinkAsset["kind"], CatalogueKey> = {
   card: "link.media.card", image: "link.media.image", video: "link.media.video",
 };
+
+// One entry of `GET /api/link/consents` (api/src/wedding_api/consents.py `listed`).
+export type LinkConsent = {
+  id: string;
+  kind: "privacy_notice" | "health_note" | "guardian" | "id_proof";
+  guest: { id: string; name: string } | null; // null: the Household's own
+  given_by: { id: string; name: string } | null;
+  given_as: "self" | "guardian" | null;
+  via: "household_link" | "guest_link" | "staff_on_behalf" | "card_qr";
+  version: number;
+  current: boolean; // given on the current wording
+  language: string | null;
+  given_at: string;
+  withdrawn_at: string | null;
+  withdrawable: boolean;
+};
+
+// What `GET /api/link/privacy-notice` answers (api/src/wedding_api/privacy_notice.py): the wording already
+// in `language`, its version, and whether this link has accepted it (`update`: an older one was).
+export type PrivacyNoticeData = {
+  version: number;
+  language: string;
+  accepted: boolean;
+  update: boolean;
+  change: string | null;
+  summary: string[];
+  more: { title: string; text: string[] }[];
+  contact: string | null;
+};

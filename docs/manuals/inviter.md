@@ -155,6 +155,20 @@ When a new version of the app is out, a dark bar says **A new version of the app
 
 The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below), and the Households accepted under you are in **My Circle** (below), where you can fix their Contacts.
 
+## When a Household asks you to delete its details
+
+**What it's for:** so a family's request reaches the one person who can act on it, the Super Admin.
+
+**Who can do it:** anyone can pass it on. Only the Super Admin can record, close or carry out a request.
+
+**Steps**
+
+1. If they have their **Household Link**, ask them to open it and tap **Delete our details** at the bottom ([Guest manual](guest.md#asking-to-delete-your-details)). The Super Admin is emailed at once.
+2. Otherwise tell the Super Admin the same day, by phone or in person, which Household asked and when. The Super Admin logs it.
+3. Don't remove or edit the Household yourself as a way of doing it: **Remove Household** hides it and deletes nothing.
+
+**If they change their mind:** they tap **Cancel request** on their link, or you tell the Super Admin.
+
 ## Proposing a Household
 
 **What it's for:** to put a family you want invited in front of your reporting Admin. Nobody may invite on their own: your Admin accepts or rejects each proposal, and only an accepted Household can ever be sent anything.
@@ -226,7 +240,7 @@ A **Health Note** tells the few people looking after a Guest on the wedding days
 
 ### Recording a Health Note on a Guest's behalf
 
-**What it's for:** a relative phones and tells you about a condition. Until Guests can add their own on their link (later this year), you record it for them.
+**What it's for:** a relative phones and tells you about a condition. Guests can add their own on their link (see the Guest manual); this is for those who don't use it.
 
 **Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see (Inviters: the Households in your Circle only).
 
@@ -244,9 +258,15 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 **If it goes wrong:** "The consent wording changed" means the screen is out of date: reload and read the new wording. "A child can't agree for themself" or "Choose an adult of this Household": pick the right person. If the Guest isn't found, the Household may be outside your Circle; ask an Admin.
 
+### A child's details on the family's own link
+
+On a Household Link or a grown-up's Guest Link, nothing optional about a child can be entered until an adult of that Household agrees there (**Give consent for …**, which is *guardian consent*). You don't do anything for it, and you can't give it for them on their link. If a family says they can't add a child's Health Note, ask them to tap **Give consent for …** first. If they take the consent back (**Your consents**), the child's birth date or age, Diet, Food and Access Needs and Health Note are deleted at once; the child stays on the list, still counted as a **Child** with no age, and the Household history says **Child's age, food and access needs deleted**. Don't type the details back in unless the family asks you to. Entering an age again sets their Age Group from it.
+
+Recording on a child's behalf from your own screens is unchanged: you still pick the parent or other adult who agreed.
+
 ### Withdrawing a Health Note when a Guest asks
 
-**What it's for:** a Guest can take their Health Note back at any time; until they can do it on their link, they ask you.
+**What it's for:** a Guest can take their Health Note back at any time on their link, or they can ask you.
 
 **Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see.
 
@@ -254,7 +274,7 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 ### What holders of View Health Notes see
 
-People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
+People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. A note a family added on its own link shows **Added on a Household or Guest Link** instead. Links never show what a note says, only that one is saved. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Sending an Invitation
 
 **What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.

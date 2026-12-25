@@ -20,7 +20,8 @@ body that names no data when the person lacks the Permission; each refusal is lo
 id, the Permission and the route template only. A route that deliberately needs no Permission is
 listed below by method and path: `PUBLIC` (no sign-in), `MAGIC_LINK` (a Guest's link, Spec 0.2) or
 `SIGNED_IN_ONLY` (any signed-in person, about themselves only). A `MAGIC_LINK` route must take
-`magic_links.link_scope` (or, to write, `magic_links.answer_scope`), and a route taking it must be listed there. The fourth list, `SUPER_ADMIN_ONLY`,
+`magic_links.link_scope`, and a route taking it must be listed there; unless it is in `PRE_ACCEPTANCE`
+it must also pass the privacy gate (`magic_links.gated_scope` or, to write, `answer_scope`; Spec 4.1). The fourth list, `SUPER_ADMIN_ONLY`,
 is the one place access is decided by who you are rather than a Permission: Super Admin Override
 is not a Permission (ADR-001, ADR-022), so its routes use `require_super_admin()` and must be listed
 there too (ADR-022, 2026-12-20 amendment). `undeclared_routes(app)` is what the route-inventory test
@@ -79,11 +80,31 @@ MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/link/home"),  # the Household home or Guest home (Spec 4.3, #195)
         ("GET", "/api/link/rsvp"),  # RSVP answers (Spec 4.3, #196)
         ("PUT", "/api/link/rsvp/attendance"),
+        ("GET", "/api/link/privacy-notice"),  # the Privacy Notice (Spec 4.1, #207)
+        ("POST", "/api/link/privacy-notice/accept"),
+        ("POST", "/api/link/deletion-request"),  # Delete our details (Spec 4.1, #212)
+        ("DELETE", "/api/link/deletion-request"),
+        ("GET", "/api/link/consent-wording/{kind}"),  # consent at the point of use (Spec 4.1, #210)
+        ("GET", "/api/link/consents"),
+        ("POST", "/api/link/consents/{consent_id}/withdraw"),
+        ("POST", "/api/link/guests/{guest_id}/guardian-consent"),
+        ("PUT", "/api/link/guests/{guest_id}/health-note"),
+        ("DELETE", "/api/link/guests/{guest_id}/health-note"),
+    }
+)
+# The only Magic Link routes that skip the privacy gate: what it takes to show and accept the notice.
+# Every other one takes `magic_links.gated_scope` or `answer_scope`. #168's `PUT /api/link/language`
+# joins here (and `NOT_ANSWERS`), so the notice can be read in the chosen language.
+PRE_ACCEPTANCE: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", "/api/link"),
+        ("GET", "/api/link/privacy-notice"),
+        ("POST", "/api/link/privacy-notice/accept"),
     }
 )
 # Magic Link routes that write but aren't answers, so they work before the Privacy Notice is accepted
 # (Spec 4.3, #195). Every other Magic Link write route must take `magic_links.answer_scope`.
-NOT_ANSWERS: frozenset[tuple[str, str]] = frozenset()
+NOT_ANSWERS: frozenset[tuple[str, str]] = frozenset({("POST", "/api/link/privacy-notice/accept")})
 SIGNED_IN_ONLY: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/auth/me"),
@@ -335,6 +356,21 @@ def _takes_link_scope(dependant) -> bool:
     return any(getattr(dep.call, "is_link_scope", False) or _takes_link_scope(dep) for dep in dependant.dependencies)
 
 
+def _passes_privacy_gate(dependant) -> bool:
+    return any(getattr(dep.call, "is_privacy_gate", False) or _passes_privacy_gate(dep) for dep in dependant.dependencies)
+
+
+def gated_routes(app: FastAPI) -> list[tuple[str, str]]:
+    """(METHOD, path) of every route behind the privacy gate. The cross-Household test calls each
+    one before acceptance."""
+    found = []
+    for route in _flat_routes(app.routes):
+        dependant = getattr(route, "dependant", None)
+        if dependant is not None and _passes_privacy_gate(dependant):
+            found += [(method, route.path) for method in sorted(route.methods - {"HEAD", "OPTIONS"})]
+    return found
+
+
 def magic_link_routes(app: FastAPI) -> list[tuple[str, str]]:
     """(METHOD, path) of every route that takes `magic_links.link_scope`."""
     found = []
@@ -403,6 +439,10 @@ def undeclared_routes(app: FastAPI) -> list[str]:
                 missing.append(f"{method} {route.path}: takes link_scope but isn't in MAGIC_LINK")
             elif takes_link and method != "GET" and key not in NOT_ANSWERS and not _is_answer_route(dependant):
                 missing.append(f"{method} {route.path}: a Magic Link write route must take answer_scope")
+            elif takes_link and key not in PRE_ACCEPTANCE and not _passes_privacy_gate(dependant):
+                missing.append(f"{method} {route.path}: a Magic Link route must pass the privacy gate or be in PRE_ACCEPTANCE")
+            elif key in PRE_ACCEPTANCE and _passes_privacy_gate(dependant):
+                missing.append(f"{method} {route.path}: is in PRE_ACCEPTANCE but takes the privacy gate")
             elif boss_only or key in SUPER_ADMIN_ONLY:
                 if not (boss_only and key in SUPER_ADMIN_ONLY):
                     missing.append(f"{method} {route.path}")

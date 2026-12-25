@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from "react";
-import { useAnswerGate } from "./answerGate";
 import { Attendance, CeremonyAttendance, EveryoneComing } from "./Attendance";
 import { CeremonyMedia } from "./CeremonyMedia";
 import { AGE_GROUP_KEYS, KIND_KEYS, type LinkCeremony, type LinkGuest, type LinkHomeData } from "./linkTypes";
+import { PrivacyChoices } from "./PrivacyChoices";
 import { useT } from "./useT";
 
 // The Household home and the Guest home (Spec 4.3, #195): who is in the Household and the Ceremonies
@@ -10,7 +10,6 @@ import { useT } from "./useT";
 
 export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () => void }) {
   const t = useT();
-  const gate = useAnswerGate();
   const own = home.guests.find((g) => g.id === home.opens_on);
   const others = home.guests.filter((g) => g !== own);
   const mine = home.ceremonies.filter((c) => own?.ceremonies.includes(c.id));
@@ -22,7 +21,6 @@ export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () =>
         <h1 className="text-2xl font-semibold">{own ? own.name : home.household.name}</h1>
         {own && <p className="text-base text-stone-600">{home.household.name}</p>}
       </header>
-      <div data-testid="gate-slot" className="empty:hidden">{gate.notice}</div>
       <EveryoneComing />
       {own ? (
         <>
@@ -44,7 +42,13 @@ export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () =>
       )}
     </>
   );
-  return gate.open ? <Attendance home={home} onStale={onStale}>{page}</Attendance> : page;
+  // Health Notes and Your consents come after the Save answers bar, so it never covers their forms.
+  return (
+    <>
+      <Attendance home={home} onStale={onStale}>{page}</Attendance>
+      <PrivacyChoices home={home} onStale={onStale} />
+    </>
+  );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

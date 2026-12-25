@@ -203,9 +203,38 @@ export const routes: Record<string, Route> = {
   "link-guest": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   // #206: the Muhurtham's card, clip, photo album and live stream on its card.
   "link-assets": { path: "/h?lang=en", link: { household: "household-005" } },
+  // The Privacy Notice (Spec 4.1, #207): household-008 hasn't accepted it, household-009 accepted an older version.
+  "link-privacy-notice": { path: "/h?lang=en", link: { household: "household-008" } },
+  "link-privacy-notice-kn": { path: "/h?lang=kn", link: { household: "household-008" } },
+  "link-privacy-read-more": { path: "/h?lang=en", link: { household: "household-008" }, click: ["Read more"] },
+  "link-privacy-read-more-kn": { path: "/h?lang=kn", link: { household: "household-008" }, click: ["Read more"] },
+  "link-privacy-updated": { path: "/h?lang=en", link: { household: "household-009" } },
+  "link-privacy-updated-kn": { path: "/h?lang=kn", link: { household: "household-009" } },
+  "link-privacy-declined": { path: "/h?lang=en", link: { household: "household-008" }, click: ["I don't agree"] },
+  "link-delete-confirm": { path: "/h?lang=en", link: { household: "household-001" }, click: ["Delete our details"] },
+  "link-delete-waiting": { path: "/h?lang=en", link: { household: "household-006" } }, // the seeded open Deletion Request (#212)
+  "deletion-requests": { path: "/deletion-requests", signedIn: true },
+  // Consent at the point of use (Spec 4.1, #210): the consent step, the Health Note form, the saved state (household-002's
+  // first Guest has a seed note, dev only) and Your consents with its confirmation.
+  "link-health-consent": { path: "/h?lang=en", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde"] },
+  "link-health-consent-kn": { path: "/h?lang=kn", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde"] },
+  "link-health-form": { path: "/h?lang=en", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde", "I agree", "Diabetic"] },
+  "link-health-saved": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
+  "link-consents": { path: "/h?lang=en", link: { household: "household-002" }, click: ["Take back Health Note for Harish Kamath"] },
+  // Spec 4.1 (#211): household-002's second child has no guardian consent (the first is seeded with one).
+  // `link-guardian-withdrawn` gives it for that second child and takes it back, so it can run again.
+  "link-guardian-step": { path: "/h?lang=en", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"] },
+  "link-guardian-step-kn": { path: "/h?lang=kn", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"] },
+  "link-guardian-withdrawn": {
+    path: "/h?lang=en", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"],
+    select: [["Who is agreeing?", "f64fe818-0cab-5e4c-8b3d-60582c224f49"]],
+    thenClick: ["I agree", "Take back Consent for a child for Harish Kamath (seed 2-4)", "Yes, take it back"],
+  },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
+  // Spec 4.1 (#208): naming the families saves it in the dev database; `settings` shows the warning only before this.
+  "settings-families-named": { path: "/settings", signedIn: true, fill: [["Families' names", "the Testwani and Placeholder families"]], thenClick: ["Save families' names"] },
   // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
   "bulk-send": { path: "/bulk-send", signedIn: true },
   "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
