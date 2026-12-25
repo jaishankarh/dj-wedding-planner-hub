@@ -221,9 +221,10 @@ def record(
 
 def withdraw(
     conn: sa.Connection, consent_ids: list[uuid.UUID], *, by: uuid.UUID | None, how: str, now: datetime,
-    via: str | None = None,
+    via: str | None = None, by_guest_id: uuid.UUID | None = None,
 ) -> None:
-    """Mark these Consents withdrawn (who, when, how, on which link or by staff). Already withdrawn
+    """Mark these Consents withdrawn (who, when, how, on which link or by staff). `by` is a staff
+    User; `by_guest_id` the adult of a Guest Link (a Household Link names no one). Already withdrawn
     ones keep their first mark."""
     if how not in WITHDRAWN_HOW or (via is not None and via not in WITHDRAWN_VIA):
         raise ValueError(f"unknown withdrawal {how!r} via {via!r}")
@@ -231,10 +232,10 @@ def withdraw(
         return
     conn.execute(
         sa.text(
-            "UPDATE consents SET withdrawn_at = :now, withdrawn_by = :by, withdrawn_how = :how, withdrawn_via = :via"
-            " WHERE id = ANY(:ids) AND withdrawn_at IS NULL"
+            "UPDATE consents SET withdrawn_at = :now, withdrawn_by = :by, withdrawn_how = :how, withdrawn_via = :via,"
+            " withdrawn_by_guest_id = :by_guest WHERE id = ANY(:ids) AND withdrawn_at IS NULL"
         ),
-        {"ids": list(consent_ids), "now": now, "by": by, "how": how, "via": via},
+        {"ids": list(consent_ids), "now": now, "by": by, "how": how, "via": via, "by_guest": by_guest_id},
     )
 
 
@@ -243,7 +244,7 @@ def read(conn: sa.Connection, consent_id: uuid.UUID) -> dict | None:
         sa.text(
             "SELECT id, kind, subject_guest_id, subject_household_id, given_by_guest_id, given_as, relayed_by,"
             " given_via, wording_key, wording_version, language, given_at, withdrawn_at, withdrawn_by, withdrawn_how,"
-            " withdrawn_via"
+            " withdrawn_via, withdrawn_by_guest_id"
             " FROM consents WHERE id = :id"
         ),
         {"id": consent_id},
@@ -251,7 +252,7 @@ def read(conn: sa.Connection, consent_id: uuid.UUID) -> dict | None:
     if row is None:
         return None
     out = dict(row._mapping)
-    for key in ("id", "subject_guest_id", "subject_household_id", "given_by_guest_id", "relayed_by", "withdrawn_by"):
+    for key in ("id", "subject_guest_id", "subject_household_id", "given_by_guest_id", "relayed_by", "withdrawn_by", "withdrawn_by_guest_id"):
         out[key] = str(out[key]) if out[key] is not None else None
     for key in ("given_at", "withdrawn_at"):
         out[key] = out[key].isoformat() if out[key] is not None else None
@@ -306,6 +307,7 @@ class NotWithdrawable(Exception):
 
 def withdraw_covered(
     conn: sa.Connection, subject_guest_id: str, kinds: tuple[str, ...], *, via: str, link_id: uuid.UUID, now: datetime,
+    by_guest_id: uuid.UUID | None = None,
 ) -> None:
     """Take back every live Consent of these kinds about one Guest, running each kind's handler if it
     has one (guardian consent covers the child's Health Note and ID Proof)."""
@@ -320,12 +322,16 @@ def withdraw_covered(
         handler = _HANDLERS.get(consent["kind"])
         if handler is not None and consent["kind"] != GUARDIAN:
             handler(conn, consent, now)
-        withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now)
+        withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now, by_guest_id=by_guest_id)
 
 
-def withdraw_listed(conn: sa.Connection, consent_id: uuid.UUID, *, via: str, now: datetime, link_id: uuid.UUID) -> str:
+def withdraw_listed(
+    conn: sa.Connection, consent_id: uuid.UUID, *, via: str, now: datetime, link_id: uuid.UUID,
+    by_guest_id: uuid.UUID | None = None,
+) -> str:
     """Take back a Consent the caller has found in `listed` (so it is in the link's scope): run its
-    kind's handler (the Consent it gets names the link: `withdrawn_via`, `link_id`) and mark it
+    kind's handler (the Consent it gets names who is withdrawing: `withdrawn_via`, `link_id`,
+    `withdrawn_by_guest_id`) and mark it
     `withdrawn`, in this transaction. Already withdrawn: nothing happens.
     `NotWithdrawable` for a kind without a handler. Returns the kind."""
     consent = read(conn, consent_id)
@@ -333,6 +339,6 @@ def withdraw_listed(conn: sa.Connection, consent_id: uuid.UUID, *, via: str, now
     if handler is None:
         raise NotWithdrawable
     if consent["withdrawn_at"] is None:
-        handler(conn, {**consent, "withdrawn_via": via, "link_id": link_id}, now)
-        withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now)
+        handler(conn, {**consent, "withdrawn_via": via, "link_id": link_id, "withdrawn_by_guest_id": by_guest_id}, now)
+        withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now, by_guest_id=by_guest_id)
     return consent["kind"]

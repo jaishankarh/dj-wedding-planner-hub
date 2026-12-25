@@ -34,7 +34,10 @@ def _withdrawn(conn: sa.Connection, consent: dict, now: datetime) -> None:
     # A Guest who is no longer a minor (staff corrected the age) keeps their own details.
     if not Households.is_minor(conn, uuid.UUID(guest_id), now):
         return
-    consents.withdraw_covered(conn, guest_id, (HEALTH_NOTE, ID_PROOF, GUARDIAN), via=via, link_id=link_id, now=now)
+    consents.withdraw_covered(
+        conn, guest_id, (HEALTH_NOTE, ID_PROOF, GUARDIAN), via=via, link_id=link_id, now=now,
+        by_guest_id=consent["withdrawn_by_guest_id"],
+    )
     Households.erase_minor_details(conn, uuid.UUID(guest_id), link_id, now)
 
 

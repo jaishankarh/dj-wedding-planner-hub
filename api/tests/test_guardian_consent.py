@@ -289,6 +289,28 @@ def test_a_guest_link_sees_and_withdraws_the_childs_consent_but_not_another_adul
     assert response.status_code == 204
 
 
+def test_a_guest_link_withdrawal_names_its_adult_on_every_consent_it_covers(client, dev_db):
+    token = link(client, guest=OTHER_ADULT)
+    consent(client, token, by=OTHER_ADULT)
+    assert add_note(client, token).status_code == 204
+
+    withdraw_guardian(client, token)
+
+    assert query(dev_db, f"SELECT kind, withdrawn_by_guest_id FROM consents WHERE subject_guest_id = '{CHILD.id}'"
+                         " ORDER BY kind") == [("guardian", OTHER_ADULT.id), ("health_note", OTHER_ADULT.id)]
+
+
+def test_a_household_link_withdrawal_names_no_one(client, dev_db):
+    token = link(client)
+    consent(client, token)
+    assert add_note(client, token).status_code == 204
+
+    withdraw_guardian(client, token)
+
+    assert query(dev_db, f"SELECT DISTINCT withdrawn_by_guest_id FROM consents WHERE subject_guest_id = '{CHILD.id}'") == [
+        (None,)]
+
+
 def test_another_households_link_cannot_withdraw_it(client, dev_db):
     token = link(client)
     consent(client, token)

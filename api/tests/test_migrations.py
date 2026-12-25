@@ -858,3 +858,26 @@ def test_the_guardian_consent_revision_is_an_expand_allowing_one_live_consent_pe
     query(empty_db, consent)
     with pytest.raises(sa.exc.IntegrityError):
         query(empty_db, consent)
+
+
+def test_the_withdrawing_guest_revision_is_an_expand_leaving_earlier_consents_unnamed(empty_db, app_env):
+    import sqlalchemy as sa
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0054")
+    assert revision.down_revision == "0053" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    household, guest = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("c1", "c2"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    query(
+        empty_db,
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, given_via, wording_key, wording_version)"
+        f" VALUES (gen_random_uuid(), 'guardian', '{guest}', '{guest}', 'guardian', 'guest_link', 'guardian', 1)",
+    )
+    assert query(empty_db, "SELECT withdrawn_by_guest_id FROM consents") == [(None,)]
+    query(empty_db, f"UPDATE consents SET withdrawn_by_guest_id = '{guest}'")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "UPDATE consents SET withdrawn_by_guest_id = gen_random_uuid()")

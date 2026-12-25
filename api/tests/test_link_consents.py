@@ -132,6 +132,35 @@ def test_withdrawing_a_health_note_consent_deletes_the_note_and_records_the_link
     assert query(dev_db, f"SELECT withdrawn_at FROM consents WHERE id = '{note['id']}'")[0][0] < clock.now
 
 
+def withdrawer(db, consent_id):
+    return query(db, f"SELECT withdrawn_by_guest_id FROM consents WHERE id = '{consent_id}'")[0][0]
+
+
+@pytest.mark.parametrize("guest, who", [(GUEST, GUEST.id), (None, None)], ids=["guest-link", "household-link"])
+def test_a_withdrawal_names_the_adult_where_the_link_tells_who_that_is(client, dev_db, guest, who):
+    token = link(client, guest=guest)
+    add_note(client, token, GUEST.id)
+    [note] = of_kind(listed(client, token), "health_note")
+
+    assert withdraw(client, token, note["id"]).status_code == 204
+
+    assert withdrawer(dev_db, note["id"]) == who
+    with client.app.state.engine.connect() as conn:
+        assert consents.read(conn, uuid.UUID(note["id"]))["withdrawn_by_guest_id"] == (str(who) if who else None)
+
+
+@pytest.mark.parametrize("guest, who", [(GUEST, GUEST.id), (None, None)], ids=["guest-link", "household-link"])
+def test_taking_the_health_note_back_names_the_adult_too(client, dev_db, guest, who):
+    token = link(client, guest=guest)
+    add_note(client, token, GUEST.id)
+    [note] = of_kind(listed(client, token), "health_note")
+
+    response = client.delete(f"/api/link/guests/{GUEST.id}/health-note", headers={"X-Link-Token": token})
+
+    assert response.status_code == 204
+    assert withdrawer(dev_db, note["id"]) == who
+
+
 def test_the_privacy_notice_cannot_be_withdrawn(client, dev_db):
     token = link(client)
     notice = of_kind(listed(client, token), "privacy_notice")[0]

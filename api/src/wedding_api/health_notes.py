@@ -215,7 +215,7 @@ class HealthNotes:
 
     def withdraw(
         self, guest_id: uuid.UUID, by: uuid.UUID | None, via: str = "staff",
-        check: Callable[[sa.Connection], None] | None = None,
+        check: Callable[[sa.Connection], None] | None = None, by_guest_id: uuid.UUID | None = None,
     ) -> None:
         """Delete the Guest's note at once and mark its Consent `withdrawn` (who, when, on which link
         or by staff). Nothing happens, and nothing tells, when there is none. The view log is kept."""
@@ -225,7 +225,7 @@ class HealthNotes:
             gone = conn.execute(
                 sa.text("DELETE FROM health_notes WHERE guest_id = :g RETURNING consent_id"), {"g": guest_id}
             ).scalars().all()
-            consents.withdraw(conn, gone, by=by, how="withdrawn", via=via, now=self._clock())
+            consents.withdraw(conn, gone, by=by, how="withdrawn", via=via, now=self._clock(), by_guest_id=by_guest_id)
 
     def views(self, viewer: uuid.UUID | None = None, guest: uuid.UUID | None = None, limit: int = 500) -> list[dict]:
         """The Health Note view log, newest first, optionally for one viewer and/or one Guest."""

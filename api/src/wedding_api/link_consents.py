@@ -184,7 +184,10 @@ def link_consents_router(engine: sa.Engine, sealed_data: SealedData, clock: Call
         with engine.connect() as conn:
             _, guest = reached(conn, scope, guest_id)
         via = VIA[scope.kind]
-        notes.withdraw(guest["id"], by=None, via=via, check=lambda conn: still_live(conn, scope, guest_id))
+        notes.withdraw(
+            guest["id"], by=None, via=via, by_guest_id=scope.guest_id,
+            check=lambda conn: still_live(conn, scope, guest_id),
+        )
         logs.event("health note withdraw asked", guest=guest["id"], household=scope.household_id, via=via)
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
@@ -204,7 +207,9 @@ def link_consents_router(engine: sa.Engine, sealed_data: SealedData, clock: Call
                     raise LinkNotFound
                 if not any(c["id"] == str(wanted) for c in consents.listed(conn, scope.household_id, visible)):
                     raise LinkNotFound
-                kind = consents.withdraw_listed(conn, wanted, via=via, now=clock(), link_id=scope.link_id)
+                kind = consents.withdraw_listed(
+                    conn, wanted, via=via, now=clock(), link_id=scope.link_id, by_guest_id=scope.guest_id,
+                )
         except consents.NotWithdrawable:
             return JSONResponse({"error": "not_withdrawable"}, status_code=409, headers={"Cache-Control": "no-store"})
         logs.event("consent withdraw asked", consent=wanted, kind=kind, household=scope.household_id, via=via)
