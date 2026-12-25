@@ -79,6 +79,9 @@ MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/link/home"),  # the Household home or Guest home (Spec 4.3, #195)
         ("GET", "/api/link/rsvp"),  # RSVP answers (Spec 4.3, #196)
         ("PUT", "/api/link/rsvp/attendance"),
+        ("PUT", "/api/link/rsvp/guests/{guest_id}/stay"),  # Stay Window and Stay Need (#200)
+        ("PUT", "/api/link/rsvp/guests/{guest_id}/travel"),  # Travel Need per Travel Leg (#201)
+        ("PUT", "/api/link/rsvp/guests/{guest_id}/transfers"),  # Transfer Needs (#202)
     }
 )
 # Magic Link routes that write but aren't answers, so they work before the Privacy Notice is accepted

@@ -4,7 +4,7 @@ against a real PostgreSQL with the seed wedding; Households are read back throug
 import pytest
 
 from conftest import query, roles_env  # noqa: F401
-from staff_harness import client, clock, dev_db, make_client, outbox, seed_email, sign_in_as  # noqa: F401
+from staff_harness import no_enter_rsvps_by_default, client, clock, dev_db, make_client, outbox, seed_email, sign_in_as  # noqa: F401
 from test_import_csv import with_proposer
 from wedding_api.seed_data import KNOWN_SEED_GUEST
 
@@ -289,7 +289,8 @@ def test_a_bad_birth_date_or_age_is_an_error(boss, cells, code):
     assert planned["errors"][0]["row"] == 2
 
 
-def test_ages_need_enter_rsvps_so_without_it_the_row_is_an_error(client, make_client):
+def test_ages_need_enter_rsvps_so_without_it_the_row_is_an_error(client, make_client, dev_db):
+    no_enter_rsvps_by_default(dev_db)
     sign_in_as(client, "super-admin")
     inviter = make_client()
     sign_in_as(inviter, "inviter-1")

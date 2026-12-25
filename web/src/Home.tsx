@@ -114,6 +114,11 @@ export function Home() {
             Quota usage
           </a>
         )}
+        {access?.permissions.some((p) => ["record_attendance", "enter_rsvps"].includes(p)) && (
+          <a href="/rsvp" onClick={(e) => { e.preventDefault(); navigate("/rsvp"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            RSVP summary
+          </a>
+        )}
         {access?.permissions.includes("handle_replies") && (
           <a href="/triage" onClick={(e) => { e.preventDefault(); navigate("/triage"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Triage Inbox

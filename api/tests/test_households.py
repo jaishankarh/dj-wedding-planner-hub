@@ -380,6 +380,7 @@ def test_the_route_inventory_shows_every_households_route_needs_manage_household
         (method, route.path): [d.call.required_permission for d in route.dependant.dependencies if hasattr(d.call, "required_permission")]
         for route in _flat_routes(app.routes)
         if getattr(route, "path", "").startswith("/api/households") and "invitation" not in route.path  # Spec 3.3's and 4.4's own
+        and "/rsvp" not in route.path  # Spec 4.3: Record Attendance or Enter RSVPs
         and not route.path.endswith("/dispatches")  # Spec 4.4: Send to Circle
         for method in route.methods
     }

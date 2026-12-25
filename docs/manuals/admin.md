@@ -134,7 +134,7 @@ When a new version of the app is out, a dark bar says **A new version of the app
 
 ## Asking for Enter RSVPs
 
-**What it's for:** Enter RSVPs lets you fill in a whole RSVP on a Household's behalf, for example for an elderly relative on the phone. You don't have it automatically; you ask the Super Admin, with a short reason.
+**What it's for:** Enter RSVPs lets you fill in a whole RSVP on a Household's behalf, for example for an elderly relative on the phone. You have it from the start. If the Super Admin has taken it away from the Admin Role, you can ask for it with a short reason.
 
 **Who can do it:** an Admin, unless the Super Admin has changed who may ask. If you don't see the section below on My access, you can't ask.
 
@@ -224,7 +224,7 @@ Merge, split and join are in the proposal's history. **If it goes wrong:** "not_
 5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
 6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
 
-7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
+7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept, and any stay, travel or ride requests its Guests made are withdrawn. There is no undo in the app: ask the Super Admin if it was the wrong one.
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
@@ -288,7 +288,7 @@ Stopping or replacing a Household Link leaves Guest Links as they are, and the o
 
 **Steps**
 
-1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**.
+1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**. Any stay, travel or ride requests made for that Guest are withdrawn.
 2. The Guest disappears from the Household, its Guest count and searches. The Household history keeps the record (**Guest removed**).
 3. A phone or email that was that Guest's own becomes **The Household's**; nothing else changes.
 
@@ -521,6 +521,105 @@ It is off for every Ceremony until someone turns it on.
 An Invitation, an Exclusion or someone invited alone can show **Set by the Super Admin** with a date. The Super Admin decided it: the control is read-only for you ("Only the Super Admin can change this"), ending the Household's Invitation is refused while one of its Exclusions is set by them, and a bulk change skips that Household and lists it as overridden. Ask the Super Admin if it should change.
 
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
+
+## Seeing who's coming
+
+**What it's for:** knowing who is coming to which Ceremony, who hasn't answered, and who told us.
+
+**Who can do it:** anyone holding **Record Attendance** (Admins have it from the start) or **Enter RSVPs**, for a Household you can see.
+
+**Steps**
+
+1. Tap **Households** on the home screen and open the Household.
+2. Scroll to **RSVP**. Each Ceremony lists the Guests invited to it, each marked **Attending**, **Not attending** or **Not answered yet**. Someone left out of a Ceremony isn't listed under it.
+3. Under each answer you see where it came from: the **Household Link**, a Guest's **Guest Link**, or the member of staff who recorded it, how they heard it and the date.
+
+With only **Request Assistance** you see the stay, travel and ride sections below, but not who answered what about attendance.
+
+**If something goes wrong:** *there is no RSVP section*: you hold none of these Permissions; ask the Super Admin. *"Nobody here is invited to a Ceremony yet"*: the Household has no Invitation, so there is nothing to answer.
+
+## Seeing stay answers and requests
+
+**What it's for:** knowing when each Guest arrives and leaves, who wants a stay arranged, and where that request stands.
+
+**Who can do it:** anyone holding **Request Assistance** (Admins have it from the start) or **Enter RSVPs**, for a Household you can see.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Travel and stay** below the Ceremonies.
+2. Each Guest shows their **Stay Window**, their **Stay Need** (Host-arranged, Self-arranged or Not needed, or not answered yet) and who answered.
+3. A badge shows the Assistance Request: **Requested** (asked, waiting for a decision) or **Withdrawn** (no longer asked: they changed the answer, or are no longer coming). A request is not a booking; say so if the Household asks.
+
+The Household gives these answers on its link; you can't enter or change them here yet.
+
+**If something goes wrong:** *no Travel and stay section*: nobody has answered or is coming yet, or you don't hold the Permission. **Doesn't cover every day they are attending** under a Guest (attendance, an Invitation or a date changed after they answered): ask the Household to update the dates on its link.
+
+## Reading Travel Needs and stale legs
+
+**What it's for:** seeing which parts of each Guest's journey the families are asked to arrange.
+
+**Who can do it:** anyone holding **Request Assistance** (Admins have it from the start) or **Enter RSVPs**, for a Household you can see.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Travel Legs** below **Travel and stay**.
+2. Each Guest's journey is listed in order, leg by leg (from their **home city** through the Ceremony cities and back), with **Host-arranged**, **Self-arranged**, **Not needed** or **not answered yet**, and who answered.
+3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
+4. A leg marked **No longer part of their journey** (a *stale* leg) was answered before a Ceremony's date or city, or their attendance, changed. The Household no longer sees it. Its request is withdrawn the next time something about that Guest's RSVP is saved; until then don't act on it, and ask the Household to check the new legs on its link.
+5. **Answered as … before it was split** means a Gateway now divides a leg they had answered; both parts carry that answer until the Household changes them.
+
+**If something goes wrong:** *a journey has no legs from or to home*: the Household has no **Home city**. Add it under **Edit Household** and the legs appear; ask the Household to answer them.
+
+## Recording attendance from a phone call
+
+**What it's for:** a Household tells you who is coming, by phone, face to face or in a message, and you enter it for them.
+
+**Who can do it:** anyone holding **Record Attendance** or **Enter RSVPs**, for a Household you can see. This records attendance only: it shows and changes nothing about travel, stays, bookings or costs.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**. Tap **Record attendance**.
+2. Pick **How did you hear?**: **By phone**, **In person** or **By message**.
+3. Tap **Attending** or **Not attending** for each Guest and Ceremony they told you about. Leave the rest. **Everyone is coming to everything** fills every row, ready to change the exceptions.
+4. Tap **Save attendance**. The answers show your name and how you heard. The Household sees your name against them on its link page, and may change them.
+
+**If something goes wrong**
+
+- *"Choose how you heard it"*: pick one at the top of the RSVP section, then save again.
+- *An answer is greyed out and marked as set by the Super Admin*: only the Super Admin can change it. Ask them.
+- *"Who is invited has changed"*: the Invitation changed while you were typing. Check the rows and save again.
+- *You recorded the wrong answer*: record it again with the right one. The Household history keeps both.
+
+## Reading Transfer Needs
+
+**What it's for:** seeing which local rides a Household has asked for: when they arrive, to and from each Ceremony, and when they leave.
+
+**Who can do it:** holders of **Request Assistance** or **Enter RSVPs**, for Households within their reach.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Transfer Needs**.
+2. Each Guest's rides are listed by Ceremony, with **Needed** (the typed place, city and time), **Not needed** or **not answered yet**, and who answered. A place is as the Household typed it; it isn't a map pin yet.
+3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
+4. A ride marked **No longer attending** (a *stale* answer) is for a Ceremony that Guest no longer attends or isn't invited to. The Household no longer sees it. Don't act on it.
+
+The place and time are personal details: use them only to arrange the ride. They are not shown in the Household's history.
+
+**If something goes wrong:** *no Transfer Needs section*: you don't hold either Permission, or nobody there is attending a Ceremony with a date. *The wrong place or time*: ask the Household to correct it on its link.
+
+## The RSVP summary
+
+**What it's for:** how many to expect at each Ceremony, and which Households still need a call.
+
+**Who can do it:** anyone holding **Record Attendance** or **Enter RSVPs**, over the Households they can see.
+
+**Steps**
+
+1. Tap **RSVP summary** on the home screen.
+2. Each Ceremony shows **Attending**, **Not attending** and **Not answered yet**, counting each invited Guest once.
+3. Below, each Household shows **All answered**, **Partly answered**, **Not answered** or **Not invited**, with how many answers are in. Tap one to open it and record what you hear.
+
+**If something goes wrong:** *a Household or a count is missing*: the summary covers only the Households you can see; ask the Super Admin about your reach. These are counts of answers, not a Headcount for caterers.
 
 ## Sending an Invitation
 

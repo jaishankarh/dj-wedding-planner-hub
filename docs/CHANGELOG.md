@@ -4,6 +4,11 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- RSVP review fixes before release: removing a Guest or Household withdraws their Assistance Requests, every attendance save re-checks them, a Stay Window that no longer covers is flagged, and Request Assistance alone no longer shows attendance answers (#199-#202, ADR-022 amendment). Docs: all manuals but Coordinator, rsvp, households, health-notes, people-and-permissions, REQUIREMENTS
+- Transfer Needs: for each Ceremony they attend, a family says on their link which local rides each person needs, with the place, city and time; each makes an Assistance Request, and staff with Request Assistance or Enter RSVPs see them (#202).
+- Travel Need per Travel Leg on the link pages, with leg Assistance Requests; staff see legs, request states and stale answers (migration `0051`, #201). Docs: Guest, Admin, Inviter and Super Admin manuals, rsvp, magic-links, seed-data, glossary **Travel Leg** and **Travel Need**
+- Stay Window and Stay Need on the link pages, with the first Assistance Requests (Requested, Withdrawn); staff see them with Request Assistance (new Permission, Admin default) or Enter RSVPs (migration `0050`, #200). Docs: Guest, Admin, Inviter and Super Admin manuals, rsvp, people-and-permissions, glossary **Assistance Request**
+- Staff see each Household's RSVP and an RSVP summary, and record attendance on a family's behalf (new Record Attendance Permission); Admins and Inviters now hold Enter RSVPs by default (#199, ADR-022). Docs: Inviter, Admin and Super Admin manuals, rsvp, people-and-permissions, glossary
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.
 - Fixed before release (ADR-029 amendment): the bootstrap's staging role and boundary fit IAM's policy size limits again, with a size test for every bootstrap policy; a newer resubscribe now beats an older unsubscribe that arrives after it. Updated: troubleshooting, the sending account page.

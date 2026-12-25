@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 
-from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
+from staff_harness import no_enter_rsvps_by_default, client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from wedding_api import logs
 from wedding_api.seed_data import KNOWN_SEED_GUEST, SEED_NAMESPACE, staff_id
 from wedding_api.seed_proposals import PROPOSALS
@@ -117,7 +117,8 @@ def test_the_household_size_cap_applies_to_a_proposals_guests(who):
     assert (r.status_code, r.json()["error"]) == (409, "household_full")
 
 
-def test_a_birth_date_needs_enter_rsvps_like_everywhere_else(who):
+def test_a_birth_date_needs_enter_rsvps_like_everywhere_else(who, dev_db):
+    no_enter_rsvps_by_default(dev_db)
     r = who("inviter-1").post("/api/proposals", json=family(guests=[{"name": "Kid", "stated_age": 4}]))
 
     assert r.status_code == 403

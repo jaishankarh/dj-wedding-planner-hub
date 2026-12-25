@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { countryName } from "./countries";
-import { ACCESS_NEED_LABELS, ACTION_LABELS, APP_LABELS, CHANNEL_LABELS, CONTACT_KIND_LABELS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, formatPhone, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
+import { ACCESS_NEED_LABELS, ACTION_LABELS, APP_LABELS, CHANNEL_LABELS, CONTACT_KIND_LABELS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, formatPhone, HEARD_LABELS, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS, STAY_NEED_LABELS } from "./householdLabels";
 import { Link, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 
@@ -26,17 +26,19 @@ const FIELD_NAMES: Record<string, string> = {
   name: "Name", default_side: "Default Side", preferred_language: "Preferred Language", preferred_channel: "Preferred Channel",
   home_city: "Home city", side: "Side", kind: "Kind", value: "Value", apps: "Apps", address_lines: "Address", city: "City",
   postal_code: "Postal code", country: "Country", home_location: "Home location", removed: "Removed", diet: "Diet", food_needs: "Food Needs", access_needs: "Access Needs",
-  staff_note: "Staff Note", guest: "Guest", attendance: "Attendance", ceremony: "Ceremony", excluded: "Left out", exclusions_ended: "Exclusions ended", import_batch_id: "Import Batch", link: "Link",
+  staff_note: "Staff Note", guest: "Guest", attendance: "Attendance", arrival: "Arrives", departure: "Leaves", stay_need: "Stay Need", travel_leg: "Travel Leg", travel_need: "Travel Need", transfer: "Ride", transfer_need: "Transfer Need", transfer_details: "Place or time", ceremony: "Ceremony", excluded: "Left out", exclusions_ended: "Exclusions ended", import_batch_id: "Import Batch", link: "Link",
 };
 
 // Codes shown in words, per field; the fields in a fixed reading order.
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   side: SIDE_LABELS, default_side: SIDE_LABELS, preferred_channel: CHANNEL_LABELS, preferred_language: LANGUAGE_LABELS,
-  attendance: { attending: "Attending", not_attending: "Not attending" },
+  attendance: { attending: "Attending", not_attending: "Not attending" }, stay_need: STAY_NEED_LABELS, travel_need: STAY_NEED_LABELS,
+  transfer: { arrival: "Arrival", to_ceremony: "To the Ceremony", from_ceremony: "From the Ceremony", departure: "Departure" },
+  transfer_need: { needed: "Needed", not_needed: "Not needed" },
   kind: CONTACT_KIND_LABELS, apps: APP_LABELS, diet: DIET_LABELS, food_needs: FOOD_NEED_LABELS, access_needs: ACCESS_NEED_LABELS,
   link: { household: "Household Link", guest: "Guest Link" },
 };
-const ORDER = ["guest", "ceremony", "attendance", "kind", "name", "value", "address_lines", "city", "postal_code", "country", "apps", "default_side", "side", "preferred_language", "preferred_channel", "home_city", "home_location", "diet", "food_needs", "access_needs", "staff_note", "removed", "import_batch_id"];
+const ORDER = ["guest", "ceremony", "attendance", "arrival", "departure", "stay_need", "travel_leg", "travel_need", "transfer", "transfer_need", "transfer_details", "kind", "name", "value", "address_lines", "city", "postal_code", "country", "apps", "default_side", "side", "preferred_language", "preferred_channel", "home_city", "home_location", "diet", "food_needs", "access_needs", "staff_note", "removed", "import_batch_id"];
 const rank = (field: string) => (ORDER.includes(field) ? ORDER.indexOf(field) : ORDER.length);
 
 function shown(value: unknown, field = ""): string {
@@ -103,7 +105,7 @@ export function HouseholdHistory({ id }: { id: string }) {
                   {new Date(e.at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                 </time>
               </p>
-              <p className="text-sm text-stone-600">{e.actor?.link ? e.actor.name : `${e.actor?.name ?? "Seed data"} · ${HOW_LABELS[e.how] ?? e.how}`}</p>
+              <p className="text-sm text-stone-600">{e.actor?.link ? e.actor.name : `${e.actor?.name ?? "Seed data"} · ${HOW_LABELS[e.how] ?? HEARD_LABELS[e.how] ?? e.how}`}</p>
               <ul className="text-sm text-stone-700">
                 {Object.entries(e.changes)
                   .filter(([field]) => !HIDDEN.has(field))

@@ -100,7 +100,19 @@ register(
     "view_id_proofs", "Guests", "See ID Proofs for a booking, for all hotels or chosen hotels.",
     grantable_by=(SUPER_ADMIN, "admin"), takes_scope=True,
 )
-register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf.")
+# Enter RSVPs: its Role defaults come from the stored rule (role_defaults.py), not from here. Household-scoped
+# like Record Attendance (Spec 4.3, #199): both see and write RSVPs only for Households in reach.
+register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf (those within your reach).", household_scoped=True)
+register(
+    "record_attendance", "RSVPs", "See who is coming and record attendance on a Household's behalf (those within your reach).",
+    default_roles=("admin", "inviter"), household_scoped=True,
+)
+
+register(
+    "request_assistance", "RSVPs",
+    "Enter travel, stay and transfer answers, and so Assistance Requests, on a Guest's behalf (those within your reach).",
+    default_roles=("admin",), household_scoped=True,
+)
 
 # Role-default abilities (stories 40-42); each later slice registers the ones it introduces.
 register("view_staff_directory", "People", "See the staff directory (name, Role, who reports to whom).", default_roles=("admin",))
