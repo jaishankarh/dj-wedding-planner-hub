@@ -957,6 +957,96 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *"Only people who can see costs may set a price."* Leave the price empty, or ask the Super Admin for View Costs.
 - *"You don't have permission to do this."* You don't hold Manage Setup. Ask the Super Admin.
 
+## Vendors and Headcounts
+
+**What it's for:** knowing how many plates, chairs or return gifts each Ceremony needs, without counting by hand from the answers, and giving each Vendor its finalized numbers.
+
+**Who can:** anyone holding **Manage Headcounts**: every Admin and the Super Admin, and anyone the Super Admin grants it to. Inviters and Coordinators don't see it.
+
+**Mark which Ceremonies a Vendor serves** (**Manage Setup**):
+
+1. Open **Setup**, then **Vendors**.
+2. On the Vendor, tap **Ceremonies served**, tick the Ceremonies and tap **Save Ceremonies**.
+
+The Ceremony's **Vendors and Headcounts** then lists the Vendor. A Ceremony can't be unticked while one of its Items is still linked to that Vendor: change the Item's Vendor first.
+
+**Add an Item:**
+
+1. Tap **Ceremonies**, tap the Ceremony, then **Vendors and Headcounts**.
+2. Tap **Add an Item**, type a name (for example *Muhurtham lunch*) and choose its Kind: **Meals**, **Seats**, **Return gifts** or **Other**.
+3. For Seats, Return gifts and Other, Infants are left out; tick **Count Infants too** if each Infant needs one.
+4. If a Vendor provides it, choose the **Vendor** (only those serving this Ceremony are offered).
+5. Tap **Add**.
+
+**Read a number:** tap the Item.
+
+- **Confirmed**: the Guests who have answered *attending*.
+- **Maximum**: everyone invited, less those who answered *not attending*. Guests left out of the Invitation, and Households only proposed or removed, are not in it.
+- **Expected** (the likely number): everyone attending, plus a likely share of those who haven't answered, rounded up. It is never more than Maximum.
+- **Plates** (Meals): **Adult plates** are Adults and Teens, **Child plates** are Children. **Infants** get no plate: they are shown on their own line and are not in the other numbers.
+- **Diet**, **Food Need** and **Side**: the same Guests split three ways. A Diet nobody has answered counts as **Veg**. A Guest with two Food Needs appears on both lines.
+
+No names are shown, and Health Notes never change a number.
+
+**AI suggestion:** beside Expected, an AI model may give a second number with a short reason. It appears a few seconds after the other numbers. It is only advice: nothing uses it. The AI sees **counts only** (how many Guests by Side, local or not, how they answered other Ceremonies, Diet, Food Need and age group, and the days left), never a name, Contact, address, city, Health Note or anything typed. It runs in India unless the Super Admin allows otherwise. If it says *AI suggestion unavailable*, carry on with Expected and open the Item again later; if it says the model isn't set up correctly, tell the Super Admin. No card at all means no model is set up, or everyone counted has answered.
+
+**Why Expected is what it is:** under the three numbers, **Why this Expected number** says how many Guests haven't answered and splits them into groups. Each Household falls in the first group that fits:
+
+| Group | Who | Starting rate |
+| :-- | :-- | :-- |
+| Attending another Ceremony | someone in the Household has answered *attending* for another Ceremony | 90% |
+| Local, no answer yet | the Household's home city is this Ceremony's city | 60% |
+| Out of town, no answer yet | everyone else, including a Household with no home city | 35% |
+
+For each group you see the Households, the Guests, the rate and about how many are likely to come. Once five Households of the same Side, in the same Proposer's Circle, have answered for this Ceremony, the rate for that Household is averaged with how many of their Guests are attending; the line "averaged with how similar Households answered" says for how many. In the tables, the Diet lines, the Side lines and (for Meals) the adult and child plates each add up to Expected. Food Need lines don't: a Guest may have several or none.
+
+**Tune the rates** (**Manage Headcounts**):
+
+1. On **Vendors and Headcounts**, tap **Rates behind Expected** (or **Change the rates** on an Item; the Super Admin also finds it in **Settings**).
+2. Type each rate as a whole number from 0 to 100 and tap **Save rates**.
+
+The rates apply to every Ceremony at once, and each change is kept in the Super Admin's settings history.
+
+**Settle the number (revise and finalize):** the Vendor gets only a **finalized** number.
+
+1. Open the Item and, under **Headcount for the Vendor**, tap **Set the number**. The boxes are filled in from Expected: the number, Diet, Food Need and, for Meals, plates.
+2. Change what you like, for example to add a margin. The parts don't have to add up to the number. **Fill in from Expected** starts again.
+3. Tap **Save draft** to come back to it later, or **Finalize** to make it the Vendor's number.
+
+**Change it after finalizing:** tap **Change**, edit the boxes, say **Why it changed** (required, up to 200 characters) and tap **Save change**. Every change is kept under **History**: who, when, from, to and your note. Don't put anything private in a note.
+
+**Moved since finalized:** shows on the Item and in the list when Expected is now more than 5% or 5 people away from the finalized number. Read **Why this Expected number**, then change the Headcount or leave it.
+
+**Set by the Super Admin:** the Super Admin has overridden this Headcount, so only they can change it, or edit or remove its Item, until they lift it.
+
+**Change or remove an Item:** open it and tap **Edit** (to rename it, link or unlink its **Vendor**, or change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one.
+
+Once an Item's Headcount is finalized it can't be removed, renamed or have **Count Infants too** changed, and its Vendor can't be changed or unlinked. The one thing left is linking its **first** Vendor, so that the number reaches that Vendor's sheet. Choose with care: that link is then fixed.
+
+**Share the Vendor sheet:**
+
+1. On **Vendors and Headcounts**, under **Vendors**, tap **Vendor sheet**.
+2. The sheet shows each Item linked to that Vendor with its finalized number, Diet, Food Need and plate counts and when it was finalized. An Item you haven't finalized says **Not final yet** and shows no number.
+3. Tap **Print** (or save as PDF from the print screen) or **Download CSV**, and send it to the Vendor yourself. The app sends Vendors nothing.
+
+The sheet has counts only: no Guest or Household names, no Side split and no health information. If you change a number after sharing, share the sheet again.
+
+**If the Vendor sheet looks wrong:**
+
+- *An Item is missing*: open it, tap **Edit** and choose the Vendor.
+- *Not final yet*: finalize the Item's Headcount.
+- *That Vendor doesn't serve this Ceremony*: mark the Ceremony on **Setup → Vendors**.
+
+**If the numbers look wrong:**
+
+- *Expected is too high or too low*: read the groups. Fill in Households' home cities (a missing city counts as out of town), record answers you've heard, or change the rates.
+- *Maximum is too low*: check the Household is invited to this Ceremony (**Who is invited**), and that nobody is left out of its Invitation.
+- *Too many Veg*: ask the families to answer each Guest's Diet, or enter it on the Household.
+- *A finalized number is wrong*: use **Change** and say why; there is no way back to "not finalized".
+- *"The Super Admin set this. Only they can change it."* Ask the Super Admin to change or lift it.
+- *Child or Infant plates look wrong*: check the Guests' ages (a Guest with no age counts as an Adult).
+- *"You don't have permission to do this."* You don't hold Manage Headcounts. Ask the Super Admin.
+
 ## Correcting a translation
 
 **What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.

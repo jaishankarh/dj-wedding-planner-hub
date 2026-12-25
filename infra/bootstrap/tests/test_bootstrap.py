@@ -611,6 +611,22 @@ class RegionStateAndSecrets(unittest.TestCase):
                 self.assertFalse(boundary.can("bedrock:InvokeModel", model.format(region), {"aws:RequestedRegion": region}),
                                  f"{name}: {region}")
 
+    def test_a_model_call_leaves_india_only_through_a_claude_global_profile(self):
+        """ADR-018 §4, Spec 6c.1 (#310): the Headcount fallback. A global profile's destination is
+        authorized with no region of its own ("unspecified")."""
+        profile = f"arn:aws:bedrock:ap-south-1:{ACCOUNT_ID}:inference-profile/{{}}.anthropic.claude-test-v1:0"
+        model = "arn:aws:bedrock:::foundation-model/anthropic.claude-test-v1:0"
+        away = {"aws:RequestedRegion": "unspecified"}
+        for name in ("wedding-boundary-staging", "wedding-boundary-production"):
+            boundary = ROOT.policy(name)
+            through = {**away, "bedrock:InferenceProfileArn": profile.format("global")}
+            self.assertTrue(boundary.can("bedrock:InvokeModel", model, through), name)
+            for geography in ("apac", "us", "eu"):
+                other = {**away, "bedrock:InferenceProfileArn": profile.format(geography)}
+                self.assertFalse(boundary.can("bedrock:InvokeModel", model, other), f"{name}: {geography}")
+            self.assertFalse(boundary.can("bedrock:InvokeModel", model, away), name)
+            self.assertFalse(boundary.can("s3:GetObject", "*", through), name)
+
     def test_state_bucket_is_versioned_private_encrypted_and_kept(self):
         r = ROOT.resources
         self.assertEqual(ROOT.resolve(r["aws_s3_bucket"]["state"]["bucket"]), STATE_BUCKET)

@@ -27,6 +27,7 @@ import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { SendingAccountSettings } from "./SendingAccount";
+import { HeadcountRates } from "./Headcounts";
 import { Settings } from "./Settings";
 import { Hotels } from "./Hotels";
 import { Places } from "./Places";
@@ -56,6 +57,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   "settings-email": () => <SendingAccountSettings />,
+  "settings-headcounts": () => <HeadcountRates />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
   imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)

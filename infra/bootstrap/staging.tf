@@ -215,7 +215,8 @@ resource "aws_iam_role_policy_attachment" "deploy_staging_read" {
 
 # Boundary for every role a staging deploy creates (Lambda and Scheduler roles).
 data "aws_iam_policy_document" "staging_boundary" {
-  source_policy_documents = [data.aws_iam_policy_document.guard_staging.json]
+  source_policy_documents   = [data.aws_iam_policy_document.guard_staging.json]
+  override_policy_documents = [data.aws_iam_policy_document.guard_model_calls_boundary.json]
 
   statement {
     sid       = "UpToTheGuard"

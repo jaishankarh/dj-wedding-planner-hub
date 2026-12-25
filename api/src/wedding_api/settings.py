@@ -17,11 +17,11 @@ from dataclasses import dataclass, field
 
 ENVIRONMENTS = ("dev", "staging", "production")
 SEED_SIZES = ("standard", "large")
-PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "inbound", "scheduler", "place_search", "bill_reader")  # see providers/registry.py
+PROVIDER_KINDS = ("storage", "email", "sealed_data", "translation", "inbound", "scheduler", "place_search", "bill_reader", "headcount_estimator")  # see providers/registry.py
 # Each kind's choice outside dev when none is given (dev always defaults to "fake").
 PROVIDER_DEFAULTS = {
     "storage": "aws", "email": "aws", "sealed_data": "aws", "translation": "google", "inbound": "aws", "scheduler": "aws",
-    "place_search": "google", "bill_reader": "bedrock",
+    "place_search": "google", "bill_reader": "bedrock", "headcount_estimator": "bedrock",
 }
 DEFAULT_FAKE_PROVIDER_DIR = "/tmp/wedding-fakes"
 DEV_CODE_HASH_KEY = "dev-only-code-hash-key-not-a-secret"
@@ -99,6 +99,12 @@ class Settings:
     # Bill Reading (Spec 7.2, #256): Bedrock's India inference profile id (`in.anthropic.…`), from
     # SSM; the stack writes the placeholder `unset` until model access is enabled (#258).
     bill_reader_profile_id: str | None = None
+    # The Headcount estimator (Spec 6c.1, #310), from SSM, each `unset` until a person fills it in
+    # (#312): the Claude model's id, its India inference profile id (`in.<model id>`) and, only to allow
+    # a fallback outside India, a global profile id (`global.anthropic.…`).
+    headcount_model_id: str | None = None
+    headcount_profile_id: str | None = None
+    headcount_fallback_profile_id: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -172,6 +178,9 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         gmail_refresh_token_parameter=env.get("GMAIL_REFRESH_TOKEN_PARAMETER") or None,
         google_maps_key=(env.get("GOOGLE_MAPS_KEY") or "").strip() or None,
         bill_reader_profile_id=env.get("BILL_READER_PROFILE_ID") or None,
+        headcount_model_id=env.get("HEADCOUNT_MODEL_ID") or None,
+        headcount_profile_id=env.get("HEADCOUNT_PROFILE_ID") or None,
+        headcount_fallback_profile_id=env.get("HEADCOUNT_FALLBACK_PROFILE_ID") or None,
     )
 
 

@@ -96,6 +96,12 @@ variable "scheduler_role_name" {
   type        = string
 }
 
+variable "headcount_fallback_profile_id" {
+  description = "Bedrock's global inference profile for Headcount suggestions, when India is unavailable (modules/parameters); `unset` (or anything else than global.anthropic.…) grants nothing."
+  type        = string
+  default     = "unset"
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30
@@ -245,7 +251,8 @@ data "aws_iam_policy_document" "api" {
     resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*", local.ses_contact_list_arn]
   }
 
-  # Bill Reading (Spec 7.2, #256; ADR-025): Claude only through Bedrock's India inference profile
+  # Bill Reading (Spec 7.2, #256; ADR-025) and Headcount suggestions (Spec 6c.1, #310; ADR-018), which
+  # these two statements also cover: Claude only through Bedrock's India inference profile
   # (in.anthropic.*), called in Mumbai. The profile runs its model in Mumbai or Hyderabad, so the
   # model ARNs in both are allowed, but only when the call came through an India profile: never a
   # model called directly, another profile or another region. Converse is authorized as InvokeModel.
@@ -271,6 +278,40 @@ resource "aws_iam_role_policy" "api" {
   name   = "api"
   role   = aws_iam_role.api.id
   policy = data.aws_iam_policy_document.api.json
+}
+
+# Headcount suggestions may fall back outside India (ADR-018 §4): de-identified aggregates only, to the
+# one global profile a person named, and only when the Super Admin's setting also allows it (the API
+# checks that). The model ARNs carry no region when the profile routes globally. Bill images never
+# leave India (ADR-025): the Bill Reader refuses any profile but India's.
+locals {
+  headcount_fallback_profile = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/${var.headcount_fallback_profile_id}"
+}
+
+data "aws_iam_policy_document" "api_headcount_fallback" {
+  statement {
+    sid       = "HeadcountFallbackProfile"
+    actions   = ["bedrock:InvokeModel"]
+    resources = [local.headcount_fallback_profile]
+  }
+
+  statement {
+    sid       = "HeadcountFallbackModels"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:${local.region}::foundation-model/anthropic.*", "arn:aws:bedrock:::foundation-model/anthropic.*"]
+    condition {
+      test     = "StringEquals"
+      variable = "bedrock:InferenceProfileArn"
+      values   = [local.headcount_fallback_profile]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "api_headcount_fallback" {
+  count  = startswith(var.headcount_fallback_profile_id, "global.anthropic.") ? 1 : 0
+  name   = "api-headcount-fallback"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api_headcount_fallback.json
 }
 
 # --- Ops role ---------------------------------------------------------------------

@@ -45,6 +45,8 @@ from . import (
     BILL_FIELDS,
     UPLOAD_FORM_SECONDS,
     BillReaderUnavailable,
+    HeadcountSuggestion,
+    HeadcountUnavailable,
     ObjectInfo,
     VERDICTS,
     ObjectNotFound,
@@ -618,3 +620,41 @@ class FakePlaceSearch:
 def _word_starts(name: str, wanted: str) -> bool:
     """Whether `wanted` starts at the beginning of some word of `name` (a word starts after a non-letter or digit)."""
     return any(name.startswith(wanted, i) for i in range(len(name)) if i == 0 or not name[i - 1].isalnum())
+
+
+class FakeHeadcountEstimator:
+    """A deterministic second opinion for dev and tests: everyone attending plus half (rounded up) of
+    those not yet answered. Each request's aggregates are kept in `headcount-estimator/calls.jsonl`;
+    `make_unavailable()` makes it unavailable, as Bedrock is when throttled."""
+
+    provider = "fake"
+
+    def __init__(self, root: Path):
+        self._dir = Path(root) / "headcount-estimator"
+
+    def make_unavailable(self, unavailable: bool = True) -> None:
+        flag = self._dir / "unavailable"
+        if unavailable:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+        else:
+            flag.unlink(missing_ok=True)
+
+    def suggest(self, aggregates: dict, allow_fallback: bool = False):
+        self._dir.mkdir(parents=True, exist_ok=True)
+        with (self._dir / "calls.jsonl").open("a", encoding="utf-8") as log:
+            log.write(json.dumps({"aggregates": aggregates, "allow_fallback": allow_fallback}) + "\n")
+        if (self._dir / "unavailable").exists():
+            return HeadcountUnavailable("throttled")
+        attending = sum(b["attending"] for b in aggregates["buckets"])
+        unanswered = sum(b["unanswered"] for b in aggregates["buckets"])
+        return HeadcountSuggestion(
+            attending + (unanswered + 1) // 2,
+            f"Stand-in suggestion: {attending} attending, plus about half of the {unanswered} not yet answered.",
+        )
+
+    def calls(self) -> list[dict]:
+        log = self._dir / "calls.jsonl"
+        if not log.is_file():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]

@@ -21,7 +21,7 @@ Planning and running one Indian wedding across both families: proposing and invi
 These come from the ADRs. Breaking one needs an explicit decision recorded first, never a quiet workaround.
 
 **Data stays in India and stays safe**
-- Everything runs in AWS Mumbai (`ap-south-1`) plus Supabase Mumbai, behind provider-neutral interfaces (ADR-012, 013). The only exceptions: Personal-mode messaging apps, Google place search, and Google Cloud Translation for fixed text only.
+- Everything runs in AWS Mumbai (`ap-south-1`) plus Supabase Mumbai, behind provider-neutral interfaces (ADR-012, 013). The only exceptions: Personal-mode messaging apps, Google place search, Google Cloud Translation for fixed text only, and, optional and off unless the Super Admin switches it on, a global Bedrock profile for the de-identified Headcount aggregates when India's is unavailable (ADR-018 §4).
 - **Staging never holds real data.** Seed data only, allow-listed email, TEST banner. All real data is in production (ADR-020).
 - **One access check** for Magic Links and one for staff Permissions and Circles. Every endpoint has an automated test proving another Household's data can't be read or written through it. Link tokens are stored only as hashes (ADR-024).
 - **Access is by Permission, never by Role name.** The Super Admin holds every Permission. Super Admin Override is not a Permission and can't be granted (ADR-001, 022).

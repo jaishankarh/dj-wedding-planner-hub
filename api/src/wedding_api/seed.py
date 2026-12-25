@@ -23,6 +23,7 @@ from .seed_hotels import hotels_step
 from .seed_places import places_step
 from .seed_vendors import vendors_step
 from .seed_grants import grants_step
+from .seed_headcounts import headcount_items_step
 from .seed_health_notes import health_notes_step
 from .seed_households import households_step
 from .seed_bulk import bulk_step
@@ -113,6 +114,7 @@ SEED_STEPS: list[Callable[[sa.Connection, SeedContext], None]] = [
     health_notes_step,
     invitations_step,
     rsvps_step,
+    headcount_items_step,
     dispatches_step,
     bulk_step,
     help_number_step,

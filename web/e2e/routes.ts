@@ -231,6 +231,15 @@ export const routes: Record<string, Route> = {
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
   // Spec 3.3 (#173): the Muhurtham's Invited screen, and a bulk preview of the Bride's Side for the Haldi.
   "ceremony-invited": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/invited", signedIn: true, as: "admin-1" },
+  // Spec 6c.1 (#300): the Reception's Headcount Items, adding one, and the dinner's and the chairs' Proposed Headcounts.
+  "headcount-items": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts", signedIn: true, as: "admin-1" },
+  "headcount-item-add": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts", signedIn: true, as: "admin-1", click: ["Add an Item"] },
+  "headcount-proposal": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts/f6053a56-4574-5285-b855-f62dbb492d7c", signedIn: true, as: "admin-1" },
+  "headcount-finalize": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts/f6053a56-4574-5285-b855-f62dbb492d7c", signedIn: true, as: "admin-1", click: ["Set the number"] },
+  "headcount-proposal-seats": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts/d6524f02-b8f1-5d48-9f50-c10b7446552c", signedIn: true, as: "admin-1" },
+  // #304: the rates behind Expected.
+  "headcount-rates": { path: "/settings/headcounts", signedIn: true, as: "admin-1" },
+  "headcount-rates-super": { path: "/settings/headcounts", signedIn: true },
   "ceremony-invited-preview": {
     path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f/invited", signedIn: true, as: "admin-1", select: [["Side", "bride"]], thenClick: ["Preview"],
   },
@@ -266,6 +275,9 @@ export const routes: Record<string, Route> = {
   "hotel-room-block": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel", "Room Block for Deluxe Double"] },
   "hotel-room-type-costs": { path: "/hotels", signedIn: true, click: ["Open Promenade Heritage Hotel", "Edit Garden Suite"] },
   "hotel-add": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Add a Hotel"] },
+  // Spec 6c.1 (#325): the Vendor sheet, and marking which Ceremonies a Vendor serves. The id is the seed's Seed Kitchen Caterers.
+  "vendor-sheet": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/vendor-sheet/b450295c-1bf2-5888-886f-b4e6c7476db1", signedIn: true, as: "admin-1" },
+  "vendor-ceremonies": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Ceremonies for Seed Kitchen Caterers"] },
   // Spec 6.1 (#306): Vendors and Vehicle Types (admin-2 holds Manage Setup but not View Costs; the Super Admin sees prices).
   vendors: { path: "/vendors", signedIn: true, as: "admin-2" },
   "vendor-add": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Add a vendor"] },

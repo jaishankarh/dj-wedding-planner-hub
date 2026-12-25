@@ -132,6 +132,10 @@ class Root:
         for source in body.get("source_policy_documents", []):
             statements.extend(self._document(source))
         statements.extend(Statement.from_hcl(self.resolve(s)) for s in body.get("statement", []))
+        for source in body.get("override_policy_documents", []):  # replaces statements by Sid
+            overrides = self._document(source)
+            sids = {s.sid for s in overrides if s.sid}
+            statements = [s for s in statements if s.sid not in sids] + overrides
         return statements
 
     def rendered(self, name: str) -> str:
@@ -165,6 +169,16 @@ class Root:
     def role_names(self):
         return [self.resolve(b["name"]) for b in self.resources.get("aws_iam_role", {}).values()]
 
+    def _created(self, resource) -> bool:
+        """Whether a resource's `count` makes it. Knows one form: `startswith(var.x, "p") ? 1 : 0`."""
+        count = resource.get("count")
+        if count is None:
+            return True
+        match = re.fullmatch(r'\$\{startswith\(var\.(\w+), *"([^"]*)"\) \? 1 : 0\}', str(count))
+        if not match:
+            raise ValueError(f"teach iam_model this count: {count}")
+        return str(self.variables.get(match.group(1))).startswith(match.group(2))
+
     def role(self, name: str) -> "Role":
         for key, body in self.resources.get("aws_iam_role", {}).items():
             if self.resolve(body["name"]) != name:
@@ -175,7 +189,7 @@ class Root:
                 if attach["role"].startswith(ref):
                     managed.append(self.resolve(attach["policy_arn"]))
             for inline in self.resources.get("aws_iam_role_policy", {}).values():
-                if inline["role"].startswith(ref):
+                if inline["role"].startswith(ref) and self._created(inline):
                     statements.extend(self._document(inline["policy"]))
             boundary = body.get("permissions_boundary")
             return Role(self._document(body["assume_role_policy"]), Policy(statements, managed),

@@ -4,6 +4,7 @@
     POST  /api/vendors                           (manage_setup)
     GET   /api/vendors/{id}                      (manage_setup or manage_bookings)
     PATCH /api/vendors/{id}                      (manage_setup; `active: false` deactivates, nothing is deleted)
+    PUT   /api/vendors/{id}/ceremonies           (manage_setup; `{ceremony_ids}`, Spec 6c.1 #325)
     GET/POST /api/vehicle-types, GET/PATCH /api/vehicle-types/{id}    the same
 
 The usual price per trip is in a Vehicle Type read only for callers holding View Costs, and a write that
@@ -70,6 +71,18 @@ def vendors_router(engine: sa.Engine) -> APIRouter:
             logs.event("vendor refused", code=error.code, by=actor.id)
             return refusal(error)
         logs.event("vendor edited", vendor=vendor["id"], count=len(body), by=actor.id)
+        return vendor
+
+    @router.put("/api/vendors/{vendor_id}/ceremonies")
+    async def set_ceremonies(vendor_id: str, request: Request, actor=require("manage_setup")):
+        body = await read_json(request)
+        try:
+            with engine.begin() as conn:
+                vendor = vendors.set_ceremonies(conn, parse_uuid(vendor_id), body, actor)
+        except vendors.VendorError as error:
+            logs.event("vendor refused", code=error.code, by=actor.id)
+            return refusal(error)
+        logs.event("vendor ceremonies changed", vendor=vendor["id"], count=len(vendor["ceremony_ids"]), by=actor.id)
         return vendor
 
     @router.get("/api/vehicle-types")

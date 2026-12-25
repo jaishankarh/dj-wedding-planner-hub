@@ -273,6 +273,15 @@ Bills are read by Claude on Amazon Bedrock's India inference profile, never anyw
 4. In SSM Parameter Store (Mumbai), edit `/wedding/<env>/bill-reader-profile-id` (String, created by the stack with `unset`) and replace `unset` with that id, for each Environment. OpenTofu never overwrites it.
 5. Deploy. Check with a seed bill on staging once submitting bills exists (#267); a refusal shows in Read logs as a `bill reading` line with `error_kind`.
 
+### Headcount suggestions (Bedrock)
+
+The AI suggestion beside each Headcount (Spec 6c.1, [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md)) is optional: until this is done only the rules baseline shows. A person with the wedding's AWS login, once (ticket #312):
+
+1. **Amazon Bedrock (Mumbai) → Model access**: request access to a Claude model offered on the **India** inference profile. Prefer a fast one: the app waits 10 seconds.
+2. In SSM Parameter Store (Mumbai), for each `<env>`, replace `unset` in `/wedding/<env>/headcount-model-id` (`anthropic.…`) and `/wedding/<env>/headcount-profile-id` (`in.` followed by that model id).
+3. Deploy, open a Headcount Item's proposal on staging and check **AI suggestion** shows. Read logs shows a `headcount estimate` line with `outcome` `ok`, else its `error_kind`.
+4. **Fallback outside India (leave unset unless the builder decides otherwise).** Apply the bootstrap from CloudShell, enter the model's **global** profile id (`global.anthropic.…`) in `headcount-fallback-profile-id`, deploy again (the deploy grants the permission), then the Super Admin switches it on in Settings → Headcounts.
+
 ### Repository variables
 
 GitHub → Settings → Secrets and variables → Actions → **Variables** (GitHub mobile can't edit them; use the browser in "Desktop site" mode). None of them is secret; secrets live in SSM.

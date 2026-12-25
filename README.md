@@ -4,7 +4,7 @@ Operations, guest logistics, multi-channel invitations (email, WhatsApp, Signal,
 
 ## Architecture
 
-All real Guest data stays in Mumbai: the app on AWS (`ap-south-1`) and the database on Supabase. Details and the decision behind each piece: [docs/developer/architecture.md](docs/developer/architecture.md). Editable version: [architecture whiteboard](https://claude.ai/artifact/A6YfBdw5WrY9NTY4uWSaCd).
+All real Guest data stays in Mumbai: the app on AWS (`ap-south-1`) and the database on Supabase. (De-identified Headcount counts may go to a model outside India, only if the Super Admin switches that on.) Details and the decision behind each piece: [docs/developer/architecture.md](docs/developer/architecture.md). Editable version: [architecture whiteboard](https://claude.ai/artifact/A6YfBdw5WrY9NTY4uWSaCd).
 
 ```mermaid
 flowchart LR
@@ -45,6 +45,7 @@ flowchart LR
     GM["Google Maps Platform<br/>place search, pin refresh"]
     GT["Google Cloud Translation<br/>fixed text only"]
     MSG["WhatsApp, Signal, Telegram<br/>sender's own app"]
+    BRG["Bedrock, global profile (optional)<br/>Headcount aggregates only<br/>off unless the Super Admin allows it"]
   end
 
   G --> CF
@@ -66,6 +67,7 @@ flowchart LR
   SES --> INB --> DB
   SES -->|"delivery, bounce, complaint, unsubscribe events (EventBridge rule)"| OPS
   API --> BR
+  API -. "only if switched on and India's profile is unavailable" .-> BRG
   API --> GM
   BK --> DB
   BK --> S3B

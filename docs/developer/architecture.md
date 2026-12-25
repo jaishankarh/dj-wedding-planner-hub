@@ -43,6 +43,7 @@ flowchart LR
     GM["Google Maps Platform<br/>place search, pin refresh"]
     GT["Google Cloud Translation<br/>fixed text only"]
     MSG["WhatsApp, Signal, Telegram<br/>sender's own app"]
+    BRG["Bedrock, global profile (optional)<br/>Headcount aggregates only<br/>off unless the Super Admin allows it"]
   end
 
   G --> CF
@@ -64,6 +65,7 @@ flowchart LR
   SES --> INB --> DB
   SES -->|"delivery, bounce, complaint, unsubscribe events (EventBridge rule)"| OPS
   API --> BR
+  API -. "only if switched on and India's profile is unavailable" .-> BRG
   API --> GM
   BK --> DB
   BK --> S3B
@@ -97,9 +99,9 @@ flowchart LR
 | Backup Lambda + backup bucket | Hourly portable `pg_dump`, Object Lock | [`ops/db-backup`](https://github.com/jaishankarh/dj-wedding-planner-hub/blob/main/ops/db-backup/README.md) |
 | Gmail API | The Gmail account as a Sending Account (`gmail.send` only, OAuth with PKCE, refresh token in one SSM parameter, [sending account](features/sending-account.md)); chosen by the Super Admin instead of SES | [ADR-029](../adr/029-email-sending-account-domain-or-gmail.md) |
 | Amazon SES | Bulk email, One-Time Codes, Guest Notices, inbound replies | [ADR-011](../adr/011-channel-agnostic-dispatch-email-first.md) |
-| Bedrock (India profile) | Headcount suggestions from de-identified aggregates; Bill Reading | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
+| Bedrock (India profile) | Headcount suggestions from de-identified aggregates (optionally a global profile, outside India, when India's is unavailable and the Super Admin has switched that on; off by default); Bill Reading (India only) | [ADR-018](../adr/018-headcount-proposals-rules-plus-india-ai.md), [ADR-025](../adr/025-bill-reading-by-ai-inside-india-only.md) |
 | CloudWatch | Central, scrubbed logs and alarms | [ADR-021](../adr/021-central-logging-in-cloudwatch-mumbai.md) |
-| Google Maps, Google Translation, messaging apps | The only services outside India; none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
+| Google Maps, Google Translation, messaging apps | Outside India, along with the optional global Bedrock profile for Headcount aggregates (above); none keeps Guest records | [ADR-012](../adr/012-india-data-residency-and-swappable-providers.md) |
 | OpenTofu (`infra/`) | Defines both stacks; encrypted state in S3 Mumbai | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md) |
 | Bootstrap (`infra/bootstrap`) and deploy roles | Applied once by hand from CloudShell: the state bucket and its KMS key, the GitHub OIDC provider, and three roles. The plan role is read-only, for pull requests. The staging role is trusted only by the staging workflows and limited to `wedding-staging-*`. The production role is trusted only by **Deploy production** on `main`. See [getting-started.md](getting-started.md#bootstrap-the-aws-account) | [ADR-027](../adr/027-infrastructure-as-code-with-opentofu.md), [ADR-020](../adr/020-staging-for-testing-production-holds-all-real-data.md) |
 | Docs site | Manuals and developer docs, generated from Markdown, private S3 + CloudFront; an edge function checks the 15-minute Docs Pass the app issues to signed-in staff ([hosting](features/docs-site.md#hosting)) | [ADR-026](../adr/026-docs-site-on-cloudfront-behind-staff-login.md) |

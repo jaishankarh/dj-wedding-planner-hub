@@ -263,11 +263,14 @@ _Avoid_: Docs login, docs token
 **Vendor**:
 A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
 
+**Vendor sheet**:
+The page (printed or CSV) one Vendor is given for one Ceremony: each of its Headcount Items' Finalized number with Diet, Food Need and plate counts. Counts only: no names, no Side split, no Health Notes. Staff share it themselves; the app never sends it.
+
 **Headcount Item**:
 One thing counted per person that a Vendor provides, for a Ceremony (meals by Diet and Food Need, seats, return gifts) or for a journey (cab or bus seats on a Required Leg or Transfer).
 
 **Headcount**:
-The number for one Headcount Item. The app **proposes** it, showing Confirmed (attending), Expected (Confirmed plus a likely share of the unanswered) and Maximum (all invited minus those who declined), split by diet and Side. An Admin or the Super Admin revises it and **finalizes** it; only a Finalized Headcount is given to the Vendor, and later changes to it are logged.
+The number for one Headcount Item. The app **proposes** it, showing Confirmed (attending), Expected (Confirmed plus a likely share of the unanswered) and Maximum (all invited minus those who declined), split by diet and Side. Beside it an **AI suggestion** may give a second number from counts only (ADR-018). An Admin or the Super Admin revises it and **finalizes** it; only a Finalized Headcount is given to the Vendor, and later changes to it are logged. For meals the number is **plates**: an **adult plate** for each Adult and Teen, a **child plate** for each Child, none for an Infant. It is **moved since finalized** when Expected differs from it by more than 5% or 5 people.
 
 **Timeline**:
 The wedding's milestones counted back from **C**, the date of the first Ceremony: "C − 65" means 65 days before it. C is the earliest date among the Ceremonies that have one (a Ceremony still Date to be announced, or removed, never holds it back); there is no C until a confirmed Schedule Change dates a Ceremony. Shown as calendar dates once there is a C.

@@ -116,6 +116,11 @@ register(
     default_roles=("admin",), household_scoped=True,
 )
 register("manage_bookings", "Travel & Stay", "Plan and mark Bookings.", default_roles=("admin",))
+register(
+    "manage_headcounts", "Headcounts",
+    "Add Headcount Items to Ceremonies and see each one's Proposed Headcount (counts only).",
+    default_roles=("admin",),
+)
 register("assign_coordinators", "Operations", "Assign Coordinators to Posts.", default_roles=("admin",))
 register("propose_households", "Households", "Propose Households for approval.", default_roles=("inviter", "admin"))
 # Planning (Spec 2.2, #127). Who they reach is proposal reach in access.py, not by Role name.
