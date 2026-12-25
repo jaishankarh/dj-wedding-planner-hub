@@ -16,7 +16,8 @@ Invitation Dispatches, for every mode and Channel.
     log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
-belongs to it and fits the Channel, and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
+belongs to it and fits the Channel, and Ceremonies the Household is invited to. A Personal record with
+`guest_id` (one member's Guest Link) needs an adult, that Guest's own Contact and their own Ceremonies. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
@@ -40,6 +41,7 @@ from . import schedule_changes
 from .access import Reach
 from .households import Households, NotFound
 from .invitation_message import invited_ceremony_ids
+from .invitations import invited_in_household
 
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post_courier")
 PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
@@ -154,14 +156,15 @@ class Dispatches:
             raise Refused("invalid_language")
         if not isinstance(message_version, str) or not 0 < len(message_version) <= 64:
             raise Refused("invalid_message_version")
-        self._check_contact(conn, household_id, channel, mode, contact_id)
-        if guest_id is not None and conn.execute(
-            sa.text("SELECT 1 FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"),
-            {"g": guest_id, "h": household_id},
-        ).first() is None:
-            raise Refused("invalid_guest")
+        if guest_id is not None:
+            self._check_member(conn, household_id, mode, guest_id)
+        member_only = guest_id if mode == "personal" else None
+        self._check_contact(conn, household_id, channel, mode, contact_id, owner=member_only)
         ceremonies = list(dict.fromkeys(ceremonies))
-        invited = set(invited_ceremony_ids(conn, household_id))
+        if member_only is None:
+            invited = set(invited_ceremony_ids(conn, household_id))
+        else:
+            invited = set(invited_in_household(conn, household_id).get(guest_id, []))
         if not invited and mode == "personal":
             raise Refused("no_invitations")
         if not invited.issuperset(ceremonies):
@@ -337,20 +340,30 @@ class Dispatches:
             raise Refused("client_id_used")
         return Recorded(row.id, False)
 
+    def _check_member(self, conn, household_id, mode: str, guest_id) -> None:
+        """A live Guest of the Household; for a Personal send (a new Guest Link) also an adult."""
+        household = self._households.for_link(conn, household_id)
+        guest = next((g for g in household["guests"] if g["id"] == guest_id), None)
+        if guest is None:
+            raise Refused("invalid_guest")
+        if mode == "personal" and guest["age_group"] != "adult":
+            raise Refused("minor_no_guest_link")
+
     @staticmethod
-    def _check_contact(conn, household_id, channel: str, mode: str, contact_id) -> None:
+    def _check_contact(conn, household_id, channel: str, mode: str, contact_id, *, owner=None) -> None:
+        """With `owner` (a Personal send to one member) the Contact must be that Guest's own."""
         if contact_id is None:
-            if channel in NEEDS_CONTACT or mode == "bulk":
+            if channel in NEEDS_CONTACT or mode == "bulk" or owner is not None:
                 raise Refused("invalid_contact")
             return
         row = conn.execute(
             sa.text(
-                "SELECT c.kind, c.apps FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                "SELECT c.kind, c.apps, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
                 " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL"
             ),
             {"h": household_id, "c": contact_id},
         ).one_or_none()
-        if row is None:
+        if row is None or (owner is not None and row.owner_guest_id != owner):
             raise Refused("invalid_contact")
         fits = row.kind == "email" if channel == "email" else row.kind == "phone" and channel in row.apps
         if not fits:
