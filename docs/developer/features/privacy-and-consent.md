@@ -20,9 +20,11 @@ The only code that writes Consents (Spec 2.4's store, extended):
 
 `Subject.guest(id)`, `Subject.household(id)`, `Subject.of_link(scope)`. Callers pass their own connection.
 
+`listed(conn, household_id, guest_id)` is what a link's **Your consents** shows: live Consents and those taken back (`withdrawn`), newest first; `guest_id` limits a Guest Link to its Guest. `withdraw_listed(conn, consent_id, via=, now=)` takes one back (the caller has checked it is listed for the link).
+
 ### Data (`consents`, migrations `0020` and `0049`, both expand)
 
-`0049` adds `language`, the kinds `privacy_notice`, `guardian` and `id_proof` (the last two are in the database for the tickets that follow, not yet in `consents.KINDS`), and `given_via` values `household_link`, `guest_link`, `card_qr`. A Privacy Notice Consent:
+`0052` adds `withdrawn_via` (`household_link`, `guest_link`, `card_qr`, `staff`). `0049` adds `language`, the kinds `privacy_notice`, `guardian` and `id_proof` (`guardian` is in the database for #211, not yet in `consents.KINDS`), and `given_via` values `household_link`, `guest_link`, `card_qr`. A Privacy Notice Consent:
 
 | Link | Subject | `given_by_guest_id`, `given_as` | `given_via` |
 | :-- | :-- | :-- | :-- |
@@ -96,10 +98,35 @@ Table `deletion_requests` (migration `0051`, expand): `household_id`, `via` (`ho
 
 `privacy notice accepted` (`household`, `guest` for a Guest Link, `consent`, `kind`, `version`, `language`) and `privacy notice required` (`route`, `household`, `version`). Never wording text or names.
 
+### Consent at the point of use (#210)
+
+A kind's wording is shown, and agreed to, before the form behind it opens. The web component is `guest/ConsentStep.tsx` (`{kind, guestId, token, changed, onAgree, onCancel, onStale}`): it reads `GET /api/link/consent-wording/{kind}?guest=&lang=` (`{kind, version, language, text: [..]}`; kinds `health_note`, `id_proof`) and hands `{wording_version, language}` to the form, which sends them **with** what it saves. Nothing is recorded at "I agree". The server check is on the write: the current version or `409 wording_changed`, and `consents.require` for kinds that must already be given. `require` raising `ConsentRequired` answers `409 {"error": "consent_required", "kind"}`.
+
+### Withdrawal handlers
+
+`consents.register_withdrawal_handler(kind, handler)`; `handler(conn, consent, now)` (the `consents.read` dict) deletes what the Consent covers, in the same transaction that marks it `withdrawn` with `withdrawn_via` (the link's kind). A handler that raises rolls both back. A kind with no handler is not withdrawable (`409 not_withdrawable`; `withdrawable: false` in the list); the Privacy Notice can never have one. Registered: `health_note` (in `health_notes.py`). #211 registers `guardian`.
+
+### How Spec 9.1 uses `id_proof`
+
+1. Show `<ConsentStep kind="id_proof">` before the upload, and fill `{purpose}` and `{viewers}` in `link_consents._values` (defaults "a hotel or ticket booking" / "the family members arranging that booking" until then).
+2. In the upload endpoint, check the version and record the Consent (`consents.give(conn, "id_proof", Subject.guest(id), version=, language=, via=, now=)`) in the same transaction as the upload's row.
+3. Register the handler that deletes the upload (in the module that owns it, at import): `consents.register_withdrawal_handler("id_proof", ...)`. The Your consents entry then offers **Take it back**.
+
+### Link endpoints (`link_consents.py`)
+
+| Method and path | Answer |
+| :-- | :-- |
+| `GET /api/link/consent-wording/{kind}?guest=&lang=` | the step's wording; an unknown kind or a Guest outside the link is `404` |
+| `GET /api/link/consents` | `{consents: [{id, kind, guest, given_by, given_as, via, version, language, given_at, withdrawn_at, withdrawable}]}` |
+| `POST /api/link/consents/{id}/withdraw` | `204` (also when already withdrawn); `409 not_withdrawable`; outside the link's scope `404` like unknown |
+| `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | see [health-notes.md](health-notes.md) |
+
+Logs: `health note entered`, `health note withdraw asked`, `consent withdraw asked` with ids, `via`, version and language only.
+
 ## Adding to it
 
 - **A Magic Link route:** `Depends(gated_scope)` to read, `Depends(answer_scope)` to write; add it to `route_policy.MAGIC_LINK` and to the catalogue in `tests/cross_household.py` (the test then also calls it before acceptance).
-- **A consent kind:** add it to `consents.KINDS` (the database already allows `guardian` and `id_proof`; another needs a migration), its versions to `consent_wordings.WORDINGS` with `legal` Catalogue strings and pins, then call `consents.give` and `consents.require`.
+- **A consent kind:** add it to `consents.KINDS` (the database already allows `guardian`; another needs a migration), its versions to `consent_wordings.WORDINGS` with `legal` Catalogue strings and pins, then call `consents.give` and `consents.require`, and register a withdrawal handler if it is optional.
 
 ## Permissions and access checks
 
@@ -107,7 +134,9 @@ Link routes are scoped by the one Magic Link check. The Deletion Requests staff 
 
 ## Tests
 
-`api/tests/test_privacy_notice.py`; `test_deletion_requests.py`; `web/src/guest/DeleteOurDetails.test.tsx`, `web/src/DeletionRequests.test.tsx`, `web/e2e/deletion-requests.e2e.ts` (screenshots `link-delete-confirm`, `link-delete-waiting`, `deletion-requests`); `test_privacy_notice_details.py` (the families' names: the notice, history, who may set them, logs); `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`, `0050`, `0051`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/src/Settings.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`; `settings` (the warning) and `settings-families-named` (which saves names in the dev database). Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
+`api/tests/test_privacy_notice.py`; `test_deletion_requests.py`; `web/src/guest/DeleteOurDetails.test.tsx`, `web/src/DeletionRequests.test.tsx`, `web/e2e/deletion-requests.e2e.ts` (screenshots `link-delete-confirm`, `link-delete-waiting`, `deletion-requests`); `test_privacy_notice_details.py` (the families' names: the notice, history, who may set them, logs); `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`, `0050`, `0051`, `0052`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/src/Settings.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`; `settings` (the warning) and `settings-families-named` (which saves names in the dev database). Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
+
+Consent at the point of use (#210): `test_link_consents.py` (list, withdrawal, the handler contract), `test_link_health_notes.py`; `web/src/guest/PrivacyChoices.test.tsx`, `web/e2e/link-health-notes.e2e.ts`; screenshots `link-health-consent` (`-kn`), `link-health-form`, `link-health-saved`, `link-consents`.
 
 ## Known issues
 

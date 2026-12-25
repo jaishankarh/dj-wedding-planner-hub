@@ -21,6 +21,7 @@ function serve(kind: "household" | "guest", asked: string | null = null) {
       if (url.startsWith("/api/link/home"))
         return reply({ kind, language: "en", opens_on: null, household: { name: "Fakename family" }, guests: [], ceremonies: [] });
       if (url === "/api/link/rsvp") return reply({ answers: [] });
+      if (url === "/api/link/consents") return reply({ consents: [] });
       if (url === "/api/link") return reply(server.asked ? { kind, deletion_requested_at: server.asked } : { kind });
       if (url === "/api/link/deletion-request") {
         const method = init?.method ?? "GET";

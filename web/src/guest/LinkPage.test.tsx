@@ -19,6 +19,7 @@ function serve(answer: (call: Call) => { status: number; body: unknown }, bundle
       const language = call.url.match(/^\/api\/translations\/(\w+)$/)?.[1];
       if (language) return new Response(JSON.stringify(bundles[language] ?? {}));
       if (call.url === "/api/link/rsvp") return new Response(JSON.stringify({ answers: [] }));
+      if (call.url === "/api/link/consents") return new Response(JSON.stringify({ consents: [] }));
       calls.push(call);
       const { status, body } = answer(call);
       return new Response(JSON.stringify(body), { status });

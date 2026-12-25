@@ -801,3 +801,37 @@ def test_0050_adds_the_families_names_empty_beside_the_planning_rules(empty_db, 
     revision = next(s for s in script_directory().walk_revisions() if s.revision == "0050")
     assert revision.down_revision == "0049" and revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
+
+
+def test_the_link_consents_revision_is_an_expand_that_keeps_staff_entered_notes_and_takes_link_ones(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0049")
+    household, guest, user, consent = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("a1", "a2", "a3", "a4"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    query(empty_db, f"INSERT INTO users (id, name, email, role, active) VALUES ('{user}', 'U', 'u@seed.invalid', 'admin', true)")
+    query(
+        empty_db,
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, relayed_by, given_via, wording_key, wording_version)"
+        f" VALUES ('{consent}', 'health_note', '{guest}', '{guest}', 'self', '{user}', 'staff_on_behalf', 'health_note', 1)",
+    )
+    note = "INSERT INTO health_notes (guest_id, sealed, consent_id, entered_by) VALUES ('{g}', '\\x00', '{c}', {by})"
+    query(empty_db, note.format(g=guest, c=consent, by=f"'{user}'"))
+
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0052")
+    assert revision.down_revision == "0051" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    query(empty_db, "DELETE FROM health_notes")
+    query(empty_db, note.format(g=guest, c=consent, by="NULL"))  # a note added on a link names no User
+    query(empty_db, "UPDATE consents SET withdrawn_at = now(), withdrawn_how = 'withdrawn', withdrawn_via = 'guest_link'")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "UPDATE consents SET withdrawn_via = 'pigeon'")
+    engine.dispose()

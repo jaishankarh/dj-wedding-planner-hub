@@ -206,6 +206,13 @@ export const routes: Record<string, Route> = {
   "link-delete-confirm": { path: "/h?lang=en", link: { household: "household-001" }, click: ["Delete our details"] },
   "link-delete-waiting": { path: "/h?lang=en", link: { household: "household-006" } }, // the seeded open Deletion Request (#212)
   "deletion-requests": { path: "/deletion-requests", signedIn: true },
+  // Consent at the point of use (Spec 4.1, #210): the consent step, the Health Note form, the saved state (household-002's
+  // first Guest has a seed note, dev only) and Your consents with its confirmation.
+  "link-health-consent": { path: "/h?lang=en", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde"] },
+  "link-health-consent-kn": { path: "/h?lang=kn", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde"] },
+  "link-health-form": { path: "/h?lang=en", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde", "I agree", "Diabetic"] },
+  "link-health-saved": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
+  "link-consents": { path: "/h?lang=en", link: { household: "household-002" }, click: ["Take back Health Note for Harish Kamath"] },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
