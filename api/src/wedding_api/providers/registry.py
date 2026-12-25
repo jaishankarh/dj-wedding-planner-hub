@@ -2,8 +2,8 @@
 
 Each kind is set by an environment variable or SSM parameter named
 `<KIND>_PROVIDER` (`STORAGE_PROVIDER`, `EMAIL_PROVIDER`, `SEALED_DATA_PROVIDER`,
-`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`, `PLACE_SEARCH_PROVIDER`, `BILL_READER_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
-`aws` (storage, email, sealed data, inbound, scheduler), `google` (translation, place search) or `bedrock` (Bill Reader). Startup refuses a fake in
+`TRANSLATION_PROVIDER`, `INBOUND_PROVIDER`, `SCHEDULER_PROVIDER`, `PLACE_SEARCH_PROVIDER`, `BILL_READER_PROVIDER`, `HEADCOUNT_ESTIMATOR_PROVIDER`). It defaults to `fake` in dev and, in staging and production, to
+`aws` (storage, email, sealed data, inbound, scheduler), `google` (translation, place search) or `bedrock` (Bill Reader, Headcount estimator). Startup refuses a fake in
 staging or production, and any real provider in dev (sessions hold no cloud credentials).
 
 Adding a kind (Bedrock, Google place search, Google Translation): write the
@@ -18,8 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .. import logs
 from ..settings import Settings
 from . import BillReader, EmailSender, InboundMail, ObjectStorage, PlaceSearch, ProviderError, Scheduler, SealedData, Translator
+from . import HeadcountEstimator
 
 
 class ProviderConfigError(RuntimeError):
@@ -157,6 +159,36 @@ def _bedrock_bill_reader(settings):
         raise ProviderConfigError(f"refusing to start: bill_reader=bedrock: {error}") from None
 
 
+def _fake_headcount_estimator(settings):
+    from .fake import FakeHeadcountEstimator
+    from .headcount_log import LoggedHeadcountEstimator
+
+    return LoggedHeadcountEstimator(FakeHeadcountEstimator(_fake_dir(settings)))
+
+
+def build_headcount_estimator(settings):
+    """Bedrock, India first (ADR-018). Unlike Bill Reading this never stops the API from starting: until
+    the model and profile ids are set (`unset`, #312), or if they don't fit, only the baseline shows."""
+    from .bedrock_headcount import NOT_SET_UP, UnavailableHeadcountEstimator, build_bedrock_headcount_estimator
+    from .headcount_log import LoggedHeadcountEstimator
+
+    def value(name):
+        found = (getattr(settings, name) or "").strip()
+        return None if found in ("", NOT_SET_UP) else found
+
+    model, profile = value("headcount_model_id"), value("headcount_profile_id")
+    if model is None or profile is None:
+        return LoggedHeadcountEstimator(UnavailableHeadcountEstimator("not_set_up"))
+    try:
+        if profile != f"in.{model}":
+            raise ProviderError("HEADCOUNT_PROFILE_ID is the India profile of HEADCOUNT_MODEL_ID")
+        built = build_bedrock_headcount_estimator(profile, value("headcount_fallback_profile_id"))
+    except ProviderError:
+        logs.event("headcount estimator misconfigured", level="error")
+        built = UnavailableHeadcountEstimator("misconfigured")
+    return LoggedHeadcountEstimator(built)
+
+
 KINDS = (
     Kind(
         "storage", {"fake": _fake_storage, "aws": _s3_storage},
@@ -187,6 +219,7 @@ KINDS = (
         {"fake": _fake_bill_reader, "bedrock": _bedrock_bill_reader},
         {"bedrock": ("bill_reader_profile_id",)},
     ),
+    Kind("headcount_estimator", {"fake": _fake_headcount_estimator, "bedrock": build_headcount_estimator}),
 )
 
 
@@ -250,6 +283,7 @@ class Providers:
     scheduler: Scheduler
     place_search: PlaceSearch
     bill_reader: BillReader
+    headcount_estimator: HeadcountEstimator
     gmail_email: EmailSender | None = None  # the Gmail account's sender, if this environment has one
     gmail_oauth: object | None = None  # Google's OAuth for Connect Gmail
     gmail_tokens: object | None = None  # where the refresh token lives (SSM; a file in dev)

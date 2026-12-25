@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { signInAsSeed } from "./helpers";
+import { signIn, signInAsSeed } from "./helpers";
 
 // Spec 6c.1 (#300). admin-1 holds Manage Headcounts (Admin default); inviter-1 does not.
 
@@ -16,6 +16,7 @@ test("an Admin adds a Headcount Item to a Ceremony, reads its proposal, renames 
   await page.getByTestId("headcount-item").filter({ hasText: name }).click();
 
   await expect(page.getByTestId("expected")).toContainText(/\d/);
+  await expect(page.getByTestId("ai")).toContainText("Stand-in suggestion");
   await expect(page.getByTestId("explanation")).toContainText(/unanswered|has answered/);
   await expect(page.getByTestId("maximum")).toContainText(/\d/);
   await expect(page.getByRole("table", { name: "Plates" })).toContainText("Infants (no plate)");
@@ -37,6 +38,14 @@ test("an Admin reads the rates behind Expected and saves them", async ({ page })
   await expect(page.getByLabel("Local, no answer yet (%)")).toHaveValue("60");
   await page.getByRole("button", { name: "Save rates" }).click();
   await expect(page.getByRole("status")).toContainText("Saved");
+});
+
+test("only the Super Admin sees the AI fallback switch, which starts off", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings/headcounts");
+  const box = page.getByRole("checkbox", { name: /outside India/ });
+  await expect(box).toBeEnabled();
+  await expect(box).not.toBeChecked();
 });
 
 test("an Inviter sees no Vendors and Headcounts, and a stale link says they don't have permission", async ({ page }) => {

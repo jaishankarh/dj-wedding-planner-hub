@@ -980,6 +980,8 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 
 No names are shown, and Health Notes never change a number.
 
+**AI suggestion:** beside Expected, an AI model may give a second number with a short reason. It appears a few seconds after the other numbers. It is only advice: nothing uses it. The AI sees **counts only** (how many Guests by Side, local or not, how they answered other Ceremonies, Diet, Food Need and age group, and the days left), never a name, Contact, address, city, Health Note or anything typed. It runs in India unless the Super Admin allows otherwise. If it says *AI suggestion unavailable*, carry on with Expected and open the Item again later; if it says the model isn't set up correctly, tell the Super Admin. No card at all means no model is set up, or everyone counted has answered.
+
 **Why Expected is what it is:** under the three numbers, **Why this Expected number** says how many Guests haven't answered and splits them into groups. Each Household falls in the first group that fits:
 
 | Group | Who | Starting rate |

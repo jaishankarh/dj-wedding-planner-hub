@@ -162,7 +162,7 @@ def test_a_meals_proposal_matches_the_hand_count(admin, counted):
                 {"rule": "out_of_town_silent", "households": 1, "guests": 4, "rate": 35, "blended_households": 0, "likely": 1.4},
             ],
         },
-        "ai": None,
+        "ai": {"number": 7, "explanation": "Stand-in suggestion: 5 attending, plus about half of the 4 not yet answered."},
     }
 
 
@@ -216,7 +216,7 @@ def rates(who):
     return answered.json()
 
 
-DEFAULT_RATES = {"answered_elsewhere": 90, "local_silent": 60, "out_of_town_silent": 35}
+DEFAULT_RATES = {"answered_elsewhere": 90, "local_silent": 60, "out_of_town_silent": 35, "ai_fallback": False}
 
 
 def test_changing_a_rate_changes_expected_and_is_in_the_settings_history(admin, boss, counted):
@@ -403,7 +403,7 @@ def test_log_lines_carry_ids_and_counts_only(admin, counted):
         proposal(admin, item)
         admin.delete(f"/api/headcount-items/{item['id']}")
         admin.put("/api/settings/headcounts", json={"local_silent": 50})
-    said = [line for line in lines if line["event"].startswith("headcount")]
+    said = [line for line in lines if line["event"].startswith("headcount") and line["event"] != "headcount estimate"]
     assert [line["event"] for line in said] == [
         "headcount item added", "headcount item edited", "headcount proposed", "headcount item removed",
         "headcount rates changed",

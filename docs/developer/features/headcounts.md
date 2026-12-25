@@ -1,6 +1,6 @@
 # Headcounts
 
-Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), and Expected from the rules baseline with its explanation and rates (#304). Still to come: the AI suggestion (#310), revise, finalize and history (#317), Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
+Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), Expected from the rules baseline with its explanation and rates (#304), and the AI suggestion beside it (#310). Still to come: revise, finalize and history (#317), Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
 
 ## How it works
 
@@ -11,7 +11,8 @@ Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of 
 - `baseline(invitees, rates, city)`: a pure function giving each unanswered Guest an `Estimate(rule, chance, blended)`.
 - `tally(invitees, kind, include_infants, city, rates)`: the counting rules and the explanation, a pure function.
 - `rates`, `change_rates`: the baseline's rates.
-- `proposal(conn, item_id, today)`: the Item plus the numbers.
+- `proposal(conn, item_id, today)`: the Item plus the numbers. `proposal_and_question` also returns what to ask the estimator ([AI suggestion](#ai-suggestion-adr-018)).
+- `ai_fallback`, `change_ai_fallback`: the Super Admin's fallback switch.
 
 Who is invited comes from the Invitation resolver ([invitations.md](invitations.md), `invited_guests`) and answers from the RSVP module ([rsvp.md](rsvp.md), `answers_for`). Ages use the Age Group bands on C (`age_groups.first_ceremony_date`; today while no Ceremony is dated).
 
@@ -21,7 +22,7 @@ Who is invited comes from the Invitation resolver ([invitations.md](invitations.
 | :-- | :-- |
 | Confirmed | invited and attending |
 | Maximum | invited and not answered Not attending (so attending plus not yet answered) |
-| Expected | Confirmed plus the sum of the unanswered Guests' chances, rounded up (`ai` is `null` until #310) |
+| Expected | Confirmed plus the sum of the unanswered Guests' chances, rounded up |
 
 - Excluded Guests, removed Guests, and Households that are removed or not accepted never count, so neither do Proposed or erased Households. (Erasure, #213, isn't built: today an erased Household means a removed one.)
 - **Diet** not answered counts as Veg (builder decision, 2026-12-20).
@@ -44,15 +45,51 @@ Each unanswered Guest takes the first rule that fits their Household:
 - Chances are exact fractions. Expected, and each split's and plate's Expected, is rounded up on its own, so splits can add to more than the total.
 - `explanation`: `{added, unanswered, groups: [{rule, households, guests, rate, blended_households, likely}]}`. `added` is Expected minus Confirmed, `rate` is the set rate (before blending), `likely` the group's summed chances to one decimal. It covers the Guests the Item counts (so not Infants in Meals); empty groups are left out. Counts only.
 
+## AI suggestion (ADR-018)
+
+A second opinion on Expected, never used until a person finalizes a number.
+
+1. `headcount_ai.aggregates(...)` (pure) turns the Item's counted Guests (and those of them who declined) into **buckets** of Guests who share a Side, the local flag and how their Household answered for other Ceremonies.
+2. The route closes its database connection, then calls the **Headcount estimator** provider with those aggregates and the Super Admin's fallback setting.
+3. The answer is added to the proposal as `ai`.
+
+**The allow-list** (`HEADCOUNT_AI_FIELDS` in `headcount_ai.py`) is everything a model may see; `allow_listed` drops anything else, and `test_headcount_aggregates.py` fails when the builder emits a field that isn't on it. Adding an input means adding it there deliberately.
+
+| Field | What |
+| :-- | :-- |
+| `days_to_ceremony`, `days_to_rsvp_deadline` | days from today, or null with no date. The deadline is C - 21 until per-Ceremony RSVP Deadlines (#319) exist |
+| `buckets[].bucket` | 8 random hex characters made for this request |
+| `buckets[].side`, `local`, `elsewhere` | `bride`/`groom`; home city equals the Ceremony's; `attending`, `not_attending`, `mixed` or `none` |
+| `buckets[].invited`, `attending`, `not_attending`, `unanswered` | counts |
+| `buckets[].diet`, `food_need`, `age_group` | counts over the bucket's invited, per fixed value |
+
+Never sent: names, Contacts, addresses, home city text, Household, Guest, Ceremony or User ids, the Item's or Ceremony's name, Health Notes, free text.
+
+**The estimator** (`providers/`, kind `headcount_estimator`): `suggest(aggregates, allow_fallback) -> HeadcountSuggestion(number, explanation) | HeadcountUnavailable(reason)`; it never raises for a model or network failure.
+
+- **Fake** (dev, tests): attending plus half (rounded up) of the unanswered, with a fixed sentence. `make_unavailable()`; each request is kept in `headcount-estimator/calls.jsonl`.
+- **Bedrock** (`bedrock_headcount.py`, staging and production): one `Converse` call in `ap-south-1` to the India profile (`in.<model id>`), with the fixed prompt (`headcount_prompt.py`) and the aggregates as JSON. Only `maxTokens` is set: newer Claude models refuse sampling settings and forced tools, so neither is sent and the answer is JSON in text. 10-second read timeout, one attempt.
+- **Fallback outside India:** only when the setting is on **and** `HEADCOUNT_FALLBACK_PROFILE_ID` names a `global.anthropic.` profile **and** the India call failed. A bad answer counts as a failure.
+- **Answer:** `{"expected": whole number, "explanation": text}`; the number must lie between those attending and everyone who could still come, else `bad_answer`. The explanation is cut at 600 characters and shown as text, never HTML.
+- **Cache:** successful answers only, in the Lambda instance's memory (128), keyed by a hash of the aggregates without their ids. An answer from outside India is reused only while the switch is on.
+
+| `ai` | When |
+| :-- | :-- |
+| `{number, explanation}` | the model answered |
+| `{unavailable: reason}` | `throttled`, `timeout`, `service`, `network`, `model`, `access`, `bad_answer`, `misconfigured` |
+| `null` | no model set up (`unset`), nobody counted is unanswered, or `?ai=false` |
+
+**Configuration** (SSM, `/wedding/<env>/`, written by the stack as `unset`, filled in by a person, #312): `headcount-model-id`, `headcount-profile-id`, `headcount-fallback-profile-id`. A profile that isn't `in.<model id>`, or a fallback that isn't global, is `misconfigured`: nothing is called, the API still starts, and `headcount estimator misconfigured` is logged. Settings are read at cold start. IAM: [infrastructure.md](infrastructure.md).
+
 ## Data
 
 `headcount_items` (migration `0049`): `ceremony_id`, `kind` (`meals`, `seats`, `return_gifts`, `other`), `name` (1 to 80 characters), `include_infants`, who made it and when, `removed_by`, `removed_at`. No Guest or Household data, so no eraser.
 
-`headcount_rates` (migration `0050`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)).
+`headcount_rates` (migration `0050`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)). Migration `0051` adds `ai_fallback` (default false); a change is a settings history row, `ai_fallback` `off`/`on`.
 
 ## Endpoints
 
-All need **Manage Headcounts**.
+All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admin.
 
 | Method and path | Does |
 | :-- | :-- |
@@ -60,9 +97,9 @@ All need **Manage Headcounts**.
 | `POST /api/ceremonies/{ceremony_id}/headcount-items` | `{name, kind, include_infants?}` → `201` the Item |
 | `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?}` → the Item |
 | `DELETE /api/headcount-items/{item_id}` | `204` (marked removed) |
-| `GET /api/headcount-items/{item_id}/proposal` | `{item, confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation, ai}`; each split and plate value is `{confirmed, expected, maximum}` |
-| `GET /api/settings/headcounts` | `{answered_elsewhere, local_silent, out_of_town_silent}` |
-| `PUT /api/settings/headcounts` | any of the three, whole numbers 0 to 100 → all three; `422 invalid_request` changes nothing |
+| `GET /api/headcount-items/{item_id}/proposal` | `{item, confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation, ai}`; each split and plate value is `{confirmed, expected, maximum}`. `?ai=false` leaves `ai` null and calls no model |
+| `GET /api/settings/headcounts` | `{answered_elsewhere, local_silent, out_of_town_silent, ai_fallback}` |
+| `PUT /api/settings/headcounts` | any of the rates (whole numbers 0 to 100) and, Super Admin only, `ai_fallback` (boolean) → all four; `403` for anyone else sending `ai_fallback`, `422 invalid_request` changes nothing |
 
 `401` signed out; the fixed `403` without the Permission; `404 not_found` for an unknown or removed Ceremony or Item; `422 {"error": "invalid_request", "fields": …}` for a wrong name, Kind or switch.
 
@@ -70,11 +107,11 @@ All need **Manage Headcounts**.
 
 - `manage_headcounts` (group Headcounts) is an Admin Role default, grantable by the Super Admin. It is not Household-scoped: the answers are counts over every invited Household, with no names.
 - Health Notes are never read: the module doesn't import `health_notes`, and Spec 2.4's exposure guard walks the proposal route ([health-notes.md](health-notes.md)).
-- Log lines (`headcount item added`, `edited`, `removed`, `headcount proposed`, `headcount refused`) carry ids, counts and codes, never an Item's name.
+- Log lines (`headcount item added`, `edited`, `removed`, `headcount proposed`, `headcount refused`) carry ids, counts and codes, never an Item's name. `headcount estimate` carries the provider, outcome (`ok`, `unavailable`), `error_kind`, `cache_hit`, `outside_india` and the time taken: never the prompt, aggregates, number or explanation. `headcount ai fallback changed` carries `on`/`off`.
 
 ## Screens
 
-`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **Why this Expected number**, rename, remove), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates), linked from both and from Settings.
+`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, rename, remove; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
 
 ## Seed data
 
@@ -84,8 +121,10 @@ All need **Manage Headcounts**.
 
 - `api/tests/test_headcount_baseline.py`: the pure baseline, table-driven: each rule, the turnout threshold, rounding, the explanation.
 - `api/tests/test_headcounts.py`: a hand-counted Ceremony against every number and split; Infants; other Ceremonies, home city and turnout through the API; the rates; removed and Proposed Households; a Health Note; refusals; log lines.
+- `api/tests/test_headcount_aggregates.py` (buckets, ids, allow-list), `test_headcount_ai.py` (the API with the fake: what is sent, the switch, logs), `test_bedrock_headcount_estimator.py` (stubbed Bedrock: India profile, fallback, timeout, cache, bad answers, set-up states).
 - `api/tests/test_health_notes_exposure.py`, `web/src/Headcounts.test.tsx`, `web/e2e/headcounts.e2e.ts`.
 
 ## Known issues
 
-- None yet.
+- The adapter is tested only against a stubbed client; the first real call is on staging (#312). Check that the chosen model answers within 10 seconds and returns the JSON asked for.
+- The cache is per Lambda instance, so a cold start or a second instance asks again (a few paise).

@@ -1,4 +1,4 @@
-# Providers: object storage, email, sealed data, translation, the scheduler, place search and Bill Reading
+# Providers: object storage, email, sealed data, translation, the scheduler, place search, Bill Reading and Headcount estimates
 
 **What it does:** lets domain code store files, send email and seal sensitive bytes without importing any provider SDK ([ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md)). Each kind of provider has a small interface, a fake for dev sessions and tests, and an AWS adapter for staging and production (S3, SES and KMS in Mumbai, [ADR-013](../../adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)). A provider registry picks the implementation per kind from settings and refuses unsafe mixes at startup. Spec 0.1 (#5), ticket #61; sealed data and the storage purpose: Spec 0.2 (#6), ticket #158 (KMS in staging and production). Direct uploads, stat, first bytes and public addresses: Spec 3.2 (#19), ticket #177. Private upload prefixes, server-side writes and five-minute private links: Spec 7.1 (#46), ticket #238. The scheduler: Spec 4.5 (#26), ticket #185. The Bill Reader (Bedrock India profile, no fallback): Spec 7.2 (#47), ticket #256, described on its own page, [bill-reading.md](bill-reading.md).
 
@@ -17,13 +17,14 @@ Code lives in `api/src/wedding_api/providers/`:
 | `aws.py` | `S3Storage`, `SesEmailSender` (SES v2 API), `KmsSealedData` and `EventBridgeScheduler` and `SsmRefreshTokenStore` (the Gmail refresh token, one SecureString), always `ap-south-1`. The only module (besides `settings.py`, for SSM) that may import `boto3` |
 | `registry.py` | `KINDS`, `Providers`, `build_providers(settings)`, `ProviderConfigError`. `Providers.email` is the Wedding domain's sender; `Providers.gmail_email` is the Gmail account's sender (the `fake-gmail` fake in dev; the Gmail adapter in staging and production once the OAuth client is set up, else `None`); `Providers.gmail_oauth` and `Providers.gmail_tokens` are Connect Gmail's OAuth client and refresh-token store; `check_gmail_settings` refuses a half-configured Gmail at startup |
 | `gmail.py` | The Gmail account's adapter (#188): `GmailSender` (`users.messages.send` over plain HTTPS from a refreshed access token; `invalid_grant` is `GrantRefused`) and `GoogleOAuth` (authorization-code flow with PKCE, scope `gmail.send` only). No Google SDK; endpoints and HTTP client injectable for the contract tests against a stub server |
+| `bedrock_headcount.py`, `headcount_prompt.py`, `headcount_log.py` | The Headcount estimator's Bedrock adapter, fixed prompt and parser, and log line ([headcounts.md](headcounts.md)) |
 | `bedrock.py`, `bill_files.py`, `bill_reading_prompt.py`, `bill_reader_log.py` | The Bill Reader's Bedrock adapter, its file caps, fixed prompt and parser, and log line ([bill-reading.md](bill-reading.md)) |
 
 `api/src/wedding_api/dev_routes.py` holds the dev-only routes for the fakes.
 
 ### Interfaces
 
-Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.gmail_email`, `.sealed_data`, `.translation`, `.scheduler`, `.place_search` and `.bill_reader`) and uses only these methods. **Email is the exception: no domain code touches `.email` or `.gmail_email`.** Everything the app emails goes through the Sending Account module's `submit` ([sending-account.md](sending-account.md)), which picks the sender for the chosen account; a test fails if any module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender` or calls one.
+Domain code receives the providers from `app.state.providers` (a `Providers` with `.storage`, `.email`, `.gmail_email`, `.sealed_data`, `.translation`, `.scheduler`, `.place_search`, `.bill_reader` and `.headcount_estimator`) and uses only these methods. **Email is the exception: no domain code touches `.email` or `.gmail_email`.** Everything the app emails goes through the Sending Account module's `submit` ([sending-account.md](sending-account.md)), which picks the sender for the chosen account; a test fails if any module outside `providers/`, `app.py`, `dev_routes.py` and `sending_account.py` imports an `EmailSender` or calls one.
 
 - **Object storage** (`ObjectStorage`), for the `private` and the `public` bucket:
   - `put(bucket, key, data, content_type=..., purpose=None)`: with `purpose="id_proofs"` (private bucket only) the file is encrypted with the ID Proofs KMS key (**storage purpose**, below); any other purpose, or `id_proofs` in the public bucket, raises `ProviderError` and stores nothing. Without a purpose the bucket's own encryption applies, also when the same key was stored for a purpose before.
@@ -74,6 +75,7 @@ For the few things that must be encrypted with their own key beyond the database
   - `translate(texts, target_language) -> list[str]`: up to `MAX_TRANSLATION_BATCH` (128) short English texts into `kn`, `ta` or `hi`, one result per text, in order, every `{placeholder}` kept as it was.
   - More than 128 texts, an unknown target (English included), an unreachable service or a rate limit raises `ProviderError`. The store then leaves the strings pending (shown in English) and retries them; a result that lost a placeholder is rejected by the store, not the provider ([translations.md](translations.md#the-catalogue-sync)).
 
+- **Headcount estimator** (`HeadcountEstimator`, Spec 6c.1): `suggest(aggregates, allow_fallback) -> HeadcountSuggestion | HeadcountUnavailable`. Fake: deterministic. Real: `BedrockHeadcountEstimator`, India profile first, a global profile only when allowed. Details: [headcounts.md](headcounts.md#ai-suggestion-adr-018).
 - **Bill Reader** (`BillReader`, Spec 7.2): `read(files) -> BillReading` for one bill's files as `(content_type, bytes)`; raises `BillUnreadable` (files outside the caps, or an answer that isn't a reading) or `BillReaderUnavailable` (can't be reached; never tries elsewhere). Fake: fixed answers for the seed bills by SHA-256, `make_unavailable()`. Real: `BedrockBillReader`, the India inference profile in `ap-south-1` only. Details: [bill-reading.md](bill-reading.md).
 
 ### Fakes (dev and tests)
@@ -185,6 +187,9 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `GOOGLE_MAPS_KEY` | the Google Maps Platform API key (SecureString), or `unset` | required when `PLACE_SEARCH_PROVIDER=google`; the stack writes `unset` at `/wedding/<env>/google-maps-key` (API path only) |
 | `BILL_READER_PROVIDER` | `fake`, `bedrock` | `fake` in dev, `bedrock` elsewhere |
 | `BILL_READER_PROFILE_ID` | Bedrock's India inference profile id (`in.anthropic.…`), or `unset` | required when `BILL_READER_PROVIDER=bedrock`; the stack writes `unset` |
+| `HEADCOUNT_ESTIMATOR_PROVIDER` | `fake`, `bedrock` | `fake` in dev, `bedrock` elsewhere |
+| `HEADCOUNT_MODEL_ID`, `HEADCOUNT_PROFILE_ID` | the Claude model id and its India profile (`in.<model id>`), or `unset` | optional: unset means only the baseline |
+| `HEADCOUNT_FALLBACK_PROFILE_ID` | a `global.anthropic.…` profile, or `unset` | optional; also the IAM switch for the fallback |
 | `FAKE_PROVIDER_DIR` | a directory | `/tmp/wedding-fakes` |
 
 `create_app` calls `build_providers(settings)` before anything else, so a bad mix stops the API at cold start with `ProviderConfigError` naming every problem:
@@ -194,15 +199,17 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 - a Bill Reader profile id that isn't Bedrock's India inference profile (`apac.`, `global.`, a bare model id …; ADR-025);
 - an unknown value, or a choice missing its settings (`GOOGLE_PROJECT_ID`; `GOOGLE_MAPS_KEY`; `GOOGLE_TRANSLATION_KEY` once the project id is real; a key that isn't a service account key is refused without echoing it).
 
+The Headcount estimator is the exception to refusing to start: a wrong or missing id only makes it unavailable ([headcounts.md](headcounts.md#ai-suggestion-adr-018)).
+
 `build_translator(settings)` builds the translation kind alone, checked the same way: the ops function's `translate-catalogue` uses it.
 
-### Adding a kind (the Headcount estimator)
+### Adding a kind
 
-Kinds arrive with the slices that need them (translation: Spec 4.2; place search: Spec 6.1; Bill Reading: Spec 7.2, which followed these steps; the Headcount estimator is next). For each:
+Kinds arrive with the slices that need them (translation: Spec 4.2; place search: Spec 6.1; Bill Reading: Spec 7.2, and the Headcount estimator: Spec 6c.1, which followed these steps). For each:
 
 1. Add the interface (a `Protocol`) and any errors to `providers/__init__.py`, in domain terms, never the SDK's.
 2. Write the fake in `fake.py`: deterministic, local, no network. If people need to see what it did, add a dev-only route in `dev_routes.py`.
-3. Write the real adapter in its own module (e.g. `providers/bedrock.py`, `providers/google.py`), taking the SDK client in its constructor plus a `build_...` function that creates the client. Add the module to `ALLOWED` in `api/tests/test_provider_imports.py`. Bedrock must use the India profile with no fallback (ADR-018, 025).
+3. Write the real adapter in its own module (e.g. `providers/bedrock.py`, `providers/google.py`), taking the SDK client in its constructor plus a `build_...` function that creates the client. Add the module to `ALLOWED` in `api/tests/test_provider_imports.py`. Bedrock must use the India profile; only Headcount aggregates may fall back outside India (ADR-018, 025).
 4. Add a `Kind` to `KINDS` in `registry.py` (with `needs` for required settings), a field to `Providers`, and the kind's name to `PROVIDER_KINDS` in `settings.py`. A choice name other than `fake`/`aws` (e.g. `google`) is fine: dev refuses anything but `fake`, staging and production refuse `fake`.
 5. Write one contract suite (`api/tests/test_<kind>_contract.py`) run against both, through the `provider_harness` fixture; extend `api/tests/providers_harness.py`. Third-party services without a moto equivalent get a stubbed client in the harness (the translator's `translator` fixture and `translator_harness.StubGoogle` are the example).
 7. Outside dev a new kind's settings are needed at start-up: give staging and production a stack-written placeholder (as `GOOGLE_PROJECT_ID=unset` and `GOOGLE_MAPS_KEY=unset`) so a merge doesn't stop the API before the human setup is done.
@@ -230,6 +237,7 @@ None yet: the providers are internal. Endpoints that hand out storage links or u
 - `api/tests/test_fake_place_search.py`: stable `fake:` ids, `fail_refresh` and `restore_refresh` (also across instances), every seed city covered, and no search text, result or seed Guest in a log line.
 - `api/tests/test_google_places.py`: request shape (URL, key header, field masks, session token, India bias), the city rule, `404`, quota (`429` and `RESOURCE_EXHAUSTED`), other statuses saying the status only, network failure, unexpected answers, the placeholder key failing every call, and nothing logged.
 - `test_provider_startup.py` also: `place_search=fake` refused in staging and production, `google` refused in dev, the missing key refused, `google` by default, the key from SSM and the `unset` placeholder starting the API with every search `not_set_up`. `infra/modules/parameters/tests/` pins the stack's `google-maps-key` placeholder.
+- `api/tests/test_bedrock_headcount_estimator.py`: the Headcount estimator ([headcounts.md](headcounts.md#tests)).
 - `api/tests/test_bill_reader_contract.py` and `api/tests/test_bedrock_bill_reader.py`: the Bill Reader ([bill-reading.md](bill-reading.md#tests)).
 - `api/tests/providers_harness.py` and the `provider_harness`, `storage`, `email_sender` and `sealed_data` fixtures in `conftest.py` build each implementation for the contract suites.
 

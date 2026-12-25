@@ -18,6 +18,10 @@ locals {
   india_model_actions = ["bedrock:InvokeModel"]
   india_model_region  = "ap-south-2"
 
+  # The one way a model call may leave India (ADR-018 §4): a Claude global inference profile, for
+  # Headcount's de-identified aggregates. Only the role policy naming that profile can use it.
+  headcount_fallback_profiles = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/global.anthropic.*"
+
   bootstrap_iam_resources = [
     "arn:aws:iam::${local.account_id}:role/wedding-github-*",
     "arn:aws:iam::${local.account_id}:policy/wedding-boundary-*",
@@ -30,6 +34,30 @@ locals {
     "s3:ListBucket", "s3:GetBucketLocation", "s3:GetBucketVersioning",
   ]
   state_key_use_actions = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
+}
+
+# The boundaries' own ModelCallsOnlyInIndia, replacing guard_common's by its Sid: the roles a deploy
+# creates may also call a model through a Claude global inference profile, for Headcount's
+# de-identified aggregates (ADR-018 §4, #310). Both conditions must hold to deny, so such a call is not
+# refused for where it runs; only the role policy naming that profile (modules/app) allows one. The
+# deploy roles keep the stricter statement: they call no model.
+data "aws_iam_policy_document" "guard_model_calls_boundary" {
+  statement {
+    sid       = "ModelCallsOnlyInIndia"
+    effect    = "Deny"
+    actions   = local.india_model_actions
+    resources = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = [local.region, local.india_model_region]
+    }
+    condition {
+      test     = "ArnNotLike"
+      variable = "bedrock:InferenceProfileArn"
+      values   = [local.headcount_fallback_profiles]
+    }
+  }
 }
 
 # Region lock, bootstrap protection and boundary inheritance, for every role.

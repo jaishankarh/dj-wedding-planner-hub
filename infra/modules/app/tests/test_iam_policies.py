@@ -207,6 +207,34 @@ class BillReadingOnlyThroughTheIndiaProfile(unittest.TestCase):
         self.assertFalse(ops.can("bedrock:InvokeModel", INDIA_PROFILE))
         self.assertFalse(ops.can("bedrock:InvokeModel", model("ap-south-1"), {"bedrock:InferenceProfileArn": INDIA_PROFILE}))
 
+GLOBAL_PROFILE = f"{BEDROCK}/global.anthropic.claude-test-v1:0"
+FALLBACK_MODELS = (model("ap-south-1"), model(""))  # a global profile's model ARNs: here and region-less
+
+
+def api_with_fallback(profile_id):
+    return Root(MODULES / "app", {**APP.variables, "headcount_fallback_profile_id": profile_id}).role(f"{PREFIX}api")
+
+
+class HeadcountFallbackOnlyWhenNamed(unittest.TestCase):
+    """ADR-018 §4, Spec 6c.1 (#310): a global profile is callable only once a person has named it."""
+
+    def test_unset_or_anything_but_a_claude_global_profile_grants_nothing(self):
+        for value in ("unset", "apac.anthropic.claude-test-v1:0", "us.anthropic.claude-test-v1:0"):
+            role = api_with_fallback(value)
+            for profile in (GLOBAL_PROFILE, f"{BEDROCK}/{value}"):
+                self.assertFalse(role.can("bedrock:InvokeModel", profile), value)
+
+    def test_named_that_one_profile_and_its_models_only_through_it(self):
+        role = api_with_fallback("global.anthropic.claude-test-v1:0")
+        via = {"bedrock:InferenceProfileArn": GLOBAL_PROFILE}
+        self.assertTrue(role.can("bedrock:InvokeModel", GLOBAL_PROFILE))
+        for arn in FALLBACK_MODELS:
+            self.assertTrue(role.can("bedrock:InvokeModel", arn, via), arn)
+            self.assertFalse(role.can("bedrock:InvokeModel", arn, {"bedrock:InferenceProfileArn": f"{GLOBAL_PROFILE}x"}), arn)
+        self.assertFalse(role.can("bedrock:InvokeModel", model("")), "never a model directly")
+        self.assertFalse(role.can("bedrock:InvokeModel", f"{BEDROCK}/global.anthropic.other"))
+
+
 class SchedulerOnlyInvokesItsTargets(unittest.TestCase):
     def setUp(self):
         self.role = SCHEDULER.role(f"{PREFIX}scheduler")

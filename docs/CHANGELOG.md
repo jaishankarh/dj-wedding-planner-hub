@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- AI suggestion beside each Headcount's baseline (Spec 6c.1, #310): Claude on Bedrock's India profile from allow-listed counts only, with a Super Admin switch (off) for a fallback outside India; three SSM parameters and a bootstrap boundary change (apply from CloudShell for the fallback). Docs: admin and super-admin manuals, headcounts, providers, infrastructure, getting-started, bill-reading, ADR-018
 - Expected Headcounts (Spec 6c.1, #304): an explained rules baseline for the Guests who haven't answered, on each Headcount Item's proposal, with tunable rates at **Settings → Headcounts**. Docs: Admin manual, headcounts, super-admin-settings
 - Headcount Items (Spec 6c.1, #300): **Vendors and Headcounts** on a Ceremony, with each Item's Confirmed and Maximum split by Diet, Food Need, Side and plates; the new **Manage Headcounts** Permission (Admin by default; migration `0049`, `headcounts.py`). Docs: Admin manual, new [headcounts](developer/features/headcounts.md) page, people-and-permissions, glossary (adult plate, child plate).
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups

@@ -63,7 +63,7 @@ Start-up refuses `bedrock` in dev, `fake` in staging and production, `bedrock` w
 ### IAM (OpenTofu)
 
 - **API role** (`infra/modules/app`): `bedrock:InvokeModel` (which also authorizes `Converse`) on `arn:aws:bedrock:ap-south-1:<account>:inference-profile/in.anthropic.*`, and on the Anthropic foundation models in `ap-south-1` and `ap-south-2` **only when** `bedrock:InferenceProfileArn` is an India profile. No model can be called directly, through another profile or in another region; no other Bedrock action is allowed. The ops role gets nothing. When the reading job lands (#268) on another role, it moves these two statements there.
-- **Region guard** (`infra/bootstrap/guards.tf`, every role's boundary): the Mumbai lock leaves out `bedrock:InvokeModel`, and `ModelCallsOnlyInIndia` denies it in any region but `ap-south-1` and `ap-south-2`. The India profile runs the model in Mumbai or Hyderabad and that second hop is authorized in Hyderabad, so without this the boundary would refuse it. This is a bootstrap change: a person applies it from CloudShell (#258).
+- **Region guard** (`infra/bootstrap/guards.tf`, every role's boundary): the Mumbai lock leaves out `bedrock:InvokeModel`, and `ModelCallsOnlyInIndia` denies it in any region but `ap-south-1` and `ap-south-2`. The India profile runs the model in Mumbai or Hyderabad and that second hop is authorized in Hyderabad, so without this the boundary would refuse it. (The boundaries also let a call through a Claude **global** profile run anywhere, for [Headcount's fallback](headcounts.md#ai-suggestion-adr-018); no role may use one for bills.) This is a bootstrap change: a person applies it from CloudShell (#258).
 
 ### Costs
 

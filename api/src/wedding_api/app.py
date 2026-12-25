@@ -177,7 +177,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(places_router(engine, clock))
         api.include_router(hotels_router(engine))
         api.include_router(vendors_router(engine))
-        api.include_router(headcounts_router(engine, clock))
+        api.include_router(headcounts_router(engine, clock, providers.headcount_estimator))
     api.include_router(public_contact_router(settings))
     api.include_router(events_router())
     if api.state.links is not None:

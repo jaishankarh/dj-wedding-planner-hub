@@ -5,6 +5,8 @@
     edit_item(conn, item_id, body)                    {name?, include_infants?}; the Kind never changes
     remove_item(conn, item_id, by, now)               marked removed, never deleted
     proposal(conn, item_id, today)                    the Proposed Headcount of one Item
+    proposal_and_question(conn, item_id, today)       the same, and what to ask the AI estimator
+    ai_fallback(conn), change_ai_fallback(conn, on, by)  the Super Admin's fallback switch
 
     invitees(conn, ceremony_id, today)                who is counted: one `Invitee` per invited Guest
     baseline(invitees, rates, city)                   each unanswered Guest's chance of coming, pure
@@ -21,7 +23,8 @@ The counting rules (`today` only dates Age Groups while no Ceremony is dated):
 - the other Kinds count people, leaving Infants out unless the Item includes them;
 - **Expected** is Confirmed plus the unanswered Guests' chances (the rules baseline, ADR-018), rounded
   up; each split and plate is rounded up on its own, and `explanation` says where the chances came from;
-- `ai` is null until the AI suggestion.
+- `ai` is null here: the route fills it from the estimator (`headcount_ai.py` builds what it is sent,
+  ADR-018), so a model is never called inside a database connection.
 
 The baseline, for each unanswered Guest, takes the first rule that fits: their Household answered
 attending another Ceremony (`answered_elsewhere`); else its home city is the Ceremony's city,
@@ -42,7 +45,7 @@ import math
 import uuid
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, fields as dataclass_fields
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from fractions import Fraction
 
 import sqlalchemy as sa
@@ -59,6 +62,7 @@ NAME_MAX = 80
 SIDES = ("bride", "groom")
 RULES = ("answered_elsewhere", "local_silent", "out_of_town_silent")  # in the order they are tried
 TURNOUT_MIN = 5  # answered Households before their turnout counts
+DEADLINE_BEFORE_C = 21  # days: the default RSVP Deadline
 EDITABLE = ("name", "include_infants")
 
 
@@ -242,11 +246,21 @@ def _circles(conn: sa.Connection, proposers: set, households: set) -> dict[uuid.
     return found
 
 
+def is_local(guest: Invitee, city: str) -> bool:
+    """Their Household's home city is the Ceremony's, case-insensitive."""
+    home = (guest.home_city or "").strip().casefold()
+    return bool(home) and home == city.strip().casefold()
+
+
+def leaves_infants_out(kind: str, include_infants: bool) -> bool:
+    """Meals always (Infants get no plate); the other Kinds unless the Item includes them."""
+    return kind == "meals" or not include_infants
+
+
 def _rule(guest: Invitee, city: str) -> str:
     if "attending" in guest.elsewhere:
         return "answered_elsewhere"
-    home = (guest.home_city or "").strip().casefold()
-    return "local_silent" if home and home == city.strip().casefold() else "out_of_town_silent"
+    return "local_silent" if is_local(guest, city) else "out_of_town_silent"
 
 
 def baseline(guests: Iterable[Invitee], rates: Rates, city: str) -> dict[uuid.UUID, Estimate]:
@@ -287,8 +301,8 @@ def tally(guests: Iterable[Invitee], kind: str, include_infants: bool, city: str
     guests = list(guests)
     estimates = baseline(guests, rates, city)
     invited = [g for g in guests if g.answer != "not_attending"]  # the ceiling
-    with_infants = include_infants and kind != "meals"
-    counted = [g for g in invited if with_infants or g.age_group != "infant"]
+    without_infants = leaves_infants_out(kind, include_infants)
+    counted = [g for g in invited if not (without_infants and g.age_group == "infant")]
 
     def measures(members: list[Invitee]) -> dict:
         confirmed = sum(g.answer == "attending" for g in members)
@@ -384,9 +398,49 @@ def _item(conn: sa.Connection, item_id, lock: bool = False):
 
 
 def proposal(conn: sa.Connection, item_id, today: date) -> dict:
+    return proposal_and_question(conn, item_id, today)[0]
+
+
+def proposal_and_question(conn: sa.Connection, item_id, today: date) -> tuple[dict, dict | None]:
+    """The Proposed Headcount, and the de-identified aggregates to ask the estimator about; None when
+    there is nothing to ask (nobody counted is still unanswered)."""
+    from . import headcount_ai  # it reads `Invitee` from here
+
     row = _item(conn, item_id)
-    numbers = tally(
-        invitees(conn, row.ceremony_id, today), row.kind, row.include_infants,
-        _ceremony(conn, row.ceremony_id)["city"], rates(conn),
+    ceremony = _ceremony(conn, row.ceremony_id)
+    guests = invitees(conn, row.ceremony_id, today)
+    numbers = tally(guests, row.kind, row.include_infants, ceremony["city"], rates(conn))
+    found = {"item": _shape(row), **numbers, "ai": None}
+    if numbers["explanation"]["unanswered"] == 0:
+        return found, None
+    # RSVP Deadlines (#319) aren't built: the default, C - 21, stands in for every Ceremony's.
+    first = ceremonies.first_ceremony_date(conn)
+    question = headcount_ai.aggregates(
+        guests, row.kind, row.include_infants,
+        city=ceremony["city"],
+        days_to_ceremony=(date.fromisoformat(ceremony["date"]) - today).days if ceremony["date"] else None,
+        days_to_rsvp_deadline=(first - timedelta(days=DEADLINE_BEFORE_C) - today).days if first else None,
     )
-    return {"item": _shape(row), **numbers, "ai": None}
+    return found, question
+
+
+# ---- the fallback switch ----------------------------------------------------------------------------
+
+
+def ai_fallback(conn: sa.Connection, lock: bool = False) -> bool:
+    """Whether the aggregates may go to a model outside India (the Super Admin's setting; off by default)."""
+    return conn.execute(
+        sa.text("SELECT ai_fallback FROM headcount_rates WHERE id = 1" + (" FOR UPDATE" if lock else ""))
+    ).scalar_one()
+
+
+def change_ai_fallback(conn: sa.Connection, on: bool, by) -> bool:
+    """Returns whether it changed; a change goes in the settings history."""
+    if ai_fallback(conn, lock=True) == on:
+        return False
+    conn.execute(
+        sa.text("UPDATE headcount_rates SET ai_fallback = :on, updated_at = now(), updated_by = :by WHERE id = 1"),
+        {"on": on, "by": by.id},
+    )
+    planning_settings.record_text_change(conn, "ai_fallback", "off" if on else "on", "on" if on else "off", by)
+    return True

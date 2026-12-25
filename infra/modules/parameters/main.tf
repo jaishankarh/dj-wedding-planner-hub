@@ -209,6 +209,27 @@ resource "aws_ssm_parameter" "bill_reader_profile_id" {
   }
 }
 
+# Headcount suggestions (Spec 6c.1, #310; ADR-018): the Claude model's id, its India inference profile
+# id (in.<model id>) and, only to allow a fallback outside India, a global profile id (global.anthropic.…).
+# None is secret. Written with the placeholder "unset" (only the baseline shows) and set by hand (#312);
+# never overwritten here. The fallback one is also the IAM switch (modules/app): the API may call that
+# profile only once it is set and the stack is applied again.
+resource "aws_ssm_parameter" "headcount" {
+  for_each = toset(["headcount-model-id", "headcount-profile-id", "headcount-fallback-profile-id"])
+  name     = "${local.prefix}/${each.value}"
+  type     = "String"
+  value    = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+output "headcount_fallback_profile_id" {
+  description = "The value a person has entered (`unset` until then): modules/app grants the fallback only when it names a global profile."
+  value       = nonsensitive(aws_ssm_parameter.headcount["headcount-fallback-profile-id"].value)
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -243,6 +264,7 @@ output "entered_by_hand" {
     gmail_oauth        = "optional, once the Google Cloud OAuth client exists (#194): ${local.prefix}/google-oauth-client-id and google-oauth-client-secret (SecureString), both or neither, and both again under ${local.prefix}/ops/. The refresh token is written by Connect Gmail, never by hand"
     google_maps        = "${local.prefix}/google-maps-key (SecureString: the Google Maps Platform API key, replacing the placeholder unset; the API path only)"
     bill_reading       = "${local.prefix}/bill-reader-profile-id (replace the placeholder unset with the India inference profile id, in.anthropic.…)"
+    headcount_ai       = "${local.prefix}/headcount-model-id (anthropic.…) and headcount-profile-id (in.anthropic.…), replacing unset; headcount-fallback-profile-id (global.anthropic.…) only to allow a fallback outside India"
     google_translation = "${local.prefix}/google-project-id (replace the placeholder unset) and google-translation-key (SecureString: the service account's JSON key), and both again under ${local.prefix}/ops/"
   }
 }

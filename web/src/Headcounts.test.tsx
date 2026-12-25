@@ -24,13 +24,15 @@ const proposed = {
   ai: null,
 };
 
-function serve(routes: Record<string, { status?: number; body: unknown }>, permissions = ["manage_headcounts"]) {
+function serve(routes: Record<string, { status?: number; body: unknown }>, permissions = ["manage_headcounts"], role = "admin") {
   const calls: Call[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     calls.push({ path: `${method} ${url}`, init });
-    if (url.includes("/my-access")) return new Response(JSON.stringify({ role: "admin", permissions }), { status: 200 });
-    const next = routes[`${method} ${url.replace(/^\/api/, "")}`] ?? { status: 404, body: { error: "not_found" } };
+    if (url.includes("/my-access")) return new Response(JSON.stringify({ role, permissions }), { status: 200 });
+    const key = `${method} ${url.replace(/^\/api/, "")}`;
+    // The page asks for the numbers first (?ai=false), then for the AI suggestion.
+    const next = routes[key] ?? routes[key.replace("?ai=false", "")] ?? { status: 404, body: { error: "not_found" } };
     return new Response(next.status === 204 ? null : JSON.stringify(next.body), { status: next.status ?? 200 });
   }));
   return calls;
@@ -105,6 +107,38 @@ describe("A Headcount Item's proposal", () => {
     expect(groups[1]).toHaveTextContent("1 Household averaged with how similar Households answered");
   });
 
+  const asked = (ai: unknown) => ({
+    "GET /headcount-items/i1/proposal?ai=false": { body: proposed },
+    "GET /headcount-items/i1/proposal": { body: { ...proposed, ai } },
+  });
+
+  it("shows the AI suggestion and its explanation as text beside the baseline", async () => {
+    serve(asked({ number: 8, explanation: "Most <b>local</b> Households tend to come." }));
+    render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
+
+    const card = await screen.findByTestId("ai");
+    await vi.waitFor(() => expect(card).toHaveTextContent("8"));
+    expect(card).toHaveTextContent("Most <b>local</b> Households tend to come.");
+    expect(within(screen.getByTestId("totals")).getByTestId("expected")).toHaveTextContent("7");
+  });
+
+  it("says when the AI suggestion is unavailable, and why", async () => {
+    serve(asked({ unavailable: "timeout" }));
+    render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
+
+    const card = await screen.findByTestId("ai");
+    await vi.waitFor(() => expect(card).toHaveTextContent("AI suggestion unavailable: the model took too long."));
+  });
+
+  it("shows only the baseline with no model set up", async () => {
+    const calls = serve(asked(null));
+    render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
+
+    await screen.findByTestId("totals");
+    await sent(calls, (c) => c.path === "GET /api/headcount-items/i1/proposal");
+    await vi.waitFor(() => expect(screen.queryByTestId("ai")).not.toBeInTheDocument());
+  });
+
   it("says when nobody is left to answer", async () => {
     const all = { ...proposed, explanation: { added: 0, unanswered: 0, groups: [] } };
     serve({ "GET /headcount-items/i1/proposal": { body: all } });
@@ -140,6 +174,7 @@ describe("A Headcount Item's proposal", () => {
 
 describe("The Headcount rates", () => {
   const defaults = { answered_elsewhere: 90, local_silent: 60, out_of_town_silent: 35 };
+  const settings = { ...defaults, ai_fallback: false };
 
   it("shows the rates and saves a change", async () => {
     const calls = serve({
@@ -156,6 +191,32 @@ describe("The Headcount rates", () => {
     const call = await sent(calls, (c) => c.path.startsWith("PUT"));
     expect(JSON.parse(String(call.init?.body))).toEqual({ ...defaults, local_silent: 50 });
     expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("offers the fallback outside India to the Super Admin only", async () => {
+    const calls = serve(
+      { "GET /settings/headcounts": { body: settings }, "PUT /settings/headcounts": { body: { ...settings, ai_fallback: true } } },
+      ["manage_headcounts"],
+      "super_admin",
+    );
+    render(<HeadcountRates />);
+
+    const box = await screen.findByRole("checkbox", { name: /outside India/ });
+    await vi.waitFor(() => expect(box).toBeEnabled());
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+
+    const call = await sent(calls, (c) => c.path.startsWith("PUT"));
+    expect(JSON.parse(String(call.init?.body))).toEqual({ ai_fallback: true });
+    await vi.waitFor(() => expect(box).toBeChecked());
+  });
+
+  it("shows an Admin no fallback switch", async () => {
+    serve({ "GET /settings/headcounts": { body: settings } });
+    render(<HeadcountRates />);
+
+    await vi.waitFor(() => expect(screen.getByLabelText(/Local, no answer yet/)).toHaveValue(60));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("says when a rate is refused", async () => {

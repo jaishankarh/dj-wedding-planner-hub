@@ -22,7 +22,10 @@ type Proposal = Cell & {
   by_side: Record<string, Cell>;
   plates: Record<"adult" | "child" | "infant", Cell> | null;
   explanation: Explanation;
+  ai: Suggestion | null;
 };
+// The AI's second opinion (#310): its words are shown as text, never as HTML.
+type Suggestion = { number: number; explanation: string } | { unavailable: string };
 
 const KIND_LABELS: Record<string, string> = { meals: "Meals", seats: "Seats", return_gifts: "Return gifts", other: "Other" };
 const PLATE_LABELS = { adult: "Adult plates", child: "Child plates", infant: "Infants (no plate)" };
@@ -33,6 +36,13 @@ const RULE_LABELS: Record<string, string> = {
   out_of_town_silent: "Out of town, no answer yet",
 };
 const RATES = Object.keys(RULE_LABELS);
+const UNAVAILABLE: Record<string, string> = {
+  throttled: "the model is busy",
+  timeout: "the model took too long",
+  access: "the model isn't set up correctly",
+  misconfigured: "the model isn't set up correctly",
+  bad_answer: "the model's answer didn't make sense",
+};
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const GONE = "That Headcount Item isn't there any more.";
 const FAILED = "That didn't work. Try again.";
@@ -202,12 +212,38 @@ function Why({ explanation }: { explanation: Explanation }) {
   );
 }
 
+/** null once we know there is nothing to show (no model set up, nothing to ask): the baseline stands alone. */
+function Ai({ suggestion }: { suggestion: Suggestion | "asking" | null }) {
+  if (suggestion === null) return null;
+  return (
+    <section data-testid="ai" aria-labelledby="ai-heading" aria-live="polite" className={card}>
+      <h2 id="ai-heading" className="text-base font-semibold text-stone-900">AI suggestion</h2>
+      {suggestion === "asking" ? (
+        <p className="text-sm text-stone-500">Asking…</p>
+      ) : "unavailable" in suggestion ? (
+        <p className="text-sm text-stone-600">AI suggestion unavailable: {UNAVAILABLE[suggestion.unavailable] ?? "the model service didn't answer"}.</p>
+      ) : (
+        <>
+          <p className="text-3xl font-semibold tabular-nums text-stone-900">{suggestion.number}</p>
+          <p className="text-sm text-stone-800">{suggestion.explanation}</p>
+          <p className="text-sm text-stone-500">A second opinion on Expected, worked out from counts only: no names or contacts.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function HeadcountRates() {
+  const superAdmin = useMyAccess()?.role === "super_admin";
+  const [fallback, setFallback] = useState<boolean | null>(null);
   const refused = useRefused();
   const [rates, setRates] = useState<Record<string, string> | null>(null);
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
 
-  const shown = (values: Record<string, number>) => setRates(Object.fromEntries(RATES.map((key) => [key, String(values[key])])));
+  const shown = (values: Record<string, number | boolean>) => {
+    setRates(Object.fromEntries(RATES.map((key) => [key, String(values[key])])));
+    setFallback(values.ai_fallback === true);
+  };
 
   useEffect(() => {
     let live = true;
@@ -235,6 +271,13 @@ export function HeadcountRates() {
     setMessage({ kind: "status", text: "Saved." });
   }
 
+  async function switchFallback(on: boolean) {
+    const response = await apiFetch("/settings/headcounts", { method: "PUT", body: JSON.stringify({ ai_fallback: on }) });
+    if (!response.ok) return setMessage({ kind: "alert", text: FAILED });
+    setFallback((await response.json()).ai_fallback === true);
+    setMessage({ kind: "status", text: "Saved." });
+  }
+
   return (
     <Page eyebrow="Settings" title="Headcounts" back={{ to: "/ceremonies", label: "Ceremonies" }}>
       <p className="text-sm text-stone-600">
@@ -253,6 +296,18 @@ export function HeadcountRates() {
         ))}
         <button type="submit" disabled={!rates} className={primary}>Save rates</button>
       </form>
+      {superAdmin && (
+        <section aria-labelledby="fallback-heading" className={card}>
+          <h2 id="fallback-heading" className="text-base font-semibold text-stone-900">AI suggestion</h2>
+          <label className="flex items-start gap-3 text-base text-stone-900">
+            <input type="checkbox" className="mt-1.5" checked={fallback === true} disabled={fallback === null} onChange={(e) => switchFallback(e.target.checked)} />
+            Allow a model outside India when India's is unavailable
+          </label>
+          <p className="text-sm text-stone-600">
+            Off: the AI runs in India only. On: the same counts (never names, contacts or Health Notes) may be sent outside India. Bills are never affected.
+          </p>
+        </section>
+      )}
     </Page>
   );
 }
@@ -260,6 +315,7 @@ export function HeadcountRates() {
 export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; itemId: string }) {
   const refused = useRefused();
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [ai, setAi] = useState<Suggestion | "asking" | null>(null);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"view" | "rename" | "remove">("view");
   const [name, setName] = useState("");
@@ -269,11 +325,26 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
 
   useEffect(() => {
     let live = true;
-    apiFetch(`/headcount-items/${itemId}/proposal`)
+    // The numbers first, so they never wait on the model; then the AI suggestion.
+    apiFetch(`/headcount-items/${itemId}/proposal?ai=false`)
       .then(async (r) => {
         if (!live) return;
-        if (r.ok) return setProposal(await r.json());
-        if (r.status !== 403) setError(r.status === 404 ? GONE : FAILED);
+        if (!r.ok) {
+          if (r.status !== 403) setError(r.status === 404 ? GONE : FAILED);
+          return;
+        }
+        const numbers: Proposal = await r.json();
+        if (!live) return;
+        setProposal(numbers);
+        const unanswered = numbers.explanation.unanswered > 0;
+        setAi(unanswered ? "asking" : null);
+        if (!unanswered) return;
+        apiFetch(`/headcount-items/${itemId}/proposal`)
+          .then(async (full) => {
+            const found: Suggestion | null = full.ok ? (await full.json()).ai : { unavailable: "service" };
+            if (live) setAi(found);
+          })
+          .catch(() => live && setAi({ unavailable: "network" }));
       })
       .catch(() => live && setError(FAILED));
     return () => {
@@ -320,6 +391,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
         Confirmed is who is attending. Expected adds those likely to come. Maximum is everyone invited, less those not attending.
         {item.kind === "meals" ? " The numbers are plates: Infants get none." : item.include_infants ? "" : " Infants are left out."}
       </p>
+      <Ai suggestion={ai} />
       <Why explanation={proposal.explanation} />
       {plates && <Split title="Plates" rows={(["adult", "child", "infant"] as const).map((key) => [PLATE_LABELS[key], plates[key]])} />}
       <Split title="Diet" rows={rowsOf(proposal.by_diet, DIET_LABELS)} />

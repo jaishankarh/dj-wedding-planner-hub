@@ -266,6 +266,8 @@ module "app" {
   schedule_group            = module.scheduler.schedule_group
   scheduler_role_arn        = module.scheduler.role_arn
   scheduler_role_name       = module.scheduler.role_name
+
+  headcount_fallback_profile_id = module.parameters.headcount_fallback_profile_id
 }
 
 # Error Alarms: metric filters, alarms and saved queries (#151), publishing to the alerts topic.

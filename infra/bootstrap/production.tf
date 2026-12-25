@@ -59,7 +59,8 @@ resource "aws_iam_role_policy_attachment" "deploy_production_admin" {
 }
 
 data "aws_iam_policy_document" "production_boundary" {
-  source_policy_documents = [data.aws_iam_policy_document.guard_production.json]
+  source_policy_documents   = [data.aws_iam_policy_document.guard_production.json]
+  override_policy_documents = [data.aws_iam_policy_document.guard_model_calls_boundary.json]
 
   statement {
     sid       = "UpToTheGuard"
