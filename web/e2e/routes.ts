@@ -200,6 +200,10 @@ export const routes: Record<string, Route> = {
   settings: { path: "/settings", signedIn: true },
   // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
   "bulk-send": { path: "/bulk-send", signedIn: true },
+  // Spec 4.4 (#218): Sending progress, the Households behind a count, and the Households list filtered by status.
+  "sending-progress": { path: "/sending-progress", signedIn: true, as: "admin-1" },
+  "sending-progress-households": { path: "/sending-progress/households?status=sent", signedIn: true, as: "admin-1" },
+  "households-sent": { path: "/households", signedIn: true, as: "admin-1", select: [["Invitation status", "sent"]] },
   "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
   "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },
   "bulk-runs": { path: "/bulk-send/runs", signedIn: true },

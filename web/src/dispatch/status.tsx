@@ -2,6 +2,11 @@
 
 export type InvitationStatus = { status: "not_sent" | "queued" | "sent" | "delivered" | "bounced"; mode: "personal" | "bulk" | null };
 
+/** Each Invitation status by name, in sending order: the filters and Sending progress (#218). */
+export const INVITATION_STATUS_LABELS: Record<InvitationStatus["status"], string> = {
+  not_sent: "Not sent", queued: "Queued", sent: "Sent", delivered: "Delivered", bounced: "Bounced or complained",
+};
+
 export function statusText({ status, mode }: InvitationStatus): string {
   if (status === "not_sent") return "Not sent";
   if (status === "sent") return mode === "personal" ? "Sent (Personal, not confirmable)" : "Sent";

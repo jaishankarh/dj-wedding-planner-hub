@@ -7,7 +7,7 @@ import { HouseholdInvitations } from "./HouseholdInvitations";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { HouseholdLinks } from "./HouseholdLinks";
 import { InvitationSending } from "./dispatch/InvitationSending";
-import { BounceBadge, StatusBadge, type BounceState, type InvitationStatus } from "./dispatch/status";
+import { BounceBadge, INVITATION_STATUS_LABELS, StatusBadge, type BounceState, type InvitationStatus } from "./dispatch/status";
 import {
   ACCESS_NEED_LABELS, AGE_GROUP_LABELS, CHANNEL_LABELS, CHANNEL_NEEDS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, HOW_LABELS, LANGUAGE_LABELS, mapsUrl,
   problemOf, SIDE_LABELS,
@@ -158,7 +158,7 @@ export function Households() {
   const [unreachable, setUnreachable] = useState(false);
   const [overCap, setOverCap] = useState(false);
   const [notInvited, setNotInvited] = useState(false);
-  const [notSent, setNotSent] = useState(false);
+  const [invitationStatus, setInvitationStatus] = useState("");
   const [adding, setAdding] = useState(false);
   const permissions = useMyAccess()?.permissions ?? [];
   const mayImport = permissions.includes("import_households");
@@ -172,7 +172,7 @@ export function Households() {
     if (unreachable) params.set("unreachable", "true");
     if (overCap) params.set("over_cap", "true");
     if (notInvited) params.set("not_invited", "true");
-    if (notSent) params.set("invitation_status", "not_sent");
+    if (invitationStatus) params.set("invitation_status", invitationStatus);
     const response = await apiFetch(`/households?${params}`);
     if (!live()) return;
     if (response.status === 403) return setRefused(true);
@@ -180,7 +180,7 @@ export function Households() {
     const body = await response.json();
     setTotal(body.total);
     setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
-  }, [q, side, language, unreachable, overCap, notInvited, notSent]);
+  }, [q, side, language, unreachable, overCap, notInvited, invitationStatus]);
 
   useEffect(() => {
     let live = true;
@@ -230,10 +230,7 @@ export function Households() {
               Only those not invited to any Ceremony
             </label>
             {maySend && (
-              <label className="flex items-center gap-2 text-sm text-stone-700">
-                <input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} className="h-5 w-5 accent-rose-700" />
-                Only those not sent the Invitation
-              </label>
+              <Select text="Invitation status" value={invitationStatus} onChange={setInvitationStatus} options={INVITATION_STATUS_LABELS} blank="Any" />
             )}
           </section>
 
