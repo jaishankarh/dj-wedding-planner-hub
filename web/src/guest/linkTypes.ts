@@ -49,6 +49,7 @@ export type LinkConsent = {
   given_as: "self" | "guardian" | null;
   via: "household_link" | "guest_link" | "staff_on_behalf" | "card_qr";
   version: number;
+  current: boolean; // given on the current wording
   language: string | null;
   given_at: string;
   withdrawn_at: string | null;

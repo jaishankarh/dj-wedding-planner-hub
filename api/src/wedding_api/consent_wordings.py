@@ -70,6 +70,7 @@ _NOTICE_2 = Wording(
 PRIVACY_NOTICE = "privacy_notice"
 HEALTH_NOTE = "health_note"
 ID_PROOF = "id_proof"
+GUARDIAN = "guardian"
 
 # The Health Note consent (Spec 2.4; version 2, Spec 4.1 #210, names the Guest, caterers, vendors and
 # AI). Version 1 is the text staff read aloud before #210; old Consents keep it.
@@ -81,10 +82,14 @@ _HEALTH_2 = Wording(
 # `{viewers}` name the Hotel or ticket and who sees it.
 _ID_PROOF_1 = Wording(summary=tuple(f"consent.id_proof.v1.{name}" for name in ("what", "who", "keep")))
 
+# Guardian consent before a minor's details (ADR-023, Spec 4.1 #211). `{name}` is the child.
+_GUARDIAN_1 = Wording(summary=tuple(f"consent.guardian.v1.{name}" for name in ("what", "who", "back")))
+
 WORDINGS: dict[str, dict[int, Wording]] = {
     PRIVACY_NOTICE: {1: _NOTICE_1, 2: _NOTICE_2},
     HEALTH_NOTE: {1: _HEALTH_1, 2: _HEALTH_2},
     ID_PROOF: {1: _ID_PROOF_1},
+    GUARDIAN: {1: _GUARDIAN_1},
 }
 
 

@@ -213,6 +213,15 @@ export const routes: Record<string, Route> = {
   "link-health-form": { path: "/h?lang=en", link: { household: "household-007" }, click: ["Add a Health Note for Tara Hegde", "I agree", "Diabetic"] },
   "link-health-saved": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   "link-consents": { path: "/h?lang=en", link: { household: "household-002" }, click: ["Take back Health Note for Harish Kamath"] },
+  // Spec 4.1 (#211): household-002's second child has no guardian consent (the first is seeded with one).
+  // `link-guardian-withdrawn` gives it for that second child and takes it back, so it can run again.
+  "link-guardian-step": { path: "/h?lang=en", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"] },
+  "link-guardian-step-kn": { path: "/h?lang=kn", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"] },
+  "link-guardian-withdrawn": {
+    path: "/h?lang=en", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"],
+    select: [["Who is agreeing?", "f64fe818-0cab-5e4c-8b3d-60582c224f49"]],
+    thenClick: ["I agree", "Take back Consent for a child for Harish Kamath", "Yes, take it back"],
+  },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },

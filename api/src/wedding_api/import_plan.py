@@ -407,7 +407,8 @@ def _needs_rsvps(guest: dict, existing: dict, diff: dict, edges, reference, may_
     """Spec 2.1: a minor's details (and anyone's age) change only with Enter RSVPs; same rule as editing the Guest."""
     if may_enter_rsvps or edges is None:
         return []
-    was = age_group(edges, date.fromisoformat(existing["birth_date"]) if existing["birth_date"] else None, existing["stated_age"], reference)
+    birth = date.fromisoformat(existing["birth_date"]) if existing["birth_date"] else None
+    was = age_group(edges, birth, existing["stated_age"], reference, existing["minor_age_erased"])
     if was != "adult" and any(k in MINOR_DETAILS for k in diff):
         return [_error(guest["row"], next(k for k in MINOR_DETAILS if k in diff), "needs_enter_rsvps")]
     return []

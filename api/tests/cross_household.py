@@ -105,6 +105,13 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             lambda t: Probe({"consent_id": uuid.uuid5(SEED_NAMESPACE, f"consent:privacy:{t.household.key}:guest_link")}),
             ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
         ),
+        # Guardian consent (#211). The catalogue's Guest is an adult, so the caller's own link gets as far as
+        # "not a child" (`test_guardian_consent.py` gives one for real); another Household's Guest is unknown.
+        Entry(
+            "POST", "/api/link/guests/{guest_id}/guardian-consent",
+            lambda t: Probe({"guest_id": t.guest.id}, {"given_by_guest_id": str(t.guest.id), "version": current_version("guardian")}),
+            ok_status=422, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
         Entry(
             "PUT", "/api/link/guests/{guest_id}/health-note",
             lambda t: Probe({"guest_id": t.guest.id}, {

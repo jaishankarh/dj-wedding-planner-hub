@@ -467,6 +467,9 @@ The single response, on the same Channel, to a free-text reply. Contains the Hou
 **Consent**:
 A Guest or Household agreeing, on their link and in their language (or relayed by staff, for a Health Note), to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when, which wording version and the language shown; optional ones can be withdrawn (on the link, under **Your consents**), which runs the kind's deletion and keeps the record without the data. The Privacy Notice is accepted per link: the Household Link's acceptance is the Household's, each Guest Link needs that Guest's own.
 
+**Guardian consent**:
+The **Consent** an adult Guest of a Household gives, by name, on the Household Link or their own Guest Link, before any of a minor's optional details (age, Diet, Food and Access Needs, Health Note, ID Proof) can be entered there. One per minor per wording version. Withdrawing it erases those details and keeps the minor's name and attendance. _Avoid_: parental permission.
+
 **Deletion Request**:
 A Household's request, from its Household Link or relayed to the Super Admin by phone, the family mailbox or in person, to have all its details deleted. The Household may cancel it until it is acted on; only the Super Admin carries it out or closes it, and it erases nothing by itself. _Avoid_: erasure request, removal request.
 

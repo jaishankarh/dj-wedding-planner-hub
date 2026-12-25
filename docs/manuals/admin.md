@@ -451,6 +451,12 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 **If it goes wrong:** "The consent wording changed" means the screen is out of date: reload and read the new wording. "A child can't agree for themself" or "Choose an adult of this Household": pick the right person. If the Guest isn't found, the Household may be outside what you can see; ask an Admin.
 
+### A child's details on the family's own link
+
+On a Household Link or a grown-up's Guest Link, nothing optional about a child can be entered until an adult of that Household agrees there (**Give consent for …**, which is *guardian consent*). You don't do anything for it, and you can't give it for them on their link. If a family says they can't add a child's Health Note, ask them to tap **Give consent for …** first. If they take the consent back (**Your consents**), the child's birth date or age, Diet, Food and Access Needs and Health Note are deleted at once; the child stays on the list, still counted as a **Child** with no age, and the Household history says **Child's age, food and access needs deleted**. Don't type the details back in unless the family asks you to. Entering an age again sets their Age Group from it.
+
+Recording on a child's behalf from your own screens is unchanged: you still pick the parent or other adult who agreed.
+
 ### Withdrawing a Health Note when a Guest asks
 
 **What it's for:** a Guest can take their Health Note back at any time on their link, or they can ask you.

@@ -207,6 +207,7 @@ def test_every_version_that_was_accepted_can_still_be_shown(client):
 RELEASED = {
     ("privacy_notice", 1): "5c4374563760b9bb", ("privacy_notice", 2): "89b6a14b46855c60",
     ("health_note", 1): "d107a21d463ff7cb", ("health_note", 2): "97f479403429aac2", ("id_proof", 1): "4d640fc317c2053d",
+    ("guardian", 1): "73f1c002b9a73717",
 }
 
 

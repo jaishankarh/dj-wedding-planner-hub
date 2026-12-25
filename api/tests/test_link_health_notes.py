@@ -105,7 +105,7 @@ def test_the_id_proof_wording_is_there_for_the_ticket_that_asks_for_one(client):
     assert GUEST.name in text and "Aadhaar" in text and "deleted" in text and "{" not in text
 
 
-@pytest.mark.parametrize("kind", ["privacy_notice", "guardian", "nothing"])
+@pytest.mark.parametrize("kind", ["privacy_notice", "nothing"])
 def test_there_is_no_consent_step_for_other_kinds(client, kind):
     token = link(client)
 

@@ -2,7 +2,7 @@
 
 **What it does:** the **Privacy Notice** comes first on every link: nothing else on a Household Link or Guest Link loads or can be answered until it is accepted, and every acceptance is a **Consent** with its wording version and the language it was shown in.
 
-Spec 4.1 (issue #22), tickets #207, #208 and #212. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md). Related: [magic-links.md](magic-links.md), [health-notes.md](health-notes.md), [translations.md](translations.md), [rsvp.md](rsvp.md).
+Spec 4.1 (issue #22), tickets #207, #208, #210, #211 and #212. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md). Related: [magic-links.md](magic-links.md), [health-notes.md](health-notes.md), [translations.md](translations.md), [rsvp.md](rsvp.md).
 
 ## How it works
 
@@ -20,11 +20,11 @@ The only code that writes Consents (Spec 2.4's store, extended):
 
 `Subject.guest(id)`, `Subject.household(id)`, `Subject.of_link(scope)`. Callers pass their own connection.
 
-`listed(conn, household_id, guest_id)` is what a link's **Your consents** shows: live Consents and those taken back (`withdrawn`), newest first; `guest_id` limits a Guest Link to its Guest. `withdraw_listed(conn, consent_id, via=, now=)` takes one back (the caller has checked it is listed for the link).
+`listed(conn, household_id, guest_ids)` is what a link's **Your consents** shows: live Consents and those taken back (`withdrawn`), newest first; `guest_ids` limits a Guest Link to the Guests it acts for (its own and the minors). Each entry says whether it is on the `current` wording. `withdraw_listed(conn, consent_id, via=, now=, link_id=)` takes one back (the caller has checked it is listed for the link).
 
 ### Data (`consents`, migrations `0020` and `0049`, both expand)
 
-`0052` adds `withdrawn_via` (`household_link`, `guest_link`, `card_qr`, `staff`). `0049` adds `language`, the kinds `privacy_notice`, `guardian` and `id_proof` (`guardian` is in the database for #211, not yet in `consents.KINDS`), and `given_via` values `household_link`, `guest_link`, `card_qr`. A Privacy Notice Consent:
+`0052` adds `withdrawn_via` (`household_link`, `guest_link`, `card_qr`, `staff`). `0049` adds `language`, the kinds `privacy_notice`, `guardian` and `id_proof` (used since #211), and `given_via` values `household_link`, `guest_link`, `card_qr`. A Privacy Notice Consent:
 
 | Link | Subject | `given_by_guest_id`, `given_as` | `given_via` |
 | :-- | :-- | :-- | :-- |
@@ -104,7 +104,18 @@ A kind's wording is shown, and agreed to, before the form behind it opens. The w
 
 ### Withdrawal handlers
 
-`consents.register_withdrawal_handler(kind, handler)`; `handler(conn, consent, now)` (the `consents.read` dict) deletes what the Consent covers, in the same transaction that marks it `withdrawn` with `withdrawn_via` (the link's kind). A handler that raises rolls both back. A kind with no handler is not withdrawable (`409 not_withdrawable`; `withdrawable: false` in the list); the Privacy Notice can never have one. Registered: `health_note` (in `health_notes.py`). #211 registers `guardian`.
+`consents.register_withdrawal_handler(kind, handler)`; `handler(conn, consent, now)` (the `consents.read` dict) deletes what the Consent covers, in the same transaction that marks it `withdrawn` with `withdrawn_via` (the link's kind). A handler that raises rolls both back. A kind with no handler is not withdrawable (`409 not_withdrawable`; `withdrawable: false` in the list); the Privacy Notice can never have one. The dict a handler gets also names the link (`withdrawn_via`, `link_id`). Registered: `health_note` (in `health_notes.py`) and `guardian` (in `guardian.py`).
+
+### Guardian consent: a minor's details (`guardian.py`, #211; ADR-023, ADR-022)
+
+**Every link endpoint that writes a minor's optional details (age, Diet, Food Needs, Access Needs, Health Note, ID Proof) calls `guardian.require_for(conn, guest)` in the write's transaction** (`guest`: `{id, age_group}`, as `Households.for_link` gives). It does nothing for an adult and raises `ConsentRequired("guardian")` (`409 consent_required`) for a minor with no live `guardian` Consent on the current version. Today that is the Health Note `PUT` and the consent step of `health_note` and `id_proof`. **Spec 4.3's details route (#197) must call it**, and show `web/src/guest/GuardianConsent.tsx` first (`LinkConsent.current` says whether it is needed).
+
+- One live Consent per minor per wording version (`consents_one_live_guardian`, `0053`): subject the minor, `given_by_guest_id` the adult, `given_as` `guardian`. Giving it again is a `204` that changes nothing.
+- The giver is a live adult Guest of the same Household; on a Guest Link only that link's Guest (ADR-022's amendment). A minor has no Guest Link. Which person actually holds a Household Link isn't known: the name picked is what is recorded.
+- A minor's Health Note Consent is `given_as` `guardian`, given by the Guest Link's adult, or on a Household Link by whoever gave the guardian consent.
+- **Withdrawal** (only while the Guest is still a minor; else the Consent is just marked): the minor's live `health_note`, `id_proof` and other `guardian` Consents go through `consents.withdraw_covered` (which runs each kind's handler, so Spec 9.1's `id_proof` handler is called without more work), then `Households.erase_minor_details` clears `birth_date`, `stated_age`, `diet`, `food_needs`, `access_needs`, sets `guests.minor_age_erased`, clears the old and new values of those fields in the Household history, and adds a `minor_details_erased` entry naming the link. Name, attendance and the Staff Note stay.
+- `minor_age_erased`: a Guest with no age counts as an Adult, so without it an erased child would become one. `age_group(..., erased_minor=True)` gives `child`. Entering an age clears it.
+- Staff entry is unchanged: staff still record on a child's behalf with Enter RSVPs (and a Health Note with a relayed Consent), with no `guardian` Consent asked.
 
 ### How Spec 9.1 uses `id_proof`
 
@@ -116,12 +127,15 @@ A kind's wording is shown, and agreed to, before the form behind it opens. The w
 
 | Method and path | Answer |
 | :-- | :-- |
-| `GET /api/link/consent-wording/{kind}?guest=&lang=` | the step's wording; an unknown kind or a Guest outside the link is `404` |
+| `GET /api/link/consent-wording/{kind}?guest=&lang=` | the step's wording; an unknown kind or a Guest outside the link is `404`; `guardian` for an adult is `422 not_a_minor` |
+| `POST /api/link/guests/{guest_id}/guardian-consent` `{given_by_guest_id, version, language?}` | `204` (also when already given); `422` `not_a_minor`, `invalid_guardian` or `unknown_language`; `409 wording_changed` |
 | `GET /api/link/consents` | `{consents: [{id, kind, guest, given_by, given_as, via, version, language, given_at, withdrawn_at, withdrawable}]}` |
 | `POST /api/link/consents/{id}/withdraw` | `204` (also when already withdrawn); `409 not_withdrawable`; outside the link's scope `404` like unknown |
 | `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | see [health-notes.md](health-notes.md) |
 
-Logs: `health note entered`, `health note withdraw asked`, `consent withdraw asked` with ids, `via`, version and language only.
+A Guest Link acts for its own Guest and the Household's minors.
+
+Logs: `guardian consent given`, `health note entered`, `health note withdraw asked`, `consent withdraw asked` with ids, `via`, version and language only.
 
 ## Adding to it
 
@@ -136,7 +150,9 @@ Link routes are scoped by the one Magic Link check. The Deletion Requests staff 
 
 `api/tests/test_privacy_notice.py`; `test_deletion_requests.py`; `web/src/guest/DeleteOurDetails.test.tsx`, `web/src/DeletionRequests.test.tsx`, `web/e2e/deletion-requests.e2e.ts` (screenshots `link-delete-confirm`, `link-delete-waiting`, `deletion-requests`); `test_privacy_notice_details.py` (the families' names: the notice, history, who may set them, logs); `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`, `0050`, `0051`, `0052`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/src/Settings.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`; `settings` (the warning) and `settings-families-named` (which saves names in the dev database). Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
 
-Consent at the point of use (#210): `test_link_consents.py` (list, withdrawal, the handler contract), `test_link_health_notes.py`; `web/src/guest/PrivacyChoices.test.tsx`, `web/e2e/link-health-notes.e2e.ts`; screenshots `link-health-consent` (`-kn`), `link-health-form`, `link-health-saved`, `link-consents`.
+Consent at the point of use (#210): `test_link_consents.py` (list, withdrawal, the handler contract), `test_link_health_notes.py`, `test_guardian_consent.py`; `web/src/guest/PrivacyChoices.test.tsx`, `web/e2e/link-health-notes.e2e.ts`; screenshots `link-health-consent` (`-kn`), `link-health-form`, `link-health-saved`, `link-consents`, `link-guardian-step` (`-kn`), `link-guardian-withdrawn`.
+
+Seed: household-002 has a guardian consent for one of its two children.
 
 ## Known issues
 

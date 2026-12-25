@@ -835,3 +835,26 @@ def test_the_link_consents_revision_is_an_expand_that_keeps_staff_entered_notes_
     with pytest.raises(sa.exc.IntegrityError):
         query(empty_db, "UPDATE consents SET withdrawn_via = 'pigeon'")
     engine.dispose()
+
+
+def test_the_guardian_consent_revision_is_an_expand_allowing_one_live_consent_per_child_and_wording(empty_db, app_env):
+    import sqlalchemy as sa
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0053")
+    assert revision.down_revision == "0052" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    household, child, adult = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("b1", "b2", "b3"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    for guest in (child, adult):
+        query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    assert query(empty_db, f"SELECT minor_age_erased FROM guests WHERE id = '{child}'") == [(False,)]
+    consent = (
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, given_via, wording_key, wording_version)"
+        f" VALUES (gen_random_uuid(), 'guardian', '{child}', '{adult}', 'guardian', 'household_link', 'guardian', 1)"
+    )
+    query(empty_db, consent)
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, consent)

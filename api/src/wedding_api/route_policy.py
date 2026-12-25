@@ -87,6 +87,7 @@ MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/link/consent-wording/{kind}"),  # consent at the point of use (Spec 4.1, #210)
         ("GET", "/api/link/consents"),
         ("POST", "/api/link/consents/{consent_id}/withdraw"),
+        ("POST", "/api/link/guests/{guest_id}/guardian-consent"),
         ("PUT", "/api/link/guests/{guest_id}/health-note"),
         ("DELETE", "/api/link/guests/{guest_id}/health-note"),
     }

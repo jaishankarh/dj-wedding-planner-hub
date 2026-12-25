@@ -1,7 +1,7 @@
 """The Health Notes module (Spec 2.4; ADR-023): the only code that touches Health Note data.
 
     notes = HealthNotes(engine, sealed_data, clock)
-    notes.store(guest_id, conditions, note, consent, entered_by, check=) -> None (replaces any live note)
+    notes.store(guest_id, conditions, note, consent, entered_by) -> None (replaces any live note)
     notes.open_note(guest_id, viewer_id, via)                     -> note dict or None; writes a view
     notes.list_notes(reach, viewer_id)                            -> notes in reach; writes a view each
     notes.withdraw(guest_id, by, via=, check=)                    -> None, note or not (Consent `withdrawn`)
@@ -151,17 +151,17 @@ class HealthNotes:
         self._clock = clock
 
     def store(
-        self, guest_id: uuid.UUID, conditions: list[str], note: str, consent: ConsentGiven, entered_by: uuid.UUID | None,
-        check: Callable[[sa.Connection], None] | None = None,
+        self, guest_id: uuid.UUID, conditions: list[str], note: str,
+        consent: ConsentGiven | Callable[[sa.Connection], ConsentGiven], entered_by: uuid.UUID | None,
     ) -> None:
         """Record the Consent and the sealed note together, replacing any live note (whose Consent
-        becomes `replaced`). `entered_by` is the staff User, None on a link. `check(conn)` runs first
-        in the same transaction and may raise. `NotFound` for a Guest that doesn't exist or was removed."""
+        becomes `replaced`). `entered_by` is the staff User, None on a link. A `consent` function is
+        called first in the same transaction, to check and may raise. `NotFound` for a Guest that
+        doesn't exist or was removed."""
         sealed = _payload(self._sealed, guest_id, conditions, note)
         with self._engine.begin() as conn:
-            if check is not None:
-                check(conn)
-            _write(conn, guest_id, sealed, consent, entered_by, self._clock())
+            given = consent(conn) if callable(consent) else consent
+            _write(conn, guest_id, sealed, given, entered_by, self._clock())
 
     def _shown(self, conn, row, viewer_id, via: str, now) -> dict:
         conn.execute(

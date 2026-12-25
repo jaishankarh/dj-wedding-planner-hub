@@ -4,7 +4,8 @@
     age_group(edges, birth_date, stated_age, on)        "infant" | "child" | "teen" | "adult"
     first_ceremony_date(conn, today)                    the reference date
 
-A stated age is the Guest's age on the reference date. A Guest with neither is an Adult. The band
+A stated age is the Guest's age on the reference date. A Guest with neither is an Adult, unless they were
+a minor whose age was erased with their guardian consent (`erased_minor`, Spec 4.1): then a Child. The band
 edges come from Spec 1.2's settings (`planning_settings.bands`). The reference date is the first
 live Ceremony's date (Spec 3.1's `ceremonies.first_ceremony_date`); with no dated Ceremony (none yet, or
 every one Date to be announced) it is today.
@@ -34,6 +35,8 @@ def age_on(birth_date: date | None, stated_age: int | None, on: date) -> int | N
     return max(years, 0)
 
 
-def age_group(edges: dict, birth_date: date | None, stated_age: int | None, on: date) -> str:
+def age_group(edges: dict, birth_date: date | None, stated_age: int | None, on: date, erased_minor: bool = False) -> str:
     age = age_on(birth_date, stated_age, on)
-    return "adult" if age is None else group_for(edges, age)
+    if age is None:
+        return "child" if erased_minor else "adult"
+    return group_for(edges, age)

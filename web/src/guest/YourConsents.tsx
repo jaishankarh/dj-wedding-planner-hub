@@ -90,7 +90,7 @@ function Entry({ consent, token, onChanged, onStale }: { consent: LinkConsent; t
       )}
       {asking && (
         <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
-          <p className="text-base">{t("consents.confirm")}</p>
+          <p className="text-base">{consent.kind === "guardian" ? t("consents.confirm_guardian", { name: name ?? "" }) : t("consents.confirm")}</p>
           <button type="button" onClick={takeBack} className="min-h-11 rounded-xl bg-rose-700 px-4 text-base font-semibold text-white">
             {t("consents.confirm_yes")}
           </button>

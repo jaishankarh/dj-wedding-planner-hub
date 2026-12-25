@@ -2,12 +2,13 @@ import { useState, type FormEvent } from "react";
 import { linkFetch } from "../api";
 import type { CatalogueKey } from "./catalogue";
 import { ConsentStep, type Agreed } from "./ConsentStep";
+import { GuardianConsent } from "./GuardianConsent";
 import type { LinkGuest } from "./linkTypes";
 import { useT } from "./useT";
 
 // Health Notes on a link (Spec 4.1, #210): add or replace (the consent step first) and withdraw. A link
-// is write-only: it says that a note is saved, never what it says. A child's note waits for guardian
-// consent (#211).
+// is write-only: it says that a note is saved, never what it says. A child's note waits until an adult
+// of the family has given guardian consent (#211, GuardianConsent.tsx).
 
 const MAX_NOTE = 4096;
 const CONDITIONS = ["diabetic", "high_bp", "other"] as const;
@@ -15,14 +16,17 @@ const CONDITION_KEYS: Record<(typeof CONDITIONS)[number], CatalogueKey> = {
   diabetic: "health.diabetic", high_bp: "health.high_bp", other: "health.other",
 };
 
-type Step = { step: "closed" } | { step: "consent"; changed?: boolean } | { step: "form"; agreed: Agreed } | { step: "withdraw" };
+type Step = { step: "closed" } | { step: "guardian" } | { step: "consent"; changed?: boolean } | { step: "form"; agreed: Agreed } | { step: "withdraw" };
 
 const primary = "min-h-11 rounded-xl bg-rose-700 px-4 text-base font-semibold text-white disabled:bg-stone-300";
 const secondary = "min-h-11 rounded-xl border border-rose-700 bg-white px-4 text-base font-semibold text-rose-700";
 const quiet = "min-h-11 text-base text-stone-700 underline underline-offset-4";
 
-export function HealthNotes({ guests, saved, token, onChanged, onStale }: {
+export function HealthNotes({ guests, adults, self, agreed, saved, token, onChanged, onStale }: {
   guests: LinkGuest[];
+  adults: LinkGuest[];
+  self: LinkGuest | null; // a Guest Link's own Guest
+  agreed: Set<string>; // the children with a current guardian consent
   saved: Set<string> | null; // the Guests with a saved note; null until known
   token: string;
   onChanged: () => void;
@@ -37,7 +41,7 @@ export function HealthNotes({ guests, saved, token, onChanged, onStale }: {
       <ul className="flex flex-col gap-3">
         {guests.map((guest) => (
           <li key={guest.id} className="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3">
-            <GuestNote guest={guest} saved={saved.has(guest.id)} token={token} onChanged={onChanged} onStale={onStale} />
+            <GuestNote guest={guest} adults={adults} self={self} agreed={agreed.has(guest.id)} saved={saved.has(guest.id)} token={token} onChanged={onChanged} onStale={onStale} />
           </li>
         ))}
       </ul>
@@ -45,8 +49,11 @@ export function HealthNotes({ guests, saved, token, onChanged, onStale }: {
   );
 }
 
-function GuestNote({ guest, saved, token, onChanged, onStale }: {
+function GuestNote({ guest, adults, self, agreed, saved, token, onChanged, onStale }: {
   guest: LinkGuest;
+  adults: LinkGuest[];
+  self: LinkGuest | null;
+  agreed: boolean;
   saved: boolean;
   token: string;
   onChanged: () => void;
@@ -55,10 +62,10 @@ function GuestNote({ guest, saved, token, onChanged, onStale }: {
   const t = useT();
   const [state, setState] = useState<Step>({ step: "closed" });
   const [failed, setFailed] = useState(false);
-  const minor = guest.age_group !== "adult";
+  const needsGuardian = guest.age_group !== "adult" && !agreed;
   const name = guest.name;
   const close = () => setState({ step: "closed" });
-  const open = (step: "consent" | "withdraw") => {
+  const open = (step: "guardian" | "consent" | "withdraw") => {
     setFailed(false);
     setState({ step });
   };
@@ -83,17 +90,25 @@ function GuestNote({ guest, saved, token, onChanged, onStale }: {
       <p className="text-base font-medium">{name}</p>
       {saved && <p role="status" className="text-base text-stone-800">{t("health.saved", { name })}</p>}
       {saved && state.step === "closed" && <p className="text-sm text-stone-600">{t("health.write_only")}</p>}
-      {minor && <p className="text-sm text-stone-600">{t("health.minor")}</p>}
+      {needsGuardian && <p className="text-sm text-stone-600">{t("guardian.intro", { name })}</p>}
       {failed && <p role="alert" className="text-sm font-medium text-rose-700">{t("health.failed")}</p>}
 
-      {state.step === "closed" && !minor && !saved && (
+      {state.step === "closed" && needsGuardian && (
+        <button type="button" onClick={() => open("guardian")} className={secondary}>
+          {t("guardian.give", { name })}
+        </button>
+      )}
+      {state.step === "guardian" && (
+        <GuardianConsent child={guest} adults={adults} self={self} token={token} onDone={() => { close(); onChanged(); }} onCancel={close} onStale={onStale} />
+      )}
+      {state.step === "closed" && !needsGuardian && !saved && (
         <button type="button" onClick={() => open("consent")} aria-label={t("health.add_for", { name })} className={secondary}>
           {t("health.add")}
         </button>
       )}
       {state.step === "closed" && saved && (
         <div className="grid grid-cols-2 gap-2">
-          {!minor && (
+          {!needsGuardian && (
             <button type="button" onClick={() => open("consent")} aria-label={t("health.replace_for", { name })} className={secondary}>
               {t("health.replace")}
             </button>

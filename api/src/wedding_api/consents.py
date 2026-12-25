@@ -18,7 +18,7 @@ the same transaction. A kind with no handler can't be withdrawn; the Privacy Not
 A Consent's subject is a Guest or a Household (`Subject`). The kinds are `health_note` (Spec 2.4,
 given by a Guest as themself or a guardian), `privacy_notice` (Spec 4.1: given on a link) and
 `id_proof` (Spec 4.1, #210: the wording and step; Spec 9.1 builds the upload and its withdrawal
-handler). Their versions are in `consent_wordings.py`. Callers pass their own connection so the Consent and what rests
+handler) and `guardian` (#211: an adult of the Household agrees for a minor; `guardian.py`). Their versions are in `consent_wordings.py`. Callers pass their own connection so the Consent and what rests
 on it are written together or not at all. Whether a Health Note Consent is acceptable (current
 wording, who may give it) is that caller's rule; the database refuses unknown kinds and ways, a
 staff-relayed Consent without its relayer and a Privacy Notice Consent without its language.
@@ -35,10 +35,10 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from . import consent_wordings, translations
-from .consent_wordings import HEALTH_NOTE, ID_PROOF, PRIVACY_NOTICE, current_version
+from .consent_wordings import GUARDIAN, HEALTH_NOTE, ID_PROOF, PRIVACY_NOTICE, current_version
 from .magic_links import GUEST, LinkScope
 
-KINDS = (HEALTH_NOTE, PRIVACY_NOTICE, ID_PROOF)
+KINDS = (HEALTH_NOTE, PRIVACY_NOTICE, ID_PROOF, GUARDIAN)
 GIVEN_AS = ("self", "guardian")
 GIVEN_VIA = ("staff_on_behalf", "link", "household_link", "guest_link", "card_qr")
 WITHDRAWN_HOW = ("withdrawn", "replaced", "guest_removed", "purged")
@@ -163,6 +163,15 @@ def has_earlier(conn: sa.Connection, kind: str, subject: Subject) -> bool:
     ).first() is not None
 
 
+def current_giver(conn: sa.Connection, kind: str, subject: Subject) -> uuid.UUID:
+    """Who gave the live current-version Consent (`require` first)."""
+    where, params = _live(subject)
+    return conn.execute(
+        sa.text(f"SELECT given_by_guest_id FROM consents WHERE {where} AND wording_version = :version LIMIT 1"),
+        {**params, "kind": kind, "version": current_version(kind)},
+    ).scalar_one()
+
+
 def require(conn: sa.Connection, kind: str, subject: Subject) -> None:
     if not has_current(conn, kind, subject):
         raise ConsentRequired(kind)
@@ -170,16 +179,19 @@ def require(conn: sa.Connection, kind: str, subject: Subject) -> None:
 
 def give(
     conn: sa.Connection, kind: str, subject: Subject, *, version: int, language: str, via: str, now: datetime,
+    guardian: uuid.UUID | None = None,
 ) -> uuid.UUID | None:
     """Record that the subject agreed, on a link, to `version` of `kind` shown in `language`:
     the new Consent's id, or None if they already had. `StaleWording` unless it is the current
-    version. A Guest agrees as themself. The caller holds a lock that serialises the subject."""
+    version. A Guest agrees as themself, or `guardian` (an adult the caller has checked) agrees for them.
+    The caller holds a lock that serialises the subject."""
     if version != current_version(kind):
         raise StaleWording
     if has_current(conn, kind, subject):
         return None
-    person = subject.guest_id
-    given = ConsentGiven(person, "self" if person else None, None, via, kind, version, language)
+    person = guardian or subject.guest_id
+    as_ = "guardian" if guardian else "self" if person else None
+    given = ConsentGiven(person, as_, None, via, kind, version, language)
     return record(conn, kind, subject_guest_id=subject.guest_id, subject_household_id=subject.household_id, given=given, now=now)
 
 
@@ -246,10 +258,11 @@ def read(conn: sa.Connection, consent_id: uuid.UUID) -> dict | None:
     return out
 
 
-def listed(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | None) -> list[dict]:
-    """What a link may see of its Consents, newest first: a Household Link (`guest_id` None) the
-    Household's and its live Guests'; a Guest Link only that Guest's. Live ones and those taken back
-    (`withdrawn`); replaced, purged and removed ones are left out. Never a staff User's name."""
+def listed(conn: sa.Connection, household_id: uuid.UUID, guest_ids: list[uuid.UUID] | None) -> list[dict]:
+    """What a link may see of its Consents, newest first: a Household Link (`guest_ids` None) the
+    Household's and its live Guests'; a Guest Link only those of the Guests it acts for. Live ones and
+    those taken back (`withdrawn`); replaced, purged and removed ones are left out. `current`: given on
+    the current wording. Never a staff User's name."""
     rows = conn.execute(
         sa.text(
             "SELECT c.id, c.kind, c.subject_guest_id, s.name AS subject_name, c.given_by_guest_id,"
@@ -258,11 +271,11 @@ def listed(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | N
             " LEFT JOIN guests s ON s.id = c.subject_guest_id"
             " LEFT JOIN guests g ON g.id = c.given_by_guest_id"
             " WHERE (c.subject_household_id = :household OR (s.household_id = :household AND s.removed_at IS NULL))"
-            " AND (CAST(:guest AS uuid) IS NULL OR c.subject_guest_id = :guest)"
+            " AND (CAST(:guests AS uuid[]) IS NULL OR c.subject_guest_id = ANY(CAST(:guests AS uuid[])))"
             " AND (c.withdrawn_at IS NULL OR c.withdrawn_how = 'withdrawn')"
             " ORDER BY c.given_at DESC, c.kind, c.id"
         ),
-        {"household": household_id, "guest": guest_id},
+        {"household": household_id, "guests": guest_ids},
     ).all()
 
     def person(pid, name):
@@ -277,6 +290,7 @@ def listed(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | N
             "given_as": r.given_as,
             "via": r.given_via,
             "version": r.wording_version,
+            "current": r.wording_version == current_version(r.kind),
             "language": r.language,
             "given_at": r.given_at.isoformat(),
             "withdrawn_at": r.withdrawn_at.isoformat() if r.withdrawn_at else None,
@@ -290,15 +304,35 @@ class NotWithdrawable(Exception):
     pass
 
 
-def withdraw_listed(conn: sa.Connection, consent_id: uuid.UUID, *, via: str, now: datetime) -> str:
+def withdraw_covered(
+    conn: sa.Connection, subject_guest_id: str, kinds: tuple[str, ...], *, via: str, link_id: uuid.UUID, now: datetime,
+) -> None:
+    """Take back every live Consent of these kinds about one Guest, running each kind's handler if it
+    has one (guardian consent covers the child's Health Note and ID Proof)."""
+    ids = conn.execute(
+        sa.text(
+            "SELECT id FROM consents WHERE subject_guest_id = :g AND kind = ANY(:k) AND withdrawn_at IS NULL"
+        ),
+        {"g": subject_guest_id, "k": list(kinds)},
+    ).scalars().all()
+    for consent_id in ids:
+        consent = {**read(conn, consent_id), "withdrawn_via": via, "link_id": link_id}
+        handler = _HANDLERS.get(consent["kind"])
+        if handler is not None and consent["kind"] != GUARDIAN:
+            handler(conn, consent, now)
+        withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now)
+
+
+def withdraw_listed(conn: sa.Connection, consent_id: uuid.UUID, *, via: str, now: datetime, link_id: uuid.UUID) -> str:
     """Take back a Consent the caller has found in `listed` (so it is in the link's scope): run its
-    kind's handler and mark it `withdrawn`, in this transaction. Already withdrawn: nothing happens.
+    kind's handler (the Consent it gets names the link: `withdrawn_via`, `link_id`) and mark it
+    `withdrawn`, in this transaction. Already withdrawn: nothing happens.
     `NotWithdrawable` for a kind without a handler. Returns the kind."""
     consent = read(conn, consent_id)
     handler = _HANDLERS.get(consent["kind"])
     if handler is None:
         raise NotWithdrawable
     if consent["withdrawn_at"] is None:
-        handler(conn, consent, now)
+        handler(conn, {**consent, "withdrawn_via": via, "link_id": link_id}, now)
         withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now)
     return consent["kind"]

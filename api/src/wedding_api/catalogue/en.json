@@ -827,6 +827,21 @@
     "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
     "legal": true
   },
+  "consent.guardian.v1.what": {
+    "en": "Consent for {name}, a child. By agreeing you confirm that you are an adult of this family who may agree for {name}, and that we may keep {name}'s age, food and access needs, any Health Note and, only if a booking needs one, an identity document, to arrange their food, travel and stay.",
+    "note": "Guardian consent for a child (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.guardian.v1.who": {
+    "en": "These details are stored in India and seen only by the family members and helpers who need them, each only as far as their job needs.",
+    "note": "Guardian consent for a child (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.guardian.v1.back": {
+    "en": "You can take this back under Your consents: these details are then deleted at once. {name} stays on the guest list and can still attend.",
+    "note": "Guardian consent for a child (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
   "consent.id_proof.v1.what": {
     "en": "Identity document for {name}, only because {purpose} needs it. Use a masked Aadhaar: we never store Aadhaar numbers.",
     "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version): {name} is the Guest's name, {purpose} the hotel or ticket",
@@ -917,9 +932,25 @@
     "en": "For your privacy, a saved note is never shown again on this link.",
     "note": "Line under the saved message on a link"
   },
-  "health.minor": {
-    "en": "For a child, please ask the person who invited you to add a Health Note.",
-    "note": "Shown on a link instead of the add button for a child"
+  "guardian.intro": {
+    "en": "{name} is a child, so an adult of your family agrees first.",
+    "note": "Shown on a link above the button for guardian consent: {name} is the child"
+  },
+  "guardian.give": {
+    "en": "Give consent for {name}",
+    "note": "Button that opens the guardian consent step on a link"
+  },
+  "guardian.who": {
+    "en": "Who is agreeing?",
+    "note": "Label of the list of the family's adults on the guardian consent step"
+  },
+  "guardian.choose": {
+    "en": "Choose a name",
+    "note": "First, empty choice in the list of adults"
+  },
+  "guardian.as": {
+    "en": "You are agreeing as {name}.",
+    "note": "Shown on a Guest Link, where the adult is already known: {name} is that adult"
   },
   "health.form_title": {
     "en": "Health Note for {name}",
@@ -1052,6 +1083,10 @@
   "consents.confirm_no": {
     "en": "Keep it",
     "note": "Your consents on a link: cancel button"
+  },
+  "consents.confirm_guardian": {
+    "en": "Take this back? {name}'s age, food and access needs and any Health Note are deleted at once. Their name and attendance stay.",
+    "note": "Question before guardian consent is taken back: {name} is the child"
   },
   "consents.notice_fixed": {
     "en": "This can't be taken back on its own. To take everything back, use Delete our details or ask the family member who invited you.",

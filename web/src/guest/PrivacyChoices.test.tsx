@@ -15,7 +15,7 @@ type Consent = Record<string, unknown>;
 const consent = (over: Consent): Consent => ({
   id: "c1", kind: "health_note", guest: { id: PADMA.id, name: PADMA.name }, given_by: { id: PADMA.id, name: PADMA.name },
   given_as: "self", via: "household_link", version: 2, language: "en", given_at: "2027-01-04T09:00:00+00:00",
-  withdrawn_at: null, withdrawable: true, ...over,
+  current: true, withdrawn_at: null, withdrawable: true, ...over,
 });
 const NOTICE = consent({ id: "c0", kind: "privacy_notice", guest: null, given_by: null, given_as: null, withdrawable: false });
 
@@ -37,6 +37,10 @@ function serve(home: Record<string, unknown> = HOME, consents: Consent[] = [NOTI
       if (url === "/api/link/consents") return reply({ consents: server.consents });
       if (url.startsWith("/api/link/consent-wording/"))
         return reply({ kind: "health_note", version: 2, language: "en", text: ["Health Note for Padma Fakename.", "Every look is recorded."] });
+      if (url.endsWith("/guardian-consent")) {
+        server.consents = [agreedFor(KIRAN), ...server.consents];
+        return reply(null, 204);
+      }
       if (url.endsWith("/health-note") && method === "PUT") {
         if (server.refusePut) {
           const status = server.refusePut;
@@ -59,6 +63,10 @@ function serve(home: Record<string, unknown> = HOME, consents: Consent[] = [NOTI
   );
   return server;
 }
+
+const agreedFor = (child: typeof KIRAN) => consent({
+  id: "cg", kind: "guardian", guest: { id: child.id, name: child.name }, given_as: "guardian", version: 1,
+});
 
 const open = () => render(<App />);
 const writes = (server: Server) => server.calls.filter((c) => c.method !== "GET");
@@ -133,19 +141,64 @@ describe("Health Notes on a link", () => {
     expect(writes(server).map((c) => [c.method, c.url])).toEqual([["DELETE", "/api/link/guests/g-padma/health-note"]]);
   });
 
-  it("doesn't offer a child's note yet, and a Guest Link offers only that Guest's", async () => {
-    serve();
+  it("asks an adult of the family, picked by name, before a child's note can be added", async () => {
+    const server = serve();
     open();
-    expect(await screen.findByText(/For a child/)).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Give consent for Kiran Fakename" }));
     expect(screen.queryByRole("button", { name: "Add a Health Note for Kiran Fakename" })).not.toBeInTheDocument();
+    const who = await screen.findByRole("combobox", { name: "Who is agreeing?" });
+    expect(within(who).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a name", "Padma Fakename"]);
+    await screen.findByText("Every look is recorded.");
+    expect(screen.getByRole("button", { name: "I agree" })).toBeDisabled();
+    await userEvent.selectOptions(who, PADMA.id);
+    await userEvent.click(screen.getByRole("button", { name: "I agree" }));
+
+    expect(await screen.findByRole("button", { name: "Add a Health Note for Kiran Fakename" })).toBeInTheDocument();
+    expect(writes(server)).toEqual([
+      {
+        method: "POST", url: "/api/link/guests/g-kiran/guardian-consent",
+        body: { given_by_guest_id: PADMA.id, version: 2, language: "en" },
+      },
+    ]);
+    expect(server.calls.map((c) => c.url)).toContain("/api/link/consent-wording/guardian?guest=g-kiran&lang=en");
   });
 
-  it("on a Guest Link shows only its own Guest", async () => {
-    window.history.replaceState(null, "", `/g#${TOKEN}`);
-    serve({ ...HOME, kind: "guest", opens_on: PADMA.id });
+  it("asks again when the consent was given on an older wording", async () => {
+    serve(HOME, [{ ...agreedFor(KIRAN), current: false }, NOTICE]);
     open();
+    expect(await screen.findByRole("button", { name: "Give consent for Kiran Fakename" })).toBeInTheDocument();
+  });
+
+  it("says what taking back a guardian consent deletes, then asks for it again", async () => {
+    const server = serve(HOME, [agreedFor(KIRAN), NOTICE]);
+    open();
+    const region = within(await screen.findByRole("region", { name: "Your consents" }));
+
+    await userEvent.click(await region.findByRole("button", { name: "Take back Consent for a child for Kiran Fakename" }));
+    expect(region.getByText(/Kiran Fakename's age, food and access needs and any Health Note are deleted/)).toBeInTheDocument();
+    await userEvent.click(region.getByRole("button", { name: "Yes, take it back" }));
+
+    expect(await screen.findByRole("button", { name: "Give consent for Kiran Fakename" })).toBeInTheDocument();
+    expect(writes(server).map((c) => c.url)).toEqual(["/api/link/consents/cg/withdraw"]);
+  });
+
+  it("on a Guest Link shows its own Guest and the children, agreeing in that Guest's name", async () => {
+    window.history.replaceState(null, "", `/g#${TOKEN}`);
+    const other = { id: "g-other", name: "Other Fakename", age_group: "adult", ceremonies: [] };
+    const server = serve({ ...HOME, kind: "guest", opens_on: PADMA.id, guests: [PADMA, KIRAN, other] });
+    open();
+
     expect(await screen.findByRole("button", { name: "Add a Health Note for Padma Fakename" })).toBeInTheDocument();
-    expect(screen.queryByText(/For a child/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Health Note for Other/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Give consent for Kiran Fakename" }));
+    expect(await screen.findByText("You are agreeing as Padma Fakename.")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    await screen.findByText("Every look is recorded.");
+    await userEvent.click(screen.getByRole("button", { name: "I agree" }));
+
+    expect(await screen.findByRole("button", { name: "Add a Health Note for Kiran Fakename" })).toBeInTheDocument();
+    expect(writes(server)[0].body).toMatchObject({ given_by_guest_id: PADMA.id });
   });
 });
 

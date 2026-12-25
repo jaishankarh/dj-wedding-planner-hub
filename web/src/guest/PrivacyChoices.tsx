@@ -45,11 +45,16 @@ export function PrivacyChoices({ home, onStale }: { home: LinkHomeData; onStale:
     );
   }
 
-  const guests = home.opens_on ? home.guests.filter((g) => g.id === home.opens_on) : home.guests;
-  const saved = consents && new Set(consents.filter((c) => c.kind === "health_note" && !c.withdrawn_at && c.guest).map((c) => c.guest!.id));
+  // A Guest Link acts for its own Guest and the children, who have no link of their own.
+  const self = home.guests.find((g) => g.id === home.opens_on) ?? null;
+  const guests = self ? home.guests.filter((g) => g === self || g.age_group !== "adult") : home.guests;
+  const adults = home.guests.filter((g) => g.age_group === "adult");
+  const live = consents?.filter((c) => !c.withdrawn_at && c.guest) ?? [];
+  const saved = consents && new Set(live.filter((c) => c.kind === "health_note").map((c) => c.guest!.id));
+  const agreed = new Set(live.filter((c) => c.kind === "guardian" && c.current).map((c) => c.guest!.id));
   return (
     <>
-      <HealthNotes guests={guests} saved={saved} token={token} onChanged={reload} onStale={onStale} />
+      <HealthNotes guests={guests} adults={adults} self={self} agreed={agreed} saved={saved} token={token} onChanged={reload} onStale={onStale} />
       <YourConsents consents={consents} token={token} onChanged={reload} onStale={onStale} />
     </>
   );

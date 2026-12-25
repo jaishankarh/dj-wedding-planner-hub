@@ -114,7 +114,7 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 
 **What it's for:** telling the families about a health condition (Diabetic, High BP or another, with a few words) so that the few people looking after you on the wedding days can watch out for you. It is optional. It is kept in India, shown only to people the families trust with it (every look is recorded), never to caterers, hotels or any AI service, and deleted after the wedding or the moment you take it back.
 
-**Who can do it:** on a **Household Link**, anyone in your family can add one for any grown-up in it; only add one if that person agrees. On a **Guest Link**, only for yourself. For a child, ask the person who invited you to add it (adding it on the link comes later).
+**Who can do it:** on a **Household Link**, anyone in your family can add one for any grown-up in it; only add one if that person agrees. On a **Guest Link**, for yourself and for the children in your family. For a child, an adult of your family agrees first: see [Giving consent for your child](#giving-consent-for-your-child).
 
 **Steps**
 
@@ -131,13 +131,34 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 
 - *"This has just changed. Please read it again."*: read the new consent, tap **I agree** and fill the form in again.
 - *"That didn't work. Please try again."*: check your connection and tap again.
-- *There is no Add button for a child*: ask the person who invited you.
+- *There is no Add button for a child*: tap **Give consent for …** first.
+
+## Giving consent for your child
+
+**What it's for:** before anything optional about a child is recorded (their age, food and access needs, a Health Note, and later an identity document if a booking needs one), an adult of the family has to agree. Their name and which Ceremonies they attend don't need this.
+
+**Who can do it:** a grown-up of your family, from the **Household Link** or from their own **Guest Link**. You are asked once for each child (and again if the wording changes).
+
+**Steps**
+
+1. Open your link, go to **Health Notes** and find the child. Tap **Give consent for …**.
+2. Read the consent. On the Household Link, choose your name under **Who is agreeing?** (on your own Guest Link it is already you).
+3. Tap **I agree**. You can now add the child's details.
+
+**To take it back:** go to **Your consents**, tap **Take it back** on **Consent for a child**, then **Yes, take it back**. The child's age, food and access needs and any Health Note are deleted at once. Their name and attendance stay, and the details can be added again only after someone agrees again.
+
+**If something goes wrong**
+
+- *The **I agree** button is greyed out*: choose who is agreeing.
+- *"This has just changed. Please read it again."*: read the new wording and agree again.
+- *"That didn't work. Please try again."*: check your connection and tap again.
+- *A grown-up is missing from the list*: tell the person who invited you; their age may be recorded wrongly.
 
 ## Your consents and taking one back
 
 **What it's for:** seeing what you have agreed to, for whom, when and by whom, and taking back what is optional.
 
-**Who can do it:** anyone with the link. A **Household Link** lists the family's consents; a **Guest Link** lists only your own.
+**Who can do it:** anyone with the link. A **Household Link** lists the family's consents; a **Guest Link** lists your own and those for your family's children.
 
 **Steps**
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { linkFetch } from "../api";
 import { useLanguage, useT } from "./useT";
 
@@ -6,17 +6,20 @@ import { useLanguage, useT } from "./useT";
 // Guest, which must be agreed to before the form behind it opens. `GET /api/link/consent-wording/{kind}`
 // gives the words already in one language with their version; "I agree" hands both to the caller, who
 // sends them with what the form saves (nothing is recorded until then). Spec 9.1 uses it for ID Proofs.
+// Guardian consent (#211) is recorded at "I agree" (GuardianConsent.tsx), after who is agreeing is known.
 
-export type ConsentKind = "health_note" | "id_proof";
+export type ConsentKind = "health_note" | "id_proof" | "guardian";
 export type Agreed = { wording_version: number; language: string };
 
 type Wording = { version: number; language: string; text: string[] };
 
-export function ConsentStep({ kind, guestId, token, changed, onAgree, onCancel, onStale }: {
+export function ConsentStep({ kind, guestId, token, changed, canAgree = true, children, onAgree, onCancel, onStale }: {
   kind: ConsentKind;
   guestId: string;
   token: string;
   changed?: boolean; // the wording changed since it was agreed to
+  canAgree?: boolean; // false until what `children` asks for is filled in
+  children?: ReactNode; // shown between the wording and "I agree"
   onAgree: (agreed: Agreed) => void;
   onCancel: () => void;
   onStale: () => void; // the link, or the Privacy Notice, is no longer what the page thinks
@@ -65,9 +68,10 @@ export function ConsentStep({ kind, guestId, token, changed, onAgree, onCancel, 
       ) : (
         <p role="status" className="text-base text-stone-600">{t("consent_step.loading")}</p>
       )}
+      {children}
       <button
         type="button"
-        disabled={!wording || failed}
+        disabled={!wording || failed || !canAgree}
         onClick={() => wording && onAgree({ wording_version: wording.version, language: wording.language })}
         className="min-h-11 rounded-xl bg-rose-700 px-4 text-base font-semibold text-white disabled:bg-stone-300"
       >
