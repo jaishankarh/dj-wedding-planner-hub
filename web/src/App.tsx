@@ -27,6 +27,7 @@ import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { SendingAccountSettings } from "./SendingAccount";
+import { SendRun } from "./SendRun";
 import { SendingProgress, SendingProgressHouseholds } from "./SendingProgress";
 import { Settings } from "./Settings";
 import { Hotels } from "./Hotels";
@@ -59,6 +60,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "settings-email": () => <SendingAccountSettings />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
+  "send-run": () => <SendRun />, // Send to Circle (#217)
   "sending-progress": () => <SendingProgress />, // Manage Invitations (#218)
   "sending-progress-households": () => <SendingProgressHouseholds />,
   imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch, newRequestId } from "../api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
-import { didNotSend, onDelivered, tapSend, type Tap } from "./outbox";
+import { didNotSend, onDelivered, tapSend, type Result, type Tap } from "./outbox";
 import { SendVia, type SendContact, type Sending } from "./SendVia";
 import { cancelledText, StatusBadge, type InvitationStatus } from "./status";
 
@@ -53,7 +53,18 @@ function undoneWords({ recorded, refused, waiting }: Sent): string {
   return recorded && !waiting ? "Marked as not sent." : "It will be marked as not sent when you're back online.";
 }
 
-function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: string; onChanged: () => void; onClose: () => void; onLinkMade?: () => void }) {
+/** What a Send Run (#217) adds to the sheet: the run each tap belongs to, and hearing of it. */
+export type InRun = {
+  id: string;
+  /** A one-Channel run suggests this Channel. */
+  channel: string | null;
+  onTapped: (body: Tap, owner: string, delivery: Promise<Result>) => void;
+  onUndone: () => void;
+};
+
+export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: {
+  householdId: string; onChanged: () => void; onClose?: () => void; onLinkMade?: () => void; run?: InRun;
+}) {
   const [message, setMessage] = useState<Message | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
@@ -106,6 +117,8 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       : s));
   }), []);
 
+  const wanted = run?.channel;
+  const suggested = wanted ? message?.contacts.find((c) => (wanted === "email" ? c.kind === "email" : c.apps.includes(wanted))) : undefined;
   const text = message && link ? message.text.replace(LINK_PLACEHOLDER, link) : message?.text ?? "";
 
   function tap(channel: string, contactId: string | null) {
@@ -114,15 +127,19 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
     const body: Tap = {
       client_id: newRequestId(), channel, contact_id: contactId, language: message.language,
       message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id),
+      ...(run ? { send_run_id: run.id } : {}),
     };
     setSent({ body, recorded: false, undone: false });
-    tapSend({ owner: me, householdId, body }).then(onChanged);
+    const delivery = tapSend({ owner: me, householdId, body });
+    run?.onTapped(body, me, delivery);
+    delivery.then(onChanged);
   }
 
   async function undo() {
     if (!sent) return;
     await didNotSend({ owner: me, householdId, body: sent.body }, sent.id);
     setSent((s) => (s ? { ...s, undone: true } : s));
+    run?.onUndone();
     onChanged();
   }
 
@@ -141,7 +158,7 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       )}
       {message && link && (
         <SendVia
-          contacts={message.contacts} preferred={message.preferred} subject={message.subject} text={text} link={link}
+          contacts={message.contacts} preferred={suggested ? { channel: wanted!, contact_id: suggested.id } : message.preferred} subject={message.subject} text={text} link={link}
           language={message.language} testMode={message.test_mode} onChoose={() => setSent(null)} onSend={tap}
         >
           <Select text="Language of this message" value={message.language} onChange={(v) => { load(v, false); }} options={LANGUAGE_LABELS} />
@@ -157,7 +174,7 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       )}
       {sent?.undone && <p role="status" className="text-sm text-stone-800">{undoneWords(sent)}</p>}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
-      <button type="button" onClick={onClose} className={secondary}>Close</button>
+      {onClose && <button type="button" onClick={onClose} className={secondary}>Close</button>}
     </div>
   );
 }
@@ -193,7 +210,7 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
       <h2 id="invitation-heading" className="text-lg font-semibold text-stone-900">Invitation</h2>
       {history && <StatusBadge status={history.invitation_status} />}
       {open ? (
-        <Sheet householdId={householdId} onChanged={reload} onLinkMade={onLinkMade} onClose={() => { setOpen(false); reload(); }} />
+        <SendSheet householdId={householdId} onChanged={reload} onLinkMade={onLinkMade} onClose={() => { setOpen(false); reload(); }} />
       ) : (
         <button type="button" onClick={() => setOpen(true)} className={primary}>Send Invitation</button>
       )}

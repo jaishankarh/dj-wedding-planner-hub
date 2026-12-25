@@ -44,13 +44,14 @@ from .invitation_message import LINK_PLACEHOLDER, compose_message, invited_cerem
 from .link_management import LinkExists, LinkManagement
 from .magic_links import MagicLinks
 from .providers.staging_guard import allowed_mailboxes, mailbox_of
+from .send_runs import InvitationItems, SendRuns
 from .route_policy import FORBIDDEN_BODY, NOT_FOUND_BODY, parse_uuid, refuse, require_any, require_household
 from .settings import Settings
 
 NEEDS = "send_to_circle"
 MANAGES = "manage_invitations"
 _VERSION = re.compile(r"^[0-9a-f]{12}$")
-_FIELDS = {"client_id", "channel", "contact_id", "language", "message_version", "ceremony_ids"}
+_FIELDS = {"client_id", "channel", "contact_id", "language", "message_version", "ceremony_ids", "send_run_id"}
 _REFUSED_FIELD = {
     "invalid_channel": "channel", "invalid_contact": "contact_id", "invalid_language": "language",
     "invalid_message_version": "message_version", "invalid_ceremonies": "ceremony_ids",
@@ -59,6 +60,7 @@ _REFUSED_FIELD = {
 logs.register_field("channel", "enum")
 logs.register_field("mode", "enum")
 logs.register_field("dispatch_status", "enum")
+logs.register_field("run", "id")
 
 
 class _Invalid(Exception):
@@ -81,6 +83,7 @@ def dispatch_router(
     router = APIRouter()
     log = Dispatches(engine, clock)
     households = Households(engine, clock)
+    runs = SendRuns(engine, clock, InvitationItems())
     managing = LinkManagement(engine, links, clock, settings.app_origin)
     production = settings.app_env == "production"
     allowed = allowed_mailboxes(settings.email_allow_list)
@@ -202,11 +205,15 @@ def dispatch_router(
         ceremony_ids = [parse_uuid(c) for c in listed] if isinstance(listed, list) else []
         if not ceremony_ids or None in ceremony_ids:
             errors["ceremony_ids"] = "invalid_ceremonies"
+        run = raw.get("send_run_id")
+        run_id = parse_uuid(run) if run is not None else None
+        if run is not None and run_id is None:
+            errors["send_run_id"] = "invalid_send_run"
         if errors:
             raise _Invalid(**errors)
         return {
             "client_id": client_id, "channel": channel, "contact_id": contact_id, "language": raw["language"],
-            "message_version": version, "ceremonies": ceremony_ids,
+            "message_version": version, "ceremonies": ceremony_ids, "send_run_id": run_id,
         }
 
     @router.post("/api/households/{household_id}/dispatches", status_code=201)
@@ -214,12 +221,17 @@ def dispatch_router(
         def tap():
             hid, _ = reachable(household_id, request, actor)
             values = parsed(raw)
+            run_id = values["send_run_id"]
+            # Only the sender's own run that lists this Household; it may be finished by now (a tap queued offline).
+            if run_id is not None and not runs.holds(run_id, actor.id, hid):
+                raise _Invalid(send_run_id="invalid_send_run")
             made = log.record(household_id=hid, mode="personal", sender_id=actor.id, **values)
             status = log.invitation_status(hid)
             if made.created:
                 logs.event(
                     "invitation dispatched", id=made.id, household=hid, channel=values["channel"], mode="personal",
                     dispatch_status="opened", by=actor.id,
+                    **({"run": values["send_run_id"]} if values["send_run_id"] else {}),
                 )
             return JSONResponse({"id": str(made.id), "invitation_status": status}, status_code=201 if made.created else 200)
 

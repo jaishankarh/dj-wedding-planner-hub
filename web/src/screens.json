@@ -36,6 +36,7 @@
   "/triage": "triage",
   "/this-phone": "this-phone",
   "/bulk-send": "bulk-send",
+  "/send-run": "send-run",
   "/sending-progress": "sending-progress",
   "/sending-progress/households": "sending-progress-households"
 }

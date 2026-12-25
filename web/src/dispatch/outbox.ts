@@ -6,6 +6,8 @@ import { apiFetch } from "../api";
 
 export type Tap = {
   client_id: string; channel: string; contact_id: string | null; language: string; message_version: string; ceremony_ids: string[];
+  /** The Send Run this tap was made in (#217). */
+  send_run_id?: string;
 };
 export type Entry = { owner: string; householdId: string; body: Tap; id?: string; notSent?: boolean };
 

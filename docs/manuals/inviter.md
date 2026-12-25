@@ -284,6 +284,33 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 - *"Couldn't copy the message":* press and hold the message on the screen and copy it.
 - *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link: type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
 
+## Send Runs
+
+**What it's for:** to send many Invitations in one sitting, one Household after another, one tap each.
+
+**Who can do it:** anyone with **Send to Circle**, for the Households they can reach (Inviters: their Circle).
+
+**Start one**
+1. Open **My Circle** and tap **Start a Send Run**.
+2. A run takes the Households not sent yet. **Channel** can narrow it to one (say a WhatsApp evening): Households that prefer it, and those with no usable preference who can be reached that way. **Also resend to those already sent** adds the others, for instance after a link problem.
+3. Tap **Start the Send Run**.
+
+**Walking it**
+- You see one Household, its Channel, number or address and message, and "1 of 40". Tap the button, press **Send** in your app, then come back: the run has moved to the next Household. If it hasn't, tap **Next**.
+- **I didn't send it** takes the last send back, and the run shows that Household again.
+- **Write the message:** a Household with a working link is not given a new one until you tap this, because the old link then stops working. **Skip** leaves it alone.
+- **Skip** leaves a Household out of this run (to phone them, say). They are still not sent, so your next run has them again.
+- **Pause** keeps your place. **Resume** it later, on this phone or any other you sign in on. **Finish** ends the run.
+- You have one run open at a time.
+
+**The end of the run** lists **Can't be messaged** (give those by Hand Delivery or Post/Courier, or add a Contact; a Household not invited to any Ceremony is listed too, and needs an Admin) and **Skipped**.
+
+**If it goes wrong**
+- *"Just sent by …":* someone else sent to that Household since you started, so it left your run.
+- A Household that leaves your Circle leaves the run too.
+- *"No Household matches":* nothing fits your choices; everyone may have been sent already.
+- *"Not recorded yet" / "Couldn't reach the run":* you are offline. The send is kept on your phone and recorded when you're back online; then the run moves on.
+
 ## Seeing who has been sent
 
 **What it's for:** so nobody is missed or sent twice by accident.
