@@ -642,7 +642,7 @@ export function HouseholdDetail({ id }: { id: string }) {
 
           <HouseholdInvitations key={household.guests.length} householdId={household.id} />
 
-          {maySend && <InvitationSending householdId={household.id} onLinkMade={linkMade} />}
+          {maySend && <InvitationSending householdId={household.id} onLinkMade={linkMade} refreshOn={JSON.stringify([household.guests, household.contacts])} />}
           <HouseholdLinks key={`${links}:${JSON.stringify(household.guests)}`} householdId={household.id} />
 
           <ContactCorrections key={JSON.stringify(household.contacts)} householdId={household.id} />

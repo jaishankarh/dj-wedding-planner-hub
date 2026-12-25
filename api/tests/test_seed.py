@@ -14,6 +14,7 @@ from wedding_api.app import create_app
 from wedding_api.seed_data import (
     full_household_guests,
     KNOWN_SEED_GUEST,
+    member_email_contact_ids,
     KNOWN_SEED_STAFF,
     build_cast,
     seed_email,
@@ -358,8 +359,9 @@ def test_the_households_and_contacts_drawn_before_guest_details_never_move():
 
     def fingerprint(size):
         cast = build_cast(size)
+        later = member_email_contact_ids(cast)  # spec #383, drawn from nothing
         contacts = {
-            key: tuple(Before(as_before(c)) for c in found if c.country in (None, "IN"))
+            key: tuple(Before(as_before(c)) for c in found if c.country in (None, "IN") and c.id not in later)
             for key, found in household_contacts(cast).items()
         }
         drawn = (sorted(household_details(cast).items()), sorted(contacts.items()))
@@ -408,9 +410,10 @@ def test_the_earlier_seeded_contacts_and_guest_details_are_unchanged(size):
     from wedding_api.seed_data import guest_details, household_contacts
 
     cast = build_cast(size)
+    later = member_email_contact_ids(cast)
     rows = sorted(
         (key, c.kind, c.value, c.apps, c.address_lines, c.city, c.postal_code, str(c.owner_guest_id))
-        for key, found in household_contacts(cast).items() for c in found if c.country in (None, "IN")
+        for key, found in household_contacts(cast).items() for c in found if c.country in (None, "IN") and c.id not in later
     )
     guests = sorted((str(k), v.diet, v.food_needs, v.access_needs, v.staff_note) for k, v in guest_details(cast).items())
     fingerprint = tuple(hashlib.sha256(repr(x).encode()).hexdigest()[:16] for x in (rows, guests))
