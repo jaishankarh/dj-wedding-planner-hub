@@ -131,7 +131,7 @@ export const routes: Record<string, Route> = {
   "proposal-merged": { path: `/proposals/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
   // Spec 5.3 (#287): the Triage Inbox, a matched Reply (Admin: Open Household; Coordinator: the name only) and an Unmatched one.
   "triage-inbox": { path: "/triage", signedIn: true, as: "admin-1" },
-  "triage-inbox-gmail": { path: "/triage", signedIn: true, gmail: "chosen" }, // the Gmail note (#290); leaves Gmail chosen
+  "triage-inbox-gmail": { path: "/triage", signedIn: true, gmail: "chosen" }, // the Gmail note (#290)
   "triage-reply": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "admin-1" },
   "triage-reply-coordinator": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "coordinator-1" },
   "triage-reply-unmatched": { path: `/triage/${SEED_REPLY_UNMATCHED_ID}`, signedIn: true, as: "admin-1" },
