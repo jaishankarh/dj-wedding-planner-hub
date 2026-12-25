@@ -7,7 +7,9 @@
     proposal(conn, item_id, today)                    the Proposed Headcount of one Item
 
     invitees(conn, ceremony_id, today)                who is counted: one `Invitee` per invited Guest
-    tally(invitees, kind, include_infants)            the counting rules, a pure function over them
+    baseline(invitees, rates, city)                   each unanswered Guest's chance of coming, pure
+    tally(invitees, kind, include_infants, city, rates)  the counting rules, a pure function over them
+    rates(conn), change_rates(conn, body, by)         the baseline's rates (changes go in the settings history)
 
 The counting rules (`today` only dates Age Groups while no Ceremony is dated):
 - who: the Invitation resolver's Guests (so not Excluded, removed, or of a Household that is removed or
@@ -17,7 +19,15 @@ The counting rules (`today` only dates Age Groups while no Ceremony is dated):
 - Meals count plates: Adults and Teens an adult plate, Children a child plate, Infants none (they are
   left out of every number and split, and shown as `plates.infant`);
 - the other Kinds count people, leaving Infants out unless the Item includes them;
-- **Expected** is null until the rules baseline, and `explanation` and `ai` with it.
+- **Expected** is Confirmed plus the unanswered Guests' chances (the rules baseline, ADR-018), rounded
+  up; each split and plate is rounded up on its own, and `explanation` says where the chances came from;
+- `ai` is null until the AI suggestion.
+
+The baseline, for each unanswered Guest, takes the first rule that fits: their Household answered
+attending another Ceremony (`answered_elsewhere`); else its home city is the Ceremony's city,
+case-insensitive (`local_silent`); else `out_of_town_silent`. Once TURNOUT_MIN Households of the same
+Side and in the Proposer's Circle have answered for this Ceremony (every invited Guest answered), the
+rate is averaged with the share of their Guests attending.
 
 Health Notes are never read here (ADR-023): this module doesn't import `health_notes`, and Spec 2.4's
 exposure guard walks its routes.
@@ -28,22 +38,27 @@ Nothing here logs: the routes log ids and counts only (ADR-021).
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields as dataclass_fields
 from datetime import date, datetime
+from fractions import Fraction
 
 import sqlalchemy as sa
 
 from . import ceremonies, planning_settings
+from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .households import DIETS, FOOD_NEEDS
 from .invitations import invited_guests
-from .rsvp import answers_for
+from .rsvp import answers_elsewhere, answers_for
 
 KINDS = ("meals", "seats", "return_gifts", "other")
 NAME_MAX = 80
 SIDES = ("bride", "groom")
+RULES = ("answered_elsewhere", "local_silent", "out_of_town_silent")  # in the order they are tried
+TURNOUT_MIN = 5  # answered Households before their turnout counts
 EDITABLE = ("name", "include_infants")
 
 
@@ -67,9 +82,11 @@ def _shape(row) -> dict:
     }
 
 
-def _ceremony(conn: sa.Connection, ceremony_id) -> None:
-    if ceremony_id is None or ceremonies.ceremony(conn, ceremony_id) is None:
+def _ceremony(conn: sa.Connection, ceremony_id) -> dict:
+    found = None if ceremony_id is None else ceremonies.ceremony(conn, ceremony_id)
+    if found is None:
         raise _not_found()
+    return found
 
 
 def items(conn: sa.Connection, ceremony_id) -> list[dict]:
@@ -155,6 +172,31 @@ class Invitee:
     food_needs: tuple[str, ...]
     age_group: str  # "infant" | "child" | "teen" | "adult"
     answer: str | None  # "attending" | "not_attending" | None (not yet answered)
+    # What the baseline reads about their Household:
+    household_side: str
+    home_city: str | None
+    elsewhere: frozenset[str]  # the answers it gave for other Ceremonies
+    proposer_id: uuid.UUID | None
+    circles: frozenset[uuid.UUID]  # the Proposers (of anyone invited here) whose Circle holds it
+
+
+@dataclass(frozen=True)
+class Rates:
+    """The baseline's rates, as whole percents."""
+
+    answered_elsewhere: int = 90
+    local_silent: int = 60
+    out_of_town_silent: int = 35
+
+
+RATE_NAMES = tuple(field.name for field in dataclass_fields(Rates))
+
+
+@dataclass(frozen=True)
+class Estimate:
+    rule: str  # one of RULES
+    chance: Fraction  # exact, so that 10 × 60% is 6 and never rounds up to 7
+    blended: bool  # averaged with turnout
 
 
 def invitees(conn: sa.Connection, ceremony_id, today: date) -> list[Invitee]:
@@ -162,30 +204,96 @@ def invitees(conn: sa.Connection, ceremony_id, today: date) -> list[Invitee]:
     answered, more = answers_for(ceremony_id)
     rows = conn.execute(
         sa.text(
-            "SELECT g.id, g.household_id, g.side, g.diet, g.food_needs, g.birth_date, g.stated_age, a.answer"
-            f" FROM ({invited}) i JOIN guests g ON g.id = i.guest_id LEFT JOIN ({answered}) a ON a.guest_id = g.id"
+            "SELECT g.id, g.household_id, g.side, g.diet, g.food_needs, g.birth_date, g.stated_age, a.answer,"
+            " h.default_side, h.home_city, h.proposer_id"
+            f" FROM ({invited}) i JOIN guests g ON g.id = i.guest_id JOIN households h ON h.id = g.household_id"
+            f" LEFT JOIN ({answered}) a ON a.guest_id = g.id"
         ),
         {**params, **more},
     ).all()
     edges, reference = planning_settings.bands(conn), first_ceremony_date(conn, today)
+    elsewhere_sql, else_params = answers_elsewhere(ceremony_id)
+    elsewhere: dict[uuid.UUID, set[str]] = {}
+    for r in conn.execute(sa.text(elsewhere_sql), else_params):
+        elsewhere.setdefault(r.household_id, set()).add(r.answer)
+    circles = _circles(conn, {r.proposer_id for r in rows if r.proposer_id}, {r.household_id for r in rows})
     return [
         Invitee(
             r.id, r.household_id, r.side, r.diet or "veg", tuple(r.food_needs),
             age_group(edges, r.birth_date, r.stated_age, reference), r.answer,
+            r.default_side, r.home_city, frozenset(elsewhere.get(r.household_id, ())), r.proposer_id,
+            frozenset(circles.get(r.household_id, ())),
         )
         for r in rows
     ]
 
 
-def tally(guests: Iterable[Invitee], kind: str, include_infants: bool) -> dict:
-    """`{confirmed, expected, maximum, by_diet, by_food_need, by_side, plates}`; each split's and each
-    plate's value is `{confirmed, expected, maximum}`. `plates` is None for Kinds other than Meals."""
+def _circles(conn: sa.Connection, proposers: set, households: set) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """For each of these Households, which of these Proposers have it in their Circle (access.py's one definition)."""
+    found: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for proposer in proposers:
+        clause, params = Reach(circle_of=proposer).clause("h")
+        rows = conn.execute(
+            sa.text(f"SELECT h.id FROM households h WHERE h.id = ANY(:ids) AND {clause}"),
+            {**params, "ids": list(households)},
+        )
+        for row in rows:
+            found.setdefault(row.id, set()).add(proposer)
+    return found
+
+
+def _rule(guest: Invitee, city: str) -> str:
+    if "attending" in guest.elsewhere:
+        return "answered_elsewhere"
+    home = (guest.home_city or "").strip().casefold()
+    return "local_silent" if home and home == city.strip().casefold() else "out_of_town_silent"
+
+
+def baseline(guests: Iterable[Invitee], rates: Rates, city: str) -> dict[uuid.UUID, Estimate]:
+    """An Estimate for each unanswered Guest of `guests`, which is everyone invited (turnout is read off
+    them too). `city` is the Ceremony's."""
+    households: dict[uuid.UUID, list[Invitee]] = {}
+    for g in guests:
+        households.setdefault(g.household_id, []).append(g)
+    answered = [members for members in households.values() if all(g.answer for g in members)]
+    turnouts: dict[tuple, Fraction | None] = {}
+
+    def turnout(side: str, proposer) -> Fraction | None:
+        if proposer is None:
+            return None
+        if (side, proposer) not in turnouts:
+            alike = [m for m in answered if m[0].household_side == side and proposer in m[0].circles]
+            asked = [g for members in alike for g in members]
+            turnouts[side, proposer] = (
+                Fraction(sum(g.answer == "attending" for g in asked), len(asked)) if len(alike) >= TURNOUT_MIN else None
+            )
+        return turnouts[side, proposer]
+
+    found = {}
+    for members in households.values():
+        for g in members:
+            if g.answer is not None:
+                continue
+            rule = _rule(g, city)
+            chance, share = Fraction(getattr(rates, rule), 100), turnout(g.household_side, g.proposer_id)
+            found[g.guest_id] = Estimate(rule, chance if share is None else (chance + share) / 2, share is not None)
+    return found
+
+
+def tally(guests: Iterable[Invitee], kind: str, include_infants: bool, city: str, rates: Rates) -> dict:
+    """`{confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation}`; each split's
+    and each plate's value is `{confirmed, expected, maximum}`. `plates` is None for Kinds other than
+    Meals. `guests` is everyone invited."""
+    guests = list(guests)
+    estimates = baseline(guests, rates, city)
     invited = [g for g in guests if g.answer != "not_attending"]  # the ceiling
     with_infants = include_infants and kind != "meals"
     counted = [g for g in invited if with_infants or g.age_group != "infant"]
 
     def measures(members: list[Invitee]) -> dict:
-        return {"confirmed": sum(g.answer == "attending" for g in members), "expected": None, "maximum": len(members)}
+        confirmed = sum(g.answer == "attending" for g in members)
+        likely = sum((estimates[g.guest_id].chance for g in members if g.answer is None), Fraction(0))
+        return {"confirmed": confirmed, "expected": confirmed + math.ceil(likely), "maximum": len(members)}
 
     total = measures(counted)
     plates = None
@@ -201,7 +309,61 @@ def tally(guests: Iterable[Invitee], kind: str, include_infants: bool) -> dict:
         "by_food_need": {need: measures([g for g in counted if need in g.food_needs]) for need in FOOD_NEEDS},
         "by_side": {side: measures([g for g in counted if g.side == side]) for side in SIDES},
         "plates": plates,
+        "explanation": _explanation([g for g in counted if g.answer is None], estimates, rates, total),
     }
+
+
+def _explanation(unanswered: list[Invitee], estimates: dict, rates: Rates, total: dict) -> dict:
+    """Where Expected comes from, as counts only: per rule its Households, Guests, set rate, how many of
+    those Households were blended with turnout, and the Guests it adds (to one decimal)."""
+    groups = []
+    for rule in RULES:
+        members = [g for g in unanswered if estimates[g.guest_id].rule == rule]
+        if not members:
+            continue
+        groups.append({
+            "rule": rule,
+            "households": len({g.household_id for g in members}),
+            "guests": len(members),
+            "rate": getattr(rates, rule),
+            "blended_households": len({g.household_id for g in members if estimates[g.guest_id].blended}),
+            "likely": round(float(sum(estimates[g.guest_id].chance for g in members)), 1),
+        })
+    return {"added": total["expected"] - total["confirmed"], "unanswered": len(unanswered), "groups": groups}
+
+
+# ---- the rates -------------------------------------------------------------------------------------
+
+
+def rates(conn: sa.Connection, lock: bool = False) -> Rates:
+    row = conn.execute(
+        sa.text(f"SELECT {', '.join(RATE_NAMES)} FROM headcount_rates WHERE id = 1" + (" FOR UPDATE" if lock else ""))
+    ).one()
+    return Rates(**row._asdict())
+
+
+def change_rates(conn: sa.Connection, body, by) -> list[str]:
+    """Set any of the rates (whole percents, 0 to 100); returns the names that changed. All or nothing."""
+    body = body if isinstance(body, dict) else {}
+    wrong = {key: "unknown" for key in body if key not in RATE_NAMES}
+    for name in RATE_NAMES:
+        value = body.get(name)
+        if name in body and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100):
+            wrong[name] = "invalid"
+    if wrong or not body:
+        raise HeadcountError("invalid_request", 422, wrong or None)
+    old = asdict(rates(conn, lock=True))
+    changed = [name for name in RATE_NAMES if name in body and body[name] != old[name]]
+    if changed:
+        new = {**old, **body}
+        sets = ", ".join(f"{name} = :{name}" for name in RATE_NAMES)
+        conn.execute(
+            sa.text(f"UPDATE headcount_rates SET {sets}, updated_at = now(), updated_by = :by WHERE id = 1"),
+            {**new, "by": by.id},
+        )
+        for name in changed:
+            planning_settings.record_change(conn, f"rate_{name}", old[name], new[name], by)
+    return changed
 
 
 def _item(conn: sa.Connection, item_id, lock: bool = False):
@@ -223,5 +385,8 @@ def _item(conn: sa.Connection, item_id, lock: bool = False):
 
 def proposal(conn: sa.Connection, item_id, today: date) -> dict:
     row = _item(conn, item_id)
-    numbers = tally(invitees(conn, row.ceremony_id, today), row.kind, row.include_infants)
-    return {"item": _shape(row), **numbers, "explanation": None, "ai": None}
+    numbers = tally(
+        invitees(conn, row.ceremony_id, today), row.kind, row.include_infants,
+        _ceremony(conn, row.ceremony_id)["city"], rates(conn),
+    )
+    return {"item": _shape(row), **numbers, "ai": None}

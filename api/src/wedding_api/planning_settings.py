@@ -56,6 +56,9 @@ LABELS = {
     **{f"default_quota_{role}": f"Default Quota ({label})" for role, label in ROLE_LABELS.items()},
     "help_number_name": "Help Number name",  # text settings (Spec 5.1, #273): old_text / new_text
     "help_number_phone": "Help Number phone",
+    "rate_answered_elsewhere": "Headcount rate: answered for another Ceremony",
+    "rate_local_silent": "Headcount rate: local, no answer",
+    "rate_out_of_town_silent": "Headcount rate: out of town, no answer",
 }
 
 
@@ -172,6 +175,11 @@ def _record(conn: sa.Connection, setting: str, old, new, by, person_id=None) -> 
         ),
         {"s": setting, "p": person_id, "old": old, "new": new, "by": by.id},
     )
+
+
+def record_change(conn: sa.Connection, setting: str, old: int | None, new: int | None, by) -> None:
+    """One `settings_history` row for a number another module keeps (the Headcount rates, Spec 6c.1)."""
+    _record(conn, setting, old, new, by)
 
 
 def record_text_change(conn: sa.Connection, setting: str, old: str | None, new: str | None, by) -> None:

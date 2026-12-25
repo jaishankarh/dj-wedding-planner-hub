@@ -137,37 +137,127 @@ def proposal(who, item):
     return answered.json()
 
 
-def cell(confirmed, maximum):
-    return {"confirmed": confirmed, "expected": None, "maximum": maximum}
+def cell(confirmed, expected, maximum):
+    return {"confirmed": confirmed, "expected": expected, "maximum": maximum}
 
 
 def test_a_meals_proposal_matches_the_hand_count(admin, counted):
     item = add_item(admin, counted["ceremony"])
 
-    # Meals counts plates: the Infant gets none, and is shown as its own count.
+    # Meals counts plates: the Infant gets none, and is shown as its own count. The four unanswered
+    # Guests (Household C, no home city, no other Ceremony) each add 35%, rounded up per number.
     assert proposal(admin, item) == {
         "item": item,
         "confirmed": 5,
-        "expected": None,
+        "expected": 7,
         "maximum": 9,
-        "by_diet": {"veg": cell(2, 4), "non_veg": cell(2, 3), "jain": cell(1, 2)},
-        "by_food_need": {"no_sugar": cell(1, 2), "low_salt": cell(1, 1), "satvik": cell(0, 0), "vegan": cell(0, 0)},
-        "by_side": {"bride": cell(4, 5), "groom": cell(1, 4)},
-        "plates": {"adult": cell(4, 8), "child": cell(1, 1), "infant": cell(1, 1)},
-        "explanation": None,
+        "by_diet": {"veg": cell(2, 3, 4), "non_veg": cell(2, 3, 3), "jain": cell(1, 2, 2)},
+        "by_food_need": {"no_sugar": cell(1, 2, 2), "low_salt": cell(1, 1, 1), "satvik": cell(0, 0, 0), "vegan": cell(0, 0, 0)},
+        "by_side": {"bride": cell(4, 5, 5), "groom": cell(1, 3, 4)},
+        "plates": {"adult": cell(4, 6, 8), "child": cell(1, 1, 1), "infant": cell(1, 1, 1)},
+        "explanation": {
+            "added": 2,
+            "unanswered": 4,
+            "groups": [
+                {"rule": "out_of_town_silent", "households": 1, "guests": 4, "rate": 35, "blended_households": 0, "likely": 1.4},
+            ],
+        },
         "ai": None,
     }
 
 
 def test_other_kinds_leave_infants_out_unless_the_item_includes_them(admin, counted):
     seats = proposal(admin, add_item(admin, counted["ceremony"], name="Chairs", kind="seats"))
-    assert (seats["confirmed"], seats["maximum"], seats["plates"]) == (5, 9, None)
-    assert seats["by_side"]["groom"] == cell(1, 4)
+    assert (seats["confirmed"], seats["expected"], seats["maximum"], seats["plates"]) == (5, 7, 9, None)
+    assert seats["by_side"]["groom"] == cell(1, 3, 4)
 
     gifts = proposal(admin, add_item(admin, counted["ceremony"], name="Gifts", kind="return_gifts", include_infants=True))
-    assert (gifts["confirmed"], gifts["maximum"], gifts["plates"]) == (6, 10, None)
-    assert gifts["by_side"]["groom"] == cell(2, 5)
-    assert gifts["by_diet"]["veg"] == cell(3, 5)  # the Infant's Diet is not answered: Veg
+    assert (gifts["confirmed"], gifts["expected"], gifts["maximum"], gifts["plates"]) == (6, 8, 10, None)
+    assert gifts["by_side"]["groom"] == cell(2, 4, 5)
+    assert gifts["by_diet"]["veg"] == cell(3, 4, 5)  # the Infant's Diet is not answered: Veg
+
+
+# ---- Expected: the baseline's facts and rates ------------------------------------------------------
+
+
+def test_the_baseline_reads_other_ceremonies_home_city_and_turnout(admin, boss):
+    ceremony, other = new_ceremony(boss), new_ceremony(boss, "Count sangeet")
+    city = next(c["city"] for c in boss.get("/api/ceremonies").json()["ceremonies"] if c["id"] == ceremony)
+
+    def household(key, home_city=None, *, invited_to=(ceremony,)):
+        made, ids = make_household(boss, key, [(f"{key}1", "bride", 30, None, [])])
+        if home_city:
+            assert boss.patch(f"/api/households/{made}", json={"home_city": home_city}).status_code == 200
+        for where in invited_to:
+            assert boss.post(f"/api/households/{made}/invitations", json={"ceremony_id": where}).status_code == 201
+        return made, ids[f"{key}1"]
+
+    elsewhere, guest = household("E", invited_to=(ceremony, other))
+    answer(boss, elsewhere, other, [(guest, YES)])
+    household("L", city.upper())
+    household("T", "Elsewhere City")
+    item = add_item(admin, ceremony, name="Chairs", kind="seats")
+
+    groups = {g["rule"]: (g["households"], g["likely"]) for g in proposal(admin, item)["explanation"]["groups"]}
+    assert groups == {"answered_elsewhere": (1, 0.9), "local_silent": (1, 0.6), "out_of_town_silent": (1, 0.3)}
+
+    # Five answered Households of the same Side and Proposer: turnout (all attending) blends in.
+    for n in range(5):
+        made, guest = household(f"R{n}")
+        answer(boss, made, ceremony, [(guest, YES)])
+    found = proposal(admin, item)
+    assert (found["confirmed"], found["expected"]) == (5, 8)  # (0.9 + 0.6 + 0.35 + 3) / 2 = 2.425, so 3
+    assert [g["blended_households"] for g in found["explanation"]["groups"]] == [1, 1, 1]
+
+
+def rates(who):
+    answered = who.get("/api/settings/headcounts")
+    assert answered.status_code == 200, answered.text
+    return answered.json()
+
+
+DEFAULT_RATES = {"answered_elsewhere": 90, "local_silent": 60, "out_of_town_silent": 35}
+
+
+def test_changing_a_rate_changes_expected_and_is_in_the_settings_history(admin, boss, counted):
+    item = add_item(admin, counted["ceremony"])
+    assert rates(admin) == DEFAULT_RATES
+
+    changed = admin.put("/api/settings/headcounts", json={"out_of_town_silent": 100, "local_silent": 60})
+    assert changed.status_code == 200, changed.text
+    assert changed.json() == rates(admin) == {**DEFAULT_RATES, "out_of_town_silent": 100}
+    assert proposal(admin, item)["expected"] == 9
+
+    [only] = boss.get("/api/settings/history", params={"setting": "rate_out_of_town_silent"}).json()["changes"]
+    assert (only["old"], only["new"], only["setting_label"]) == (35, 100, "Headcount rate: out of town, no answer")
+    assert boss.get("/api/settings/history", params={"setting": "rate_local_silent"}).json()["changes"] == []
+
+
+@pytest.mark.parametrize(
+    "body, fields",
+    [
+        ({"local_silent": 101}, {"local_silent": "invalid"}),
+        ({"local_silent": -1}, {"local_silent": "invalid"}),
+        ({"local_silent": "50"}, {"local_silent": "invalid"}),
+        ({"local_silent": True}, {"local_silent": "invalid"}),
+        ({"answered_elsewhere": 80, "local_silent": 0.5}, {"local_silent": "invalid"}),
+        ({"turnout": 50}, {"turnout": "unknown"}),
+        ({}, None),
+    ],
+)
+def test_a_wrong_rate_changes_nothing(admin, body, fields):
+    refused = admin.put("/api/settings/headcounts", json=body)
+    assert refused.status_code == 422
+    assert refused.json() == {"error": "invalid_request", **({"fields": fields} if fields else {})}
+    assert rates(admin) == DEFAULT_RATES
+
+
+@pytest.mark.parametrize("who", ["inviter-1", "coordinator-1", None])
+def test_only_manage_headcounts_reads_or_changes_the_rates(make_client, admin, who):
+    person = make_client() if who is None else signed_in(make_client, who)
+    for answer_ in (person.get("/api/settings/headcounts"), person.put("/api/settings/headcounts", json={"local_silent": 1})):
+        assert answer_.status_code == (401 if who is None else 403)
+    assert rates(admin) == DEFAULT_RATES
 
 
 def test_items_can_be_renamed_and_removed(admin, boss):
@@ -312,9 +402,11 @@ def test_log_lines_carry_ids_and_counts_only(admin, counted):
         admin.patch(f"/api/headcount-items/{item['id']}", json={"name": "Hidden thali"})
         proposal(admin, item)
         admin.delete(f"/api/headcount-items/{item['id']}")
+        admin.put("/api/settings/headcounts", json={"local_silent": 50})
     said = [line for line in lines if line["event"].startswith("headcount")]
     assert [line["event"] for line in said] == [
         "headcount item added", "headcount item edited", "headcount proposed", "headcount item removed",
+        "headcount rates changed",
     ]
-    assert all(line["headcount_item"] == item["id"] and line["ceremony"] == counted["ceremony"] for line in said)
+    assert all(line["headcount_item"] == item["id"] and line["ceremony"] == counted["ceremony"] for line in said[:-1])
     assert "thali" not in json.dumps(lines) and "Count A1" not in json.dumps(lines)

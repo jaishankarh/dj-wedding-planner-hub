@@ -974,16 +974,34 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 
 - **Confirmed**: the Guests who have answered *attending*.
 - **Maximum**: everyone invited, less those who answered *not attending*. Guests left out of the Invitation, and Households only proposed or removed, are not in it.
-- **Expected** (the likely number) says *baseline coming*: it is not worked out yet.
+- **Expected** (the likely number): everyone attending, plus a likely share of those who haven't answered, rounded up. It is never more than Maximum.
 - **Plates** (Meals): **Adult plates** are Adults and Teens, **Child plates** are Children. **Infants** get no plate: they are shown on their own line and are not in the other numbers.
 - **Diet**, **Food Need** and **Side**: the same Guests split three ways. A Diet nobody has answered counts as **Veg**. A Guest with two Food Needs appears on both lines.
 
 No names are shown, and Health Notes never change a number.
 
+**Why Expected is what it is:** under the three numbers, **Why this Expected number** says how many Guests haven't answered and splits them into groups. Each Household falls in the first group that fits:
+
+| Group | Who | Starting rate |
+| :-- | :-- | :-- |
+| Attending another Ceremony | someone in the Household has answered *attending* for another Ceremony | 90% |
+| Local, no answer yet | the Household's home city is this Ceremony's city | 60% |
+| Out of town, no answer yet | everyone else, including a Household with no home city | 35% |
+
+For each group you see the Households, the Guests, the rate and about how many are likely to come. Once five Households of the same Side, in the same Proposer's Circle, have answered for this Ceremony, the rate for that Household is averaged with how many of their Guests are attending; the line "averaged with how similar Households answered" says for how many. Each number in the tables is rounded up on its own, so the lines can add to a little more than the total.
+
+**Tune the rates** (**Manage Headcounts**):
+
+1. On **Vendors and Headcounts**, tap **Rates behind Expected** (or **Change the rates** on an Item; the Super Admin also finds it in **Settings**).
+2. Type each rate as a whole number from 0 to 100 and tap **Save rates**.
+
+The rates apply to every Ceremony at once, and each change is kept in the Super Admin's settings history.
+
 **Rename or remove an Item:** open it and tap **Rename** (where you can also change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one.
 
 **If the numbers look wrong:**
 
+- *Expected is too high or too low*: read the groups. Fill in Households' home cities (a missing city counts as out of town), record answers you've heard, or change the rates.
 - *Maximum is too low*: check the Household is invited to this Ceremony (**Who is invited**), and that nobody is left out of its Invitation.
 - *Too many Veg*: ask the families to answer each Guest's Diet, or enter it on the Household.
 - *Child or Infant plates look wrong*: check the Guests' ages (a Guest with no age counts as an Adult).

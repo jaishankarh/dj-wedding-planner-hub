@@ -15,7 +15,8 @@ test("an Admin adds a Headcount Item to a Ceremony, reads its proposal, renames 
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByTestId("headcount-item").filter({ hasText: name }).click();
 
-  await expect(page.getByTestId("expected")).toContainText("baseline coming");
+  await expect(page.getByTestId("expected")).toContainText(/\d/);
+  await expect(page.getByTestId("explanation")).toContainText(/unanswered|has answered/);
   await expect(page.getByTestId("maximum")).toContainText(/\d/);
   await expect(page.getByRole("table", { name: "Plates" })).toContainText("Infants (no plate)");
 
@@ -28,6 +29,14 @@ test("an Admin adds a Headcount Item to a Ceremony, reads its proposal, renames 
   await page.getByRole("button", { name: "Yes, remove it" }).click();
   await expect(page.getByRole("heading", { name: "Vendors and Headcounts" })).toBeVisible();
   await expect(page.getByTestId("headcount-item").filter({ hasText: name })).toHaveCount(0);
+});
+
+test("an Admin reads the rates behind Expected and saves them", async ({ page }) => {
+  await signInAsSeed(page, "admin-1", "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts");
+  await page.getByRole("link", { name: "Rates behind Expected" }).click();
+  await expect(page.getByLabel("Local, no answer yet (%)")).toHaveValue("60");
+  await page.getByRole("button", { name: "Save rates" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved");
 });
 
 test("an Inviter sees no Vendors and Headcounts, and a stale link says they don't have permission", async ({ page }) => {

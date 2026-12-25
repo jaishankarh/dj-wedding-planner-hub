@@ -3,6 +3,7 @@
     GET/POST     /api/ceremonies/{ceremony_id}/headcount-items
     PATCH/DELETE /api/headcount-items/{item_id}
     GET          /api/headcount-items/{item_id}/proposal
+    GET/PUT      /api/settings/headcounts     the rules baseline's rates, as whole percents
 
 Errors are `{"error": code}` (422 may add `fields`), never echoing a value; an unknown or removed
 Item or Ceremony is `404 not_found`. Logs carry ids and counts only, never names.
@@ -11,6 +12,7 @@ Item or Ceremony is `404 not_found`. Logs carry ids and counts only, never names
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import datetime
 
 import sqlalchemy as sa
@@ -89,5 +91,23 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
             count=found["maximum"], by=actor.id,
         )
         return found
+
+    @router.get("/api/settings/headcounts")
+    def read_rates(actor=require(NEEDS)):
+        with engine.connect() as conn:
+            return asdict(headcounts.rates(conn))
+
+    @router.put("/api/settings/headcounts")
+    async def write_rates(request: Request, actor=require(NEEDS)):
+        body = await read_json(request)
+        try:
+            with engine.begin() as conn:
+                changed = headcounts.change_rates(conn, body, actor)
+                result = asdict(headcounts.rates(conn))
+        except headcounts.HeadcountError as error:
+            return refused(error, actor)
+        if changed:
+            logs.event("headcount rates changed", count=len(changed), by=actor.id)
+        return result
 
     return router

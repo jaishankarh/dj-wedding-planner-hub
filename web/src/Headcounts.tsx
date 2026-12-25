@@ -7,21 +7,33 @@ import { card, Go, input, Page, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
 
 // A Ceremony's Vendors and Headcounts (Spec 6c.1, #300): its Headcount Items at
-// /ceremonies/<id>/headcounts and one Item's Proposed Headcount at /ceremonies/<id>/headcounts/<item>.
+// /ceremonies/<id>/headcounts and one Item's Proposed Headcount at /ceremonies/<id>/headcounts/<item>;
+// the rates behind Expected at /settings/headcounts (#304).
 // Counts only, no names; every number comes from the API's Headcount module. Staff screen, English only.
 
 type Item = { id: string; ceremony_id: string; name: string; kind: string; include_infants: boolean };
-type Cell = { confirmed: number; expected: number | null; maximum: number };
+type Cell = { confirmed: number; expected: number; maximum: number };
+type Group = { rule: string; households: number; guests: number; rate: number; blended_households: number; likely: number };
+type Explanation = { added: number; unanswered: number; groups: Group[] };
 type Proposal = Cell & {
   item: Item;
   by_diet: Record<string, Cell>;
   by_food_need: Record<string, Cell>;
   by_side: Record<string, Cell>;
   plates: Record<"adult" | "child" | "infant", Cell> | null;
+  explanation: Explanation;
 };
 
 const KIND_LABELS: Record<string, string> = { meals: "Meals", seats: "Seats", return_gifts: "Return gifts", other: "Other" };
 const PLATE_LABELS = { adult: "Adult plates", child: "Child plates", infant: "Infants (no plate)" };
+// The rules baseline's groups (and their rates), in the order the API tries them.
+const RULE_LABELS: Record<string, string> = {
+  answered_elsewhere: "Attending another Ceremony",
+  local_silent: "Local, no answer yet",
+  out_of_town_silent: "Out of town, no answer yet",
+};
+const RATES = Object.keys(RULE_LABELS);
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const GONE = "That Headcount Item isn't there any more.";
 const FAILED = "That didn't work. Try again.";
 
@@ -102,6 +114,7 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
             </li>
           ))}
         </ul>
+        <Go to="/settings/headcounts" className="text-sm font-medium text-rose-700">Rates behind Expected</Go>
         {items && !adding && <button type="button" onClick={() => setAdding(true)} className={secondary}>Add an Item</button>}
         {adding && (
           <form onSubmit={add} className={card}>
@@ -134,6 +147,7 @@ function Split({ title, rows }: { title: string; rows: [string, Cell][] }) {
         <tr className="text-stone-500">
           <th scope="col" className="px-4 py-2 text-left font-medium">{title}</th>
           <th scope="col" className="px-2 py-2 text-right font-medium">Confirmed</th>
+          <th scope="col" className="px-2 py-2 text-right font-medium">Expected</th>
           <th scope="col" className="px-4 py-2 text-right font-medium">Maximum</th>
         </tr>
       </thead>
@@ -142,6 +156,7 @@ function Split({ title, rows }: { title: string; rows: [string, Cell][] }) {
           <tr key={label}>
             <th scope="row" className="px-4 py-2 text-left font-normal text-stone-800">{label}</th>
             <td className="px-2 py-2 text-right tabular-nums text-stone-900">{cell.confirmed}</td>
+            <td className="px-2 py-2 text-right tabular-nums text-stone-900">{cell.expected}</td>
             <td className="px-4 py-2 text-right tabular-nums text-stone-900">{cell.maximum}</td>
           </tr>
         ))}
@@ -153,14 +168,92 @@ function Split({ title, rows }: { title: string; rows: [string, Cell][] }) {
 const rowsOf = (split: Record<string, Cell>, labels: Record<string, string>): [string, Cell][] =>
   Object.entries(split).map(([key, cell]) => [labels[key] ?? key, cell]);
 
-function Total({ id, label, value }: { id: string; label: string; value: number | null }) {
+function Total({ id, label, value }: { id: string; label: string; value: number }) {
   return (
     <div data-testid={id} className="flex flex-1 flex-col items-center gap-1 px-2 py-3">
       <dt className="text-xs font-medium uppercase tracking-wide text-stone-500">{label}</dt>
-      <dd className={value === null ? "text-center text-sm italic text-stone-500" : "text-3xl font-semibold tabular-nums text-stone-900"}>
-        {value ?? "baseline coming"}
-      </dd>
+      <dd className="text-3xl font-semibold tabular-nums text-stone-900">{value}</dd>
     </div>
+  );
+}
+
+/** Where Expected comes from, as counts only. */
+function Why({ explanation }: { explanation: Explanation }) {
+  const { added, unanswered, groups } = explanation;
+  return (
+    <section data-testid="explanation" aria-labelledby="why-heading" className={card}>
+      <h2 id="why-heading" className="text-base font-semibold text-stone-900">Why this Expected number</h2>
+      <p className="text-sm text-stone-800">
+        {unanswered === 0 ? "Everyone counted has answered, so Expected is the Confirmed number." : `+${added} likely from ${count(unanswered, "unanswered Guest")}, rounded up:`}
+      </p>
+      {groups.length > 0 && (
+        <ul className="flex flex-col divide-y divide-stone-100">
+          {groups.map((g) => (
+            <li key={g.rule} className="py-2 text-sm">
+              <p className="font-medium text-stone-900">{RULE_LABELS[g.rule] ?? g.rule}</p>
+              <p className="text-stone-600">{count(g.households, "Household")} · {count(g.guests, "Guest")} · {g.rate}% · about {g.likely} coming</p>
+              {g.blended_households > 0 && <p className="text-stone-500">{count(g.blended_households, "Household")} averaged with how similar Households answered</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Go to="/settings/headcounts" className="text-sm font-medium text-rose-700">Change the rates</Go>
+    </section>
+  );
+}
+
+export function HeadcountRates() {
+  const refused = useRefused();
+  const [rates, setRates] = useState<Record<string, string> | null>(null);
+  const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
+
+  const shown = (values: Record<string, number>) => setRates(Object.fromEntries(RATES.map((key) => [key, String(values[key])])));
+
+  useEffect(() => {
+    let live = true;
+    apiFetch("/settings/headcounts")
+      .then(async (r) => {
+        if (!live) return;
+        if (r.ok) return shown(await r.json());
+        if (r.status !== 403) setMessage({ kind: "alert", text: FAILED });
+      })
+      .catch(() => live && setMessage({ kind: "alert", text: FAILED }));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (refused) return <Refused />;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rates) return;
+    const body = Object.fromEntries(RATES.map((key) => [key, Number(rates[key])]));
+    const response = await apiFetch("/settings/headcounts", { method: "PUT", body: JSON.stringify(body) });
+    if (!response.ok) return setMessage({ kind: "alert", text: response.status === 422 ? "Each rate is a whole number from 0 to 100." : FAILED });
+    shown(await response.json());
+    setMessage({ kind: "status", text: "Saved." });
+  }
+
+  return (
+    <Page eyebrow="Settings" title="Headcounts" back={{ to: "/ceremonies", label: "Ceremonies" }}>
+      <p className="text-sm text-stone-600">
+        Expected counts everyone attending, plus this share of the Guests who haven't answered. Once five similar Households (same Side, in the same Proposer's Circle) have answered, each rate is averaged with how they answered.
+      </p>
+      {message && <p role={message.kind} className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-800">{message.text}</p>}
+      <form onSubmit={save} className={card}>
+        {RATES.map((key) => (
+          <label key={key} className="flex flex-col gap-1 text-sm font-medium text-stone-700">
+            {RULE_LABELS[key]} (%)
+            <input
+              type="number" inputMode="numeric" min={0} max={100} required disabled={!rates} className={input}
+              value={rates?.[key] ?? ""} onChange={(e) => setRates({ ...rates, [key]: e.target.value })}
+            />
+          </label>
+        ))}
+        <button type="submit" disabled={!rates} className={primary}>Save rates</button>
+      </form>
+    </Page>
   );
 }
 
@@ -224,9 +317,10 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
         <Total id="maximum" label="Maximum" value={proposal.maximum} />
       </dl>
       <p className="text-sm text-stone-600">
-        Confirmed is who is attending. Maximum is everyone invited, less those not attending.
+        Confirmed is who is attending. Expected adds those likely to come. Maximum is everyone invited, less those not attending.
         {item.kind === "meals" ? " The numbers are plates: Infants get none." : item.include_infants ? "" : " Infants are left out."}
       </p>
+      <Why explanation={proposal.explanation} />
       {plates && <Split title="Plates" rows={(["adult", "child", "infant"] as const).map((key) => [PLATE_LABELS[key], plates[key]])} />}
       <Split title="Diet" rows={rowsOf(proposal.by_diet, DIET_LABELS)} />
       <p className="-mt-4 text-sm text-stone-500">A Diet not answered counts as Veg.</p>

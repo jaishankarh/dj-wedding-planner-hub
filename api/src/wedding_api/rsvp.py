@@ -39,7 +39,7 @@ from fastapi.responses import JSONResponse
 from . import logs, override_lock, overrides
 from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony, name_sql
 from .households import Households
-from .invitations import invited_in_household
+from .invitations import INVITED_SQL, invited_in_household
 from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, is_live_on, link_scope
 from .permissions import SUPER_ADMIN
 
@@ -81,6 +81,19 @@ def answers_for(ceremony_id: uuid.UUID) -> tuple[str, dict]:
     """The answers for this Ceremony, as a query to join: columns guest_id, answer (no row: not yet answered).
     Join it to the Invitation resolver: an answer is kept after the Guest stops being invited."""
     return "SELECT guest_id, answer FROM attendance WHERE ceremony_id = :att_ceremony", {"att_ceremony": ceremony_id}
+
+
+def answers_elsewhere(ceremony_id: uuid.UUID) -> tuple[str, dict]:
+    """What each Household has answered for the other listed Ceremonies, as a query to join: columns
+    household_id, answer (distinct). Only answers of Guests still invited there count."""
+    return (
+        "SELECT DISTINCT g.household_id, a.answer FROM attendance a"
+        " JOIN guests g ON g.id = a.guest_id"
+        f" JOIN ({INVITED_SQL}) i ON i.guest_id = a.guest_id AND i.ceremony_id = a.ceremony_id"
+        f" JOIN ({LISTED_SQL}) c ON c.id = a.ceremony_id"
+        " WHERE a.ceremony_id <> :else_ceremony",
+        {"else_ceremony": ceremony_id},
+    )
 
 
 def _parse(answers: Any) -> dict[tuple[uuid.UUID, uuid.UUID], str]:

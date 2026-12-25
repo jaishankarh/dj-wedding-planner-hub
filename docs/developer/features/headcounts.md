@@ -1,14 +1,16 @@
 # Headcounts
 
-Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300). Still to come: Expected from the rules baseline (#304), the AI suggestion (#310), revise, finalize and history (#317), Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
+Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), and Expected from the rules baseline with its explanation and rates (#304). Still to come: the AI suggestion (#310), revise, finalize and history (#317), Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
 
 ## How it works
 
 `api/src/wedding_api/headcounts.py` is the Headcount module; `headcounts_routes.py` holds its routes. Functions take the caller's connection; nothing is cached, so a proposal follows each answer at once.
 
 - `items`, `add_item`, `edit_item`, `remove_item`: Headcount Items. An edit changes the name or *include Infants*, never the Kind. Removal sets `removed_at`; a removed Item, or one of a removed Ceremony, is `not_found`.
-- `invitees(conn, ceremony_id, today)`: one `Invitee` (ids, Side, Diet, Food Needs, Age Group, answer) per invited Guest. No names, Contacts or addresses.
-- `tally(invitees, kind, include_infants)`: the counting rules, a pure function.
+- `invitees(conn, ceremony_id, today)`: one `Invitee` per invited Guest: ids, Side, Diet, Food Needs, Age Group and answer, plus what the baseline reads of their Household (its Side, home city, Proposer, the Proposers' Circles it is in, and the answers it gave for other Ceremonies, from `rsvp.answers_elsewhere`). No names, Contacts or addresses.
+- `baseline(invitees, rates, city)`: a pure function giving each unanswered Guest an `Estimate(rule, chance, blended)`.
+- `tally(invitees, kind, include_infants, city, rates)`: the counting rules and the explanation, a pure function.
+- `rates`, `change_rates`: the baseline's rates.
 - `proposal(conn, item_id, today)`: the Item plus the numbers.
 
 Who is invited comes from the Invitation resolver ([invitations.md](invitations.md), `invited_guests`) and answers from the RSVP module ([rsvp.md](rsvp.md), `answers_for`). Ages use the Age Group bands on C (`age_groups.first_ceremony_date`; today while no Ceremony is dated).
@@ -19,7 +21,7 @@ Who is invited comes from the Invitation resolver ([invitations.md](invitations.
 | :-- | :-- |
 | Confirmed | invited and attending |
 | Maximum | invited and not answered Not attending (so attending plus not yet answered) |
-| Expected | `null` until the rules baseline (#304); `explanation` and `ai` likewise |
+| Expected | Confirmed plus the sum of the unanswered Guests' chances, rounded up (`ai` is `null` until #310) |
 
 - Excluded Guests, removed Guests, and Households that are removed or not accepted never count, so neither do Proposed or erased Households. (Erasure, #213, isn't built: today an erased Household means a removed one.)
 - **Diet** not answered counts as Veg (builder decision, 2026-12-20).
@@ -28,9 +30,25 @@ Who is invited comes from the Invitation resolver ([invitations.md](invitations.
 - **Meals** numbers are plates. `plates.adult` is Adults and Teens, `plates.child` Children. Infants get no plate: they are left out of the total and of the Diet, Food Need and Side splits, and counted in `plates.infant`. A Meals Item can't include Infants.
 - **Seats, Return gifts, Other** count people and leave Infants out unless *include Infants* is on. `plates` is `null`.
 
+## Rules baseline (ADR-018)
+
+Each unanswered Guest takes the first rule that fits their Household:
+
+| Rule | When | Default rate |
+| :-- | :-- | :-- |
+| `answered_elsewhere` | a still-invited Guest of the Household answered attending another listed Ceremony | 90 |
+| `local_silent` | the home city equals the Ceremony's city, ignoring case and outer spaces | 60 |
+| `out_of_town_silent` | otherwise, including no home city | 35 |
+
+- **Turnout blend:** take the Households that have answered for this Ceremony (every invited Guest has an answer), have the same Side (`households.default_side`) and are in the Circle of this Household's Proposer (`access.circle_sql`, so Own Household and added Households count). With at least 5 (`TURNOUT_MIN`) of them, the chance is the average of the rate and the share of their invited Guests attending. A Household with no Proposer is never blended.
+- Chances are exact fractions. Expected, and each split's and plate's Expected, is rounded up on its own, so splits can add to more than the total.
+- `explanation`: `{added, unanswered, groups: [{rule, households, guests, rate, blended_households, likely}]}`. `added` is Expected minus Confirmed, `rate` is the set rate (before blending), `likely` the group's summed chances to one decimal. It covers the Guests the Item counts (so not Infants in Meals); empty groups are left out. Counts only.
+
 ## Data
 
 `headcount_items` (migration `0049`): `ceremony_id`, `kind` (`meals`, `seats`, `return_gifts`, `other`), `name` (1 to 80 characters), `include_infants`, who made it and when, `removed_by`, `removed_at`. No Guest or Household data, so no eraser.
+
+`headcount_rates` (migration `0050`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)).
 
 ## Endpoints
 
@@ -43,6 +61,8 @@ All need **Manage Headcounts**.
 | `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?}` → the Item |
 | `DELETE /api/headcount-items/{item_id}` | `204` (marked removed) |
 | `GET /api/headcount-items/{item_id}/proposal` | `{item, confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation, ai}`; each split and plate value is `{confirmed, expected, maximum}` |
+| `GET /api/settings/headcounts` | `{answered_elsewhere, local_silent, out_of_town_silent}` |
+| `PUT /api/settings/headcounts` | any of the three, whole numbers 0 to 100 → all three; `422 invalid_request` changes nothing |
 
 `401` signed out; the fixed `403` without the Permission; `404 not_found` for an unknown or removed Ceremony or Item; `422 {"error": "invalid_request", "fields": …}` for a wrong name, Kind or switch.
 
@@ -54,7 +74,7 @@ All need **Manage Headcounts**.
 
 ## Screens
 
-`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal, rename, remove), reached from **Vendors and Headcounts** on a Ceremony.
+`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **Why this Expected number**, rename, remove), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates), linked from both and from Settings.
 
 ## Seed data
 
@@ -62,7 +82,8 @@ All need **Manage Headcounts**.
 
 ## Tests
 
-- `api/tests/test_headcounts.py`: a hand-counted Ceremony against every number and split; Infants; removed and Proposed Households; a Health Note; refusals; log lines.
+- `api/tests/test_headcount_baseline.py`: the pure baseline, table-driven: each rule, the turnout threshold, rounding, the explanation.
+- `api/tests/test_headcounts.py`: a hand-counted Ceremony against every number and split; Infants; other Ceremonies, home city and turnout through the API; the rates; removed and Proposed Households; a Health Note; refusals; log lines.
 - `api/tests/test_health_notes_exposure.py`, `web/src/Headcounts.test.tsx`, `web/e2e/headcounts.e2e.ts`.
 
 ## Known issues

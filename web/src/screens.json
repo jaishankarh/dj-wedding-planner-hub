@@ -9,6 +9,7 @@
   "/id-proofs": "id-proofs",
   "/settings": "settings",
   "/settings/email": "settings-email",
+  "/settings/headcounts": "settings-headcounts",
   "/overrides": "overrides",
   "/h": "link-household",
   "/g": "link-guest",

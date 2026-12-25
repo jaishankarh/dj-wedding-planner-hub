@@ -1,19 +1,26 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { HeadcountItems, HeadcountProposal } from "./Headcounts";
+import { HeadcountItems, HeadcountProposal, HeadcountRates } from "./Headcounts";
 import { type Call, sent } from "./test-calls";
 
 const lunch = { id: "i1", ceremony_id: "c1", name: "Muhurtham lunch", kind: "meals", include_infants: false };
 const chairs = { id: "i2", ceremony_id: "c1", name: "Chairs", kind: "seats", include_infants: true };
-const cell = (confirmed: number, maximum: number) => ({ confirmed, expected: null, maximum });
+const cell = (confirmed: number, expected: number, maximum: number) => ({ confirmed, expected, maximum });
 const proposed = {
   item: lunch,
-  ...cell(5, 9),
-  by_diet: { veg: cell(2, 4), non_veg: cell(2, 3), jain: cell(1, 2) },
-  by_food_need: { no_sugar: cell(1, 2), low_salt: cell(1, 1), satvik: cell(0, 0), vegan: cell(0, 0) },
-  by_side: { bride: cell(4, 5), groom: cell(1, 4) },
-  plates: { adult: cell(4, 8), child: cell(1, 1), infant: cell(1, 1) },
-  explanation: null,
+  ...cell(5, 7, 9),
+  by_diet: { veg: cell(2, 3, 4), non_veg: cell(2, 3, 3), jain: cell(1, 2, 2) },
+  by_food_need: { no_sugar: cell(1, 2, 2), low_salt: cell(1, 1, 1), satvik: cell(0, 0, 0), vegan: cell(0, 0, 0) },
+  by_side: { bride: cell(4, 5, 5), groom: cell(1, 3, 4) },
+  plates: { adult: cell(4, 6, 8), child: cell(1, 1, 1), infant: cell(1, 1, 1) },
+  explanation: {
+    added: 2,
+    unanswered: 4,
+    groups: [
+      { rule: "answered_elsewhere", households: 1, guests: 1, rate: 90, blended_households: 0, likely: 0.9 },
+      { rule: "out_of_town_silent", households: 2, guests: 3, rate: 35, blended_households: 1, likely: 1.1 },
+    ],
+  },
   ai: null,
 };
 
@@ -67,20 +74,42 @@ describe("A Ceremony's Vendors and Headcounts", () => {
 });
 
 describe("A Headcount Item's proposal", () => {
-  it("shows Confirmed, Maximum, the splits and plates, with Expected still to come", async () => {
+  it("shows Confirmed, Expected, Maximum, the splits and plates", async () => {
     serve({ "GET /headcount-items/i1/proposal": { body: proposed } });
     render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
 
     const totals = await screen.findByTestId("totals");
     expect(within(totals).getByTestId("confirmed")).toHaveTextContent("5");
     expect(within(totals).getByTestId("maximum")).toHaveTextContent("9");
-    expect(within(totals).getByTestId("expected")).toHaveTextContent("baseline coming");
-    expect(screen.getByRole("row", { name: "Veg 2 4" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "No sugar 1 2" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Groom's Side 1 4" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Adult plates 4 8" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Child plates 1 1" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Infants (no plate) 1 1" })).toBeInTheDocument();
+    expect(within(totals).getByTestId("expected")).toHaveTextContent("7");
+    expect(screen.getByRole("row", { name: "Veg 2 3 4" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "No sugar 1 2 2" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Groom's Side 1 3 4" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Adult plates 4 6 8" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Child plates 1 1 1" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Infants (no plate) 1 1 1" })).toBeInTheDocument();
+  });
+
+  it("explains Expected in plain words, group by group", async () => {
+    serve({ "GET /headcount-items/i1/proposal": { body: proposed } });
+    render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
+
+    const why = await screen.findByTestId("explanation");
+    expect(why).toHaveTextContent("+2 likely from 4 unanswered Guests");
+    const groups = within(why).getAllByRole("listitem");
+    expect(groups[0]).toHaveTextContent("Attending another Ceremony");
+    expect(groups[0]).toHaveTextContent("1 Household · 1 Guest · 90% · about 0.9 coming");
+    expect(groups[0]).not.toHaveTextContent("averaged");
+    expect(groups[1]).toHaveTextContent("Out of town, no answer yet");
+    expect(groups[1]).toHaveTextContent("2 Households · 3 Guests · 35% · about 1.1 coming");
+    expect(groups[1]).toHaveTextContent("1 Household averaged with how similar Households answered");
+  });
+
+  it("says when nobody is left to answer", async () => {
+    const all = { ...proposed, explanation: { added: 0, unanswered: 0, groups: [] } };
+    serve({ "GET /headcount-items/i1/proposal": { body: all } });
+    render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
+    expect(await screen.findByTestId("explanation")).toHaveTextContent("Everyone counted has answered");
   });
 
   it("renames and removes the Item", async () => {
@@ -106,5 +135,39 @@ describe("A Headcount Item's proposal", () => {
     serve({});
     render(<HeadcountProposal ceremonyId="c1" itemId="gone" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("isn't there any more");
+  });
+});
+
+describe("The Headcount rates", () => {
+  const defaults = { answered_elsewhere: 90, local_silent: 60, out_of_town_silent: 35 };
+
+  it("shows the rates and saves a change", async () => {
+    const calls = serve({
+      "GET /settings/headcounts": { body: defaults },
+      "PUT /settings/headcounts": { body: { ...defaults, local_silent: 50 } },
+    });
+    render(<HeadcountRates />);
+
+    const local = await screen.findByLabelText(/Local, no answer yet/);
+    await vi.waitFor(() => expect(local).toHaveValue(60));
+    fireEvent.change(local, { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save rates" }));
+
+    const call = await sent(calls, (c) => c.path.startsWith("PUT"));
+    expect(JSON.parse(String(call.init?.body))).toEqual({ ...defaults, local_silent: 50 });
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("says when a rate is refused", async () => {
+    serve({ "GET /settings/headcounts": { body: defaults }, "PUT /settings/headcounts": { status: 422, body: { error: "invalid_request" } } });
+    render(<HeadcountRates />);
+    fireEvent.submit((await screen.findByRole("button", { name: "Save rates" })).closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("0 to 100");
+  });
+
+  it("says so without Manage Headcounts", async () => {
+    serve({}, []);
+    render(<HeadcountRates />);
+    expect(await screen.findByText(/You don't have permission/)).toBeInTheDocument();
   });
 });
