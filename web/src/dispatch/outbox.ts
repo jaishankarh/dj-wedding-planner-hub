@@ -6,6 +6,7 @@ import { apiFetch } from "../api";
 
 export type Tap = {
   client_id: string; channel: string; contact_id: string; language: string; message_version: string; ceremony_ids: string[];
+  guest_id?: string; // one member's Guest Link
 };
 export type Entry = { owner: string; householdId: string; body: Tap; id?: string; notSent?: boolean };
 
