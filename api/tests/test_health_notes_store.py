@@ -103,7 +103,7 @@ def test_a_guest_has_one_live_note_and_replacing_it_marks_the_old_consent_replac
     record(notes, note="second")
 
     assert notes.open_note(GUEST.id, viewer_id=SUPER_ADMIN, via="list")["note"] == "second"
-    consents = query(dev_db, f"SELECT withdrawn_how FROM consents WHERE subject_guest_id = '{GUEST.id}' ORDER BY given_at, withdrawn_how NULLS LAST")
+    consents = query(dev_db, f"SELECT withdrawn_how FROM consents WHERE kind = 'health_note' AND subject_guest_id = '{GUEST.id}' ORDER BY given_at, withdrawn_how NULLS LAST")
     assert sorted(c[0] or "live" for c in consents) == ["live", "replaced"]
 
 
@@ -131,7 +131,7 @@ def test_removing_a_guest_deletes_their_note_and_marks_its_consent_withdrawn_but
 
     assert response.status_code == 200, response.text
     assert query(dev_db, f"SELECT count(*) FROM health_notes WHERE guest_id = '{GUEST.id}'") == [(0,)]
-    assert query(dev_db, f"SELECT withdrawn_how, withdrawn_by FROM consents WHERE subject_guest_id = '{GUEST.id}'") == [("guest_removed", ADMIN)]
+    assert query(dev_db, f"SELECT withdrawn_how, withdrawn_by FROM consents WHERE kind = 'health_note' AND subject_guest_id = '{GUEST.id}'") == [("guest_removed", ADMIN)]
     assert len(notes.views()) == 1
 
 

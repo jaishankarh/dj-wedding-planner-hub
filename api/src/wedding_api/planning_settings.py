@@ -3,6 +3,7 @@
     size_cap(conn)                 the current Household Size Cap (Spec 2.1 enforces it)
     bands(conn)                    the Age Group bands: {child_from, teen_from, adult_from}
     age_group(conn, age)           "infant", "child", "teen" or "adult" for a whole age in years
+    families_names(conn)           how the families are named in the Privacy Notice (#208), or None
     effective_quota(conn, person)  {"quota", "source": "own" | "role_default"}, or None (Coordinators)
     worst_case(conn)               {"quotas", "size_cap", "guests"}: active proposers' Quotas x Size Cap
 
@@ -43,6 +44,7 @@ AGE_GROUPS = ("infant", "child", "teen", "adult")
 AGE_GROUP_LABELS = {"infant": "Infant", "child": "Child", "teen": "Teen", "adult": "Adult"}
 PROPOSING_ROLES = ("super_admin", "admin", "inviter")  # Coordinators have no Quota
 QUOTA_RANGE = (0, 1000)
+FAMILIES_NAMES_MAX = 120
 ROLE_LABELS = {"super_admin": "Super Admin", "admin": "Admin", "inviter": "Inviter"}
 
 LABELS = {
@@ -56,6 +58,7 @@ LABELS = {
     **{f"default_quota_{role}": f"Default Quota ({label})" for role, label in ROLE_LABELS.items()},
     "help_number_name": "Help Number name",  # text settings (Spec 5.1, #273): old_text / new_text
     "help_number_phone": "Help Number phone",
+    "families_names": "Families' names in the Privacy Notice",  # text (Spec 4.1, #208)
 }
 
 
@@ -70,6 +73,10 @@ class SettingsError(Exception):
 
 def size_cap(conn: sa.Connection) -> int:
     return conn.execute(sa.text("SELECT household_size_cap FROM planning_settings WHERE id = 1")).scalar_one()
+
+
+def families_names(conn: sa.Connection) -> str | None:
+    return conn.execute(sa.text("SELECT families_names FROM planning_settings WHERE id = 1")).scalar_one()
 
 
 _ROW = "SELECT household_size_cap, child_from, teen_from, adult_from FROM planning_settings WHERE id = 1"
@@ -161,7 +168,8 @@ def worst_case(conn: sa.Connection) -> dict:
 
 
 def all_settings(conn: sa.Connection) -> dict:
-    return {**rules(conn), "default_quotas": default_quotas(conn), "worst_case": worst_case(conn)}
+    return {**rules(conn), "default_quotas": default_quotas(conn), "worst_case": worst_case(conn),
+            "families_names": families_names(conn)}
 
 
 def _record(conn: sa.Connection, setting: str, old, new, by, person_id=None) -> None:
@@ -198,6 +206,7 @@ class Changes(BaseModel):
     teen_from: int | None = None
     adult_from: int | None = None
     default_quotas: dict[str, int] | None = None
+    families_names: str | None = None  # left out: unchanged; "" clears
 
 
 def _check_bands(edges: dict) -> None:
@@ -224,6 +233,10 @@ def change(conn: sa.Connection, changes: Changes, by) -> list[str]:
         if role not in PROPOSING_ROLES:
             raise SettingsError("not_a_proposing_role")
         _whole(quota, *QUOTA_RANGE, "quota_out_of_range")
+    if changes.families_names is not None:
+        named = " ".join(changes.families_names.split()) or None
+        if named is not None and len(named) > FAMILIES_NAMES_MAX:
+            raise SettingsError("families_names_too_long")
     old = {"size_cap": current.household_size_cap, **{edge: getattr(current, edge) for edge in BAND_EDGES}}
     changed = [name for name in ("size_cap", *BAND_EDGES) if new[name] != old[name]]
     if changed:
@@ -236,6 +249,15 @@ def change(conn: sa.Connection, changes: Changes, by) -> list[str]:
         )
         for name in changed:
             _record(conn, name, old[name], new[name], by)
+    if changes.families_names is not None:
+        previous = families_names(conn)  # the row is locked above
+        if named != previous:
+            conn.execute(
+                sa.text("UPDATE planning_settings SET families_names = :n, updated_at = now(), updated_by = :by WHERE id = 1"),
+                {"n": named, "by": by.id},
+            )
+            record_text_change(conn, "families_names", previous, named, by)
+            changed.append("families_names")
     current_defaults = default_quotas(conn)
     for role in PROPOSING_ROLES:
         if role in quotas and quotas[role] != current_defaults[role]:

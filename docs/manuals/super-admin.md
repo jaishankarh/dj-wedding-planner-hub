@@ -621,6 +621,34 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If it goes wrong:** *a mark that seems wrong* can't be cleared by hand; correct the address to a working one. *Every email stays **Handed over** for hours on the Wedding domain:* delivery reports aren't arriving; tell a Tech Deputy (RUNBOOK, *Email isn't going out*).
 
+## Deletion Requests
+
+**What it's for:** a Household asking for all its details to be deleted. Each request has one outcome: cancelled by the Household, closed by you without erasing, or (once it is built, #213) carried out.
+
+**Who can do it:** only you (**Handle Deletion Requests**, which can't be granted to anyone).
+
+**Where they appear:** when a Household taps **Delete our details** on its Household Link you get an email at once, **A Household has asked for its details to be deleted**. It names nobody; its link opens the screen. The screen is also **Deletion Requests** on your home screen: waiting ones first, each with the Household, the day it was asked, how it reached you, its status and how long it has waited. There is no deadline in the app, so look at the oldest.
+
+**Logging one** that reached you by phone, the family mailbox or in person:
+
+1. Under **Log a request**, type part of the Household's name and tap **Search**.
+2. Choose the Household, then **How it reached you**.
+3. Tap **Log request**. The Household's link now shows **Deletion requested on** that date.
+
+**Closing one without erasing** (for example they only wanted one Guest removed, or withdrew it by phone):
+
+1. On the request tap **Close without erasing**.
+2. Write a **Note (staff only)** saying why. The Household never sees it.
+3. Tap **Close request**. The request records you, the time and the note. Nothing is erased, and the link stops showing it.
+
+**Erasing** is not in the app yet (#213). Leave the request waiting until it is.
+
+**If something goes wrong**
+
+- *"That Household already has a request waiting."*: use the one already listed.
+- *"That request is no longer waiting."*: the Household cancelled it, or it was already closed. The list is up to date now.
+- *No email arrived*: the request is still on the screen; ask a Tech Deputy to check the runbook under **Handling a Deletion Request**.
+
 ## Health Notes
 
 A **Health Note** says a Guest is Diabetic, has High BP or another condition, with a short note, for the few people looking after them on the day. It is sealed with its own key, stored only with the Guest's consent, and never reaches Headcounts, AI, logs, exports or Vendors.
@@ -832,6 +860,22 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *"Child must start at 1 or above"*: there must be an Infant band. *"Adult must start at 25 or below."*: pick a lower age.
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
+
+## Naming the families in the Privacy Notice
+
+**What it's for:** the **Privacy Notice** every Household sees first on its link says who is responsible for their details: *Jaishankar Hebballi, on behalf of …*. This setting fills in the families, for example *the Sharma and Iyer families*. **Set it before the first links go out** (before Slice 4 goes live).
+
+**Who can do it:** only you (the `manage_settings` Permission, which can't be granted).
+
+**Steps**
+
+1. On the home screen tap **Settings**. While the families aren't named, **Privacy Notice details** shows *Privacy Notice not ready: name the families*.
+2. Type the names into **Families' names** exactly as they should read after "on behalf of" (up to 120 characters). The same words are shown in all four languages; they aren't translated.
+3. Tap **Save families' names**. The warning goes, and every link shows the names from its next visit. The change is in the **Settings history** (old, new, who and when).
+
+Until you save them, the notice says *the families of the bride and the groom*, so links keep working. Changing the names asks nobody to agree to the notice again.
+
+**If something goes wrong:** *"The families' names must be 120 characters or fewer."*: shorten them. *A spelling is wrong*: type it again and save. *You want the general wording back*: empty the field and save (the warning returns).
 
 ## Settings: Email (the Sending Account)
 
@@ -1095,7 +1139,7 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 
 - **To take it from everyone in a Role**, untick the Role and tap **Save**. It applies on their next tap.
 - **To take it from one person**: a Role's default can't be removed from just one person (as with Enter RSVPs). Untick their Role, then on **People** grant Edit Translations to each person of that Role who should keep it. If the one person had it by a grant, revoke that grant on People as usual.
-- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a change there is a new wording version of that notice.
+- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a correction shows at once and asks nobody to agree again.
 
 ## Ceremony Assets and links
 

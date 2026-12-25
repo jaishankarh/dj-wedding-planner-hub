@@ -114,7 +114,7 @@ The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elde
 The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on the translation edit screen. Every Admin, Inviter and Coordinator holds it by default; the Super Admin chooses which Roles do, and grants it to anyone else.
 
 **Edit Legal Translations**:
-The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A change is a new wording version.
+The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A correction doesn't make a new wording version and asks nobody again.
 
 **Enter RSVPs Request**:
 An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
@@ -293,7 +293,7 @@ What a Magic Link lets a request reach: one Household (a Household Link), or one
 The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone, adds people, and gives details, notes and uploads for any of its Guests.
 
 **Guest Link**:
-The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household just as the Household Link can (ADR-022, 2026-12-20).
+The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household as the Household Link can, except that it reaches Health Notes and Consents only for its own Guest and the Household's children (ADR-022, 2026-12-20 and 2026-12-25).
 
 **Itinerary**:
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others. The source of truth for every Guest Notice, and downloadable as a calendar file.
@@ -465,7 +465,16 @@ The Permission to read and resolve Replies in the Triage Inbox (Admins and Coord
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
 
 **Consent**:
-A Guest or Household agreeing, on their link and in their language, to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when and which wording; optional ones can be withdrawn, deleting that data.
+A Guest or Household agreeing, on their link and in their language (or relayed by staff, for a Health Note), to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when, which wording version and the language shown; optional ones can be withdrawn (on the link, under **Your consents**), which runs the kind's deletion and keeps the record without the data. The Privacy Notice is accepted per link: the Household Link's acceptance is the Household's, each Guest Link needs that Guest's own.
+
+**Guardian consent**:
+The **Consent** an adult Guest of a Household gives, by name, on the Household Link or their own Guest Link, before any of a minor's optional details (age, Diet, Food and Access Needs, Health Note, ID Proof) can be entered there. One per minor per wording version. Withdrawing it erases those details and keeps the minor's name and attendance. _Avoid_: parental permission.
+
+**Deletion Request**:
+A Household's request, from its Household Link or relayed to the Super Admin by phone, the family mailbox or in person, to have all its details deleted. The Household may cancel it until it is acted on; only the Super Admin carries it out or closes it, and it erases nothing by itself. _Avoid_: erasure request, removal request.
+
+**Consent wording**:
+The exact text shown for one kind of Consent, with a version. A changed meaning is a new version and asks again; a corrected translation is not. _Avoid_: terms, T&C.
 
 **ID Proof**:
 A Guest's government ID (a masked Aadhaar by default), asked for **only when a booking needs it**: an Approved stay at a Hotel marked *ID required at check-in*, or a Host-arranged ticket an Admin marks *ID needed* (e.g. a Tatkal train ticket). Never asked for in the RSVP otherwise. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.

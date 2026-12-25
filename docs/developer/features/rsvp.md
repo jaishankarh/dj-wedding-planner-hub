@@ -44,16 +44,15 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 - A Date to be announced Ceremony takes answers, and there is no deadline check. Answers for a Ceremony a Guest is no longer invited to are kept, not shown.
 - Logs: `attendance answered` with `household`, `actor_kind`, `count`.
 
-## Answer routes and the gate slot: the two hooks for Spec 4.1
+## Answer routes and the privacy gate
 
-- **API:** a Magic Link route that writes takes `Depends(answer_scope)` instead of `link_scope`. It is the same check, flagged as an answer route; the Privacy Notice gate (#207) goes inside `magic_links.answer_scope` and so covers every one. `route_policy.answer_routes(app)` lists them, and the inventory fails for a Magic Link write route without the flag unless it is in `route_policy.NOT_ANSWERS` (for writes that must work before acceptance, like #168's language).
-- **Web:** `useAnswerGate()` in `web/src/guest/answerGate.ts` gives `{open, notice}`. `LinkHome` renders `notice` in the gate slot before the Ceremonies; answer controls show only when `open`. Today it is always open with no notice.
+A Magic Link route that writes takes `Depends(answer_scope)`, one that reads `Depends(gated_scope)`: both refuse with `409 privacy_notice_required` until the link has accepted the Privacy Notice, and the notice is then the whole link page ([privacy-and-consent.md](privacy-and-consent.md)). `route_policy.answer_routes(app)` lists the answer routes, and the inventory fails for a Magic Link write route without the flag unless it is in `route_policy.NOT_ANSWERS`.
 
 ## Web
 
 `web/src/guest/`: `LinkPage.tsx` (reads the token, fetches, picks the language; checking, broken and failed states), `LinkHome.tsx` (the two homes), `CeremonyMedia.tsx` (a Ceremony card's images, which load lazily; videos, inline and fetched only on play; PDFs and External Links, in a new tab; a file that fails to load becomes a link), `LanguagePicker.tsx`, `HelpLine.tsx`. The language is `?lang=` when picked, else the Household's Preferred Language, else (no Household to go by) the browser's. Picking one rewrites `?lang=` and keeps the fragment; saving it as the Preferred Language is #168. A `404` is "This link doesn't work"; any other failure says to try again, so a server hiccup never tells a family its link is dead.
 
-`Attendance.tsx` holds the answers for the page. Each Ceremony card has a row per invited Guest (two `aria-pressed` buttons; nothing pressed and "Not answered yet" when unanswered; who last changed it and when). **Everyone is coming to everything** fills every row not overridden. Choices stay on the page until the one **Save answers** button (sticky at the bottom); a failed save keeps them, and a `409` reloads the answers and keeps the rest, and a `404` asks for the page again: a stopped link then shows "This link doesn't work", a changed invitation shows its current rows with the choices kept. A choice made while a save is on its way stays to be saved. The controls show only when the gate is open; until the answers load, a card shows "Invited: names".
+`Attendance.tsx` holds the answers for the page. Each Ceremony card has a row per invited Guest (two `aria-pressed` buttons; nothing pressed and "Not answered yet" when unanswered; who last changed it and when). **Everyone is coming to everything** fills every row not overridden. Choices stay on the page until the one **Save answers** button (sticky at the bottom); a failed save keeps them, and a `409` reloads the answers and keeps the rest, and a `404` asks for the page again: a stopped link then shows "This link doesn't work", a changed invitation shows its current rows with the choices kept. A choice made while a save is on its way stays to be saved. Until the answers load, a card shows "Invited: names".
 
 ## Tests
 

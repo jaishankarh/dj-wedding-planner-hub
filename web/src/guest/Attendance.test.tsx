@@ -32,6 +32,7 @@ function serve(initial: Answer[] = []) {
       if (url === "/config.json") return reply({ environment: "dev", release: "x", apiBase: "/api" });
       if (url.startsWith("/api/link/home")) return reply(api.home.body, api.home.status);
       if (url === "/api/link/rsvp") return reply({ answers: api.answers });
+      if (url === "/api/link/consents") return reply({ consents: [] });
       if (url === "/api/link/rsvp/attendance") {
         const sent: Answer[] = JSON.parse(String(init!.body)).answers;
         api.sent.push(sent);

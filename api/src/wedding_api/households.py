@@ -581,7 +581,7 @@ class Households:
         self._lock_household(conn, household_id)
         row = conn.execute(
             sa.text(
-                f"SELECT {', '.join(GUEST_FIELDS)} FROM guests"
+                f"SELECT {', '.join(GUEST_FIELDS)}, minor_age_erased FROM guests"
                 " WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"
             ),
             {"g": guest_id, "h": household_id},
@@ -591,7 +591,7 @@ class Households:
         changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
         if changes and not enter_rsvps:
             edges, reference = self._bands_and_reference(conn)
-            was = age_group(edges, row.birth_date, row.stated_age, reference)
+            was = age_group(edges, row.birth_date, row.stated_age, reference, row.minor_age_erased)
             if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
                 raise NeedsEnterRsvps
         if any(k in AGE_FIELDS for k in changes):
@@ -608,6 +608,8 @@ class Households:
                 raise Invalid({key: "minor_cannot_own_contact"})
         if changes:
             sets = ", ".join(f"{k} = :{k}" for k in changes)
+            if any(k in AGE_FIELDS for k in changes):
+                sets += ", minor_age_erased = false"  # an age is known again
             conn.execute(
                 sa.text(
                     f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
@@ -888,7 +890,7 @@ class Households:
             guests = conn.execute(
                 sa.text(
                     "SELECT g.id, g.name, g.side, g.diet, g.food_needs, g.access_needs, g.staff_note, g.origin,"
-                    " g.birth_date, g.stated_age,"
+                    " g.birth_date, g.stated_age, g.minor_age_erased,"
                     " g.details_entered_by, u.name AS entered_by_name, g.details_entered_how, g.details_entered_at"
                     " FROM guests g LEFT JOIN users u ON u.id = g.details_entered_by"
                     " WHERE g.household_id = :id AND g.removed_at IS NULL ORDER BY lower(g.name), g.id"
@@ -922,7 +924,7 @@ class Households:
                     "origin": g.origin,
                     "birth_date": g.birth_date.isoformat() if g.birth_date else None,
                     "stated_age": g.stated_age,
-                    "age_group": age_group(edges, g.birth_date, g.stated_age, reference),
+                    "age_group": age_group(edges, g.birth_date, g.stated_age, reference, g.minor_age_erased),
                     "details_entered": {
                         "by": {"id": str(g.details_entered_by), "name": g.entered_by_name} if g.details_entered_by else None,
                         "how": g.details_entered_how,
@@ -1205,14 +1207,14 @@ class Households:
         if found is None:
             return None
         guests = {g.id: g for g in conn.execute(
-            sa.text("SELECT id, birth_date, stated_age FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
+            sa.text("SELECT id, birth_date, stated_age, minor_age_erased FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
         )}
         if guest_id is not None:
             own = guests.get(guest_id)
             if own is None:
                 return None
             reference = first_ceremony_date(conn, now.astimezone(WEDDING_TZ).date())
-            if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference) != "adult":
+            if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference, own.minor_age_erased) != "adult":
                 return None
         return set(guests)
 
@@ -1230,7 +1232,7 @@ class Households:
             return None
         guests = conn.execute(
             sa.text(
-                "SELECT id, name, birth_date, stated_age FROM guests"
+                "SELECT id, name, birth_date, stated_age, minor_age_erased FROM guests"
                 " WHERE household_id = :id AND removed_at IS NULL ORDER BY lower(name), id"
             ),
             {"id": household_id},
@@ -1240,10 +1242,45 @@ class Households:
             "name": row.name,
             "preferred_language": row.preferred_language,
             "guests": [
-                {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference)}
+                {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference, g.minor_age_erased)}
                 for g in guests
             ],
         }
+
+    @staticmethod
+    def is_minor(conn: sa.Connection, guest_id: uuid.UUID, now: datetime) -> bool:
+        row = conn.execute(
+            sa.text("SELECT birth_date, stated_age, minor_age_erased FROM guests WHERE id = :g AND removed_at IS NULL"),
+            {"g": guest_id},
+        ).one_or_none()
+        if row is None:
+            return False
+        reference = first_ceremony_date(conn, now.astimezone(WEDDING_TZ).date())
+        return age_group(planning_settings.bands(conn), row.birth_date, row.stated_age, reference, row.minor_age_erased) != "adult"
+
+    @staticmethod
+    def erase_minor_details(conn: sa.Connection, guest_id: uuid.UUID, link_id: uuid.UUID, now: datetime) -> None:
+        """A minor's guardian consent was taken back on a link (Spec 4.1, #211): erase their birth date or
+        age, Diet, Food and Access Needs, here and from the old and new values of the Household history,
+        and add the history entry that says who (the link) and when. They stay a child
+        (`minor_age_erased`), so the details need a new consent. The caller holds the Household's row."""
+        household_id = conn.execute(sa.text("SELECT household_id FROM guests WHERE id = :g"), {"g": guest_id}).scalar_one()
+        conn.execute(
+            sa.text(
+                "UPDATE guests SET birth_date = NULL, stated_age = NULL, diet = NULL, food_needs = '{}',"
+                " access_needs = '{}', minor_age_erased = true, updated_at = :now WHERE id = :g"
+            ),
+            {"g": guest_id, "now": now},
+        )
+        for field in MINOR_DETAILS:
+            conn.execute(
+                sa.text(
+                    "UPDATE household_history SET changes = jsonb_set(changes, ARRAY[CAST(:field AS text)],"
+                    " '{\"old\": null, \"new\": null}') WHERE guest_id = :g AND jsonb_exists(changes, CAST(:field AS text))"
+                ),
+                {"g": guest_id, "field": field},
+            )
+        Households._record(conn, household_id, None, "app", "minor_details_erased", {}, now, guest_id=guest_id, link_id=link_id)
 
     def _bands_and_reference(self, conn: sa.Connection) -> tuple[dict, date]:
         """The band edges (Spec 1.2's settings, read fresh) and the reference date for Age Groups."""
@@ -1255,14 +1292,14 @@ class Households:
             return
         found = conn.execute(
             sa.text(
-                "SELECT birth_date, stated_age FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"
+                "SELECT birth_date, stated_age, minor_age_erased FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"
             ),
             {"g": owner, "h": household_id},
         ).one_or_none()
         if found is None:
             raise Invalid({"owner_guest_id": "invalid_owner"})
         edges, reference = self._bands_and_reference(conn)
-        if age_group(edges, found.birth_date, found.stated_age, reference) != "adult":
+        if age_group(edges, found.birth_date, found.stated_age, reference, found.minor_age_erased) != "adult":
             raise Invalid({"owner_guest_id": "minor_cannot_own_contact"})
 
     @staticmethod

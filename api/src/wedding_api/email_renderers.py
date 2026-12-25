@@ -3,6 +3,7 @@ subject and text, when the worker hands the email over. Importing this module re
 
     welcome          id = the new person's User id   the welcome email of a person added by `manage_people`
     invitation_bulk  id = the Invitation Dispatch    a Bulk Run's Invitation (in `bulk_runs.py`)
+    deletion_request id = the Deletion Request       the names-free email to the Super Admin (in `deletion_requests.py`)
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 
 from . import bulk_runs  # noqa: F401  registers the Bulk invitation's renderer and outcome
+from . import deletion_requests  # noqa: F401  registers the Deletion Request email's renderer
 from .people import welcome_text
 from .sending_account import PlainMessage, register_renderer
 

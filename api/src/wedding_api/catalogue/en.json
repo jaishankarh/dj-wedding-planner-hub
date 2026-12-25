@@ -131,6 +131,70 @@
     "en": "Open {label} (PDF)",
     "note": "Link that opens an invitation card saved as a PDF file; {label} is what it is, e.g. Invitation card, and the file's language if it has one"
   },
+  "link.delete.action": {
+    "en": "Delete our details",
+    "note": "Quiet button at the foot of the Household Link"
+  },
+  "link.delete.title": {
+    "en": "Delete our details?",
+    "note": "Heading of the confirmation"
+  },
+  "link.delete.intro": {
+    "en": "If you ask for this:",
+    "note": "Line above the list of what happens"
+  },
+  "link.delete.told": {
+    "en": "The families are told.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.erased": {
+    "en": "Your Household's details are deleted.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.links": {
+    "en": "Your links stop working.",
+    "note": "What happens, one line of a list; links are the personal web links sent to the Household"
+  },
+  "link.delete.messages": {
+    "en": "You get no more messages from the app.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.travel": {
+    "en": "Travel or stay already arranged for you may be cancelled.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.undo": {
+    "en": "You can cancel this request until it is carried out.",
+    "note": "Under the list"
+  },
+  "link.delete.confirm": {
+    "en": "Ask to delete our details",
+    "note": "Button that sends the request"
+  },
+  "link.delete.sending": {
+    "en": "Sending…",
+    "note": "The same button while the request is being sent"
+  },
+  "link.delete.keep": {
+    "en": "Keep our details",
+    "note": "Button that closes the confirmation without asking"
+  },
+  "link.delete.waiting": {
+    "en": "Deletion requested on {date}",
+    "note": "Heading while the request waits; {date} is the day it was asked"
+  },
+  "link.delete.waiting_note": {
+    "en": "The families have been told. Nothing is deleted yet, and your links work until it is.",
+    "note": "Under that heading"
+  },
+  "link.delete.cancel": {
+    "en": "Cancel request",
+    "note": "Button that takes the request back"
+  },
+  "link.delete.failed": {
+    "en": "That didn't work. Please try again.",
+    "note": "Shown when asking or cancelling failed"
+  },
   "link.invited": {
     "en": "Invited: {names}",
     "note": "Line on a wedding event's card naming who in this family is invited to it; {names} is their names, separated by commas"
@@ -475,5 +539,557 @@
     "en": "Reply to any email from us, or write to us, and ask us to stop. We will stop emailing that address. You can still reply to the invitation through a family member.",
     "note": "Privacy page: how to stop emails",
     "legal": true
+  },
+  "consent.privacy_notice.v1.collect": {
+    "en": "We keep what you tell us to run this wedding: names and contact details, who is coming, food and access needs, travel and stay, and health notes or an identity document only if you choose to give one or a booking needs it.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): short notice, what is collected and why",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.see": {
+    "en": "Only the organisers in the two families and the helpers they appoint see it, each only as far as their job needs.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): short notice, who sees it",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.india": {
+    "en": "It is stored on servers in India. We do not sell it or use it for advertising.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): short notice, where it is kept",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.keep": {
+    "en": "It is deleted within 90 days of the last ceremony.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): short notice, how long",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.rights": {
+    "en": "To see, correct or delete it, write to {contact} or ask the family member who invited you.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): short notice, your rights; {contact} is the families' email address",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.responsible": {
+    "en": "Jaishankar Hebballi is responsible for your details, on behalf of {families}.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): short notice, who is responsible; {families} names the two families",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.who.title": {
+    "en": "Who is responsible",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.who.body": {
+    "en": "Jaishankar Hebballi is responsible for your details, on behalf of {families}. You can write to {contact}.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, who is responsible",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.title": {
+    "en": "What we collect",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.people": {
+    "en": "Your name, household, phone numbers, email addresses, postal address, home city and preferred language.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.answers": {
+    "en": "Which ceremonies you will attend, your diet and access needs, and age or birth date where it is needed.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.travel": {
+    "en": "Your travel and stay needs, tickets and bookings, and messages you send us.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.health": {
+    "en": "Health notes, only if you choose to give them and agree first.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.id": {
+    "en": "An identity document, only when a hotel or ticket booking needs one. Use a masked Aadhaar. We never store Aadhaar numbers.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.technical": {
+    "en": "Technical records of how the site is working. We use no advertising or tracking cookies.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.collect.children": {
+    "en": "An adult of the household enters the details of any child.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, line about children",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.why.title": {
+    "en": "Why we collect it",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.why.body": {
+    "en": "Only to run this wedding: to invite you, know who is coming, arrange food, travel and stay, help you on the day, and work out the families' own costs. Guests are never charged.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, why",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.see.title": {
+    "en": "Who sees it",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.see.body": {
+    "en": "The organisers in the two families and the helpers they appoint, each only as far as their job needs. Health notes and identity documents are seen only by people given permission for them, and each viewing is recorded.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, who sees it",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.see.vendors": {
+    "en": "Hotels, caterers and drivers get only what they need to serve you, for example names and dates for a room, or meal counts.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, who sees it outside the families",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.see.link": {
+    "en": "Anyone who has your household's private link can see and change your household's answers, so please do not forward it.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, warning about the private link",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.where.title": {
+    "en": "Where it is kept",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.where.body": {
+    "en": "Your details are stored on servers in India. The exceptions are listed below.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, where",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.services.title": {
+    "en": "Services that handle it",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.services.aws": {
+    "en": "Amazon Web Services, in Mumbai: runs the website, keeps files and backups, and sends email.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.services.database": {
+    "en": "Supabase, in Mumbai: keeps the database.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.services.ai": {
+    "en": "To estimate numbers such as meals, an AI service in India sees totals only, never names.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.services.google": {
+    "en": "Google: translates the fixed wording of our pages (never your name or answers) and searches for places. If the families send email through Gmail, your address and the message pass through Google and a copy stays in that mailbox. Google may handle these outside India.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.services.messaging": {
+    "en": "WhatsApp, Signal or Telegram: if an organiser sends you a message there, that service handles it, possibly outside India.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.keep.title": {
+    "en": "How long we keep it",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.keep.body": {
+    "en": "Your details are deleted within 90 days of the last ceremony. Locked backup copies can last a few days longer. Messages already sent stay in the mailboxes and apps that received them.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, how long",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.keep.record": {
+    "en": "Before deleting, the families keep one final list of who was invited and who attended, and a record of how they shared the costs.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, what is kept",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.rights.title": {
+    "en": "Seeing, correcting or deleting your details",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, section heading",
+    "legal": true
+  },
+  "consent.privacy_notice.v1.rights.body": {
+    "en": "Your private link shows your household's answers, and you can correct them there. To see everything we hold, correct it, delete it or withdraw your consent, write to {contact} or ask the family member who invited you.",
+    "note": "Privacy Notice (version 1 wording; never edit a released string, add a new version): Read more, your rights",
+    "legal": true
+  },
+  "consent.privacy_notice.v2.bills": {
+    "en": "Bills from hotels and cab agencies may be read by an AI service hosted in India to record costs.",
+    "note": "Privacy Notice (version 2 wording; never edit a released string, add a new version): short notice, AI reading bills",
+    "legal": true
+  },
+  "consent.privacy_notice.v2.services.ai": {
+    "en": "Bills from hotels and cab agencies may be read by an AI service hosted in India to record costs. To estimate numbers such as meals, an AI service in India sees totals only, never names.",
+    "note": "Privacy Notice (version 2 wording; never edit a released string, add a new version): Read more, list item",
+    "legal": true
+  },
+  "consent.privacy_notice.v2.change": {
+    "en": "We have added that bills from hotels and cab agencies may be read by an AI service in India to record costs.",
+    "note": "Privacy Notice (version 2 wording; never edit a released string, add a new version): one line under 'We've updated our Privacy Notice' saying what changed",
+    "legal": true
+  },
+  "consent.families.default": {
+    "en": "the families of the bride and the groom",
+    "note": "Fills {families} in the Privacy Notice until the families are named",
+    "legal": true
+  },
+  "consent.contact.default": {
+    "en": "the family member who invited you",
+    "note": "Fills {contact} in the Privacy Notice when no family email address is set",
+    "legal": true
+  },
+  "privacy_notice.title": {
+    "en": "Privacy Notice",
+    "note": "Privacy Notice screen on a link: page heading"
+  },
+  "privacy_notice.updated": {
+    "en": "We've updated our Privacy Notice",
+    "note": "Privacy Notice screen on a link: page heading when the wording changed since you agreed"
+  },
+  "privacy_notice.intro": {
+    "en": "Please read this before you see your invitation.",
+    "note": "Privacy Notice screen on a link: line under the heading"
+  },
+  "privacy_notice.read_more": {
+    "en": "Read more",
+    "note": "Privacy Notice screen on a link: button to the full detail"
+  },
+  "privacy_notice.back": {
+    "en": "Back",
+    "note": "Privacy Notice screen on a link: button from the full detail to the short notice"
+  },
+  "privacy_notice.agree": {
+    "en": "I agree",
+    "note": "Privacy Notice screen on a link: button"
+  },
+  "privacy_notice.decline": {
+    "en": "I don't agree",
+    "note": "Privacy Notice screen on a link: link under the button"
+  },
+  "privacy_notice.saving": {
+    "en": "Saving your choice…",
+    "note": "Privacy Notice screen on a link: shown while the choice is being saved"
+  },
+  "privacy_notice.failed": {
+    "en": "That didn't work. Please try again.",
+    "note": "Privacy Notice screen on a link: error after tapping I agree"
+  },
+  "privacy_notice.changed": {
+    "en": "The notice has just changed. Please read it again.",
+    "note": "Privacy Notice screen on a link: error after tapping I agree"
+  },
+  "privacy_notice.declined.title": {
+    "en": "Nothing has been saved",
+    "note": "Privacy Notice screen on a link: heading after I don't agree"
+  },
+  "privacy_notice.declined.body": {
+    "en": "That's all right. You can still tell the families your answer by writing to them or asking the family member who invited you.",
+    "note": "Privacy Notice screen on a link: body after I don't agree"
+  },
+  "privacy_notice.declined.back": {
+    "en": "Read the notice again",
+    "note": "Privacy Notice screen on a link: button after I don't agree"
+  },
+  "consent.health_note.v1.text": {
+    "en": "Before you tell us about a health condition: we will keep a short Health Note (Diabetic, High BP or Other, with a few words) so that the few people looking after you on the wedding days, such as the Coordinator at your pickup or the hotel desk lead, know about it in case a pickup runs late or a meal is delayed. Only the people the families trust with it can see it, and every look is recorded. It is stored in India, kept apart from everything else, never given to caterers, hotels or anyone outside the family team, and deleted after the wedding. You can take it back at any time and it is deleted at once. Do you agree? For a child, a parent or another adult of the Household agrees for them.",
+    "note": "Health Note consent (version 1 wording, kept for old Consents; never edit it)",
+    "legal": true
+  },
+  "consent.health_note.v2.what": {
+    "en": "Health Note for {name}: Diabetic, High BP or Other, with a few words. It helps the few people looking after you on the wedding days, such as the Coordinator at your pickup or the hotel desk lead, in case a pickup runs late or a meal is delayed.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version): {name} is the Guest's name",
+    "legal": true
+  },
+  "consent.health_note.v2.who": {
+    "en": "Only the people the families trust with it can see it, and every look is recorded.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.india": {
+    "en": "It is stored in India and kept apart from everything else.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.never": {
+    "en": "It is never shown to caterers, vendors, hotels, any AI service or anyone outside the family team.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.keep": {
+    "en": "It is deleted after the wedding. You can take it back at any time and it is deleted at once.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.child": {
+    "en": "For a child, a parent or another adult of the Household agrees for them.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.guardian.v1.what": {
+    "en": "Consent for {name}, a child. By agreeing you confirm that you are an adult of this family who may agree for {name}, and that we may keep {name}'s age, food and access needs, any Health Note and, only if a booking needs one, an identity document, to arrange their food, travel and stay.",
+    "note": "Guardian consent for a child (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.guardian.v1.who": {
+    "en": "These details are stored in India and seen only by the family members and helpers who need them, each only as far as their job needs.",
+    "note": "Guardian consent for a child (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.guardian.v1.back": {
+    "en": "You can take this back under Your consents: these details are then deleted at once. {name} stays on the guest list and can still attend.",
+    "note": "Guardian consent for a child (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.id_proof.v1.what": {
+    "en": "Identity document for {name}, only because {purpose} needs it. Use a masked Aadhaar: we never store Aadhaar numbers.",
+    "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version): {name} is the Guest's name, {purpose} the hotel or ticket",
+    "legal": true
+  },
+  "consent.id_proof.v1.who": {
+    "en": "It is stored in India and seen only by {viewers}.",
+    "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version): {viewers} is who sees it",
+    "legal": true
+  },
+  "consent.id_proof.v1.keep": {
+    "en": "It is deleted after the wedding, or at once if you take it back.",
+    "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.id_proof.default.purpose": {
+    "en": "a hotel or ticket booking",
+    "note": "Fills {purpose} in the ID Proof consent until the booking is named",
+    "legal": true
+  },
+  "consent.id_proof.default.viewers": {
+    "en": "the family members arranging that booking",
+    "note": "Fills {viewers} in the ID Proof consent until they are named",
+    "legal": true
+  },
+  "consent.name.default": {
+    "en": "you",
+    "note": "Fills {name} in the Health Note consent staff read aloud to the Guest",
+    "legal": true
+  },
+  "consent_step.title": {
+    "en": "Before you go on",
+    "note": "Heading above the consent wording shown before a Health Note or ID Proof form opens"
+  },
+  "consent_step.agree": {
+    "en": "I agree",
+    "note": "Consent step on a link: button that opens the form"
+  },
+  "consent_step.cancel": {
+    "en": "Cancel",
+    "note": "Consent step and Health Note form on a link: button that closes it, saving nothing"
+  },
+  "consent_step.changed": {
+    "en": "This has just changed. Please read it again.",
+    "note": "Consent step on a link: shown when the wording changed after you agreed"
+  },
+  "consent_step.loading": {
+    "en": "Loading…",
+    "note": "Consent step on a link: shown while the wording is fetched"
+  },
+  "health.title": {
+    "en": "Health Notes",
+    "note": "Heading of the Health Notes section on a Household or Guest Link"
+  },
+  "health.intro": {
+    "en": "Only if you want to: tell us about a health condition so we can look out for you on the wedding days.",
+    "note": "Line under the Health Notes heading on a link"
+  },
+  "health.add": {
+    "en": "Add a Health Note",
+    "note": "Button on a link that starts adding a Health Note for one person"
+  },
+  "health.add_for": {
+    "en": "Add a Health Note for {name}",
+    "note": "Screen-reader name of the add button: {name} is the person"
+  },
+  "health.replace": {
+    "en": "Replace",
+    "note": "Button on a link: replace a saved Health Note"
+  },
+  "health.replace_for": {
+    "en": "Replace the Health Note for {name}",
+    "note": "Screen-reader name of the replace button: {name} is the person"
+  },
+  "health.withdraw": {
+    "en": "Withdraw",
+    "note": "Button on a link: take a saved Health Note back and delete it"
+  },
+  "health.withdraw_for": {
+    "en": "Withdraw the Health Note for {name}",
+    "note": "Screen-reader name of the withdraw button: {name} is the person"
+  },
+  "health.saved": {
+    "en": "A Health Note is saved for {name}.",
+    "note": "Shown on a link when a note exists; {name} is the person. The note itself is never shown"
+  },
+  "health.write_only": {
+    "en": "For your privacy, a saved note is never shown again on this link.",
+    "note": "Line under the saved message on a link"
+  },
+  "guardian.intro": {
+    "en": "{name} is a child, so an adult of your family agrees first.",
+    "note": "Shown on a link above the button for guardian consent: {name} is the child"
+  },
+  "guardian.give": {
+    "en": "Give consent for {name}",
+    "note": "Button that opens the guardian consent step on a link"
+  },
+  "guardian.who": {
+    "en": "Who is agreeing?",
+    "note": "Label of the list of the family's adults on the guardian consent step"
+  },
+  "guardian.choose": {
+    "en": "Choose a name",
+    "note": "First, empty choice in the list of adults"
+  },
+  "guardian.as": {
+    "en": "You are agreeing as {name}.",
+    "note": "Shown on a Guest Link, where the adult is already known: {name} is that adult"
+  },
+  "health.form_title": {
+    "en": "Health Note for {name}",
+    "note": "Heading of the Health Note form on a link: {name} is the person"
+  },
+  "health.conditions": {
+    "en": "Conditions",
+    "note": "Health Note form on a link: heading over the tick boxes"
+  },
+  "health.diabetic": {
+    "en": "Diabetic",
+    "note": "Health Note form on a link: tick box"
+  },
+  "health.high_bp": {
+    "en": "High BP",
+    "note": "Health Note form on a link: tick box (high blood pressure)"
+  },
+  "health.other": {
+    "en": "Other",
+    "note": "Health Note form on a link: tick box; a few words are then needed"
+  },
+  "health.note": {
+    "en": "Anything we should know (needed with Other)",
+    "note": "Health Note form on a link: label of the text box"
+  },
+  "health.save": {
+    "en": "Save Health Note",
+    "note": "Health Note form on a link: save button"
+  },
+  "health.need_condition": {
+    "en": "Choose at least one condition.",
+    "note": "Health Note form on a link: error"
+  },
+  "health.need_note": {
+    "en": "Please write a few words when you choose Other.",
+    "note": "Health Note form on a link: error"
+  },
+  "health.failed": {
+    "en": "That didn't work. Please try again.",
+    "note": "Health Note or consents on a link: error when saving or deleting"
+  },
+  "health.confirm_withdraw": {
+    "en": "Delete the Health Note for {name}? This can't be undone.",
+    "note": "Question before deleting a saved Health Note on a link: {name} is the person"
+  },
+  "health.confirm_yes": {
+    "en": "Yes, delete it",
+    "note": "Button confirming the Health Note deletion"
+  },
+  "health.confirm_no": {
+    "en": "Keep it",
+    "note": "Button keeping the Health Note"
+  },
+  "consents.title": {
+    "en": "Your consents",
+    "note": "Heading of the section on a link listing what you agreed to"
+  },
+  "consents.kind.privacy_notice": {
+    "en": "Privacy Notice",
+    "note": "Your consents on a link: what was agreed to"
+  },
+  "consents.kind.health_note": {
+    "en": "Health Note",
+    "note": "Your consents on a link: what was agreed to"
+  },
+  "consents.kind.guardian": {
+    "en": "Consent for a child",
+    "note": "Your consents on a link: a parent or other adult agreed for a child"
+  },
+  "consents.kind.id_proof": {
+    "en": "Identity document",
+    "note": "Your consents on a link: what was agreed to"
+  },
+  "consents.for": {
+    "en": "For {name}",
+    "note": "Your consents on a link: whom it covers"
+  },
+  "consents.household": {
+    "en": "For your Household",
+    "note": "Your consents on a link: it covers the whole family"
+  },
+  "consents.by": {
+    "en": "Agreed by {name}",
+    "note": "Your consents on a link: who agreed"
+  },
+  "consents.by_guardian": {
+    "en": "Agreed by {name}, as guardian",
+    "note": "Your consents on a link: who agreed for a child"
+  },
+  "consents.given": {
+    "en": "{when}, {how}",
+    "note": "Your consents on a link: {when} is the date, {how} one of the lines about where"
+  },
+  "consents.via.household_link": {
+    "en": "on your Household Link",
+    "note": "Your consents: where it was agreed"
+  },
+  "consents.via.guest_link": {
+    "en": "on a Guest Link",
+    "note": "Your consents: where it was agreed"
+  },
+  "consents.via.staff": {
+    "en": "told to the family team",
+    "note": "Your consents: it was agreed by phone or in person with the family team"
+  },
+  "consents.via.card_qr": {
+    "en": "from the printed card",
+    "note": "Your consents: agreed after scanning the code on the printed card"
+  },
+  "consents.taken_back": {
+    "en": "Taken back on {when}",
+    "note": "Your consents on a link: shown once it has been withdrawn; {when} is the date"
+  },
+  "consents.withdraw": {
+    "en": "Take it back",
+    "note": "Your consents on a link: button to withdraw"
+  },
+  "consents.withdraw_for": {
+    "en": "Take back {kind} for {name}",
+    "note": "Screen-reader name of the withdraw button"
+  },
+  "consents.confirm": {
+    "en": "Take this back? What it covers is deleted at once.",
+    "note": "Your consents on a link: question before withdrawing"
+  },
+  "consents.confirm_yes": {
+    "en": "Yes, take it back",
+    "note": "Your consents on a link: confirm button"
+  },
+  "consents.confirm_no": {
+    "en": "Keep it",
+    "note": "Your consents on a link: cancel button"
+  },
+  "consents.confirm_guardian": {
+    "en": "Take this back? {name}'s age, food and access needs and any Health Note are deleted at once. Their name and attendance stay.",
+    "note": "Question before guardian consent is taken back: {name} is the child"
+  },
+  "consents.notice_fixed": {
+    "en": "This can't be taken back on its own. To take everything back, use Delete our details or ask the family member who invited you.",
+    "note": "Your consents on a link: under the Privacy Notice entry"
   }
 }
