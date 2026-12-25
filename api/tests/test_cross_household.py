@@ -10,8 +10,8 @@ from cross_household import CATALOGUE, LINK_REFUSAL, Entry, Probe, Target, marke
 from staff_harness import Clock, clock, client, dev_db, make_client  # noqa: F401 (fixtures)
 from wedding_api import route_policy
 from wedding_api.app import create_app
-from wedding_api.magic_links import link_scope
-from wedding_api.route_policy import MAGIC_LINK, undeclared_routes
+from wedding_api.magic_links import gated_scope, link_scope
+from wedding_api.route_policy import MAGIC_LINK, PRE_ACCEPTANCE, gated_routes, undeclared_routes
 from wedding_api.seed_data import build_cast
 
 CAST = build_cast()
@@ -53,7 +53,7 @@ def test_a_magic_link_route_without_an_entry_fails_the_catalogue_check(dev_db, m
     app = create_app()
 
     @app.get("/api/link-test-only/things")
-    def things(scope=Depends(link_scope)):
+    def things(scope=Depends(gated_scope)):
         return {}
 
     monkeypatch.setattr(route_policy, "MAGIC_LINK", MAGIC_LINK | {("GET", "/api/link-test-only/things")})
@@ -142,3 +142,46 @@ def test_no_link_is_refused_with_no_data_even_with_the_token_in_the_query(client
     for response in (call(client, entry, HOME, None), call(client, entry, HOME, None, query=f"?token={token}")):
         assert (response.status_code, response.json()) == LINK_REFUSAL
         assert carries(response, HOME) == []
+
+
+# --- The privacy gate (Spec 4.1, #207) ------------------------------------------------------
+
+FRESH = Target(CAST.households[7], CAST.households[7].guests[0])  # seeded without a Consent
+GATED = [e for e in ENTRIES if e.key not in PRE_ACCEPTANCE]
+
+
+def test_every_magic_link_route_is_either_gated_or_on_the_pre_acceptance_list(client):
+    assert set(gated_routes(client.app)) == set(MAGIC_LINK) - PRE_ACCEPTANCE
+    assert PRE_ACCEPTANCE <= MAGIC_LINK
+
+
+def test_a_magic_link_route_that_skips_the_gate_fails_the_inventory(dev_db, monkeypatch):
+    app = create_app()
+
+    @app.get("/api/link-test-only/ungated")
+    def ungated(scope=Depends(link_scope)):
+        return {}
+
+    monkeypatch.setattr(route_policy, "MAGIC_LINK", MAGIC_LINK | {("GET", "/api/link-test-only/ungated")})
+
+    assert undeclared_routes(app) == [
+        "GET /api/link-test-only/ungated: a Magic Link route must pass the privacy gate or be in PRE_ACCEPTANCE"
+    ]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("entry", GATED, ids=[f"{e.method} {e.path}" for e in GATED])
+def test_every_gated_route_refuses_before_acceptance(client, links, entry, kind):
+    response = call(client, entry, FRESH, issue(links, FRESH, kind))
+
+    assert (response.status_code, response.json()) == (409, {"error": "privacy_notice_required", "version": 2})
+    assert carries(response, FRESH) == []
+
+
+def test_another_households_acceptance_records_nothing_for_this_one(client, links):
+    mine = issue(links, FRESH, "household")
+    accept = CATALOGUE[("POST", "/api/link/privacy-notice/accept")]
+
+    assert call(client, accept, FRESH, issue(links, OTHER, "household")).status_code == 204
+
+    assert call(client, CATALOGUE[("GET", "/api/link/home")], FRESH, mine).status_code == 409

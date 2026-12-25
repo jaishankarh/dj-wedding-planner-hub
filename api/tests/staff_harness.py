@@ -74,6 +74,14 @@ def outbox(client, to):
     return [m for m in client.get("/api/dev/outbox.json").json()["messages"] if m["to"] == [to]]
 
 
+def accept_notice(client, token, language="en"):
+    """Accept the current Privacy Notice on this link, as its first visitor does (Spec 4.1, #207)."""
+    path = "/api/link/privacy-notice"
+    version = client.get(path, headers={"X-Link-Token": token}).json()["version"]
+    response = client.post(f"{path}/accept", headers={"X-Link-Token": token}, json={"version": version, "language": language})
+    assert response.status_code == 204, response.text
+
+
 def sign_in_with(client, email):
     assert client.post("/api/auth/code", json={"email": email}).status_code == 200
     text = outbox(client, email)[-1]["text"]

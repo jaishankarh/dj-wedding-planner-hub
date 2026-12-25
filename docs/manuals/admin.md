@@ -231,6 +231,8 @@ Every change is kept in the Household's **Household history**: who changed what,
 
 ### Copying, revoking and reissuing a link
 
+The first time a family (or an adult with a Guest Link) opens a link, they see the **Privacy Notice** and tap **I agree** before the invitation shows. Tell them to expect it. It comes back only when the notice itself changes.
+
 **What it's for:** every family has a **Household Link** to its own page of the wedding site, and each adult Guest can have a **Guest Link**. Here you get a link to send yourself, make a new one when a family has lost theirs or it went to the wrong person, or stop one.
 
 **Who can do it:** you, an Admin, and the Super Admin, with **Manage Households**, for the Households you can see. Inviters and Coordinators can't.

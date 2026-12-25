@@ -92,15 +92,6 @@ describe("the link pages (/h and /g)", () => {
     expect(party).toHaveTextContent("Venue to be announced, Puducherry");
   });
 
-  it("puts the gate slot before the Ceremonies, where answers go", async () => {
-    window.history.replaceState(null, "", `/h#${TOKEN}`);
-    serve(() => ({ status: 200, body: HOME }));
-    render(<App />);
-
-    const slot = await screen.findByTestId("gate-slot");
-    expect(slot.compareDocumentPosition(card("Muhurtham")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it("opens a Guest Link on its own Guest, with the rest of the Household after", async () => {
     window.history.replaceState(null, "", `/g#${TOKEN}`);
     const guests = [HOME.guests[1], HOME.guests[0], HOME.guests[2]];

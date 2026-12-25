@@ -10,7 +10,7 @@ Spec 2.4 (issue #16): #147 the storage, #150 entering on a Guest's behalf (conse
 
 | Table | Columns | Notes |
 | :-- | :-- | :-- |
-| `consents` | `id`, `kind` (`health_note` only, for now), `subject_guest_id` or `subject_household_id` (exactly one), `given_by_guest_id`, `given_as` (`self`, `guardian`), `relayed_by` (the staff User; required when `given_via` is `staff_on_behalf`, null for `link`), `given_via`, `wording_key`, `wording_version` (≥ 1), `given_at`, `withdrawn_at`, `withdrawn_by`, `withdrawn_how` (`withdrawn`, `replaced`, `guest_removed`, `purged`) | The minimal Consent store; Spec 4.1 adds kinds and link flows without reshaping it. A withdrawn Consent keeps its row. |
+| `consents` | `id`, `kind` (`health_note` only, for now), `subject_guest_id` or `subject_household_id` (exactly one), `given_by_guest_id`, `given_as` (`self`, `guardian`), `relayed_by` (the staff User; required when `given_via` is `staff_on_behalf`, null for `link`), `given_via`, `wording_key`, `wording_version` (≥ 1), `given_at`, `withdrawn_at`, `withdrawn_by`, `withdrawn_how` (`withdrawn`, `replaced`, `guest_removed`, `purged`) | The Consent store, now shared with the Privacy Notice (Spec 4.1, `0049`: a `language` column, more kinds and ways; see [privacy-and-consent.md](privacy-and-consent.md)). A withdrawn Consent keeps its row. |
 | `health_notes` | `guest_id` (primary key: one live note per Guest), `sealed` (bytea), `consent_id` (unique, required), `entered_by`, `entered_at` | No plaintext column and no condition flags in clear, so no SQL query or Headcount can count conditions. |
 | `health_note_views` | `seq`, `viewer_id`, `guest_id`, `via` (`guest_page`, `list`), `viewed_at` | Append-only. Records access, not content: kept through withdrawal and the purge until Wind-down Closed (Spec 9.2). |
 
@@ -25,7 +25,7 @@ Spec 2.4 (issue #16): #147 the storage, #150 entering on a Guest's behalf (conse
     - `purge_all(conn, by, now)`: deletes every note and marks every live `health_note` Consent `purged`; safe to run twice.
     - `seed_note(...)`: the seed step's way in (dev only).
     - `delete_for_guest(conn, guest_id, by, now)` and `delete_for_household(conn, household_id, by, now)`: delete the note(s) in the caller's transaction and mark their Consents `guest_removed`. The Households module calls them from `remove_guest` and `remove` ([households.md](households.md)). They need no key.
-- `consents.py`, **the Consent store**: `ConsentGiven` (who gave it, as self or guardian, relayed by whom, via what, wording key and version), `record(conn, kind, subject_guest_id=, given=, now=)`, `withdraw(conn, ids, by=, how=, now=)` (keeps the first mark), `read(conn, id)`. Callers pass their own connection so a Consent and what rests on it are written together.
+- `consents.py`, **the Consent module**, shared with the Privacy Notice ([privacy-and-consent.md](privacy-and-consent.md)): Health Notes use `ConsentGiven`, `record`, `withdraw` and `read`. Callers pass their own connection so a Consent and what rests on it are written together.
 
 ### Sealing
 

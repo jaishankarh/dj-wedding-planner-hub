@@ -18,6 +18,27 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 - *No address under Contact*: ask the family member who invited you.
 
+## The Privacy Notice
+
+**What it's for:** before your invitation shows, a short notice says what the families keep about you, why, who sees it, that it is kept in India, that bills from hotels and cab agencies may be read by an AI service in India to record costs, that it is deleted within 90 days of the last Ceremony, and how to see, correct or delete it. Jaishankar Hebballi is responsible for it on behalf of both families.
+
+**Who can do it:** anyone with the link. A **Household Link** asks once for the family. A **Guest Link** asks that person, even if the family has already agreed on the family's link.
+
+**Steps**
+
+1. Open your link. Choose your language at the top.
+2. Read the notice. Tap **Read more** for the full detail, then **Back**.
+3. Tap **I agree**. Your invitation shows.
+
+**If you don't agree:** tap **I don't agree**. Nothing is saved. The page shows the families' email address: you can still tell them your answer that way, or ask the family member who invited you. **Read the notice again** takes you back.
+
+**When it comes back:** only if the notice itself changes. It is then headed **We've updated our Privacy Notice**, with a line saying what changed, and you tap **I agree** again. Reopening your link, or a better translation, doesn't ask again.
+
+**If something goes wrong**
+
+- *"That didn't work. Please try again."*: check your connection and tap **I agree** again.
+- *"The notice has just changed. Please read it again."*: read the new one, then tap **I agree**.
+
 ## Opening your Household Link or Guest Link
 
 **What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.
@@ -26,7 +47,7 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 **Steps**
 
-1. Tap the link in the message. Keep the message, so you can open the page again.
+1. Tap the link in the message. Keep the message, so you can open the page again. The first time, read and accept the [Privacy Notice](#the-privacy-notice).
 2. If you'd rather read in another language, tap **English**, **ಕನ್ನಡ**, **தமிழ்** or **हिन्दी** at the top.
 3. **Your Household** lists each of you, with the Ceremonies that person is invited to. Not everyone is always invited to everything.
 4. Under **Ceremonies**, each card shows the day, time, venue and city, and who in your family is invited.

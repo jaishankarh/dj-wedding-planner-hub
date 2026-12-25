@@ -165,5 +165,5 @@ register(
 )
 register(
     "edit_legal_translations", "Guests' languages",
-    "Correct the translated wording of the Privacy Notice and consents (a new wording version).",
+    "Correct the translated wording of the Privacy Notice and consents.",
 )

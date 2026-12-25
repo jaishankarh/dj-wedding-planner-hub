@@ -39,3 +39,16 @@ export const KIND_KEYS: Record<LinkCeremony["kind"], CatalogueKey> = {
 export const ASSET_KEYS: Record<LinkAsset["kind"], CatalogueKey> = {
   card: "link.media.card", image: "link.media.image", video: "link.media.video",
 };
+
+// What `GET /api/link/privacy-notice` answers (api/src/wedding_api/privacy_notice.py): the wording already
+// in `language`, its version, and whether this link has accepted it (`update`: an older one was).
+export type PrivacyNoticeData = {
+  version: number;
+  language: string;
+  accepted: boolean;
+  update: boolean;
+  change: string | null;
+  summary: string[];
+  more: { title: string; text: string[] }[];
+  contact: string | null;
+};

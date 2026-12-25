@@ -512,3 +512,21 @@ def test_seed_gives_answered_partly_answered_and_unanswered_households_and_a_sec
 
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, ATTENDANCE_SQL) == first
+
+
+def test_the_seed_has_households_that_accepted_the_notice_one_that_has_not_and_one_on_an_older_version(dev_db, capsys):
+    run(capsys, "seed")
+    run(capsys, "seed")  # twice adds nothing
+    cast = build_cast()
+
+    def versions(household):
+        rows = query(
+            dev_db,
+            "SELECT wording_version FROM consents WHERE kind = 'privacy_notice' AND (subject_household_id ="
+            f" '{household.id}' OR subject_guest_id = '{household.guests[0].id}')",
+        )
+        return [row[0] for row in rows]
+
+    assert versions(cast.households[0]) == [2, 2]
+    assert versions(cast.households[7]) == []
+    assert versions(cast.households[8]) == [1, 1]

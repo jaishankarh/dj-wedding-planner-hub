@@ -114,7 +114,7 @@ The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elde
 The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on the translation edit screen. Every Admin, Inviter and Coordinator holds it by default; the Super Admin chooses which Roles do, and grants it to anyone else.
 
 **Edit Legal Translations**:
-The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A change is a new wording version.
+The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A correction doesn't make a new wording version and asks nobody again.
 
 **Enter RSVPs Request**:
 An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
@@ -465,7 +465,10 @@ The Permission to read and resolve Replies in the Triage Inbox (Admins and Coord
 The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
 
 **Consent**:
-A Guest or Household agreeing, on their link and in their language, to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when and which wording; optional ones can be withdrawn, deleting that data.
+A Guest or Household agreeing, on their link and in their language (or relayed by staff, for a Health Note), to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when, which wording version and the language shown; optional ones can be withdrawn, deleting that data. The Privacy Notice is accepted per link: the Household Link's acceptance is the Household's, each Guest Link needs that Guest's own.
+
+**Consent wording**:
+The exact text shown for one kind of Consent, with a version. A changed meaning is a new version and asks again; a corrected translation is not. _Avoid_: terms, T&C.
 
 **ID Proof**:
 A Guest's government ID (a masked Aadhaar by default), asked for **only when a booking needs it**: an Approved stay at a Hotel marked *ID required at check-in*, or a Host-arranged ticket an Admin marks *ID needed* (e.g. a Tatkal train ticket). Never asked for in the RSVP otherwise. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.

@@ -1095,7 +1095,7 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 
 - **To take it from everyone in a Role**, untick the Role and tap **Save**. It applies on their next tap.
 - **To take it from one person**: a Role's default can't be removed from just one person (as with Enter RSVPs). Untick their Role, then on **People** grant Edit Translations to each person of that Role who should keep it. If the one person had it by a grant, revoke that grant on People as usual.
-- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a change there is a new wording version of that notice.
+- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a correction shows at once and asks nobody to agree again.
 
 ## Ceremony Assets and links
 

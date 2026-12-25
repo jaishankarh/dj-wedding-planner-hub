@@ -5,16 +5,18 @@ import { HelpLine } from "./HelpLine";
 import { isLanguage, languageFromAddress, type Language } from "./i18n";
 import { LanguagePicker } from "./LanguagePicker";
 import { LinkHome } from "./LinkHome";
-import type { LinkHomeData } from "./linkTypes";
+import type { LinkHomeData, PrivacyNoticeData } from "./linkTypes";
+import { PrivacyNotice } from "./PrivacyNotice";
 import { useT } from "./useT";
 
 // The page of a Magic Link: `/h#<token>` for a Household Link, `/g#<token>` for a Guest Link (ADR-030;
 // Spec 0.2 #155, Spec 4.3 #195). The token is read from the address's fragment, which browsers never
 // send to a server, and goes to the API only in the X-Link-Token header. The page is in the language
 // picked (`?lang=`), else the Household's Preferred Language; a link that doesn't work has no
-// Household to go by, so it follows the browser's.
+// Household to go by, so it follows the browser's. Until this link has accepted the Privacy Notice
+// (Spec 4.1, #207) the API refuses its data (409) and the notice is the whole page.
 
-type State = { state: "checking" } | { state: "ok"; home: LinkHomeData } | { state: "broken" } | { state: "failed" };
+type State = { state: "checking" } | { state: "ok"; home: LinkHomeData } | { state: "notice"; notice: PrivacyNoticeData } | { state: "broken" } | { state: "failed" };
 
 function languageInAddress(): Language | null {
   const asked = new URLSearchParams(window.location.search).get("lang");
@@ -33,9 +35,14 @@ export function LinkPage() {
     (async () => {
       if (!token) return show({ state: "broken" });
       try {
-        const response = await linkFetch(`/link/home${picked ? `?lang=${picked}` : ""}`, token);
-        if (response.ok) show({ state: "ok", home: (await response.json()) as LinkHomeData });
-        else show({ state: response.status === 404 ? "broken" : "failed" });
+        const query = picked ? `?lang=${picked}` : "";
+        let response = await linkFetch(`/link/home${query}`, token);
+        if (response.ok) return show({ state: "ok", home: (await response.json()) as LinkHomeData });
+        if (response.status === 409) {
+          response = await linkFetch(`/link/privacy-notice${query}`, token);
+          if (response.ok) return show({ state: "notice", notice: (await response.json()) as PrivacyNoticeData });
+        }
+        show({ state: response.status === 404 ? "broken" : "failed" });
       } catch {
         show({ state: "failed" });
       }
@@ -51,14 +58,18 @@ export function LinkPage() {
     setPicked(language);
   }
 
-  const households = result.state === "ok" && isLanguage(result.home.language) ? result.home.language : null;
+  const answered = result.state === "ok" ? result.home.language : result.state === "notice" ? result.notice.language : null;
+  const households = isLanguage(answered) ? answered : null;
+  const again = () => setAttempt((n) => n + 1);
   return (
     <GuestFrame language={picked ?? households ?? languageFromAddress()}>
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-6">
         <LanguagePicker onPick={pick} />
         <Eyebrow />
         {result.state === "ok" ? (
-          <LinkHome home={result.home} onStale={() => setAttempt((n) => n + 1)} />
+          <LinkHome home={result.home} onStale={again} />
+        ) : result.state === "notice" ? (
+          <PrivacyNotice notice={result.notice} token={linkToken(window.location.hash) ?? ""} onAccepted={again} onChanged={again} />
         ) : result.state === "checking" ? (
           <Checking />
         ) : result.state === "failed" ? (

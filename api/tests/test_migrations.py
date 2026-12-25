@@ -749,3 +749,45 @@ def test_the_attendance_revision_is_an_expand_that_upgrades_a_database_with_hist
             " VALUES (gen_random_uuid(), gen_random_uuid(), 'attending', 'household_link', gen_random_uuid(), 'app', false, now())",
         )
     engine.dispose()
+
+
+def test_the_privacy_notice_revision_is_an_expand_that_keeps_the_consents_already_given(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0048")
+    household, guest, user = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("a1", "a2", "a3"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    query(empty_db, f"INSERT INTO users (id, name, email, role, active) VALUES ('{user}', 'U', 'u@seed.invalid', 'admin', true)")
+    given = (
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, relayed_by, given_via, wording_key, wording_version)"
+        f" VALUES (gen_random_uuid(), 'health_note', '{guest}', '{guest}', 'self', '{user}', 'staff_on_behalf', 'health_note', 1)"
+    )
+    query(empty_db, given)
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT language FROM consents") == [(None,)]
+    query(empty_db, given)  # the previous Release still writes its Health Note Consents
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0049")
+    assert revision.down_revision == "0048" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+
+    notice = (
+        "INSERT INTO consents (id, kind, subject_household_id, given_via, wording_key, wording_version, language)"
+        f" VALUES (gen_random_uuid(), 'privacy_notice', '{household}', 'household_link', 'privacy_notice', 2, {{language}})"
+    )
+    query(empty_db, notice.format(language="'kn'"))
+    for bad in (
+        notice.format(language="'kn'"),  # one live Privacy Notice Consent per subject and version
+        notice.format(language="NULL"),
+        given.replace("'self'", "NULL"),  # a Health Note names who agreed
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    engine.dispose()

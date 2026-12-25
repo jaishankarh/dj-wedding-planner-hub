@@ -13,7 +13,8 @@ and no link, and checks that no data of the other Household comes back. It also 
 Magic Link route (listed in `route_policy.MAGIC_LINK` or taking `link_scope`) has no entry here.
 
 Adding a Magic Link route (Spec 2.1 and later): add it to `route_policy.MAGIC_LINK`, give the
-handler `Depends(link_scope)`, and add an entry below.
+handler `Depends(gated_scope)` (a write: `answer_scope`), and add an entry below. Each route behind
+the privacy gate is also called before acceptance (Spec 4.1).
 
 **Staff routes (Spec 2.2, #126).** `STAFF_CATALOGUE` has one `Entry` per route that asks a
 Household-scoped Permission (`route_policy.household_routes`: `require_household`, or a list route on
@@ -30,6 +31,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from wedding_api.consent_wordings import current_version
 from wedding_api.magic_links import NOT_FOUND_BODY
 from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_routes
 from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
@@ -74,6 +76,9 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
         # Takes no ids: it can only ever answer about the caller's own link.
         Entry("GET", "/api/link"),
         Entry("GET", "/api/link/home"),
+        # The Privacy Notice (Spec 4.1): no ids, so it can only answer about, and record for, the caller's own link.
+        Entry("GET", "/api/link/privacy-notice"),
+        Entry("POST", "/api/link/privacy-notice/accept", lambda t: Probe(json={"version": current_version("privacy_notice"), "language": "en"}), ok_status=204),
         Entry("GET", "/api/link/rsvp"),
         # Every seed Household is invited to the Reception. Another Household's Guest is exactly like an unknown link.
         Entry(

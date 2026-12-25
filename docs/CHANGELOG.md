@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- The Privacy Notice comes first on every link, with versioned Consents (Spec 4.1, #207): every other link route refuses until it is accepted (`GET /api/link/privacy-notice`, `POST …/accept`, migration `0049`, the privacy gate). Docs: Guest, Admin and Super Admin manuals, new [privacy-and-consent](developer/features/privacy-and-consent.md) page, magic-links, health-notes, rsvp, translations, seed-data, getting-started, glossary **Consent wording**.
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.
 - Fixed before release (ADR-029 amendment): the bootstrap's staging role and boundary fit IAM's policy size limits again, with a size test for every bootstrap policy; a newer resubscribe now beats an older unsubscribe that arrives after it. Updated: troubleshooting, the sending account page.

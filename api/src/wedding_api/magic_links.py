@@ -27,10 +27,11 @@ token from the `X-Link-Token` header only and answers the same 404 for a missing
 revoked link. Routes that use it are listed in `route_policy.MAGIC_LINK`, and each has an entry
 in the cross-Household test catalogue (`api/tests/cross_household.py`).
 
-A route that writes takes `answer_scope` instead: the same check, flagged as an **answer route**, so
-one place can refuse answers until the Privacy Notice is accepted (Spec 4.1). `route_policy.answer_routes`
-lists them, and a Magic Link write route without the flag fails the inventory unless it is in
-`route_policy.NOT_ANSWERS`.
+**The privacy gate** (Spec 4.1, #207): a route takes `gated_scope` (reads) or `answer_scope` (writes
+what a Household tells us), both of which refuse with `409 privacy_notice_required` until the link's
+Privacy Notice Consent is current. Only the routes in `route_policy.PRE_ACCEPTANCE` take plain
+`link_scope`. `route_policy.answer_routes` lists the answer routes, and a Magic Link write route
+without the flag fails the inventory unless it is in `route_policy.NOT_ANSWERS`.
 """
 
 from __future__ import annotations
@@ -258,9 +259,32 @@ def link_scope(request: Request, response: Response) -> LinkScope:
 link_scope.is_link_scope = True  # what the route inventory looks for
 
 
-def answer_scope(scope: LinkScope = Depends(link_scope)) -> LinkScope:
-    """`link_scope` for an answer route: every Magic Link route that writes what a Household tells us.
-    Spec 4.1's Privacy Notice gate goes here, so no answer route can be added without it."""
+class PrivacyNoticeRequired(Exception):
+    def __init__(self, version: int):
+        super().__init__(version)
+        self.version = version
+
+
+def gated_scope(request: Request, scope: LinkScope = Depends(link_scope)) -> LinkScope:
+    """`link_scope` behind the privacy gate (Spec 4.1, #207): `409 privacy_notice_required` until this
+    link's Household (or Guest) has accepted the current Privacy Notice. Every Magic Link route takes
+    this (or `answer_scope`) unless it is in `route_policy.PRE_ACCEPTANCE`."""
+    needed = request.app.state.privacy_gate(scope)
+    if needed is not None:
+        route = request.scope.get("route")
+        logs.event(
+            "privacy notice required", route=getattr(route, "path", "unmatched"),
+            household=scope.household_id, version=needed,
+        )
+        raise PrivacyNoticeRequired(needed)
+    return scope
+
+
+gated_scope.is_privacy_gate = True  # what the route inventory looks for
+
+
+def answer_scope(scope: LinkScope = Depends(gated_scope)) -> LinkScope:
+    """`gated_scope` for an answer route: every Magic Link route that writes what a Household tells us."""
     return scope
 
 
@@ -269,6 +293,12 @@ answer_scope.is_answer_route = True  # what the route inventory looks for
 
 def link_not_found_response(request: Request, exc: LinkNotFound) -> JSONResponse:
     return JSONResponse(NOT_FOUND_BODY, status_code=404, headers={"Cache-Control": "no-store"})
+
+
+def privacy_notice_required_response(request: Request, exc: PrivacyNoticeRequired) -> JSONResponse:
+    return JSONResponse(
+        {"error": "privacy_notice_required", "version": exc.version}, status_code=409, headers={"Cache-Control": "no-store"}
+    )
 
 
 # --- Magic Link routes ----------------------------------------------------------------------

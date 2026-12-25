@@ -195,6 +195,14 @@ export const routes: Record<string, Route> = {
   "link-guest": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   // #206: the Muhurtham's card, clip, photo album and live stream on its card.
   "link-assets": { path: "/h?lang=en", link: { household: "household-005" } },
+  // The Privacy Notice (Spec 4.1, #207): household-008 hasn't accepted it, household-009 accepted an older version.
+  "link-privacy-notice": { path: "/h?lang=en", link: { household: "household-008" } },
+  "link-privacy-notice-kn": { path: "/h?lang=kn", link: { household: "household-008" } },
+  "link-privacy-read-more": { path: "/h?lang=en", link: { household: "household-008" }, click: ["Read more"] },
+  "link-privacy-read-more-kn": { path: "/h?lang=kn", link: { household: "household-008" }, click: ["Read more"] },
+  "link-privacy-updated": { path: "/h?lang=en", link: { household: "household-009" } },
+  "link-privacy-updated-kn": { path: "/h?lang=kn", link: { household: "household-009" } },
+  "link-privacy-declined": { path: "/h?lang=en", link: { household: "household-008" }, click: ["I don't agree"] },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
