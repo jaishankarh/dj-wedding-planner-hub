@@ -12,6 +12,7 @@ const message = {
   message_version: "0123456789ab", ceremonies: [{ id: "r", name: "Reception" }], household_link: null, link_replaced: false, link_live: false,
   contacts: [{ id: "c1", kind: "email", value: "rao@example.org", apps: [], mailto_address: "rao@example.org", link_number: null }],
   preferred: { channel: "email", contact_id: "c1" }, test_mode: false, last_dispatch: null,
+  assets: [], missing_cards: [], send_each_ceremony_asset: false, text_without_cards: "Dear Raos,\n{household_link}\nAnil",
 };
 const phone = (id: string, value: string, apps: string[]) => ({ id, kind: "phone", value, apps, mailto_address: null, link_number: value });
 const onPhones = {
@@ -19,10 +20,11 @@ const onPhones = {
   contacts: [message.contacts[0], phone("p1", "+919845012345", ["whatsapp", "signal"]), phone("p2", "+919845099999", ["whatsapp", "telegram"])],
   preferred: { channel: "whatsapp", contact_id: "p1" },
 };
-const composed = { ...message, household_link: address, text: `Dear Raos,\n${address}\nAnil` };
-const none = { invitation_status: { status: "not_sent", mode: null }, dispatches: [] };
+const composed = { ...message, household_link: address, text: `Dear Raos,\n${address}\nAnil`, text_without_cards: `Dear Raos,\n${address}\nAnil` };
+const none = { invitation_status: { status: "not_sent", mode: null }, dispatches: [], send_each_ceremony_asset: false };
 const sentOne = {
   invitation_status: { status: "sent", mode: "personal" },
+  send_each_ceremony_asset: false,
   dispatches: [{
     id: "d1", channel: "email", mode: "personal", sender: { id: "me", name: "Anil Seedwell" }, contact_kind: "email", language: "en", status: "opened",
     at: "2027-01-04T09:00:00+00:00", ceremonies: [{ id: "r", name: "Reception" }], assets: [], can_mark_not_sent: true,

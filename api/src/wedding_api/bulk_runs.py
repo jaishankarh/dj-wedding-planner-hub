@@ -37,11 +37,11 @@ from datetime import datetime
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import ceremonies, ceremony_assets, email_queue
+from . import ceremonies, email_queue
 from .access import Reach
 from .dispatch import NOT_COUNTED, Dispatches
 from .households import NotFound
-from .invitation_message import compose_message, invited_ceremony_ids, message_version, unsubscribe_line
+from .invitation_message import compose_message, invitation_cards, invited_ceremony_ids, message_version, unsubscribe_line
 from .invitations import ANY_INVITED_SQL, invited_households
 from .link_management import LinkManagement, LinkWithdrawn
 from .sending_account import (
@@ -115,11 +115,6 @@ def parse_filters(body) -> dict:
     if errors:
         raise Invalid(errors)
     return out
-
-
-def _hero_for(conn: sa.Connection, ceremony_ids: list, language: str):
-    """The Invitation's Hero Asset: that of the Household's first invited Ceremony."""
-    return ceremony_assets.hero_asset(conn, ceremony_ids[0], language) if ceremony_ids else None
 
 
 class BulkRuns:
@@ -247,11 +242,9 @@ class BulkRuns:
         }
 
     def _sample(self, conn: sa.Connection, household, actor) -> dict:
-        ceremony_ids = invited_ceremony_ids(conn, household.id)
-        hero = _hero_for(conn, ceremony_ids, household.preferred_language)
+        found = invitation_cards(conn, household.id, household.preferred_language, self._address)
         message = compose_message(
-            conn, household.id, household.preferred_language, actor.name, LINK_SHOWN,
-            self._address(hero.storage_key) if hero else None,
+            conn, household.id, household.preferred_language, actor.name, LINK_SHOWN, cards=found.cards
         )
         return {"household_name": household.name, "language": message.language, "subject": message.subject, "text": message.text}
 
@@ -296,14 +289,14 @@ class BulkRuns:
             version = message_version()
             for household, found in recipients:
                 ceremony_ids = invited_ceremony_ids(conn, household.id)
-                hero = _hero_for(conn, ceremony_ids, household.preferred_language)
+                cards = invitation_cards(conn, household.id, household.preferred_language, self._address).cards
                 for contact_id, address in found:
                     dispatch_id = uuid.uuid5(run_id, f"{household.id}:{contact_id}")
                     email = sending.queue_on(conn, STREAM, address, MessageRef(KIND, dispatch_id), ORIGIN, contact_id)
                     made = self._log.record_on(
                         conn, household_id=household.id, channel="email", mode="bulk", sender_id=actor.id,
                         language=household.preferred_language, message_version=version, client_id=dispatch_id,
-                        contact_id=contact_id, ceremonies=ceremony_ids, assets=[(hero.id, "linked")] if hero else [],
+                        contact_id=contact_id, ceremonies=ceremony_ids, assets=[(c.id, "linked") for c in cards],
                         sending_account=email.sending_account, email_stream=STREAM, bulk_run_id=run_id, email_id=email.id,
                     )
                     # The queued email names the Dispatch, whose id the log chose.
@@ -475,11 +468,8 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         return None
     except LinkWithdrawn as withdrawn:
         raise Withdrawn(withdrawn.code) from None
-    hero = _hero_for(conn, ceremony_ids, row.language)
-    message = compose_message(
-        conn, row.household_id, row.language, row.sender_name, link.address,
-        context.public_address(hero.storage_key) if hero else None,
-    )
+    cards = invitation_cards(conn, row.household_id, row.language, context.public_address).cards
+    message = compose_message(conn, row.household_id, row.language, row.sender_name, link.address, cards=cards)
     # The log records what actually went, which may differ from what was chosen at Confirm.
     conn.execute(sa.text("DELETE FROM dispatch_ceremonies WHERE dispatch_id = :d"), {"d": row.id})
     for position, ceremony_id in enumerate(ceremony_ids):
@@ -488,9 +478,9 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
             {"d": row.id, "c": ceremony_id, "p": position},
         )
     conn.execute(sa.text("DELETE FROM dispatch_assets WHERE dispatch_id = :d"), {"d": row.id})
-    if hero:
+    for card in cards:
         conn.execute(
-            sa.text("INSERT INTO dispatch_assets (dispatch_id, asset_id, how) VALUES (:d, :a, 'linked')"), {"d": row.id, "a": hero.id}
+            sa.text("INSERT INTO dispatch_assets (dispatch_id, asset_id, how) VALUES (:d, :a, 'linked')"), {"d": row.id, "a": card.id}
         )
     footer = unsubscribe_line(conn, row.language)
     conn.commit()

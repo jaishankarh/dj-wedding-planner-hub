@@ -231,6 +231,10 @@
     "en": "Your invitation card:\n{address}",
     "note": "Introduces the address of the wedding invitation card; keep {address} on its own line."
   },
+  "message.invitation.ceremony_card": {
+    "en": "{ceremony} card:\n{address}",
+    "note": "Introduces the address of one Ceremony's invitation card, when each is sent separately; {ceremony} is its name. Keep {address} on its own line."
+  },
   "message.invitation.link": {
     "en": "Your family's own page, to see the details and tell us who is coming:\n{link}",
     "note": "Introduces the family's private link; keep {link} on its own line."

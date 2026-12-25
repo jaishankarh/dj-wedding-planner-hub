@@ -555,6 +555,13 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
     - **Signal on a phone:** **Share to Signal** copies the message and opens your phone's share sheet. Pick Signal, then their chat. If only an empty chat opens, paste the message.
     - **Signal on a computer:** **Copy the message and open Signal** copies the message and opens Signal on their number. Paste it into the chat.
 
+**The card** ([which card](#the-card-hero-asset)). The sheet shows which card goes; tap its name to look at it.
+- **On a phone that can share files**, for WhatsApp, Signal and Telegram: **Share the card and message** opens your phone's share sheet with the card file and the message. Pick the app, then their chat, and press **Send**. The message is also copied: if only the card arrives, paste it.
+- **On a computer, on a phone that can't share files, and for email**, the message carries a link to the card.
+- To skip the share sheet and open their chat directly, tap **Send a link to the card instead**.
+- **Send each Ceremony's card separately** (on the sheet, or under **Invitation** on the Household): for relatives who don't follow links, one card goes for each Ceremony they are invited to. It is remembered for the Household and shown in its history.
+- *"Couldn't attach the card"* or *"Couldn't get the card file":* the message now has a link instead; tap to send it.
+
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**
@@ -578,6 +585,25 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
+
+## The Invitation Message: card and wording
+
+### The card (Hero Asset)
+
+**What it's for:** the wedding card goes with every Invitation. There is no separate setting: the **Hero Asset** is the Ceremony Asset marked **Shared by default** on the Ceremony's **Assets & links** ([Ceremony Assets](#ceremony-assets-and-links)).
+
+**Who can do it:** marking an asset needs **Manage Invitations**. Anyone who can send an Invitation can choose whether a Household gets each Ceremony's card separately.
+
+**Which card goes**
+- Normally: the Shared-by-default asset of the **first Ceremony the Household is invited to**, in the message's language (else *Any language*, else English).
+- For a Household with **Send each Ceremony's card separately** ticked: the Shared-by-default asset of every Ceremony it is invited to.
+
+**Steps**
+1. Open **Ceremonies**, the Ceremony, **Assets & links**, and tap **Make Shared by default** on its card (one for each language you have).
+2. Do this for every Ceremony, so that each has a card of its own to send.
+
+**If it goes wrong**
+- *"No card is set for …" on the send sheet:* that Ceremony has no Shared-by-default asset in the message's language, *Any language* or English. The message and link still send. Mark one and open the sheet again.
 
 ## Sending progress
 

@@ -126,6 +126,9 @@ export const routes: Record<string, Route> = {
   "send-invitation-whatsapp": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"], select: [["Channel", "whatsapp"]] },
   "send-invitation-telegram": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"], select: [["Channel", "telegram"]] },
   "send-invitation-unreachable": { path: `/circle/${UNREACHABLE_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-2", click: ["Send Invitation"] },
+  // Ceremony Assets (#216): the sheet with a card for each Ceremony. It ticks the Household's switch for good;
+  // reseed (`wedding-ops reset-and-seed`) before taking the sheets above again.
+  "send-invitation-each-card": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message", "Send each Ceremony's card separately"] },
   "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.

@@ -490,7 +490,7 @@ def test_in_production_the_phone_number_is_given_for_a_link(monkeypatch, make_cl
     build = app_module.dispatch_router
     monkeypatch.setattr(
         app_module, "dispatch_router",
-        lambda engine, links, clock, settings: build(engine, links, clock, replace(settings, app_env="production")),
+        lambda engine, links, clock, settings, storage: build(engine, links, clock, replace(settings, app_env="production"), storage),
     )
     live = make_client()
     sign_in_as(live, "super-admin")

@@ -185,7 +185,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(link_home_router(engine, clock, providers.storage))
         api.include_router(link_management_router(engine, api.state.links, clock, settings.app_origin))
         api.include_router(rsvp_router(engine, clock))
-        api.include_router(dispatch_router(engine, api.state.links, clock, settings))
+        api.include_router(dispatch_router(engine, api.state.links, clock, settings, providers.storage))
 
     @api.get("/api/health")
     def health():

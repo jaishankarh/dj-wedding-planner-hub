@@ -121,3 +121,51 @@ test.describe("on a phone", () => {
     expect(opened[1].slice("share ".length)).toBe(opened[0].slice("copy ".length));
   });
 });
+
+// Ceremony Assets (#216): the seed's Reception card is Shared by default, so it goes with these.
+test.describe("the card on a phone", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36" });
+
+  const stubShare = async (page: Page, takesFiles: boolean) => {
+    await stubApps(page);
+    await page.addInitScript((takes) => {
+      const shared = window as unknown as { opened: string[] };
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: () => takes });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) => void shared.opened.push(`share ${(data.files ?? []).map((f) => `${f.name}:${f.size > 0}`).join()} ${data.text}`),
+      });
+    }, takesFiles);
+  };
+  const recordedAssets = async (page: Page) => {
+    const household = page.url().split("/").pop();
+    const body = (await (await page.request.get(`/api/households/${household}/dispatches`)).json()) as {
+      dispatches: { assets: { how: string }[] }[];
+    };
+    return body.dispatches.map((d) => d.assets.map((a) => a.how).join());
+  };
+
+  test("is attached through the share sheet, with the message copied, and recorded as attached", async ({ page }) => {
+    await stubShare(page, true);
+    await chatHousehold(page);
+
+    await page.getByRole("button", { name: "Share the card and message" }).click();
+
+    await expect.poll(() => recordedAssets(page)).toEqual(["attached"]);
+    const [copied, shared] = await openedBy(page);
+    expect(shared).toMatch(/^share invitation-card-1\.png:true /);
+    expect(shared).not.toContain("ceremony-assets");
+    expect(shared).toContain(copied.slice("copy ".length));
+  });
+
+  test("goes as a link when the phone can't share files", async ({ page }) => {
+    await stubShare(page, false);
+    await chatHousehold(page);
+
+    await expect(page.getByTestId("message")).toContainText("ceremony-assets");
+    await page.getByRole("button", { name: "Open in WhatsApp" }).click();
+
+    await expect.poll(() => recordedAssets(page)).toEqual(["linked"]);
+    expect((await openedBy(page))[0]).toContain("ceremony-assets");
+  });
+});

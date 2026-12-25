@@ -52,7 +52,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### The message (`invitation_message.py`)
 
-`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name. A [Bulk Run](sending-account.md#bulk-runs-spec-45-191) also passes `card_address` (the Hero Asset: the first invited Ceremony's Shared-by-default asset), added as a link. No Guest names, needs or answers. `message_version` is a hash of the English wording.
+`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name, plus a link to each card ([Ceremony Assets](#ceremony-assets-216)), for Personal sends and [Bulk Runs](sending-account.md#bulk-runs-spec-45-191) alike. No Guest names, needs or answers. `message_version` is a hash of the English wording.
 
 ### Endpoints (`dispatch_routes.py`)
 
@@ -101,6 +101,15 @@ Both take the reach of **Manage Invitations** and join `Dispatches.status_query`
 
 Outside production `mailto_address` is `null` unless the email allow-list allows it, and `link_number` is always `null` ([staging-safety.md](staging-safety.md)).
 
+## Ceremony Assets (#216)
+
+- **Choice.** Nothing about which asset is stored by this spec: `invitation_message.invitation_cards(conn, household_id, language, address_of)` reads `ceremony_assets.hero_asset` (Spec 3.2's Shared-by-default asset: the language, else any-language, else English) for the first invited Ceremony, or for every invited one when the Household has `send_each_ceremony_asset` (migration `0049`, expand; `households.set_send_each_ceremony_asset` writes the history). It returns the cards and the names of Ceremonies with none. Bulk Runs use it too.
+- **Message.** `compose_message(..., cards=)` adds one line per card (`message.invitation.card`, or `ceremony_card` with the Ceremony's name) and also returns `text_without_cards`.
+- **API.** Compose adds `assets` (`id`, `ceremony_id`, `ceremony`, `content_type`, `address`, `file_name`), `text_without_cards`, `missing_cards` and `send_each_ceremony_asset`. `PUT /api/households/{id}/invitation/cards` `{send_each_ceremony_asset}` (Send to Circle) sets the switch. A Dispatch's tap takes `assets: [{id, how}]`, `how` `attached` or `linked`; an asset must belong to a Ceremony the Household is invited to (`422`, `assets: invalid_assets`).
+- **Attach or link** (`SendVia.tsx`, `useCardFiles.ts`), so every screen that uses `SendVia` gets it. A phone with `navigator.canShare` for the files, on any Channel but email, shares the files with the text without links, and copies that text. The files are fetched from their public addresses (same origin, so the CSP's `connect-src 'self'` allows it) before the tap, because a share only opens during one. Anything else links: a computer, email, a phone that can't share files, a failed fetch, or "Send a link to the card instead".
+- **Recording a share.** The attached send is recorded when `share` resolves, or is closed by the sender (`AbortError`). Any other failure records nothing and offers the links.
+- **Logs** hold ids only; an asset address is never logged.
+
 ## Permissions and access checks
 
 **Send to Circle** (`send_to_circle`, Household-scoped, default Inviter and Admin). Outside reach, or a Household not accepted, is `404`; no Permission `403`; signed out `401`. The five routes and the two Sending progress routes are in `STAFF_CATALOGUE` (`api/tests/cross_household.py`). Sending progress needs **Manage Invitations** (an Inviter or Coordinator gets `403`), and counts and lists only its reach. Log fields: `channel`, `mode`, `dispatch_status`, with ids.
@@ -123,4 +132,6 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - WhatsApp and Telegram links carry the message, Household Link included, to their web servers (`wa.me`, `t.me`): part of the Personal-mode exception (ADR-012).
 - Making a message stops the earlier link working even if the message is never sent.
 - A tap queued offline is sent only when the same person opens the app again on that phone.
+- A shared send is recorded when the share sheet closes, not on the tap: if the phone kills the app while the sheet is open, it is not logged.
+- Whether the chat app keeps the message sent with a file is up to that app; hence the copy.
 - The Dispatch tables still need to register an eraser when retention erasure (#213) is built.

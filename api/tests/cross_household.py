@@ -196,6 +196,10 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
         ),
         Entry("GET", "/api/households/{household_id}/dispatches", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
         Entry(
+            "PUT", "/api/households/{household_id}/invitation/cards",
+            lambda t: Probe(_h(t), {"send_each_ceremony_asset": True}), ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
             "POST", "/api/dispatches/{dispatch_id}/not-sent",
             lambda t: Probe({"dispatch_id": str(dispatch_id(t.household.key))}), ids_refusal=OUTSIDE_REACH,
         ),

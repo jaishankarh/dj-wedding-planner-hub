@@ -3,7 +3,8 @@ import { apiFetch, newRequestId } from "../api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
 import { didNotSend, onDelivered, tapSend, type Tap } from "./outbox";
-import { SendVia, type SendContact, type Sending } from "./SendVia";
+import { SendVia, type SendContact, type Sending, type SentAsset } from "./SendVia";
+import type { SendCard } from "./useCardFiles";
 import { cancelledText, StatusBadge, type InvitationStatus } from "./status";
 
 // Sending an Invitation personally (Spec 4.4, #214), on a Household of the Circle view or the Admin
@@ -17,14 +18,16 @@ type Message = {
   language: string; preferred_language: string; subject: string; text: string; message_version: string;
   ceremonies: { id: string; name: string }[]; household_link: string | null; link_live: boolean;
   contacts: SendContact[]; preferred: Sending["preferred"]; test_mode: boolean;
+  assets: SendCard[]; text_without_cards: string; missing_cards: string[]; send_each_ceremony_asset: boolean;
   last_dispatch: { at: string; channel: string; mode: string; sender: Sender } | null;
 };
 type Dispatch = {
   id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string; sending_account?: string | null;
   at: string; ceremonies: { id: string; name: string }[]; can_mark_not_sent: boolean;
   events?: { status: string; detail_code: string | null }[];
+  assets?: SentAsset[];
 };
-type History = { invitation_status: InvitationStatus; dispatches: Dispatch[] };
+type History = { invitation_status: InvitationStatus; dispatches: Dispatch[]; send_each_ceremony_asset: boolean };
 
 const PROBLEMS: Record<string, string> = {
   no_invitations: "This Household isn't invited to any Ceremony yet.",
@@ -46,6 +49,35 @@ function statusLine(d: Dispatch): string {
   if (d.status === "cancelled") return cancelledText(d.events?.find((e) => e.status === "cancelled")?.detail_code);
   if (d.sending_account === "gmail" && d.status === "handed_over") return "Handed over to Gmail (no delivery status)";
   return STATUS_WORDS[d.status] ?? d.status;
+}
+
+function cardLine(assets: SentAsset[]): string {
+  const counted = (how: SentAsset["how"], word: string) => {
+    const n = assets.filter((a) => a.how === how).length;
+    return n ? `${n === 1 ? "1 card" : `${n} cards`} ${word}` : "";
+  };
+  return [counted("attached", "attached"), counted("linked", "linked")].filter(Boolean).join(", ");
+}
+
+/** "Send each Ceremony's card separately", kept on the Household. */
+function EachSwitch({ householdId, checked, onSaved, onProblem }: { householdId: string; checked: boolean; onSaved: () => Promise<unknown>; onProblem: (text: string) => void }) {
+  const [saving, setSaving] = useState<boolean | null>(null); // the value being saved, shown meanwhile
+  async function change(on: boolean) {
+    setSaving(on);
+    onProblem("");
+    const response = await apiFetch(`/households/${householdId}/invitation/cards`, {
+      method: "PUT", body: JSON.stringify({ send_each_ceremony_asset: on }),
+    }).catch(() => null);
+    if (response?.ok) await onSaved();
+    else onProblem("Couldn't save that. Check your connection and try again.");
+    setSaving(null);
+  }
+  return (
+    <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
+      <input type="checkbox" className="h-5 w-5" checked={saving ?? checked} disabled={saving !== null} onChange={(e) => change(e.target.checked)} />
+      Send each Ceremony's card separately
+    </label>
+  );
 }
 
 function undoneWords({ recorded, refused, waiting }: Sent): string {
@@ -106,14 +138,15 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       : s));
   }), []);
 
-  const text = message && link ? message.text.replace(LINK_PLACEHOLDER, link) : message?.text ?? "";
+  const filled = (words: string) => (link ? words.replace(LINK_PLACEHOLDER, link) : words);
+  const text = message ? filled(message.text) : "";
 
-  function tap(channel: string, contactId: string | null) {
+  function tap(channel: string, contactId: string | null, assets: SentAsset[]) {
     if (!message) return;
     if (sent && !sent.undone && !sent.refused) return; // opening the app again is the same send
     const body: Tap = {
       client_id: newRequestId(), channel, contact_id: contactId, language: message.language,
-      message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id),
+      message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id), assets,
     };
     setSent({ body, recorded: false, undone: false });
     tapSend({ owner: me, householdId, body }).then(onChanged);
@@ -133,6 +166,12 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
           Already sent by {message.last_dispatch.sender.name} on {when(message.last_dispatch.at)} by {CHANNEL_LABELS[message.last_dispatch.channel]}. You can send again.
         </p>
       )}
+      {message && (
+        <EachSwitch
+          householdId={householdId} checked={message.send_each_ceremony_asset} onProblem={setProblem}
+          onSaved={() => load(message.language, false)}
+        />
+      )}
       {message && !link && message.link_live && (
         <>
           <p className="text-sm text-stone-700">A new message carries a new Household Link: the link in messages already sent stops working.</p>
@@ -142,6 +181,7 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       {message && link && (
         <SendVia
           contacts={message.contacts} preferred={message.preferred} subject={message.subject} text={text} link={link}
+          cards={message.assets} bareText={filled(message.text_without_cards)} missingCards={message.missing_cards}
           language={message.language} testMode={message.test_mode} onChoose={() => setSent(null)} onSend={tap}
         >
           <Select text="Language of this message" value={message.language} onChange={(v) => { load(v, false); }} options={LANGUAGE_LABELS} />
@@ -165,6 +205,7 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
 export function InvitationSending({ householdId, onLinkMade }: { householdId: string; onLinkMade?: () => void }) {
   const [history, setHistory] = useState<History | null>(null);
   const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState("");
 
   const fetchHistory = useCallback(async (): Promise<History | null> => {
     const response = await apiFetch(`/households/${householdId}/dispatches`).catch(() => null);
@@ -195,7 +236,13 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
       {open ? (
         <Sheet householdId={householdId} onChanged={reload} onLinkMade={onLinkMade} onClose={() => { setOpen(false); reload(); }} />
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className={primary}>Send Invitation</button>
+        <>
+          {history && (
+            <EachSwitch householdId={householdId} checked={history.send_each_ceremony_asset} onSaved={reload} onProblem={setProblem} />
+          )}
+          {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
+          <button type="button" onClick={() => setOpen(true)} className={primary}>Send Invitation</button>
+        </>
       )}
       {!open && history && history.dispatches.length > 0 && (
         <>
@@ -208,6 +255,7 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
                 </span>
                 <span>{when(d.at)}{d.contact_kind ? ` · to their ${d.contact_kind === "email" ? "email address" : "phone"}` : ""} · {LANGUAGE_LABELS[d.language]}</span>
                 <span>{d.ceremonies.map((c) => c.name).join(", ")}</span>
+                {d.assets && d.assets.length > 0 && <span>{cardLine(d.assets)}</span>}
                 <span>{statusLine(d)}</span>
                 {d.can_mark_not_sent && (
                   <button type="button" onClick={() => notSent(d.id)} className="self-start font-medium text-rose-700">I didn't send it</button>

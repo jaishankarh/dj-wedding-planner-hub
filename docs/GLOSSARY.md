@@ -235,6 +235,10 @@ _Avoid_: send report, sending dashboard
 The one message every digital Invitation carries, in the Household's Preferred Language.
 _Avoid_: template, invite text
 
+**Hero Asset**:
+The Ceremony Asset sent with every Invitation Message: the Shared-by-default asset of the Household's first invited Ceremony, in the message's language. A Household marked to get each Ceremony's card separately gets each invited Ceremony's instead.
+_Avoid_: main image, banner
+
 **Hand Delivery**:
 A printed card carried to one Household: who is delivering it (by default its Proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
 _Avoid_: Physical Delivery

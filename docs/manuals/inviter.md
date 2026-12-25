@@ -272,6 +272,13 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
     - **Signal on a phone:** **Share to Signal** copies the message and opens your phone's share sheet. Pick Signal, then their chat. If only an empty chat opens, paste the message.
     - **Signal on a computer:** **Copy the message and open Signal** copies the message and opens Signal on their number. Paste it into the chat.
 
+**The card**. The sheet shows which card goes; tap its name to look at it.
+- **On a phone that can share files**, for WhatsApp, Signal and Telegram: **Share the card and message** opens your phone's share sheet with the card file and the message. Pick the app, then their chat, and press **Send**. The message is also copied: if only the card arrives, paste it.
+- **On a computer, on a phone that can't share files, and for email**, the message carries a link to the card.
+- To skip the share sheet and open their chat directly, tap **Send a link to the card instead**.
+- **Send each Ceremony's card separately** (on the sheet, or under **Invitation** on the Household): for relatives who don't follow links, one card goes for each Ceremony they are invited to. It is remembered for the Household and shown in its history.
+- *"Couldn't attach the card"* or *"Couldn't get the card file":* the message now has a link instead; tap to send it.
+
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**

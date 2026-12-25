@@ -544,6 +544,23 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
 
+    def set_send_each_ceremony_asset(self, actor_id: uuid.UUID, household_id: uuid.UUID, on: bool) -> None:
+        """"Send each Ceremony's card separately" (Spec 4.4, #216), with its history entry."""
+        with self._engine.begin() as conn:
+            self._lock_household(conn, household_id)
+            now = self._clock()
+            changed = conn.execute(
+                sa.text(
+                    "UPDATE households SET send_each_ceremony_asset = :on, updated_at = :now"
+                    " WHERE id = :id AND send_each_ceremony_asset <> :on RETURNING id"
+                ),
+                {"id": household_id, "on": on, "now": now},
+            ).first()
+            if changed:
+                self._record(
+                    conn, household_id, actor_id, "app", "household_changed", {"send_each_ceremony_asset": [not on, on]}, now
+                )
+
     def add_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
         with self._engine.begin() as conn:
             self.add_guest_on(conn, actor_id, household_id, body, enter_rsvps)
@@ -876,7 +893,7 @@ class Households:
                 sa.text(
                     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city, h.home_lat,"
                     " h.home_lng, h.created_at, h.removed_at, h.planning_status, h.proposer_id, p.name AS proposer_name,"
-                    " h.accepted_at, h.accepted_by, a.name AS accepted_by_name,"
+                    " h.accepted_at, h.accepted_by, a.name AS accepted_by_name, h.send_each_ceremony_asset,"
                     f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h"
                     " LEFT JOIN users p ON p.id = h.proposer_id LEFT JOIN users a ON a.id = h.accepted_by"
                     f" WHERE h.id = :id AND {reach_sql}"
@@ -905,6 +922,7 @@ class Households:
             "preferred_channel": row.preferred_channel,
             "home_city": row.home_city,
             "home_location": _stored_location(row),
+            "send_each_ceremony_asset": row.send_each_ceremony_asset,
             "created_at": _iso(row.created_at),
             "removed": row.removed_at is not None,
             "planning_status": row.planning_status,

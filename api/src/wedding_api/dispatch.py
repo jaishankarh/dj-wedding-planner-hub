@@ -159,6 +159,8 @@ class Dispatches:
             raise Refused("no_invitations")
         if not invited.issuperset(ceremonies):
             raise Refused("invalid_ceremonies")
+        assets = list(dict(assets).items())
+        self._check_assets(conn, assets, invited)
         now, dispatch_id = self._clock(), uuid.uuid4()
         made = conn.execute(
             sa.text(
@@ -356,6 +358,18 @@ class Dispatches:
         fits = row.kind == "email" if channel == "email" else row.kind == "phone" and channel in row.apps
         if not fits:
             raise Refused("invalid_contact")
+
+    @staticmethod
+    def _check_assets(conn, assets: list, invited: set) -> None:
+        """Each is a Ceremony Asset of a Ceremony the Household is invited to, `attached` or `linked`."""
+        if not assets:
+            return
+        found = conn.execute(
+            sa.text("SELECT count(*) FROM ceremony_assets WHERE id = ANY(:ids) AND ceremony_id = ANY(:invited)"),
+            {"ids": [a for a, _ in assets], "invited": list(invited)},
+        ).scalar_one()
+        if found != len(assets) or any(how not in ("attached", "linked") for _, how in assets):
+            raise Refused("invalid_assets")
 
     @staticmethod
     def _locked(conn, dispatch_id):
