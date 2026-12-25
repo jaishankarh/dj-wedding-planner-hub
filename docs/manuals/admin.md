@@ -998,7 +998,7 @@ No names are shown, and Health Notes never change a number.
 | Local, no answer yet | the Household's home city is this Ceremony's city | 60% |
 | Out of town, no answer yet | everyone else, including a Household with no home city | 35% |
 
-For each group you see the Households, the Guests, the rate and about how many are likely to come. Once five Households of the same Side, in the same Proposer's Circle, have answered for this Ceremony, the rate for that Household is averaged with how many of their Guests are attending; the line "averaged with how similar Households answered" says for how many. Each number in the tables is rounded up on its own, so the lines can add to a little more than the total.
+For each group you see the Households, the Guests, the rate and about how many are likely to come. Once five Households of the same Side, in the same Proposer's Circle, have answered for this Ceremony, the rate for that Household is averaged with how many of their Guests are attending; the line "averaged with how similar Households answered" says for how many. In the tables, the Diet lines, the Side lines and (for Meals) the adult and child plates each add up to Expected. Food Need lines don't: a Guest may have several or none.
 
 **Tune the rates** (**Manage Headcounts**):
 
@@ -1010,16 +1010,18 @@ The rates apply to every Ceremony at once, and each change is kept in the Super 
 **Settle the number (revise and finalize):** the Vendor gets only a **finalized** number.
 
 1. Open the Item and, under **Headcount for the Vendor**, tap **Set the number**. The boxes are filled in from Expected: the number, Diet, Food Need and, for Meals, plates.
-2. Change what you like, for example to add a margin. The parts don't have to add up to the number (each is rounded up on its own). **Fill in from Expected** starts again.
+2. Change what you like, for example to add a margin. The parts don't have to add up to the number. **Fill in from Expected** starts again.
 3. Tap **Save draft** to come back to it later, or **Finalize** to make it the Vendor's number.
 
 **Change it after finalizing:** tap **Change**, edit the boxes, say **Why it changed** (required, up to 200 characters) and tap **Save change**. Every change is kept under **History**: who, when, from, to and your note. Don't put anything private in a note.
 
 **Moved since finalized:** shows on the Item and in the list when Expected is now more than 5% or 5 people away from the finalized number. Read **Why this Expected number**, then change the Headcount or leave it.
 
-**Set by the Super Admin:** the Super Admin has overridden this Headcount, so only they can change it, until they lift it.
+**Set by the Super Admin:** the Super Admin has overridden this Headcount, so only they can change it, or edit or remove its Item, until they lift it.
 
-**Change or remove an Item:** open it and tap **Edit** (to rename it, link or unlink its **Vendor**, or change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one. An Item with a finalized Headcount can't be removed.
+**Change or remove an Item:** open it and tap **Edit** (to rename it, link or unlink its **Vendor**, or change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one.
+
+Once an Item's Headcount is finalized it can't be removed, renamed or have **Count Infants too** changed, and its Vendor can't be changed or unlinked. The one thing left is linking its **first** Vendor, so that the number reaches that Vendor's sheet. Choose with care: that link is then fixed.
 
 **Share the Vendor sheet:**
 

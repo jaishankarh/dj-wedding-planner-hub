@@ -4,13 +4,13 @@ import json
 import uuid
 
 from wedding_api import headcount_ai
-from wedding_api.headcounts import Invitee
+from wedding_api.headcounts import InvitedGuest
 
 CITY = "Bengaluru"
 
 
 def guest(side="bride", answer=None, *, diet="veg", needs=(), age="adult", home="Bengaluru", elsewhere=()):
-    return Invitee(
+    return InvitedGuest(
         uuid.uuid4(), uuid.uuid4(), side, diet, tuple(needs), age, answer, side, home, frozenset(elsewhere),
         uuid.uuid4(), frozenset({uuid.uuid4()}),
     )

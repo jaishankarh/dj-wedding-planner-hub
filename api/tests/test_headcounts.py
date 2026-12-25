@@ -145,15 +145,16 @@ def test_a_meals_proposal_matches_the_hand_count(admin, counted):
     item = add_item(admin, counted["ceremony"])
 
     # Meals counts plates: the Infant gets none, and is shown as its own count. The four unanswered
-    # Guests (Household C, no home city, no other Ceremony) each add 35%, rounded up per number.
+    # Guests (Household C, no home city, no other Ceremony) each add 35%: 1.4, so 2, shared out by largest
+    # remainder among the Diets (Veg .7, Non-veg .35, Jain .35) and the Sides (Bride .35, Groom 1.05).
     assert proposal(admin, item) == {
         "item": item,
         "confirmed": 5,
         "expected": 7,
         "maximum": 9,
-        "by_diet": {"veg": cell(2, 3, 4), "non_veg": cell(2, 3, 3), "jain": cell(1, 2, 2)},
+        "by_diet": {"veg": cell(2, 3, 4), "non_veg": cell(2, 3, 3), "jain": cell(1, 1, 2)},
         "by_food_need": {"no_sugar": cell(1, 2, 2), "low_salt": cell(1, 1, 1), "satvik": cell(0, 0, 0), "vegan": cell(0, 0, 0)},
-        "by_side": {"bride": cell(4, 5, 5), "groom": cell(1, 3, 4)},
+        "by_side": {"bride": cell(4, 5, 5), "groom": cell(1, 2, 4)},
         "plates": {"adult": cell(4, 6, 8), "child": cell(1, 1, 1), "infant": cell(1, 1, 1)},
         "explanation": {
             "added": 2,
@@ -169,11 +170,11 @@ def test_a_meals_proposal_matches_the_hand_count(admin, counted):
 def test_other_kinds_leave_infants_out_unless_the_item_includes_them(admin, counted):
     seats = proposal(admin, add_item(admin, counted["ceremony"], name="Chairs", kind="seats"))
     assert (seats["confirmed"], seats["expected"], seats["maximum"], seats["plates"]) == (5, 7, 9, None)
-    assert seats["by_side"]["groom"] == cell(1, 3, 4)
+    assert seats["by_side"]["groom"] == cell(1, 2, 4)
 
     gifts = proposal(admin, add_item(admin, counted["ceremony"], name="Gifts", kind="return_gifts", include_infants=True))
     assert (gifts["confirmed"], gifts["expected"], gifts["maximum"], gifts["plates"]) == (6, 8, 10, None)
-    assert gifts["by_side"]["groom"] == cell(2, 4, 5)
+    assert gifts["by_side"]["groom"] == cell(2, 3, 5)
     assert gifts["by_diet"]["veg"] == cell(3, 4, 5)  # the Infant's Diet is not answered: Veg
 
 

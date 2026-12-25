@@ -4,16 +4,22 @@ API against a real PostgreSQL. `counted` is test_headcounts.py's hand count."""
 import csv
 import io
 import json
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 import pytest
 
+from conftest import query
 from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from test_headcount_finalize import saved, split
 from test_headcounts import (  # noqa: F401
     HOUSEHOLDS, add_item, admin, boss, counted, items, new_ceremony, signed_in,
 )
-from wedding_api import logs
+from wedding_api import headcounts, logs, vendors
 from wedding_api.health_notes import WORDING_VERSION
+from wedding_api.seed_data import staff_id
 
 MARKER = "zz-sheet-marker-5be1"
 
@@ -125,7 +131,7 @@ def test_the_sheet_has_only_finalized_numbers_and_no_names_sides_or_health_data(
 
     chairs_row, lunch_row = sheet_rows(admin, made, ceremony)
     assert (lunch_row["Item"], lunch_row["Number"], lunch_row["Jain"], lunch_row["No sugar"], lunch_row["Adult plates"],
-            lunch_row["Infants (no plate)"]) == ("Lunch", "8", "2", "2", "6", "1")
+            lunch_row["Infants (no plate)"]) == ("Lunch", "8", "1", "2", "6", "1")
     assert lunch_row["Finalized at (IST)"]
     assert (chairs_row["Number"], chairs_row["Veg"], chairs_row["Finalized at (IST)"]) == ("not final yet", "", "")
 
@@ -200,3 +206,56 @@ def test_log_lines_for_the_new_routes_carry_ids_and_counts_only(boss, admin):
     text = json.dumps(lines)
     assert MARKER not in text
     assert made["id"] in text and ceremony in text
+
+
+# ---- linking while the Vendor's Ceremonies change ------------------------------------------------
+
+
+def while_another_holds(dev_db, engine, first, request):
+    """`request()` sent while `first(conn)` is done but not committed; committed once the request waits."""
+    with ThreadPoolExecutor(1) as pool:
+        with engine.begin() as conn:
+            first(conn)
+            pending = pool.submit(request)
+            for _ in range(200):
+                if pending.done() or query(dev_db, "SELECT 1 FROM pg_locks WHERE NOT granted"):
+                    break
+                time.sleep(0.05)
+        return pending.result(timeout=30)
+
+
+@pytest.mark.parametrize("how", ["add", "edit"])
+def test_linking_a_vendor_as_it_stops_serving_is_refused_not_an_error(boss, admin, dev_db, how):
+    ceremony = new_ceremony(boss)
+    made = vendor(boss)
+    serve(boss, made, ceremony)
+    item = add_item(admin, ceremony)
+    take_away = lambda conn: vendors.set_ceremonies(conn, made["id"], {"ceremony_ids": []}, None)  # noqa: E731
+    link = {
+        "add": lambda: admin.post(
+            f"/api/ceremonies/{ceremony}/headcount-items", json={"name": "L", "kind": "meals", "vendor_id": made["id"]}
+        ),
+        "edit": lambda: admin.patch(f"/api/headcount-items/{item['id']}", json={"vendor_id": made["id"]}),
+    }[how]
+
+    refused = while_another_holds(dev_db, admin.app.state.engine, take_away, link)
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json() == {"error": "invalid_request", "fields": {"vendor_id": "not_serving"}}
+
+
+def test_taking_a_ceremony_away_as_an_item_links_is_refused_not_an_error(boss, admin, dev_db):
+    ceremony = new_ceremony(boss)
+    made = vendor(boss)
+    serve(boss, made, ceremony)
+    by = uuid.UUID(str(staff_id("admin-1")))
+    link = lambda conn: headcounts.add_item(  # noqa: E731
+        conn, uuid.UUID(ceremony), {"name": "L", "kind": "meals", "vendor_id": made["id"]}, by, datetime.now(UTC)
+    )
+
+    refused = while_another_holds(
+        dev_db, admin.app.state.engine, link,
+        lambda: boss.put(f"/api/vendors/{made['id']}/ceremonies", json={"ceremony_ids": []}),
+    )
+
+    assert refused.status_code == 409 and refused.json() == {"error": "linked_items"}, refused.text

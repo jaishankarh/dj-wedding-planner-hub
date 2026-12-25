@@ -10,14 +10,17 @@ import csv
 import io
 from datetime import datetime
 
-from .households import WEDDING_TZ
+from .households import DIETS, FOOD_NEEDS, WEDDING_TZ
 
 NOT_FINAL = "not final yet"
+_LABELS = {"non_veg": "Non-veg"}  # otherwise the value with spaces, capitalised
 # (column, part of the split, key in that part)
 COUNTS = (
-    ("Veg", "by_diet", "veg"), ("Non-veg", "by_diet", "non_veg"), ("Jain", "by_diet", "jain"),
-    ("No sugar", "by_food_need", "no_sugar"), ("Low salt", "by_food_need", "low_salt"),
-    ("Satvik", "by_food_need", "satvik"), ("Vegan", "by_food_need", "vegan"),
+    *(
+        (_LABELS.get(key, key.replace("_", " ").capitalize()), part, key)
+        for part, keys in (("by_diet", DIETS), ("by_food_need", FOOD_NEEDS))
+        for key in keys
+    ),
     ("Adult plates", "plates", "adult"), ("Child plates", "plates", "child"), ("Infants (no plate)", "plates", "infant"),
 )
 HEADER = ("Vendor", "Ceremony", "Date", "Item", "Number", "Finalized at (IST)", *(name for name, _, _ in COUNTS))

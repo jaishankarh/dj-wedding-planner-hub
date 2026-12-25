@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { DIET_LABELS, FOOD_NEED_LABELS } from "./householdLabels";
+import { PARTS, type Split } from "./headcountSplit";
 import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
 import { card, input, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
@@ -9,7 +9,6 @@ import { useMyAccess } from "./useMyAccess";
 // history of changes and, for the Super Admin, the override. The API decides every rule; this only offers
 // what it will take.
 
-type Split = { by_diet: Record<string, number>; by_food_need: Record<string, number>; plates: Record<string, number> | null };
 type Value = { number: number; split: Split };
 type Headcount = {
   state: "proposed" | "finalized";
@@ -25,12 +24,6 @@ type Cells = Record<string, { expected: number }>;
 export type Expected = { expected: number; by_diet: Cells; by_food_need: Cells; plates: Cells | null };
 
 export const MOVED = "Moved since finalized";
-const PLATE_LABELS: Record<string, string> = { adult: "Adult plates", child: "Child plates", infant: "Infants (no plate)" };
-const PARTS = [
-  { key: "by_diet", title: "Diet", labels: DIET_LABELS as Record<string, string> },
-  { key: "by_food_need", title: "Food Need", labels: FOOD_NEED_LABELS as Record<string, string> },
-  { key: "plates", title: "Plates", labels: PLATE_LABELS },
-] as const;
 const FAILED = "That didn't work. Try again.";
 const OVERRIDDEN = "The Super Admin set this. Only they can change it.";
 
@@ -77,7 +70,9 @@ function NumberBox({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-export function HeadcountFinal({ itemId, proposal, onFinalized }: { itemId: string; proposal: Expected; onFinalized: (final: boolean) => void }) {
+export type State = { final: boolean; locked: boolean };
+
+export function HeadcountFinal({ itemId, proposal, onState }: { itemId: string; proposal: Expected; onState: (state: State) => void }) {
   const superAdmin = useMyAccess()?.role === "super_admin";
   const [headcount, setHeadcount] = useState<Headcount | null>(null);
   const [events, setEvents] = useState<Change[]>([]);
@@ -98,13 +93,13 @@ export function HeadcountFinal({ itemId, proposal, onFinalized }: { itemId: stri
         if (!live || !found) return;
         setHeadcount(found);
         setEvents(changes?.events ?? []);
-        onFinalized(found.state === "finalized");
+        onState({ final: found.state === "finalized", locked: !!found.override });
       })
       .catch(() => live && setError(FAILED));
     return () => {
       live = false;
     };
-  }, [itemId, version, onFinalized]);
+  }, [itemId, version, onState]);
 
   if (!headcount) return error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null;
   const final = headcount.state === "finalized";

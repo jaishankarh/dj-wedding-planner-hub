@@ -6,10 +6,10 @@ Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of 
 
 `api/src/wedding_api/headcounts.py` is the Headcount module; `headcounts_routes.py` holds its routes. Functions take the caller's connection; nothing is cached, so a proposal follows each answer at once.
 
-- `items`, `add_item`, `edit_item`, `remove_item`: Headcount Items. An edit changes the name or *include Infants*, never the Kind. Removal sets `removed_at`; a removed Item, or one of a removed Ceremony, is `not_found`.
-- `invitees(conn, ceremony_id, today)`: one `Invitee` per invited Guest: ids, Side, Diet, Food Needs, Age Group and answer, plus what the baseline reads of their Household (its Side, home city, Proposer, the Proposers' Circles it is in, and the answers it gave for other Ceremonies, from `rsvp.answers_elsewhere`). No names, Contacts or addresses.
-- `baseline(invitees, rates, city)`: a pure function giving each unanswered Guest an `Estimate(rule, chance, blended)`.
-- `tally(invitees, kind, include_infants, city, rates)`: the counting rules and the explanation, a pure function.
+- `items`, `add_item`, `edit_item`, `remove_item`: Headcount Items. An edit changes the name, *include Infants* or the Vendor, never the Kind. Once the Headcount is finalized the only change allowed is linking a **first** Vendor (none to one); a rename, an *include Infants* change and re-linking or unlinking are `409 finalized` (sending the current value changes nothing). While an override is live, only the Super Admin may edit or remove the Item (`409 overridden`, after `404` and before body checks). Removal sets `removed_at`; a removed Item, or one of a removed Ceremony, is `not_found`.
+- `invited_guest_facts(conn, ceremony_id, today)`: one `InvitedGuest` per invited Guest: ids, Side, Diet, Food Needs, Age Group and answer, plus what the baseline reads of their Household (its Side, home city, Proposer, the Proposers' Circles it is in, and the answers it gave for other Ceremonies, from `rsvp.answers_elsewhere`). No names, Contacts or addresses.
+- `baseline(guests, rates, city)`: a pure function giving each unanswered Guest an `Estimate(rule, chance, blended)`.
+- `tally(guests, kind, include_infants, city, rates)`: the counting rules and the explanation, a pure function.
 - `rates`, `change_rates`: the baseline's rates.
 - `proposal(conn, item_id, today)`: the Item plus the numbers. `proposal_and_question` also returns what to ask the estimator ([AI suggestion](#ai-suggestion-adr-018)).
 - `ai_fallback`, `change_ai_fallback`: the Super Admin's fallback switch.
@@ -20,7 +20,7 @@ Who is invited comes from the Invitation resolver ([invitations.md](invitations.
 ## Vendors and the Vendor sheet (#325)
 
 - The Vendor record is Spec 6.1's (`vendors.py`, [places-and-availability.md](places-and-availability.md)). `vendors.set_ceremonies` replaces which listed Ceremonies one serves; `vendors.serving(conn, ceremony_id)` lists them. A Vendor read carries `ceremony_ids`.
-- An Item's `vendor_id` must be a Vendor serving its Ceremony (`422 fields.vendor_id = "not_serving"`; also a composite foreign key). It may be changed after finalizing. Removing an Item clears its link. Taking a Ceremony away from a Vendor while a live Item is linked is `409 linked_items`.
+- An Item's `vendor_id` must be a Vendor serving its Ceremony (`422 fields.vendor_id = "not_serving"`; also a composite foreign key). After finalizing it may only be set if there was none. Linking holds a share lock on the Vendor's row and `set_ceremonies` an update lock, so the two never cross: the later one gets `not_serving` or `linked_items`. Removing an Item clears its link. Taking a Ceremony away from a Vendor while a live Item is linked is `409 linked_items`.
 - `headcounts.vendor_sheet(conn, vendor_id, ceremony_id)`: the Vendor's live Items for that Ceremony, joined only to **finalized** `headcounts` rows: a draft shows as not final, with null number, split and time. It selects no Guest, Household, Side or staff name. An unknown Vendor or Ceremony, or a Vendor not serving it, is `not_found`.
 - `vendor_sheet_csv.render`: one row per Item, `not final yet` in **Number** when not final, UTF-8 with a byte-order mark, times in India time. A text cell starting with `=`, `+`, `-`, `@`, tab or return gets a leading `'`, so a spreadsheet never runs it as a formula (Item, Vendor and Ceremony names are typed by staff).
 - The app never sends the sheet to a Vendor.
@@ -51,7 +51,7 @@ Each unanswered Guest takes the first rule that fits their Household:
 | `out_of_town_silent` | otherwise, including no home city | 35 |
 
 - **Turnout blend:** take the Households that have answered for this Ceremony (every invited Guest has an answer), have the same Side (`households.default_side`) and are in the Circle of this Household's Proposer (`access.circle_sql`, so Own Household and added Households count). With at least 5 (`TURNOUT_MIN`) of them, the chance is the average of the rate and the share of their invited Guests attending. A Household with no Proposer is never blended.
-- Chances are exact fractions. Expected, and each split's and plate's Expected, is rounded up on its own, so splits can add to more than the total.
+- Chances are exact fractions. Expected is rounded up. Its Diet parts, its Side parts and (Meals) its adult and child plates are apportioned by **largest remainder** (a tie goes to the first: Veg, Bride, adult), so each set adds up to Expected. Food Need counts aren't a partition: each is rounded up on its own and never exceeds Expected. Infant plates are counted apart, rounded up.
 - `explanation`: `{added, unanswered, groups: [{rule, households, guests, rate, blended_households, likely}]}`. `added` is Expected minus Confirmed, `rate` is the set rate (before blending), `likely` the group's summed chances to one decimal. It covers the Guests the Item counts (so not Infants in Meals); empty groups are left out. Counts only.
 
 ## AI suggestion (ADR-018)
@@ -78,7 +78,7 @@ Never sent: names, Contacts, addresses, home city text, Household, Guest, Ceremo
 
 - **Fake** (dev, tests): attending plus half (rounded up) of the unanswered, with a fixed sentence. `make_unavailable()`; each request is kept in `headcount-estimator/calls.jsonl`.
 - **Bedrock** (`bedrock_headcount.py`, staging and production): one `Converse` call in `ap-south-1` to the India profile (`in.<model id>`), with the fixed prompt (`headcount_prompt.py`) and the aggregates as JSON. Only `maxTokens` is set: newer Claude models refuse sampling settings and forced tools, so neither is sent and the answer is JSON in text. 10-second read timeout, one attempt.
-- **Fallback outside India:** only when the setting is on **and** `HEADCOUNT_FALLBACK_PROFILE_ID` names a `global.anthropic.` profile **and** the India call failed. A bad answer counts as a failure.
+- **Fallback outside India:** only when the setting is on **and** `HEADCOUNT_FALLBACK_PROFILE_ID` names a `global.anthropic.` profile **and** India's profile was unavailable: `throttled`, `timeout`, `network` or `service`. A bad answer, a model error, an unready model or a refused request (`bad_answer`, `model`, `access`) stays in India and shows as unavailable.
 - **Answer:** `{"expected": whole number, "explanation": text}`; the number must lie between those attending and everyone who could still come, else `bad_answer`. The explanation is cut at 600 characters and shown as text, never HTML.
 - **Cache:** successful answers only, in the Lambda instance's memory (128), keyed by a hash of the aggregates without their ids. An answer from outside India is reused only while the switch is on.
 
@@ -92,14 +92,14 @@ Never sent: names, Contacts, addresses, home city text, Household, Guest, Ceremo
 
 ## Revise, finalize, history and override (#317)
 
-A Headcount is `{number, split}` where `split` is `{by_diet, by_food_need, plates}`: every Diet and Food Need key, and for Meals `plates {adult, child, infant}` (otherwise `null`). All are whole numbers 0 to 100000. The parts needn't add up to the number, because proposals round each up on its own. There is no Side split.
+A Headcount is `{number, split}` where `split` is `{by_diet, by_food_need, plates}`: every Diet and Food Need key, and for Meals `plates {adult, child, infant}` (otherwise `null`). All are whole numbers 0 to 100000. A proposal's Diet and plate parts add up to its number; numbers typed by staff needn't. There is no Side split.
 
 - `save(conn, item_id, {number, split, finalize?, note?}, actor, now)`: locks the Item row, asks the override lock, then checks the body. While `proposed` it only saves; `finalize` makes it `finalized`, which is one-way. After that a change needs a note (`422 fields.note = "required"`); identical numbers change nothing. `finalized_by` and `finalized_at` are those of the last change to the final number.
 - **History** (`headcount_changes`, append-only by convention: no code updates or deletes it) starts with the first finalizing (`from` null); drafts aren't logged.
-- An Item with a finalized Headcount can't be removed (`409 finalized`).
+- An Item with a finalized Headcount can't be removed (`409 finalized`), and only its first Vendor may still be linked.
 - **Moved since finalized:** `|Expected - Finalized| > 5` or `> 5%` of Finalized (integer arithmetic).
 - **`status(conn, today, ceremony_id=None)`** returns `[{item_id, ceremony_id, finalized, number, moved_since_finalized}]` for every live Item of listed Ceremonies (or one), for the Planning Digest (Spec 6b.1). It recounts each Ceremony with a finalized Item.
-- **Override** (kind `headcount`, see [super-admin-override.md](super-admin-override.md)): target the Item id, value `{number, split}`; applying it goes through the same write, finalizes, and records the change with the note `Super Admin Override` (the reason stays in the override record). While live, everyone else's `PUT` is `409 overridden`, after `401`/`403`/`404` and before body checks.
+- **Override** (kind `headcount`, see [super-admin-override.md](super-admin-override.md)): target the Item id, value `{number, split}`; applying it goes through the same write, finalizes, and records the change with the note `Super Admin Override` (the reason stays in the override record). While live, everyone else's `PUT`, and their `PATCH` or `DELETE` of the Item, is `409 overridden`, after `401`/`403`/`404` and before body checks.
 - Logs: `headcount revised`, `headcount finalized`, `headcount changed` with `headcount_item`, `ceremony`, `count` and `by`. Never notes.
 
 ## Data
@@ -120,8 +120,8 @@ All need **Manage Headcounts** (except a Vendor's Ceremonies); changing `ai_fall
 | :-- | :-- |
 | `GET /api/ceremonies/{ceremony_id}/headcount-items` | `{"items": [{id, ceremony_id, name, kind, include_infants, vendor_id}], "vendors": [{id, name, kind, active}], "status": {item_id: {finalized, number, moved_since_finalized, override}}}`, oldest first |
 | `POST /api/ceremonies/{ceremony_id}/headcount-items` | `{name, kind, include_infants?, vendor_id?}` → `201` the Item |
-| `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?, vendor_id?}` → the Item |
-| `DELETE /api/headcount-items/{item_id}` | `204` (marked removed); `409 finalized` |
+| `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?, vendor_id?}` → the Item; `409 finalized`, `409 overridden` |
+| `DELETE /api/headcount-items/{item_id}` | `204` (marked removed); `409 finalized`, `409 overridden` |
 | `GET /api/headcount-items/{item_id}/proposal` | `{item, confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation, ai}`; each split and plate value is `{confirmed, expected, maximum}`. `?ai=false` leaves `ai` null and calls no model |
 | `GET /api/headcount-items/{item_id}/headcount` | `{state, number, split, finalized_at, finalized_by, moved_since_finalized, override}`; `override` is `{since}` or null |
 | `PUT /api/headcount-items/{item_id}/headcount` | `{number, split, finalize?, note?}` → the same as `GET`. `409 overridden`, `422 invalid_request` |
@@ -141,7 +141,7 @@ All need **Manage Headcounts** (except a Vendor's Ceremonies); changing `ai_fall
 
 ## Screens
 
-`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, **Headcount for the Vendor** with its history and override controls in `HeadcountFinal.tsx`, edit (name, Vendor, Infants), remove; the Vendors serving the Ceremony with their sheets; `VendorSheet.tsx` at `/ceremonies/<id>/vendor-sheet/<vendor>` (print and CSV); **Ceremonies served** on Setup → Vendors; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
+`web/src/Headcounts.tsx` (the split's type and labels are shared with the two files below in `headcountSplit.ts`): `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, **Headcount for the Vendor** with its history and override controls in `HeadcountFinal.tsx`, edit (name, Vendor, Infants), remove; the Vendors serving the Ceremony with their sheets; `VendorSheet.tsx` at `/ceremonies/<id>/vendor-sheet/<vendor>` (print and CSV); **Ceremonies served** on Setup → Vendors; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
 
 ## Seed data
 
@@ -158,5 +158,6 @@ All need **Manage Headcounts** (except a Vendor's Ceremonies); changing `ai_fall
 
 ## Known issues
 
+- Fixed in review, before release: an edit ignored the override lock and finalizing (both now refused); the fallback also ran after a bad answer (now only when India's profile is unavailable); Diet, Side and plate parts were each rounded up and could exceed Expected (now largest remainder); a link made while the Vendor stopped serving answered `500` (now locked).
 - The adapter is tested only against a stubbed client; the first real call is on staging (#312). Check that the chosen model answers within 10 seconds and returns the JSON asked for.
 - The cache is per Lambda instance, so a cold start or a second instance asks again (a few paise).

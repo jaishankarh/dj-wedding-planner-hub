@@ -1,6 +1,6 @@
 """Revising and finalizing Headcounts, their history and the Super Admin's override (Spec 6c.1, #317),
 through the HTTP API against a real PostgreSQL. `counted` is test_headcounts.py's hand count: Expected
-is 7 meals (Veg 3, Non-veg 3, Jain 2; adult plates 6, child 1, Infants 1)."""
+is 7 meals (Veg 3, Non-veg 3, Jain 1; adult plates 6, child 1, Infants 1)."""
 
 import json
 from datetime import date
@@ -18,7 +18,7 @@ from wedding_api.seed_data import staff_id
 SECRET = "zz-note-marker-8c2d caterer asked for a margin"
 
 
-def split(veg=3, non_veg=3, jain=2, adult=6, child=1, infant=1, no_sugar=2, low_salt=1):
+def split(veg=3, non_veg=3, jain=1, adult=6, child=1, infant=1, no_sugar=2, low_salt=1):
     return {
         "by_diet": {"veg": veg, "non_veg": non_veg, "jain": jain},
         "by_food_need": {"no_sugar": no_sugar, "low_salt": low_salt, "satvik": 0, "vegan": 0},
@@ -236,7 +236,7 @@ def test_overriding_a_headcount_not_yet_finalized_finalizes_it(admin, boss, lunc
     assert override(boss, lunch, 9).status_code == 201
     assert read(admin, lunch)["state"] == "finalized"
     assert [e["to"]["number"] for e in history(admin, lunch)] == [9]
-    refused = admin.delete(f"/api/headcount-items/{lunch['id']}")
+    refused = boss.delete(f"/api/headcount-items/{lunch['id']}")
     assert refused.status_code == 409 and refused.json() == {"error": "finalized"}
 
 
@@ -247,6 +247,57 @@ def test_an_override_of_a_wrong_value_or_item_changes_nothing(boss, admin, lunch
     nowhere = boss.post("/api/overrides", json={"kind": "headcount", "target": "nonsense", "value": {"number": 1, "split": split()}})
     assert nowhere.status_code == 404
     assert read(admin, lunch)["state"] == "proposed"
+
+
+# ---- the Item of a finalized or overridden Headcount ------------------------------------------------
+
+
+def vendor_serving(boss, ceremony, name):
+    made = boss.post("/api/vendors", json={"name": name, "kind": "caterer"})
+    assert made.status_code == 201, made.text
+    done = boss.put(f"/api/vendors/{made.json()['id']}/ceremonies", json={"ceremony_ids": [ceremony]})
+    assert done.status_code == 200, done.text
+    return made.json()["id"]
+
+
+def patch(who, item, **body):
+    return who.patch(f"/api/headcount-items/{item['id']}", json=body)
+
+
+def test_an_overridden_item_is_edited_or_removed_by_the_super_admin_only(admin, boss, counted):
+    item = add_item(admin, counted["ceremony"])
+    vendor = vendor_serving(boss, counted["ceremony"], "Locked Kitchen")
+    assert override(boss, item, 9).status_code == 201
+
+    for answer_ in (
+        patch(admin, item, name="Other"), patch(admin, item, vendor_id=vendor), patch(admin, item, nonsense=1),
+        admin.delete(f"/api/headcount-items/{item['id']}"),
+    ):
+        assert answer_.status_code == 409 and answer_.json()["error"] == "overridden", answer_.text
+    assert items(admin, counted["ceremony"]) == [item]
+
+    assert patch(boss, item, vendor_id=vendor).status_code == 200
+
+
+def test_a_finalized_item_takes_its_first_vendor_and_no_other_change(admin, boss, counted):
+    ceremony = counted["ceremony"]
+    one, two = vendor_serving(boss, ceremony, "First"), vendor_serving(boss, ceremony, "Second")
+    chairs = add_item(admin, ceremony, name="Chairs", kind="seats")
+    saved(admin, chairs, 7, {**split(), "plates": None}, finalize=True)
+
+    for body in ({"name": "Benches"}, {"include_infants": True}, {"vendor_id": one, "name": "Benches"}):
+        refused = patch(admin, chairs, **body)
+        assert refused.status_code == 409 and refused.json() == {"error": "finalized"}, body
+    assert items(admin, ceremony) == [chairs]
+
+    linked = patch(admin, chairs, name="Chairs", include_infants=False, vendor_id=one)  # nothing else changes
+    assert linked.status_code == 200, linked.text
+    assert linked.json() == {**chairs, "vendor_id": one}
+    for body in ({"vendor_id": two}, {"vendor_id": None}):
+        refused = patch(boss, chairs, **body)
+        assert refused.status_code == 409 and refused.json() == {"error": "finalized"}, body
+    assert patch(admin, chairs, vendor_id=one).status_code == 200  # the same again changes nothing
+    assert items(admin, ceremony) == [{**chairs, "vendor_id": one}]
 
 
 # ---- access and logs -------------------------------------------------------------------------------

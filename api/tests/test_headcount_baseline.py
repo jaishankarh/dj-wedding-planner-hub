@@ -1,4 +1,4 @@
-"""The rules baseline behind Expected (Spec 6c.1, #304): pure functions over `Invitee`s, so each rule, the
+"""The rules baseline behind Expected (Spec 6c.1, #304): pure functions over `InvitedGuest`s, so each rule, the
 blend threshold and the rounding are table-driven here. Chances are worked out by hand in each case."""
 
 import uuid
@@ -6,7 +6,7 @@ from fractions import Fraction
 
 import pytest
 
-from wedding_api.headcounts import Invitee, Rates, baseline, tally
+from wedding_api.headcounts import InvitedGuest, Rates, baseline, tally
 
 CITY = "Bengaluru"
 INVITER = uuid.UUID(int=901)
@@ -16,7 +16,7 @@ _next = iter(range(1, 10_000))
 
 
 def guest(household, answer=None, *, side="bride", home_city=None, elsewhere=(), proposer=INVITER, circles=None, age="adult", diet="veg", needs=()):
-    return Invitee(
+    return InvitedGuest(
         guest_id=uuid.UUID(int=next(_next)), household_id=uuid.UUID(int=household), side=side, diet=diet,
         food_needs=tuple(needs), age_group=age, answer=answer, household_side=side, home_city=home_city,
         elsewhere=frozenset(elsewhere), proposer_id=proposer,
@@ -107,7 +107,7 @@ def test_expected_is_confirmed_plus_the_chances_rounded_up(unanswered, rate, con
     assert tally(guests, "seats", False, CITY, Rates(out_of_town_silent=rate))["expected"] == expected
 
 
-def test_each_split_and_plate_is_rounded_up_on_its_own():
+def test_a_tie_goes_to_the_first_part_and_infants_are_apart():
     guests = [
         guest(1, "attending", diet="jain"),
         guest(2, diet="veg", needs=["vegan"]),
@@ -116,10 +116,10 @@ def test_each_split_and_plate_is_rounded_up_on_its_own():
     ]
     found = tally(guests, "meals", False, CITY, RATES)
     assert found["expected"] == 2  # 1 + 0.35 + 0.35
-    assert {k: v["expected"] for k, v in found["by_diet"].items()} == {"veg": 1, "non_veg": 1, "jain": 1}
+    assert {k: v["expected"] for k, v in found["by_diet"].items()} == {"veg": 1, "non_veg": 0, "jain": 1}
     assert found["by_food_need"]["vegan"]["expected"] == 1
-    assert {k: v["expected"] for k, v in found["by_side"].items()} == {"bride": 2, "groom": 1}
-    assert {k: v["expected"] for k, v in found["plates"].items()} == {"adult": 2, "child": 1, "infant": 1}
+    assert {k: v["expected"] for k, v in found["by_side"].items()} == {"bride": 2, "groom": 0}
+    assert {k: v["expected"] for k, v in found["plates"].items()} == {"adult": 2, "child": 0, "infant": 1}
 
 
 def test_the_explanation_lists_each_groups_households_guests_rate_and_contribution():
@@ -147,3 +147,31 @@ def test_the_explanation_lists_each_groups_households_guests_rate_and_contributi
 
 def test_the_explanation_with_nobody_unanswered_is_empty():
     assert tally([guest(1, "attending")], "seats", False, CITY, RATES)["explanation"] == {"added": 0, "unanswered": 0, "groups": []}
+
+
+def test_the_diet_side_and_plate_parts_each_add_up_to_expected():
+    # Four local silent Guests (60% each) who differ in everything: 2.4, so 3 Expected. Rounding each
+    # part up alone would give 4.
+    guests = [
+        guest(1, home_city=CITY, diet="veg", side="bride", age="adult", needs=("vegan",)),
+        guest(2, home_city=CITY, diet="veg", side="groom", age="child", needs=("vegan",)),
+        guest(3, home_city=CITY, diet="non_veg", side="bride", age="teen"),
+        guest(4, home_city=CITY, diet="jain", side="groom", age="adult"),
+        guest(5, "attending", diet="jain", side="bride"),
+    ]
+    found = tally(guests, "meals", False, CITY, RATES)
+
+    assert found["expected"] == 4
+    assert {k: v["expected"] for k, v in found["by_diet"].items()} == {"veg": 1, "non_veg": 1, "jain": 2}
+    assert {k: v["expected"] for k, v in found["by_side"].items()} == {"bride": 3, "groom": 1}
+    assert {k: v["expected"] for k, v in found["plates"].items()} == {"adult": 3, "child": 1, "infant": 0}
+    assert found["by_food_need"]["vegan"]["expected"] == 2  # a need isn't a part: rounded up on its own
+
+
+def test_parts_never_exceed_what_could_come():
+    guests = [guest(n, home_city=CITY, diet=diet) for n, diet in enumerate(["veg"] * 3 + ["jain"], start=1)]
+    for percent in range(101):
+        found = tally(guests, "seats", False, CITY, Rates(local_silent=percent))
+        parts = found["by_diet"].values()
+        assert sum(p["expected"] for p in parts) == found["expected"], percent
+        assert all(p["confirmed"] <= p["expected"] <= p["maximum"] for p in parts), percent

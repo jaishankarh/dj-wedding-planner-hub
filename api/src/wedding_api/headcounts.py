@@ -2,9 +2,9 @@
 
     items(conn, ceremony_id)                          a Ceremony's Items, oldest first
     add_item(conn, ceremony_id, body, by, now)        {name, kind, include_infants?, vendor_id?}
-    edit_item(conn, item_id, body)                    {name?, include_infants?, vendor_id?}; never the Kind
+    edit_item(conn, item_id, body, actor)             {name?, include_infants?, vendor_id?}; never the Kind
     vendor_sheet(conn, vendor_id, ceremony_id)        what a Vendor is given: Finalized numbers only (#325)
-    remove_item(conn, item_id, by, now)               marked removed; refused once finalized
+    remove_item(conn, item_id, actor, now)            marked removed; refused once finalized
     save(conn, item_id, body, actor, now)             revise or finalize the Headcount (#317)
     headcount(conn, item_id, today)                   the saved number, finalized or not, moved or not
     history(conn, item_id)                            the changes since first finalizing, newest first
@@ -13,9 +13,9 @@
     proposal_and_question(conn, item_id, today)       the same, and what to ask the AI estimator
     ai_fallback(conn), change_ai_fallback(conn, on, by)  the Super Admin's fallback switch
 
-    invitees(conn, ceremony_id, today)                who is counted: one `Invitee` per invited Guest
-    baseline(invitees, rates, city)                   each unanswered Guest's chance of coming, pure
-    tally(invitees, kind, include_infants, city, rates)  the counting rules, a pure function over them
+    invited_guest_facts(conn, ceremony_id, today)     who is counted: one `InvitedGuest` per invited Guest
+    baseline(guests, rates, city)                   each unanswered Guest's chance of coming, pure
+    tally(guests, kind, include_infants, city, rates)  the counting rules, a pure function over them
     rates(conn), change_rates(conn, body, by)         the baseline's rates (changes go in the settings history)
 
 The counting rules (`today` only dates Age Groups while no Ceremony is dated):
@@ -27,7 +27,9 @@ The counting rules (`today` only dates Age Groups while no Ceremony is dated):
   left out of every number and split, and shown as `plates.infant`);
 - the other Kinds count people, leaving Infants out unless the Item includes them;
 - **Expected** is Confirmed plus the unanswered Guests' chances (the rules baseline, ADR-018), rounded
-  up; each split and plate is rounded up on its own, and `explanation` says where the chances came from;
+  up. Its Diet parts, Side parts and (Meals) adult and child plates are apportioned by largest
+  remainder so each set adds up to it; a Food Need isn't a part and is rounded up on its own.
+  `explanation` says where the chances came from;
 - `ai` is null here: the route fills it from the estimator (`headcount_ai.py` builds what it is sent,
   ADR-018), so a model is never called inside a database connection.
 
@@ -41,13 +43,16 @@ A **Headcount** is the number and its Diet, Food Need and plate split that staff
 `proposed` while being revised, `finalized` once it is the number the Vendor gets. From the first
 finalizing, every change needs a note and goes into `headcount_changes` (append-only). It has
 **moved since finalized** when the Expected number differs from it by more than 5% or 5 people.
-The Super Admin may override it (kind `headcount`, registered at the foot of this module).
+The Super Admin may override it (kind `headcount`, registered at the foot of this module); while the
+override lasts only the Super Admin may edit or remove its Item. A finalized Item keeps its name and
+Infants setting, and its Vendor once it has one.
 
 Health Notes are never read here (ADR-023): this module doesn't import `health_notes`, and Spec 2.4's
 exposure guard walks its routes.
 
 Errors are `HeadcountError(code, status)`; an unknown or removed Item or Ceremony is `not_found`;
-`save` raises `override_lock.Overridden` for anyone but the Super Admin on an overridden Headcount.
+`save`, `edit_item` and
+`remove_item` raise `override_lock.Overridden` for anyone but the Super Admin on an overridden Headcount.
 Nothing here logs: the routes log ids and counts only (ADR-021).
 """
 
@@ -140,9 +145,12 @@ def add_item(conn: sa.Connection, ceremony_id, body, by: uuid.UUID, now: datetim
     return _shape(row)
 
 
-def edit_item(conn: sa.Connection, item_id, body) -> dict:
-    """Rename it, or change whether it includes Infants. Any other field (the Kind) is refused."""
+def edit_item(conn: sa.Connection, item_id, body, actor) -> dict:
+    """Rename it, change whether it includes Infants, or link its Vendor. Any other field (the Kind) is
+    refused. Once finalized, the only change left is linking a first Vendor, so its number can reach a
+    Vendor sheet; sending a value the Item already has changes nothing."""
     row = _item(conn, item_id, lock=True)
+    override_lock.check(conn, OVERRIDE, str(row.id), actor)
     body = body if isinstance(body, dict) else {}
     unknown = {key: "not_editable" for key in body if key not in EDITABLE}
     if unknown or not body:
@@ -150,21 +158,26 @@ def edit_item(conn: sa.Connection, item_id, body) -> dict:
     values = _checked(body, row.kind)
     if "vendor_id" in values:
         values["vendor_id"] = _vendor_link(conn, values["vendor_id"], row.ceremony_id)
-    sets = ", ".join(f"{key} = :{key}" for key in values)
+    changes = {key: value for key, value in values.items() if value != getattr(row, key)}
+    if not changes:
+        return _shape(row)
+    if _is_final(_saved(conn, row.id)) and (set(changes) != {"vendor_id"} or row.vendor_id is not None):
+        raise HeadcountError("finalized", 409)
+    sets = ", ".join(f"{key} = :{key}" for key in changes)
     changed = conn.execute(
-        sa.text(f"UPDATE headcount_items SET {sets} WHERE id = :id RETURNING {_COLUMNS}"), {**values, "id": row.id}
+        sa.text(f"UPDATE headcount_items SET {sets} WHERE id = :id RETURNING {_COLUMNS}"), {**changes, "id": row.id}
     ).one()
     return _shape(changed)
 
 
-def remove_item(conn: sa.Connection, item_id, by: uuid.UUID, now: datetime) -> dict:
+def remove_item(conn: sa.Connection, item_id, actor, now: datetime) -> dict:
     row = _item(conn, item_id, lock=True)
-    saved = _saved(conn, row.id)
-    if saved is not None and saved.state == "finalized":
+    override_lock.check(conn, OVERRIDE, str(row.id), actor)
+    if _is_final(_saved(conn, row.id)):
         raise HeadcountError("finalized", 409)
     conn.execute(
         sa.text("UPDATE headcount_items SET removed_at = :at, removed_by = :by, vendor_id = NULL WHERE id = :id"),
-        {"at": now, "by": by, "id": row.id},
+        {"at": now, "by": actor.id, "id": row.id},
     )
     return _shape(row)
 
@@ -177,7 +190,7 @@ def _vendor_link(conn: sa.Connection, value, ceremony_id) -> uuid.UUID | None:
         found = uuid.UUID(value)
     except (TypeError, ValueError, AttributeError):
         found = None
-    if found is None or not vendors.serves(conn, found, ceremony_id):
+    if found is None or not vendors.serves(conn, found, ceremony_id, lock=True):
         raise HeadcountError("invalid_request", 422, {"vendor_id": "not_serving"})
     return found
 
@@ -206,7 +219,7 @@ def _checked(values: dict, kind) -> dict:
 
 
 @dataclass(frozen=True)
-class Invitee:
+class InvitedGuest:
     """One Guest invited to the Ceremony, with only what counting needs: no name and no Contact."""
 
     guest_id: uuid.UUID
@@ -243,7 +256,7 @@ class Estimate:
     blended: bool  # averaged with turnout
 
 
-def invitees(conn: sa.Connection, ceremony_id, today: date) -> list[Invitee]:
+def invited_guest_facts(conn: sa.Connection, ceremony_id, today: date) -> list[InvitedGuest]:
     invited, params = invited_guests(ceremony_id)
     answered, more = answers_for(ceremony_id)
     rows = conn.execute(
@@ -262,7 +275,7 @@ def invitees(conn: sa.Connection, ceremony_id, today: date) -> list[Invitee]:
         elsewhere.setdefault(r.household_id, set()).add(r.answer)
     circles = _circles(conn, {r.proposer_id for r in rows if r.proposer_id}, {r.household_id for r in rows})
     return [
-        Invitee(
+        InvitedGuest(
             r.id, r.household_id, r.side, r.diet or "veg", tuple(r.food_needs),
             age_group(edges, r.birth_date, r.stated_age, reference), r.answer,
             r.default_side, r.home_city, frozenset(elsewhere.get(r.household_id, ())), r.proposer_id,
@@ -286,7 +299,7 @@ def _circles(conn: sa.Connection, proposers: set, households: set) -> dict[uuid.
     return found
 
 
-def is_local(guest: Invitee, city: str) -> bool:
+def is_local(guest: InvitedGuest, city: str) -> bool:
     """Their Household's home city is the Ceremony's, case-insensitive."""
     home = (guest.home_city or "").strip().casefold()
     return bool(home) and home == city.strip().casefold()
@@ -297,16 +310,16 @@ def leaves_infants_out(kind: str, include_infants: bool) -> bool:
     return kind == "meals" or not include_infants
 
 
-def _rule(guest: Invitee, city: str) -> str:
+def _rule(guest: InvitedGuest, city: str) -> str:
     if "attending" in guest.elsewhere:
         return "answered_elsewhere"
     return "local_silent" if is_local(guest, city) else "out_of_town_silent"
 
 
-def baseline(guests: Iterable[Invitee], rates: Rates, city: str) -> dict[uuid.UUID, Estimate]:
+def baseline(guests: Iterable[InvitedGuest], rates: Rates, city: str) -> dict[uuid.UUID, Estimate]:
     """An Estimate for each unanswered Guest of `guests`, which is everyone invited (turnout is read off
     them too). `city` is the Ceremony's."""
-    households: dict[uuid.UUID, list[Invitee]] = {}
+    households: dict[uuid.UUID, list[InvitedGuest]] = {}
     for g in guests:
         households.setdefault(g.household_id, []).append(g)
     answered = [members for members in households.values() if all(g.answer for g in members)]
@@ -334,7 +347,17 @@ def baseline(guests: Iterable[Invitee], rates: Rates, city: str) -> dict[uuid.UU
     return found
 
 
-def tally(guests: Iterable[Invitee], kind: str, include_infants: bool, city: str, rates: Rates) -> dict:
+def _apportion(likely: dict[str, Fraction]) -> dict[str, int]:
+    """Whole numbers adding up to the sum of `likely` rounded up, by largest remainder (a tie goes to the
+    first key). No part gets more than its own value rounded up."""
+    shares = {key: math.floor(value) for key, value in likely.items()}
+    left = math.ceil(sum(likely.values(), Fraction(0))) - sum(shares.values())
+    for key in sorted(likely, key=lambda key: shares[key] - likely[key])[:left]:
+        shares[key] += 1
+    return shares
+
+
+def tally(guests: Iterable[InvitedGuest], kind: str, include_infants: bool, city: str, rates: Rates) -> dict:
     """`{confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation}`; each split's
     and each plate's value is `{confirmed, expected, maximum}`. `plates` is None for Kinds other than
     Meals. `guests` is everyone invited."""
@@ -344,30 +367,42 @@ def tally(guests: Iterable[Invitee], kind: str, include_infants: bool, city: str
     without_infants = leaves_infants_out(kind, include_infants)
     counted = [g for g in invited if not (without_infants and g.age_group == "infant")]
 
-    def measures(members: list[Invitee]) -> dict:
+    def likely(members: list[InvitedGuest]) -> Fraction:
+        return sum((estimates[g.guest_id].chance for g in members if g.answer is None), Fraction(0))
+
+    def cell(members: list[InvitedGuest], added: int) -> dict:
         confirmed = sum(g.answer == "attending" for g in members)
-        likely = sum((estimates[g.guest_id].chance for g in members if g.answer is None), Fraction(0))
-        return {"confirmed": confirmed, "expected": confirmed + math.ceil(likely), "maximum": len(members)}
+        return {"confirmed": confirmed, "expected": confirmed + added, "maximum": len(members)}
+
+    def measures(members: list[InvitedGuest]) -> dict:
+        return cell(members, math.ceil(likely(members)))
+
+    def parts(groups: dict[str, list[InvitedGuest]]) -> dict:
+        """Measures for groups that partition the counted Guests: their Expected add up to the total's."""
+        shares = _apportion({key: likely(members) for key, members in groups.items()})
+        return {key: cell(members, shares[key]) for key, members in groups.items()}
 
     total = measures(counted)
     plates = None
     if kind == "meals":
         plates = {
-            "adult": measures([g for g in counted if g.age_group in ("adult", "teen")]),
-            "child": measures([g for g in counted if g.age_group == "child"]),
+            **parts({
+                "adult": [g for g in counted if g.age_group in ("adult", "teen")],
+                "child": [g for g in counted if g.age_group == "child"],
+            }),
             "infant": measures([g for g in invited if g.age_group == "infant"]),
         }
     return {
         **total,
-        "by_diet": {diet: measures([g for g in counted if g.diet == diet]) for diet in DIETS},
+        "by_diet": parts({diet: [g for g in counted if g.diet == diet] for diet in DIETS}),
         "by_food_need": {need: measures([g for g in counted if need in g.food_needs]) for need in FOOD_NEEDS},
-        "by_side": {side: measures([g for g in counted if g.side == side]) for side in SIDES},
+        "by_side": parts({side: [g for g in counted if g.side == side] for side in SIDES}),
         "plates": plates,
         "explanation": _explanation([g for g in counted if g.answer is None], estimates, rates, total),
     }
 
 
-def _explanation(unanswered: list[Invitee], estimates: dict, rates: Rates, total: dict) -> dict:
+def _explanation(unanswered: list[InvitedGuest], estimates: dict, rates: Rates, total: dict) -> dict:
     """Where Expected comes from, as counts only: per rule its Households, Guests, set rate, how many of
     those Households were blended with turnout, and the Guests it adds (to one decimal)."""
     groups = []
@@ -444,11 +479,11 @@ def proposal(conn: sa.Connection, item_id, today: date) -> dict:
 def proposal_and_question(conn: sa.Connection, item_id, today: date) -> tuple[dict, dict | None]:
     """The Proposed Headcount, and the de-identified aggregates to ask the estimator about; None when
     there is nothing to ask (nobody counted is still unanswered)."""
-    from . import headcount_ai  # it reads `Invitee` from here
+    from . import headcount_ai  # it reads `InvitedGuest` from here
 
     row = _item(conn, item_id)
     ceremony = _ceremony(conn, row.ceremony_id)
-    guests = invitees(conn, row.ceremony_id, today)
+    guests = invited_guest_facts(conn, row.ceremony_id, today)
     numbers = tally(guests, row.kind, row.include_infants, ceremony["city"], rates(conn))
     found = {"item": _shape(row), **numbers, "ai": None}
     if numbers["explanation"]["unanswered"] == 0:
@@ -503,6 +538,10 @@ def _saved(conn: sa.Connection, item_id):
         ),
         {"id": item_id},
     ).one_or_none()
+
+
+def _is_final(saved) -> bool:
+    return saved is not None and saved.state == "finalized"
 
 
 def _count_or_none(value) -> int | None:
@@ -563,7 +602,7 @@ def save(conn: sa.Connection, item_id, body, actor, now: datetime) -> tuple[str 
 
 def _write(conn, row, number: int, split: dict, finalize: bool, note: str | None, actor, now: datetime) -> str | None:
     old = _saved(conn, row.id)
-    was_final = old is not None and old.state == "finalized"
+    was_final = _is_final(old)
     if was_final:
         if (old.number, old.split) == (number, split):
             return None
@@ -619,10 +658,10 @@ def _moved(conn: sa.Connection, rows: list, saved: dict, today: date) -> set[uui
     found, guests, set_rates = set(), {}, None
     for row in rows:
         kept = saved.get(row.id)
-        if kept is None or kept.state != "finalized":
+        if not _is_final(kept):
             continue
         if row.ceremony_id not in guests:
-            guests[row.ceremony_id] = invitees(conn, row.ceremony_id, today)
+            guests[row.ceremony_id] = invited_guest_facts(conn, row.ceremony_id, today)
         set_rates = set_rates or rates(conn)
         city = _ceremony(conn, row.ceremony_id)["city"]
         expected = tally(guests[row.ceremony_id], row.kind, row.include_infants, city, set_rates)["expected"]
@@ -670,7 +709,7 @@ def status(conn: sa.Connection, today: date, ceremony_id=None) -> list[dict]:
     moved = _moved(conn, rows, saved, today)
     found = []
     for r in rows:
-        final = r.id in saved and saved[r.id].state == "finalized"
+        final = _is_final(saved.get(r.id))
         found.append({
             "item_id": str(r.id), "ceremony_id": str(r.ceremony_id), "finalized": final,
             "number": saved[r.id].number if final else None, "moved_since_finalized": r.id in moved,
@@ -730,7 +769,7 @@ def _read(conn: sa.Connection, target: str) -> dict:
     """The Finalized number and split, or nulls while not finalized."""
     row = _override_item(conn, target)
     kept = _saved(conn, row.id) if row else None
-    if kept is None or kept.state != "finalized":
+    if not _is_final(kept):
         return {"number": None, "split": None}
     return {"number": kept.number, "split": kept.split}
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
-import { HeadcountFinal, MOVED } from "./HeadcountFinal";
+import { HeadcountFinal, MOVED, type State } from "./HeadcountFinal";
+import { PLATE_LABELS } from "./headcountSplit";
 import { DIET_LABELS, FOOD_NEED_LABELS, SIDE_LABELS } from "./householdLabels";
 import { NoPermission } from "./NoPermission";
 import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
@@ -36,7 +37,6 @@ const KIND_LABELS: Record<string, string> = { meals: "Meals", seats: "Seats", re
 const VENDOR_KIND_LABELS: Record<string, string> = {
   caterer: "Caterer", event_organizer: "Event organizer", decorator: "Decorator", hotel: "Hotel", cab_agency: "Cab agency", other: "Other",
 };
-const PLATE_LABELS = { adult: "Adult plates", child: "Child plates", infant: "Infants (no plate)" };
 // The rules baseline's groups (and their rates), in the order the API tries them.
 const RULE_LABELS: Record<string, string> = {
   answered_elsewhere: "Attending another Ceremony",
@@ -54,6 +54,10 @@ const UNAVAILABLE: Record<string, string> = {
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const GONE = "That Headcount Item isn't there any more.";
 const FAILED = "That didn't work. Try again.";
+const REFUSED: Record<string, string> = {
+  finalized: "This Item has a finalized Headcount, so it can't be changed or removed.",
+  overridden: "The Super Admin set this. Only they can change it.",
+};
 
 const kindText = (item: Item) => `${KIND_LABELS[item.kind] ?? item.kind}${item.include_infants ? " · Infants included" : ""}`;
 
@@ -375,7 +379,8 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
   const [name, setName] = useState("");
   const [infants, setInfants] = useState(false);
   const [version, setVersion] = useState(0); // bumped after an edit, to count again
-  const [finalized, setFinalized] = useState(false); // a finalized Item can't be removed
+  const [{ final, locked }, setState] = useState<State>({ final: false, locked: false }); // what its Headcount allows
+  const superAdmin = useMyAccess()?.role === "super_admin";
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [vendor, setVendor] = useState("");
 
@@ -427,12 +432,19 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
       </Page>
     );
   const { item, plates } = proposal;
+  // The API refuses the rest: an override leaves the Item to the Super Admin; once finalized, only a
+  // first Vendor may still be linked.
+  const editable = (superAdmin || !locked) && !(final && item.vendor_id);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = { name, vendor_id: vendor || null, ...(item.kind === "meals" ? {} : { include_infants: infants }) };
+    const rest = final ? {} : { name, ...(item.kind === "meals" ? {} : { include_infants: infants }) };
+    const body = { vendor_id: vendor || null, ...rest };
     const response = await apiFetch(`/headcount-items/${itemId}`, { method: "PATCH", body: JSON.stringify(body) });
-    if (!response.ok) return setError(response.status === 422 ? "A name must be 1 to 80 characters." : FAILED);
+    if (!response.ok) {
+      const { error: code } = await response.json().catch(() => ({ error: "" }));
+      return setError(REFUSED[code] ?? (response.status === 422 ? "A name must be 1 to 80 characters." : FAILED));
+    }
     const changed: Item = await response.json();
     setProposal((p) => (p ? { ...p, item: changed } : p));
     setVersion((v) => v + (changed.include_infants === item.include_infants ? 0 : 1));
@@ -442,7 +454,10 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
 
   async function remove() {
     const response = await apiFetch(`/headcount-items/${itemId}`, { method: "DELETE" });
-    if (response.status === 409) return setError("This Item has a finalized Headcount, so it can't be removed.");
+    if (response.status === 409) {
+      const { error: code } = await response.json().catch(() => ({ error: "" }));
+      return setError(REFUSED[code] ?? FAILED);
+    }
     if (!response.ok && response.status !== 404) return setError(FAILED);
     navigate(back.to);
   }
@@ -461,26 +476,32 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
         {item.kind === "meals" ? " The numbers are plates: Infants get none." : item.include_infants ? "" : " Infants are left out."}
       </p>
       <Ai suggestion={ai} />
-      <HeadcountFinal itemId={itemId} proposal={proposal} onFinalized={setFinalized} key={`${itemId}-${version}`} />
+      <HeadcountFinal itemId={itemId} proposal={proposal} onState={setState} key={`${itemId}-${version}`} />
       <Why explanation={proposal.explanation} />
       {plates && <Split title="Plates" rows={(["adult", "child", "infant"] as const).map((key) => [PLATE_LABELS[key], plates[key]])} />}
       <Split title="Diet" rows={rowsOf(proposal.by_diet, DIET_LABELS)} />
       <p className="-mt-4 text-sm text-stone-500">A Diet not answered counts as Veg.</p>
       <Split title="Food Need" rows={rowsOf(proposal.by_food_need, FOOD_NEED_LABELS)} />
       <Split title="Side" rows={rowsOf(proposal.by_side, SIDE_LABELS)} />
-      {mode === "view" && (
+      {mode === "view" && editable && (
         <div className="flex gap-3">
           <button type="button" onClick={() => { setName(item.name); setInfants(item.include_infants); setVendor(item.vendor_id ?? ""); setMode("rename"); }} className={`${secondary} flex-1`}>Edit</button>
-          {!finalized && <button type="button" onClick={() => setMode("remove")} className={`${secondary} flex-1`}>Remove</button>}
+          {!final && <button type="button" onClick={() => setMode("remove")} className={`${secondary} flex-1`}>Remove</button>}
         </div>
       )}
       {mode === "rename" && (
         <form onSubmit={save} className={card}>
-          <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
-            Name
-            <input className={input} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
-          </label>
-          {item.kind !== "meals" && <InfantsChoice checked={infants} onChange={setInfants} />}
+          {final ? (
+            <p className="text-sm text-stone-600">The Headcount is finalized: only a first Vendor can still be linked.</p>
+          ) : (
+            <>
+              <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
+                Name
+                <input className={input} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
+              </label>
+              {item.kind !== "meals" && <InfantsChoice checked={infants} onChange={setInfants} />}
+            </>
+          )}
           <VendorChoice vendors={vendors} value={vendor} onChange={setVendor} />
           <div className="flex gap-3">
             <button type="submit" className={`${primary} flex-1`}>Save</button>

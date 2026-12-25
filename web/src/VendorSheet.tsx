@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { dayText } from "./ceremonyText";
-import { DIET_LABELS, FOOD_NEED_LABELS } from "./householdLabels";
+import { PARTS, type Split } from "./headcountSplit";
 import { NoPermission } from "./NoPermission";
 import { card, Page, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
@@ -10,19 +10,12 @@ import { useMyAccess } from "./useMyAccess";
 // for staff to print or download and share themselves (the app sends Vendors nothing). Finalized numbers
 // only; counts only, no names of people and no Side split.
 
-type Split = { by_diet: Record<string, number>; by_food_need: Record<string, number>; plates: Record<string, number> | null };
 type Sheet = {
   vendor: { id: string; name: string };
   ceremony: { name: string; date: string | null; city: string };
   items: { item_id: string; name: string; finalized: boolean; number: number | null; split: Split | null; finalized_at: string | null }[];
 };
 
-const PLATE_LABELS: Record<string, string> = { adult: "Adult plates", child: "Child plates", infant: "Infants (no plate)" };
-const PARTS = [
-  { key: "by_diet", title: "Diet", labels: DIET_LABELS as Record<string, string> },
-  { key: "by_food_need", title: "Food Need", labels: FOOD_NEED_LABELS as Record<string, string> },
-  { key: "plates", title: "Plates", labels: PLATE_LABELS },
-] as const;
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });

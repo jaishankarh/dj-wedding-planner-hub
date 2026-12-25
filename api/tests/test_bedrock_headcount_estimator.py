@@ -114,10 +114,35 @@ def test_switched_on_the_fallback_is_tried_after_india_fails(stub):
     assert stub.models() == [INDIA, GLOBAL]
 
 
-def test_switched_on_but_no_fallback_profile_is_configured(stub):
-    stub.fails("AccessDeniedException")
+@pytest.mark.parametrize("code", ["ThrottlingException", "InternalServerException", "ModelTimeoutException"])
+def test_the_fallback_is_for_an_unavailable_india_profile(stub, code):
+    stub.fails(code)
+    stub.answers()
 
-    assert estimator(stub, fallback=None).suggest(AGGREGATES, allow_fallback=True) == HeadcountUnavailable("access")
+    assert estimator(stub).suggest(AGGREGATES, allow_fallback=True).outside_india
+    assert stub.models() == [INDIA, GLOBAL]
+
+
+@pytest.mark.parametrize("code", ["ValidationException", "AccessDeniedException", "ModelErrorException"])
+def test_a_refusal_by_india_never_goes_outside_india(stub, code):
+    stub.fails(code)
+
+    assert isinstance(estimator(stub).suggest(AGGREGATES, allow_fallback=True), HeadcountUnavailable)
+    assert stub.models() == [INDIA]
+
+
+@pytest.mark.parametrize("text, stop", [("About nine.", "end_turn"), (json.dumps(ANSWER), "max_tokens")])
+def test_a_bad_answer_from_india_never_goes_outside_india(stub, text, stop):
+    stub.answers(text, stop)
+
+    assert estimator(stub).suggest(AGGREGATES, allow_fallback=True) == HeadcountUnavailable("bad_answer")
+    assert stub.models() == [INDIA]
+
+
+def test_switched_on_but_no_fallback_profile_is_configured(stub):
+    stub.fails("ThrottlingException")
+
+    assert estimator(stub, fallback=None).suggest(AGGREGATES, allow_fallback=True) == HeadcountUnavailable("throttled")
     assert stub.models() == [INDIA]
 
 

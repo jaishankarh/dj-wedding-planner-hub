@@ -7,7 +7,7 @@ reads seats; none query the tables themselves).
     vendor_create(conn, body, by)   vendor_edit(conn, id, body)
     set_ceremonies(conn, id, body, by)     which Ceremonies a Vendor serves (Spec 6c.1, #325)
     serving(conn, ceremony_id)             the Vendors that serve a Ceremony: {id, name, kind, active}
-    serves(conn, id, ceremony_id)
+    serves(conn, id, ceremony_id, lock)
     vehicle_type_create(conn, body, by, costs)   vehicle_type_edit(conn, id, body, costs)
 
 `costs` says whether the caller holds View Costs: without it the usual price is absent from every read, and a
@@ -190,7 +190,11 @@ def set_ceremonies(conn: sa.Connection, vendor_id, body: dict, by) -> dict:
     return vendor_get(conn, vendor_id)
 
 
-def serves(conn: sa.Connection, vendor_id, ceremony_id) -> bool:
+def serves(conn: sa.Connection, vendor_id, ceremony_id, lock: bool = False) -> bool:
+    """`lock` holds the answer until the caller commits: it waits for a running `set_ceremonies`, and the
+    next one waits for the caller (so it sees the Item the caller links)."""
+    if lock:
+        conn.execute(sa.text("SELECT 1 FROM vendors WHERE id = :v FOR SHARE"), {"v": vendor_id})
     return conn.execute(
         sa.text("SELECT 1 FROM vendor_ceremonies WHERE vendor_id = :v AND ceremony_id = :c"),
         {"v": vendor_id, "c": ceremony_id},

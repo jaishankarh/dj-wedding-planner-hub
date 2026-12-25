@@ -3,8 +3,9 @@
 One `Converse` call in Mumbai to the **India geographic inference profile** (`in.anthropic.…`), which
 serves only in Mumbai and Hyderabad, with the fixed prompt and the allow-listed aggregates and nothing
 else. Only when the caller allows it (the Super Admin's setting, off by default) and a fallback profile
-is configured, a failed India call is followed by one call to the **global** profile
-(`global.anthropic.…`, outside India). One attempt each, 10 seconds, no botocore retries.
+is configured, an India call that found the profile unavailable (timeout, connection, service or
+throttling error; never a bad answer or a refused request) is followed by one call to the **global**
+profile (`global.anthropic.…`, outside India). One attempt each, 10 seconds, no botocore retries.
 
 A suggestion is cached in this process by the aggregates' fingerprint, so reopening a page doesn't call
 again; failures aren't cached, and an answer from outside India is reused only while the fallback is
@@ -41,6 +42,9 @@ _UNAVAILABLE = {
     "AccessDeniedException": "access",  # model access not enabled, or IAM
     "ResourceNotFoundException": "access",
 }
+# Why India's profile may count as unavailable, so that the fallback may be tried. A refusal of the
+# request (configuration, access, model error) or a bad answer never takes the counts outside India.
+_FALL_BACK = frozenset({"throttled", "timeout", "network", "service"})
 
 
 def check_profiles(profile_id: str, fallback_profile_id: str | None = None) -> None:
@@ -76,7 +80,8 @@ class BedrockHeadcountEstimator:
             self._cache.move_to_end(key)
             return replace(known, cached=True, fell_back_from=None)
         found = self._ask(self.profile_id, aggregates)
-        if isinstance(found, HeadcountUnavailable) and allow_fallback and self.fallback_profile_id:
+        unavailable = isinstance(found, HeadcountUnavailable) and found.reason in _FALL_BACK
+        if unavailable and allow_fallback and self.fallback_profile_id:
             why = found.reason
             found = self._ask(self.fallback_profile_id, aggregates)
             if isinstance(found, HeadcountSuggestion):

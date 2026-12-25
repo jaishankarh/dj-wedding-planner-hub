@@ -15,7 +15,7 @@ import secrets
 from collections.abc import Iterable
 
 from .households import DIETS, FOOD_NEEDS
-from .headcounts import SIDES, Invitee, is_local, leaves_infants_out
+from .headcounts import InvitedGuest, is_local, leaves_infants_out
 from .planning_settings import AGE_GROUPS
 
 _COUNTS = {"diet": DIETS, "food_need": FOOD_NEEDS, "age_group": AGE_GROUPS}
@@ -42,7 +42,6 @@ HEADCOUNT_AI_FIELDS = frozenset(
         *(f"buckets.age_group.{value}" for value in AGE_GROUPS),
     }
 )
-assert len(SIDES) == 2  # "buckets.side" is one of these two
 
 
 def allow_listed(value, path: str = ""):
@@ -63,9 +62,9 @@ def _elsewhere(answers: frozenset[str]) -> str:
     return next(iter(answers)) if len(answers) == 1 else "mixed" if answers else "none"
 
 
-def unfiltered(guests: Iterable[Invitee], *, city: str, days_to_ceremony, days_to_rsvp_deadline) -> dict:
+def unfiltered(guests: Iterable[InvitedGuest], *, city: str, days_to_ceremony, days_to_rsvp_deadline) -> dict:
     """The aggregates before the allow-list; only `aggregates` sends anything."""
-    grouped: dict[tuple, list[Invitee]] = {}
+    grouped: dict[tuple, list[InvitedGuest]] = {}
     for g in guests:
         grouped.setdefault((g.side, is_local(g, city), _elsewhere(g.elsewhere)), []).append(g)
     buckets = []
@@ -92,7 +91,7 @@ def unfiltered(guests: Iterable[Invitee], *, city: str, days_to_ceremony, days_t
 
 
 def aggregates(
-    guests: Iterable[Invitee], kind: str, include_infants: bool, *, city: str, days_to_ceremony, days_to_rsvp_deadline
+    guests: Iterable[InvitedGuest], kind: str, include_infants: bool, *, city: str, days_to_ceremony, days_to_rsvp_deadline
 ) -> dict:
     """What is sent for one Item: the Guests it counts (and those of them who declined)."""
     if leaves_infants_out(kind, include_infants):

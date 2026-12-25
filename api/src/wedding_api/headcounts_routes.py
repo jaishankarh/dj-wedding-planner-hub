@@ -13,8 +13,9 @@ A proposal's `ai` is null (not asked, nothing to ask, or no model set up), `{num
 `{unavailable: reason}`. The page reads the numbers with `?ai=false` first, so they never wait.
 
 Errors are `{"error": code}` (422 may add `fields`), never echoing a value; an unknown or removed
-Item or Ceremony is `404 not_found`. A PUT to an overridden Headcount by anyone but the Super Admin is
-`409 overridden`; removing a finalized Item `409 finalized`. Logs carry ids and counts only, never
+Item or Ceremony is `404 not_found`. Saving an overridden Headcount, or editing or removing its Item, by
+anyone but the Super Admin is `409 overridden`; removing a finalized Item, or changing it other than
+by linking its first Vendor, `409 finalized`. Logs carry ids and counts only, never
 names or notes.
 """
 
@@ -91,9 +92,11 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
         body = await read_json(request)
         try:
             with engine.begin() as conn:
-                item = headcounts.edit_item(conn, parse_uuid(item_id), body)
+                item = headcounts.edit_item(conn, parse_uuid(item_id), body, actor)
         except headcounts.HeadcountError as error:
             return refused(error, actor)
+        except override_lock.Overridden:
+            return JSONResponse(override_lock.OVERRIDDEN_BODY, status_code=409)
         logs.event("headcount item edited", headcount_item=item["id"], ceremony=item["ceremony_id"], count=len(body), by=actor.id)
         return item
 
@@ -101,9 +104,11 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
     def remove_item(item_id: str, actor=require(NEEDS)):
         try:
             with engine.begin() as conn:
-                item = headcounts.remove_item(conn, parse_uuid(item_id), actor.id, clock())
+                item = headcounts.remove_item(conn, parse_uuid(item_id), actor, clock())
         except headcounts.HeadcountError as error:
             return refused(error, actor)
+        except override_lock.Overridden:
+            return JSONResponse(override_lock.OVERRIDDEN_BODY, status_code=409)
         logs.event("headcount item removed", headcount_item=item["id"], ceremony=item["ceremony_id"], by=actor.id)
         return Response(status_code=204)
 

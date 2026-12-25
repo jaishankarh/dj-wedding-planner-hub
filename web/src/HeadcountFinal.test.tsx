@@ -151,3 +151,53 @@ describe("Finalizing a Headcount", () => {
     expect(row).toHaveTextContent("Set by the Super Admin");
   });
 });
+
+describe("The Item of a finalized or overridden Headcount", () => {
+  const vendors = [{ id: "v1", name: "Seed Kitchen", kind: "caterer", active: true }];
+  const unlinked = { ...proposed, item: { ...lunch, vendor_id: null } };
+
+  function item({ headcount = final as unknown, vendor = null as string | null, role = "admin" } = {}) {
+    const calls: Call[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({ path: `${method} ${url}`, init });
+      const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
+      if (url.includes("/my-access")) return json({ role, permissions: ["manage_headcounts"] });
+      if (url.includes("/proposal")) return json({ ...unlinked, item: { ...unlinked.item, vendor_id: vendor } });
+      if (url.endsWith("/headcount-items")) return json({ items: [], vendors });
+      if (url.endsWith("/headcount")) return json(headcount);
+      if (url.endsWith("/history")) return json({ events: [] });
+      return json({ ...lunch, vendor_id: "v1" });
+    }));
+    return calls;
+  }
+
+  it("takes only its first Vendor once finalized", async () => {
+    const calls = item();
+    show();
+    await vi.waitFor(() => expect(screen.getByTestId("headcount")).toHaveTextContent("Finalized by"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Vendor"), { target: { value: "v1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const call = await sent(calls, (c) => c.path === "PATCH /api/headcount-items/i1");
+    expect(body(call)).toEqual({ vendor_id: "v1" });
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument());
+  });
+
+  it("offers nothing to edit once finalized with a Vendor", async () => {
+    item({ vendor: "v1" });
+    show();
+    await vi.waitFor(() => expect(screen.getByTestId("headcount")).toHaveTextContent("Finalized by"));
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+  });
+
+  it("offers an Admin nothing to edit while the Super Admin's override lasts", async () => {
+    item({ headcount: { ...final, override: { since: "2026-12-21T10:00:00+00:00" } } });
+    show();
+    await vi.waitFor(() => expect(screen.getByTestId("headcount")).toHaveTextContent("Finalized by"));
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+});
