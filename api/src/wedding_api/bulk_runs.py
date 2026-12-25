@@ -10,14 +10,16 @@
 and every count of Households or emails, is inside it.
 
 **Who is included.** Accepted, live Households with at least one invited Ceremony (Spec 3.3's
-resolver). One with a Bulk email still waiting is always left out; one whose addresses have all been
-sent an Invitation (by any mode), or that was sent one and has no address, is left out unless
-`send_again`. An email Contact that is bouncing or complained
+resolver). One with a Bulk email still waiting is always left out. Without `send_again` a run never
+makes a link that would replace one already sent: a Household invited another way (WhatsApp, Signal,
+Telegram, by hand or post) is left out whole, and so is one with nothing left to send to; an email
+Contact that is bouncing or complained
 (`unusable_contacts`) is listed, not sent.
 
 **Which link.** `invitation_recipients` (the one rule): an email owned by an invited adult gets that
-Guest's Guest Link, every other email the Household Link. An address already sent an Invitation for the
-Household is left out unless `send_again`, so a Guest added later is picked up alone.
+Guest's Guest Link, every other email the Household Link. Left out unless `send_again`: an address
+already sent an Invitation for the Household, a Guest already sent their link, and any further Household
+address once the Household Link has been sent. A Guest added later is still picked up alone.
 
 **Writing.** Confirm writes, in one transaction, the run, one Invitation Dispatch per email Contact
 (Spec 4.4's log, status `queued`) and one Email Queue entry per Dispatch (`invitation_bulk`, or
@@ -141,6 +143,14 @@ def _keys(recipients: list) -> list[str]:
     return sorted(f"{h.id}:{a.contact_id}:{a.guest.guest_id if a.guest else ''}" for h, found in recipients for a in found)
 
 
+def _not_yet_sent(household, contact_id: uuid.UUID, guest: InvitedAdult | None) -> bool:
+    """Whether a run may write to this address without `send_again`: never where that would replace a link
+    already sent, or follow an Invitation given another way (the builder's decision, #120)."""
+    if household.invited_another_way or contact_id in household.sent_to:
+        return False
+    return guest.guest_id not in household.guests_sent if guest else not household.household_link_sent
+
+
 def _hero_for(conn: sa.Connection, ceremony_ids: list, language: str):
     """The Invitation's Hero Asset: that of the Household's first invited Ceremony."""
     return ceremony_assets.hero_asset(conn, ceremony_ids[0], language) if ceremony_ids else None
@@ -192,6 +202,12 @@ class BulkRuns:
                 f" EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS sent,"
                 f" ARRAY(SELECT d.contact_id FROM invitation_dispatches d WHERE d.household_id = h.id AND d.contact_id IS NOT NULL"
                 f" AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS sent_to,"
+                f" ARRAY(SELECT d.guest_id FROM invitation_dispatches d WHERE d.household_id = h.id AND d.guest_id IS NOT NULL"
+                f" AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS guests_sent,"
+                f" EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id AND d.guest_id IS NULL"
+                f" AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS household_link_sent,"
+                f" EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id AND d.guest_id IS NULL"
+                f" AND d.channel <> 'email' AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS invited_another_way,"
                 " EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id AND d.mode = 'bulk' AND d.status = 'queued') AS waiting"
                 " FROM households h LEFT JOIN users u ON u.id = h.proposer_id"
                 f" WHERE {' AND '.join(where)} ORDER BY lower(h.name), h.id" + (" FOR UPDATE OF h" if lock else "")
@@ -214,7 +230,8 @@ class BulkRuns:
                 out["already_waiting"] += 1
                 continue
             found = contacts.get(h.id, [])
-            pending = found if "send_again" in filters else [(c, v) for c, v in found if c not in h.sent_to]
+            guests = guests_written_to(conn, self._households, h.id) if found else {}
+            pending = found if "send_again" in filters else [(c, v) for c, v in found if _not_yet_sent(h, c, guests.get(c))]
             if h.sent and "send_again" not in filters and not pending:
                 out["already_sent"] += 1
                 continue
@@ -226,7 +243,6 @@ class BulkRuns:
             usable = [(cid, value) for cid, value in pending if cid not in unusable]
             if usable:
                 out["addresses_sent"] += len(found) - len(pending)
-                guests = guests_written_to(conn, self._households, h.id)
                 out["recipients"].append((h, [Address(cid, value, guests.get(cid)) for cid, value in usable]))
         return out
 

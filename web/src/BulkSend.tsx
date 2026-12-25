@@ -282,7 +282,7 @@ function PreviewView({ preview, sendAgain }: { preview: Preview; sendAgain: bool
           <p className="text-sm text-stone-600">
             Left out: {[
               preview.already_sent > 0 && `${preview.already_sent} already sent`,
-              preview.addresses_already_sent > 0 && `${preview.addresses_already_sent} other ${preview.addresses_already_sent === 1 ? "address" : "addresses"} already sent`,
+              preview.addresses_already_sent > 0 && `${preview.addresses_already_sent} other ${preview.addresses_already_sent === 1 ? "address" : "addresses"} already sent or covered by an earlier link`,
               preview.already_waiting > 0 && `${preview.already_waiting} with an email still waiting`,
             ].filter(Boolean).join(", ")}.
           </p>

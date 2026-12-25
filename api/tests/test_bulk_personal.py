@@ -184,6 +184,50 @@ def test_a_preview_whose_links_would_change_kind_is_stale(boss, dev_db, family):
     assert (refused.status_code, refused.json()) == (409, {"error": "preview_stale"})
 
 
+# --- never a new or replacement link unless "send again" (decided 2026-12-25) --------------------
+
+
+def left_out_whole(seen, household):
+    return household["id"] not in {r["household_id"] for r in seen["recipients"]}
+
+
+def test_a_household_invited_another_way_gets_no_bulk_link_unless_send_again(boss, client, dev_db, family):
+    before = preview(boss)["already_sent"]
+    telegram_by_hand(boss, family)
+
+    seen = preview(boss)
+
+    assert left_out_whole(seen, family) and seen["already_sent"] == before + 1
+    assert len(who(preview(boss, send_again=True), family)) == 4
+
+
+def test_a_second_household_address_does_not_replace_the_emailed_household_link(boss, client, dev_db, family):
+    send(boss)
+    drain(dev_db)
+    delivered = HOUSEHOLD_TOKEN.search(one(client, FAMILY)["text"]).group(1)
+    post(boss, f"/api/households/{family['id']}/contacts", {"kind": "email", "value": "second.pf@seed.invalid"})
+
+    seen = preview(boss)
+
+    assert left_out_whole(seen, family) and home(client, delivered)
+    assert who(preview(boss, send_again=True), family)["second.pf@seed.invalid"] is None
+
+
+def test_a_guest_already_sent_their_link_by_hand_is_not_given_a_new_one_unless_send_again(boss, dev_db, family):
+    hid, asha = family["id"], family["guests"]["Asha"]
+    post(boss, f"/api/households/{hid}/contacts", {"kind": "phone", "value": "+919800000001", "owner_guest_id": asha})
+    composed = post(boss, f"/api/households/{hid}/invitation/compose", {"guest_id": asha})
+    (phone,) = [c for c in boss.get(f"/api/households/{hid}").json()["contacts"] if c["kind"] == "phone"]
+    post(boss, f"/api/households/{hid}/dispatches", {
+        "client_id": str(uuid.uuid4()), "guest_id": asha, "contact_id": phone["id"], "channel": "whatsapp",
+        "language": composed["language"], "message_version": composed["message_version"],
+        "ceremony_ids": [c["id"] for c in composed["ceremonies"]],
+    })
+
+    assert who(preview(boss), family) == {BALA: "Bala Pf", ESHA: None, FAMILY: None}
+    assert who(preview(boss, send_again=True), family)[ASHA] == "Asha Pf"
+
+
 # --- the queue -----------------------------------------------------------------------------------
 
 
@@ -236,7 +280,9 @@ def test_an_address_that_changes_owner_while_waiting_gets_nothing_and_the_next_r
     release(boss, dev_db)
 
     assert outbox(client, BALA) == []
-    assert who(preview(boss), family) == {BALA: None}
+    # Bala's address now takes the Household Link, which the Household already has: only "send again".
+    assert who(preview(boss, send_again=True), family)[BALA] is None
+    assert left_out_whole(preview(boss), family)
 
 
 def test_a_guest_link_revoked_while_waiting_cancels_that_email_only(boss, client, dev_db, clock, family):
@@ -339,7 +385,7 @@ def test_a_delivery_to_a_removed_address_does_not_hide_a_newer_bounce(boss, dev_
         post(boss, f"/api/households/{family['id']}/contacts/{contact['id']}/remove", {})
     clock.advance(minutes=1)
     post(boss, f"/api/households/{family['id']}/contacts", {"kind": "email", "value": "new.pf@seed.invalid"})
-    _, later = send(boss)
+    _, later = send(boss, send_again=True)
     drain(dev_db)
 
     assert invitation_status(boss, family) == "sent"

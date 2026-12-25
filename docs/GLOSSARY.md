@@ -216,7 +216,7 @@ An address whose person used the unsubscribe link or button on a Bulk Invitation
 _Avoid_: Opted out, blocked, suppressed
 
 **Bulk Run**:
-One Bulk send: a holder of Bulk Send chooses accepted Households and confirms, which makes one Bulk Invitation Dispatch and one Email Queue entry per email Contact not yet sent to (all of them with "send again"). A Contact owned by an invited adult gets that Guest's Guest Link, any other the Household Link. It records who started it, when, its filters, its counts and the Sending Account, and can be **cancelled**: its still-waiting emails are withdrawn.
+One Bulk send: a holder of Bulk Send chooses accepted Households and confirms, which makes one Bulk Invitation Dispatch and one Email Queue entry per email Contact not yet sent to. It never replaces a link already sent: a Household invited another way, a Guest already sent their link and a further Household address are left out. With "send again" every address is included. A Contact owned by an invited adult gets that Guest's Guest Link, any other the Household Link. It records who started it, when, its filters, its counts and the Sending Account, and can be **cancelled**: its still-waiting emails are withdrawn.
 _Avoid_: Campaign, blast, batch, mailing
 
 **Dispatch log**:

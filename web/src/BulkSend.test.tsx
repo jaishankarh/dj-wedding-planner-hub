@@ -47,7 +47,7 @@ describe("Bulk send", () => {
     expect(screen.getByRole("note")).toHaveTextContent("the earlier link stops working");
     expect(screen.getByRole("note")).toHaveTextContent("1 Guest already has a Guest Link");
     expect(screen.getByTestId("preview-links")).toHaveTextContent("1 personal email with their own Guest Link · 1 with the Household Link");
-    expect(screen.getByText(/Left out:/)).toHaveTextContent("3 already sent, 2 other addresses already sent");
+    expect(screen.getByText(/Left out:/)).toHaveTextContent("3 already sent, 2 other addresses already sent or covered by an earlier link");
     expect(screen.getByRole("list", { name: "Recipients" })).toHaveTextContent("a@seed.invalid · Priya Testwani's Guest Link");
     expect(screen.getByRole("list", { name: "Recipients" })).toHaveTextContent("b@seed.invalid · Household Link");
     expect(screen.getByText("Dear Priya")).toBeInTheDocument();

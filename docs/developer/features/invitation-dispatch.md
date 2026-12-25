@@ -101,7 +101,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 
 ## Known issues
 
-- A Household with no Dispatch to an email address, but sent another way (WhatsApp, say), is emailed by the next Bulk Run; a Household address then gets a new Household Link, which stops the one sent before (the preview counts it).
+- A Household invited another way (WhatsApp, say), or already emailed its Household Link, gets nothing further that would replace a link unless **send again** is chosen ([Bulk Runs](sending-account.md)); a new second Household address waits for that too.
 - An `invitation_bulk` email queued by the previous release to an address an invited adult owns is **Cancelled** at hand-over (it would now carry their Guest Link). The next Bulk Run sends it.
 - Adding, for a second Guest, an address another Guest of the Household owns is refused (`already_linked`): it doesn't become the Household's own by itself (#387). Until then edit the Contact and set **Whose is it?** to **The Household's**.
 - **Fixed before release (#385):** a Hand Delivery, or a delivery to an address since removed, hid a newer bounce from the Invitation status.
