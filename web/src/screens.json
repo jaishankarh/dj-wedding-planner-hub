@@ -25,6 +25,7 @@
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",
   "/hot-periods": "hot-periods",
+  "/invitation-message": "invitation-message",
   "/translations": "translations",
   "/dev/guest-text": "guest-text",
   "/proposals": "proposals",

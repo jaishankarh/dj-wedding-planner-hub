@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Invitation Message wording (Spec 4.4, #219): holders of **Manage Invitations** edit the subject, greeting, introduction, link line and closing line, each change a version the Dispatch log records, and preview the message per Household in four languages. Docs: Admin and Super Admin manuals, invitation-dispatch, translations
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.
 - Fixed before release (ADR-029 amendment): the bootstrap's staging role and boundary fit IAM's policy size limits again, with a size test for every bootstrap policy; a newer resubscribe now beats an older unsubscribe that arrives after it. Updated: troubleshooting, the sending account page.
