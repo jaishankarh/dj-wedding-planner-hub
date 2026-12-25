@@ -220,7 +220,7 @@ export const routes: Record<string, Route> = {
   "link-guardian-withdrawn": {
     path: "/h?lang=en", link: { household: "household-002" }, click: ["Give consent for Harish Kamath"],
     select: [["Who is agreeing?", "f64fe818-0cab-5e4c-8b3d-60582c224f49"]],
-    thenClick: ["I agree", "Take back Consent for a child for Harish Kamath", "Yes, take it back"],
+    thenClick: ["I agree", "Take back Consent for a child for Harish Kamath (seed 2-4)", "Yes, take it back"],
   },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
