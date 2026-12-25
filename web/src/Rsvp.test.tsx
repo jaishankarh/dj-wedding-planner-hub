@@ -96,6 +96,18 @@ describe("The RSVP panel on a Household", () => {
     expect(screen.queryByRole("button", { name: "Record attendance" })).toBeNull();
   });
 
+  it("flags a Stay Window that no longer covers, and shows no attendance when none is sent", async () => {
+    const given = { by: { kind: "household_link" }, how: "app", at: "2027-01-04T09:00:00+00:00", on_behalf: false };
+    const stays = [{ guest_id: "g1", window: { arrival: "2027-02-12", departure: "2027-02-13", ...given }, need: null, request: null, misses_ceremony: true }];
+    const panel = { ...PANEL, answers: undefined };
+    serve({ ...access("coordinator", "request_assistance"), "/api/households/h1/rsvp": { body: { ...panel, stays } } });
+    render(<RsvpPanel householdId="h1" />);
+
+    expect(await screen.findByTestId("rsvp-stays")).toHaveTextContent("Doesn't cover every day they are attending");
+    expect(screen.queryByTestId("rsvp-c2")).toBeNull();
+    expect(screen.queryByText(/Not answered yet|answered$/)).toBeNull();
+  });
+
   it("shows who is coming to what, who hasn't answered, and who recorded each answer", async () => {
     serve({ ...inviter, "/api/households/h1/rsvp": { body: PANEL } });
     render(<RsvpPanel householdId="h1" />);

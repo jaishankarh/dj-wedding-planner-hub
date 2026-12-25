@@ -33,17 +33,20 @@ Rules:
 - an answer for a Ceremony the Guest is no longer invited to is kept but not shown;
 - stay questions are open for a Guest attending a Ceremony that has a date (ADR-019), else
   `NotOpen`; a Stay Window covers every such Ceremony, else `MissesCeremony`;
-- a Guest has a `requested` stay Assistance Request exactly while their Stay Need is Host-arranged
-  and they attend a dated Ceremony;
+- a stay Assistance Request is wanted while the Guest's Stay Need is Host-arranged and they attend
+  a dated Ceremony;
 - Travel Legs are derived on read (`travel_legs.py`) from the Household's home city and the dated
   Ceremonies the Guest attends. An answer whose leg is no longer derived is kept, hidden from a link
   and shown to staff as stale. A part of a leg a Gateway has split takes the whole leg's answer until
-  it has its own. A leg has a `requested` Assistance Request exactly while it is derived and its
-  answer is Host-arranged;
+  it has its own. A leg's Assistance Request is wanted while it is derived and its answer is
+  Host-arranged;
 - Transfer Needs are asked per Ceremony with a date that the Guest attends; an answer for one they no
-  longer attend is kept, hidden from a link and shown to staff as stale. A ride has a `requested`
-  Assistance Request exactly while it is Needed and the Guest still attends that Ceremony;
-- every kind of request is re-checked whenever a Guest's attendance, stay, travel or transfers are saved;
+  longer attend is kept, hidden from a link and shown to staff as stale. A ride's Assistance Request
+  is wanted while it is Needed and the Guest still attends that Ceremony;
+- every kind of request is re-checked when a Guest's stay, travel or transfers are saved, and for every
+  Guest named in an attendance save, changed or not; removing a Guest or Household withdraws theirs.
+  Nothing else re-checks, so after a lost Invitation, a cleared date or a changed home city a request
+  stands until that next save (Spec 6.2 must re-check);
 - typed places are personal data: never logged, never in a URL, never in Household history;
 - logs carry ids, the actor's kind and counts only.
 
@@ -178,7 +181,8 @@ def answer_attendance(
         override_lock.check(conn, ATTENDANCE, f"{guest}:{ceremony}", actor)
     for (guest, ceremony), answer in changed.items():
         _write(conn, actor, household_id, guest, ceremony, current.get((guest, ceremony)), answer, now)
-    _sync_requests(conn, household_id, {guest for guest, _ in changed}, invited, now)
+    # every Guest named, changed or not: a lost Invitation, date or home city is caught on this save
+    _sync_requests(conn, household_id, {guest for guest, _ in wanted}, invited, now)
     if changed:
         who = {"by": actor.id} if actor.kind == STAFF else {}
         logs.event("attendance answered", household=household_id, actor_kind=actor.kind, count=len(changed), **who)
@@ -322,6 +326,10 @@ def _sync_requests(conn: sa.Connection, household_id: uuid.UUID, guests: set, in
             assistance.sync(conn, TRANSFER, guest, source in wanted, wanted.get(source, {}), now, source)
 
 
+def _misses(arrival: date, departure: date, dates: list[date]) -> bool:
+    return arrival > min(dates) or departure < max(dates)
+
+
 def answer_stay(
     conn: sa.Connection, actor: Actor, household_id: uuid.UUID, guest_id: str, body: Any, now: datetime | None = None
 ) -> None:
@@ -334,7 +342,7 @@ def answer_stay(
     dates = [day for day, _, _ in _attending(conn, {guest}, invited).get(guest, [])]
     if not dates:
         raise NotOpen
-    if window and not (window[0] <= min(dates) and window[1] >= max(dates)):
+    if window and _misses(*window, dates):
         raise MissesCeremony
     changes: dict = {}
     if window:
@@ -416,6 +424,8 @@ def stays_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = Fals
                        **_given(window, staff)} if window else None,
             "need": {"value": need.need, **_given(need, staff)} if need else None,
             "request": requests.get((guest, "")),
+            # A stored window is not re-checked when attendance or a date changes: said, never blocked.
+            "misses_ceremony": bool(window and dates and _misses(window.arrival_date, window.departure_date, dates)),
         })
     return out
 

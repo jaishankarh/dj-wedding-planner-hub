@@ -2,6 +2,7 @@
 Spec 4.3 creates and withdraws them; deciding them is Spec 6.2's. The only writer of the table.
 
     sync(conn, kind, guest_id, wanted, requested_by, now, source="")   make the record match the answer
+    withdraw_all(conn, household_id, now, guest_id=None)               a removed Guest's or Household's
     states(conn, kind, guest_ids) -> {(guest_id, source): state}       the latest state of each
 
 `kind` is `stay` (#200), `leg` (#201) or `transfer` (#202). `source` says which answer it came from
@@ -54,6 +55,22 @@ def sync(
             {"id": open_one, "now": now},
         )
         logs.event("assistance withdrawn", id=open_one)
+
+
+def withdraw_all(conn: sa.Connection, household_id: uuid.UUID, now: datetime, guest_id: uuid.UUID | None = None) -> None:
+    """Withdraw every `requested` record of this Household's Guests, or of one of them, in the
+    caller's transaction: nothing is asked for someone who has been removed."""
+    ids = conn.execute(
+        sa.text(
+            "UPDATE assistance_requests r SET state = 'withdrawn', updated_at = :now FROM guests g"
+            " WHERE g.id = r.guest_id AND r.state = 'requested' AND g.household_id = :household"
+            + (" AND g.id = :guest" if guest_id else "")
+            + " RETURNING r.id"
+        ),
+        {"household": household_id, "guest": guest_id, "now": now},
+    ).scalars()
+    for request_id in ids:
+        logs.event("assistance withdrawn", id=request_id)
 
 
 def states(conn: sa.Connection, kind: str, guest_ids) -> dict[tuple[uuid.UUID, str], str]:

@@ -255,6 +255,7 @@ To change a note, record it again: the new one replaces the old one, with a fres
 ### What holders of View Health Notes see
 
 People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
+
 ## Seeing who's coming
 
 **What it's for:** knowing who is coming to which Ceremony, who hasn't answered, and who told us.
@@ -267,39 +268,41 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 2. Scroll to **RSVP**. Each Ceremony lists the Guests invited to it, each marked **Attending**, **Not attending** or **Not answered yet**. Someone left out of a Ceremony isn't listed under it.
 3. Under each answer you see where it came from: the **Household Link**, a Guest's **Guest Link**, or the member of staff who recorded it, how they heard it and the date.
 
-**If something goes wrong:** *there is no RSVP section*: you hold neither Permission; ask the Super Admin. *"Nobody here is invited to a Ceremony yet"*: the Household has no Invitation, so there is nothing to answer.
+With only **Request Assistance** you see the stay, travel and ride sections below, but not who answered what about attendance.
+
+**If something goes wrong:** *there is no RSVP section*: you hold none of these Permissions; ask the Super Admin. *"Nobody here is invited to a Ceremony yet"*: the Household has no Invitation, so there is nothing to answer.
 
 ## Seeing stay answers and requests
 
 **What it's for:** knowing when each Guest arrives and leaves, who wants a stay arranged, and where that request stands.
 
-**Who can do it:** anyone holding **Enter RSVPs** (Inviters have it from the start), for the Households in your Circle. With only **Record Attendance** you don't see this.
+**Who can do it:** anyone holding **Request Assistance** or **Enter RSVPs** (Inviters have Enter RSVPs from the start), for the Households in your Circle. With only **Record Attendance** you don't see this.
 
 **Steps**
 
 1. Open the Household and scroll to **RSVP**, then **Travel and stay** below the Ceremonies.
 2. Each Guest shows their **Stay Window**, their **Stay Need** (Host-arranged, Self-arranged or Not needed, or not answered yet) and who answered.
-3. A badge shows the Assistance Request: **Requested** (asked, waiting for a decision) or **Withdrawn** (no longer asked: they changed the answer, or are no longer coming). A request is not a booking; say so if the family asks.
+3. A badge shows the Assistance Request: **Requested** (asked, waiting for a decision) or **Withdrawn** (no longer asked: they changed the answer, or are no longer coming). A request is not a booking; say so if the Household asks.
 
-The family gives these answers on their link; you can't enter or change them here yet.
+The Household gives these answers on its link; you can't enter or change them here yet.
 
-**If something goes wrong:** *no Travel and stay section*: nobody has answered or is coming yet, or you don't hold the Permission. *The dates no longer fit a Ceremony* (attendance or a date changed after they answered): ask the family to update them on their link.
+**If something goes wrong:** *no Travel and stay section*: nobody has answered or is coming yet, or you don't hold the Permission. **Doesn't cover every day they are attending** under a Guest (attendance, an Invitation or a date changed after they answered): ask the Household to update the dates on its link.
 
 ## Reading Travel Needs and stale legs
 
 **What it's for:** seeing which parts of each Guest's journey the families are asked to arrange.
 
-**Who can do it:** anyone holding **Enter RSVPs** (Inviters have it from the start), for the Households in your Circle.
+**Who can do it:** anyone holding **Request Assistance** or **Enter RSVPs** (Inviters have Enter RSVPs from the start), for the Households in your Circle.
 
 **Steps**
 
 1. Open the Household and scroll to **RSVP**, then **Travel Legs** below **Travel and stay**.
 2. Each Guest's journey is listed in order, leg by leg (from their **home city** through the Ceremony cities and back), with **Host-arranged**, **Self-arranged**, **Not needed** or **not answered yet**, and who answered.
 3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
-4. A leg marked **No longer part of their journey** (a *stale* leg) was answered before a Ceremony's date or city, or their attendance, changed. The family no longer sees it. Its request is withdrawn the next time something about that Guest's RSVP is saved; until then don't act on it, and ask the family to check the new legs on their link.
-5. **Answered as … before it was split** means a Gateway now divides a leg they had answered; both parts carry that answer until the family changes them.
+4. A leg marked **No longer part of their journey** (a *stale* leg) was answered before a Ceremony's date or city, or their attendance, changed. The Household no longer sees it. Its request is withdrawn the next time something about that Guest's RSVP is saved; until then don't act on it, and ask the Household to check the new legs on its link.
+5. **Answered as … before it was split** means a Gateway now divides a leg they had answered; both parts carry that answer until the Household changes them.
 
-**If something goes wrong:** *a journey has no legs from or to home*: the Household has no **Home city**. Ask your Admin to add it (or add it under **Edit Household** if you can) and the legs appear; ask the family to answer them.
+**If something goes wrong:** *a journey has no legs from or to home*: the Household has no **Home city**. Ask your Admin to add it (or add it under **Edit Household** if you can) and the legs appear; ask the Household to answer them.
 
 ## Reading Transfer Needs
 
@@ -310,17 +313,17 @@ The family gives these answers on their link; you can't enter or change them her
 **Steps**
 
 1. Open the Household and scroll to **RSVP**, then **Transfer Needs**.
-2. Each Guest's rides are listed by Ceremony, with **Needed** (the typed place, city and time), **Not needed** or **not answered yet**, and who answered. A place is as the family typed it; it isn't a map pin yet.
+2. Each Guest's rides are listed by Ceremony, with **Needed** (the typed place, city and time), **Not needed** or **not answered yet**, and who answered. A place is as the Household typed it; it isn't a map pin yet.
 3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
-4. A ride marked **No longer attending** (a *stale* answer) is for a Ceremony that Guest no longer attends or isn't invited to. The family no longer sees it. Don't act on it.
+4. A ride marked **No longer attending** (a *stale* answer) is for a Ceremony that Guest no longer attends or isn't invited to. The Household no longer sees it. Don't act on it.
 
 The place and time are personal details: use them only to arrange the ride. They are not shown in the Household's history.
 
-**If something goes wrong:** *no Transfer Needs section*: you don't hold either Permission, or nobody there is attending a Ceremony with a date. *The wrong place or time*: ask the family to correct it on their link.
+**If something goes wrong:** *no Transfer Needs section*: you don't hold either Permission, or nobody there is attending a Ceremony with a date. *The wrong place or time*: ask the Household to correct it on its link.
 
 ## Recording attendance from a phone call
 
-**What it's for:** a family tells you who is coming, by phone, face to face or in a message, and you enter it for them.
+**What it's for:** a Household tells you who is coming, by phone, face to face or in a message, and you enter it for them.
 
 **Who can do it:** anyone holding **Record Attendance** or **Enter RSVPs**, for the Households in your Circle. This records attendance only: it shows and changes nothing about travel, stays, bookings or costs.
 
@@ -329,7 +332,7 @@ The place and time are personal details: use them only to arrange the ride. They
 1. Open the Household and scroll to **RSVP**. Tap **Record attendance**.
 2. Pick **How did you hear?**: **By phone**, **In person** or **By message**.
 3. Tap **Attending** or **Not attending** for each Guest and Ceremony they told you about. Leave the rest. **Everyone is coming to everything** fills every row, ready to change the exceptions.
-4. Tap **Save attendance**. The answers show your name and how you heard. The family sees your name against them on their link page, and may change them.
+4. Tap **Save attendance**. The answers show your name and how you heard. The Household sees your name against them on its link page, and may change them.
 
 **If something goes wrong**
 

@@ -120,4 +120,12 @@ describe("travel and stay on the link pages", () => {
     expect(await asha.findByRole("alert")).toHaveTextContent("must include 14 Feb");
     expect(asha.getByLabelText("Arrival date")).toHaveValue("2027-02-15");
   });
+
+  it("flags saved dates that no longer include the days they are coming to", async () => {
+    const window = { arrival: "2027-02-12", departure: "2027-02-13", ...who };
+    serve([{ ...open("g1"), window, misses_ceremony: true }]);
+    await visit();
+
+    expect(form("Asha Fakename")).toHaveTextContent("Your dates must include 14 Feb");
+  });
 });

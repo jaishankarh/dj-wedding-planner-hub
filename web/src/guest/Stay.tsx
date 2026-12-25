@@ -66,6 +66,10 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
   const needChanged = need !== null && need !== stay.need?.value;
 
   const day = (iso: string) => new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso));
+  // `days` of the Ceremonies they attend, as one date or a range.
+  const mustInclude = () => t("stay.covers", {
+    days: stay.first_date === stay.last_date ? day(stay.first_date!) : `${day(stay.first_date!)} – ${day(stay.last_date!)}`,
+  });
   const latest = [saved, stay.need].filter((g): g is NonNullable<typeof g> => !!g).sort((a, b) => b.at.localeCompare(a.at))[0] as Given | undefined;
 
   function edit<T>(set: (value: T) => void, value: T) {
@@ -92,9 +96,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
     setState("idle");
     setProblem(
       refused === "stay_window_misses_ceremony"
-        ? t("stay.covers", {
-            days: stay.first_date === stay.last_date ? day(stay.first_date!) : `${day(stay.first_date!)} – ${day(stay.last_date!)}`,
-          })
+        ? mustInclude()
         : refused === "invalid_dates" ? t("stay.dates") : t("rsvp.failed"),
     );
   }
@@ -117,6 +119,9 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
         <input type="checkbox" checked={one} onChange={(e) => edit(setSameDay, e.target.checked)} className="size-5 accent-rose-700" />
         {t("stay.same_day")}
       </label>
+      {stay.misses_ceremony && !windowChanged && !problem && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{mustInclude()}</p>
+      )}
       <div className="flex flex-col gap-2">
         <p className="text-base font-medium">{t("stay.need")}</p>
         {(Object.keys(NEED_KEYS) as Need[]).map((value) => (

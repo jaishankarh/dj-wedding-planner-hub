@@ -297,3 +297,16 @@ def test_no_name_or_token_in_a_log_line(make_client, client):
     text = json.dumps(lines, ensure_ascii=False)
     assert any(line["event"] == "attendance answered" for line in lines)
     assert KNOWN_SEED_GUEST["name"] not in text and token not in text and "[masked]" not in text
+
+
+def test_request_assistance_alone_sees_no_attendance_answers(client, make_client):
+    record(person(make_client, "admin-1"), FIRST, "phone", (FIRST.guests[0].id, MUHURTHAM, "attending"))
+    boss = person(make_client, "super-admin")
+    for permission in ("request_assistance", "reach_every_household"):
+        made = boss.post(f"/api/access/people/{pid('coordinator-1')}/grants", json={"permission": permission})
+        assert made.status_code in (200, 201), made.text
+
+    response = panel(person(make_client, "coordinator-1"), FIRST)
+
+    assert response.status_code == 200, response.text
+    assert "answers" not in response.json() and "stays" in response.json()

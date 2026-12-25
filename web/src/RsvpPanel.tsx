@@ -7,7 +7,8 @@ import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
 import { useMyAccess } from "./useMyAccess";
 
 // A Household's RSVP for staff (Spec 4.3, #199), on the Household screen and the Circle Household view:
-// who is coming to which Ceremony, who hasn't answered and who recorded each answer. Holders of Record
+// who is coming to which Ceremony, who hasn't answered and who recorded each answer (not sent to a
+// holder of only Request Assistance, who sees the needs alone). Holders of Record
 // Attendance or Enter RSVPs record attendance on the Household's behalf, saying how they heard it; only
 // what changed is sent. An answer the Super Admin overrode is read only to everyone else; the Super
 // Admin overrides and lifts here. Stay Window, Stay Need and request states (#200) show, read only,
@@ -32,6 +33,7 @@ type StayShown = {
   window: (Heard & { arrival: string; departure: string }) | null;
   need: (Heard & { value: string }) | null;
   request: "requested" | "withdrawn" | null;
+  misses_ceremony?: boolean;
 };
 type LegShown = {
   from: string;
@@ -56,7 +58,7 @@ type Rsvp = {
   travel?: TravelShown[];
   guests: { id: string; name: string; ceremonies: string[] }[];
   ceremonies: { id: string; name: string; date: string | null }[];
-  answers: Given[];
+  answers?: Given[]; // not sent to a holder of only Request Assistance
 };
 
 const ANSWER_LABELS: Record<Answer, string> = { attending: "Attending", not_attending: "Not attending" };
@@ -96,7 +98,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
   }, [householdId, may, reloads]);
 
   if (!may || !rsvp) return null;
-  const answers = new Map(rsvp.answers.map((a) => [pairKey(a.guest_id, a.ceremony_id), a]));
+  const answers = new Map((rsvp.answers ?? []).map((a) => [pairKey(a.guest_id, a.ceremony_id), a]));
   const pairs = rsvp.guests.flatMap((g) => g.ceremonies.map((c) => pairKey(g.id, c)));
   const open = (key: string) => boss || !answers.get(key)?.overridden;
   const changed = [...draft].filter(([key, answer]) => pairs.includes(key) && answers.get(key)?.answer !== answer);
@@ -153,7 +155,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
     <section aria-label="RSVP" className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold text-stone-900">
         RSVP
-        {pairs.length > 0 && <span className="ml-2 text-sm font-normal text-stone-500">{pairs.filter((k) => answers.has(k)).length} of {pairs.length} answered</span>}
+        {rsvp.answers && pairs.length > 0 && <span className="ml-2 text-sm font-normal text-stone-500">{pairs.filter((k) => answers.has(k)).length} of {pairs.length} answered</span>}
       </h2>
       {pairs.length === 0 ? (
         <p className="text-base text-stone-600">Nobody here is invited to a Ceremony yet.</p>
@@ -167,7 +169,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
       ) : records && (
         <button type="button" onClick={() => setRecording(true)} className={secondary}>Record attendance</button>
       )}
-      {rsvp.ceremonies.map((ceremony) => (
+      {rsvp.answers && rsvp.ceremonies.map((ceremony) => (
         <div key={ceremony.id} data-testid={`rsvp-${ceremony.id}`} className="rounded-xl border border-stone-200 bg-white shadow-sm">
           <h3 className="border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900">
             {ceremony.name}
@@ -229,6 +231,9 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
           </ul>
         </div>
       ))}
+      {!rsvp.answers && ![rsvp.stays, rsvp.travel, rsvp.transfers].some((shown) => shown?.length) && (
+        <p className="text-base text-stone-600">Nothing to arrange yet.</p>
+      )}
       {rsvp.stays && rsvp.stays.length > 0 && !recording && <Stays stays={rsvp.stays} guests={rsvp.guests} />}
       {rsvp.travel && rsvp.travel.length > 0 && !recording && <Travel travel={rsvp.travel} guests={rsvp.guests} />}
       {rsvp.transfers && rsvp.transfers.length > 0 && !recording && <Rides transfers={rsvp.transfers} guests={rsvp.guests} />}
@@ -257,6 +262,7 @@ function Stays({ stays, guests }: { stays: StayShown[]; guests: Rsvp["guests"] }
                 <RequestBadge request={stay.request} />
               </p>
               <p>Stay Window: {!stay.window ? "not answered yet" : stay.window.arrival === stay.window.departure ? `${dateOf(stay.window.arrival)}, same day` : `${dateOf(stay.window.arrival)} to ${dateOf(stay.window.departure)}`}</p>
+              {stay.misses_ceremony && <p className="text-xs font-medium text-amber-900">Doesn't cover every day they are attending</p>}
               <p>Stay Need: {stay.need ? STAY_NEED_LABELS[stay.need.value] : "not answered yet"}</p>
               {latest && <p className="text-xs text-stone-500">{who(latest)}</p>}
             </li>

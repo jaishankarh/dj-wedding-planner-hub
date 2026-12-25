@@ -24,3 +24,7 @@
 - **Staff answer the same way:** holders of **Enter RSVPs** fill in the whole RSVP and the same details, notes and uploads on a Guest's behalf.
 - **Enter RSVPs is a Role default for Admins and Inviters** from the start, shipped by a migration, so no grant is needed. The Super Admin can still change the defaults. The narrower Permissions Spec 4.3 planned (Record Attendance, Request Assistance) are covered by it for these Roles.
 - **Unchanged:** each consent is shown to, and accepted by, whoever enters the data (the Privacy Notice, the Health Note line, the ID Proof line, and guardian consent for a minor, given by an adult of the Household or relayed by staff); answers show who entered them, and the Household's own later answers win; entering a Health Note or ID Proof gives no right to see it later (View Health Notes, View ID Proofs); only Approve Travel & Stay holders approve Assistance Requests; minors still get no link of their own.
+
+**Amendment, 2026-12-25 (Spec 4.3, #200, #201).**
+- **Assistance Requests also have a Withdrawn state:** *Requested*, *Withdrawn*, and later (Spec 6.2) *Approved* and *Declined*. A request is Withdrawn when the answer behind it no longer asks (changed, no longer attending, the Guest or Household removed). The record is kept; asking again makes a new one.
+- **Travel Need is per Travel Leg,** not per Required Leg (points 1 and 4): the journeys derived from the home city and the Ceremonies a Guest attends, split at Gateways. A Travel Leg becomes a **Required Leg** only when its Host-arranged request is Approved.

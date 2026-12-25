@@ -363,7 +363,7 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 
 ## Request Assistance
 
-**What it's for:** seeing a Household's stay answers, Travel Legs, Transfer Needs and Assistance Request states; later releases also let its holder enter travel, stay and transfer answers on a Guest's behalf. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
+**What it's for:** seeing a Household's stay answers, Travel Legs, Transfer Needs and Assistance Request states (on its own it shows no attendance answers); later releases also let its holder enter travel, stay and transfer answers on a Guest's behalf. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
 
 **Who can do it:** Admins have it from the start. Holders of **Enter RSVPs** see the same stay and travel answers (read them as in the Admin manual, *Reading Travel Needs and stale legs* and *Reading Transfer Needs*). Only you can grant or revoke it.
 
@@ -425,7 +425,7 @@ Accepting a Household (yours, an Admin's or through the queue) also invites it s
 5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
 6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
 
-7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
+7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept, and any stay, travel or ride requests its Guests made are withdrawn. There is no undo in the app: ask the Super Admin if it was the wrong one.
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
@@ -475,7 +475,7 @@ Every change is kept in the Household's **Household history**: who changed what,
 
 **Steps**
 
-1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**.
+1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**. Any stay, travel or ride requests made for that Guest are withdrawn.
 2. The Guest disappears from the Household, its Guest count and searches. The Household history keeps the record (**Guest removed**).
 3. A phone or email that was that Guest's own becomes **The Household's**; nothing else changes.
 

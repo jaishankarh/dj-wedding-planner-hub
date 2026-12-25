@@ -5,7 +5,7 @@
     GET /api/rsvp/summary                               counts per Ceremony and each Household's status, in reach
 
 All need Record Attendance or Enter RSVPs (both Household-scoped; the panel also opens to Request
-Assistance), so a Household outside the caller's reach is `404 not_found` like a missing one. A
+Assistance, whose holders are not sent the attendance `answers`), so a Household outside the caller's reach is `404 not_found` like a missing one. A
 panel carries `stays` (Stay Window, Stay Need, Assistance Request state; #200) and `travel` (Travel
 Legs, their answers and request states, and stale answers; #201) and `transfers` (rides with the
 typed place and time, request states and stale answers; #202) only for holders of Request Assistance
@@ -53,7 +53,9 @@ def _listed(conn: sa.Connection, ids: set) -> list[dict]:
     ]
 
 
-def household_rsvp(conn: sa.Connection, households: Households, household_id: uuid.UUID, needs: bool) -> dict | None:
+def household_rsvp(
+    conn: sa.Connection, households: Households, household_id: uuid.UUID, needs: bool, attendance: bool = True
+) -> dict | None:
     """One Household's RSVP as staff see it; None unless it is accepted and not removed."""
     found = households.for_link(conn, household_id)  # names and Age Groups only, nothing staff wrote
     if found is None:
@@ -74,7 +76,7 @@ def household_rsvp(conn: sa.Connection, households: Households, household_id: uu
             for g in found["guests"]
         ],
         "ceremonies": _listed(conn, {c for ids in invited.values() for c in ids}),
-        "answers": rsvp.answers_of(conn, guests, invited, staff=True),
+        **({"answers": rsvp.answers_of(conn, guests, invited, staff=True)} if attendance else {}),
     }
 
 
@@ -123,14 +125,16 @@ def rsvp_staff_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
     router = APIRouter()
     households = Households(engine, clock)
 
-    def sees_needs(request: Request, actor, household_id: uuid.UUID) -> bool:
-        return any(request.app.state.access.may(actor, name, household=household_id) for name in SEES_NEEDS)
+    def holds(request: Request, actor, household_id: uuid.UUID, names: tuple[str, ...]) -> bool:
+        return any(request.app.state.access.may(actor, name, household=household_id) for name in names)
 
     @router.get("/api/households/{household_id}/rsvp")
     def panel(household_id: str, request: Request, actor=require_household(*NEEDS, "request_assistance")):
         hid = parse_uuid(household_id)
         with engine.connect() as conn:
-            found = household_rsvp(conn, households, hid, sees_needs(request, actor, hid)) if hid else None
+            found = household_rsvp(
+                conn, households, hid, holds(request, actor, hid, SEES_NEEDS), holds(request, actor, hid, NEEDS)
+            ) if hid else None
         return found if found else _not_found()
 
     @router.put("/api/households/{household_id}/rsvp/attendance")
@@ -148,7 +152,7 @@ def rsvp_staff_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         try:
             with engine.begin() as conn:
                 rsvp.answer_attendance(conn, staff, hid, body.get("answers"), clock())
-                return household_rsvp(conn, households, hid, sees_needs(request, actor, hid))
+                return household_rsvp(conn, households, hid, holds(request, actor, hid, SEES_NEEDS))
         except rsvp.Invalid as error:
             return _invalid("answers", error.code)
         except rsvp.OutOfScope:

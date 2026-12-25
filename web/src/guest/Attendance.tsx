@@ -29,6 +29,7 @@ export type Stay = {
   window: (Given & { arrival: string; departure: string }) | null;
   need: (Given & { value: "host_arranged" | "self_arranged" | "not_needed" }) | null;
   request: "requested" | "withdrawn" | null;
+  misses_ceremony?: boolean; // the saved window no longer includes a day they attend
 };
 export type TravelLeg = {
   direction: "outbound" | "between" | "return";

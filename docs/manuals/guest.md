@@ -72,13 +72,13 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 
 **What it's for:** telling the families when each of you will be there, and whether you'd like them to arrange a place to stay. **Asking is a request the families will confirm, not a booking.**
 
-**Who can do it:** anyone with your Household Link or a Guest Link, for any of your family who is **Attending**.
+**Who can do it:** anyone with your Household Link or a Guest Link, for anyone in your Household who is **Attending**.
 
 **Steps**
 
 1. Answer who is coming first, and tap **Save answers**.
 2. Scroll to **Travel and stay**. The questions appear for each person coming to a Ceremony that has a date. Until then it says they open once the date is announced.
-3. Give the **Arrival date** and **Departure date**. If you come and go the same day, tick **Arriving and leaving the same day** and give the one date. Your dates must include every day of the Ceremonies that person is coming to.
+3. Give the **Arrival date** and **Departure date**. If you come and go the same day, tick **Arriving and leaving the same day** and give the one date. Your dates must include every day of the Ceremonies that person is coming to, and can be at most 60 days apart.
 4. Choose **Please arrange it for us**, **We'll arrange our own**, or **Not needed** (for example, you're staying with relatives).
 5. Tap **Save travel and stay**, once for each person.
 
@@ -86,8 +86,8 @@ After **Please arrange it for us** you see **Requested. The families will confir
 
 **If something goes wrong**
 
-- *"Your dates must include …"*: move the arrival earlier or the departure later.
-- *"Please check the dates"*: a date is missing, or departure is before arrival.
+- *"Your dates must include …"*: move the arrival earlier or the departure later. It also appears under dates you saved earlier if who is coming, or a Ceremony date, has since changed.
+- *"Please check the dates"*: a date is missing, departure is before arrival, or the two are more than 60 days apart.
 - *A person isn't listed*: they aren't marked **Attending** yet. Save that answer first.
 - *Your plans change*: change the answers here at any time. If a Ceremony date changes, check your dates.
 
@@ -95,7 +95,7 @@ After **Please arrange it for us** you see **Requested. The families will confir
 
 **What it's for:** telling the families which parts of your journey you'd like them to arrange. Your journey is shown as separate **legs**, for example your home city to Bengaluru, Bengaluru to Puducherry, and Puducherry back home. **Asking is a request the families will confirm, not a booking.**
 
-**Who can do it:** anyone with your Household Link or a Guest Link, for any of your family who is **Attending**.
+**Who can do it:** anyone with your Household Link or a Guest Link, for anyone in your Household who is **Attending**.
 
 **Steps**
 
@@ -117,11 +117,11 @@ After **Please arrange it for us** you see **Requested. The families will confir
 
 **What it's for:** telling the families where you need a short ride within a city: when you arrive, to each Ceremony, from it, and when you leave. **Asking is a request the families will confirm, not a booking.**
 
-**Who can do it:** anyone with your Household Link or a Guest Link, for any of your family who is **Attending**.
+**Who can do it:** anyone with your Household Link or a Guest Link, for anyone in your Household who is **Attending**.
 
 **Steps**
 
-1. Open your family's link and save who is coming.
+1. Open your Household Link or Guest Link and save who is coming.
 2. Scroll to **Travel and stay**. Under each person coming to a Ceremony with a date is **Local rides for** their name, with four questions for each of their Ceremonies: **When you arrive**, **To the Ceremony**, **From the Ceremony** and **When you leave**.
 3. Choose **Needed** or **Not needed**. You can leave some for later.
 4. For **Needed**, say where to pick you up or drop you (for example, the station and which gate), the **City** (the Ceremony's city is filled in; change it if you're elsewhere) and the time: your arrival time, your departure time, or when to pick you up.

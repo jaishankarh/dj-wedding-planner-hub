@@ -71,9 +71,9 @@ def test_stay_questions_open_for_a_guest_attending_a_dated_ceremony_only(client,
     found = stays(read(client, token))
     assert found == {
         str(one.id): {"guest_id": str(one.id), "open": True, "first_date": "2027-02-14", "last_date": "2027-02-14",
-                      "window": None, "need": None, "request": None},
+                      "window": None, "need": None, "request": None, "misses_ceremony": False},
         str(two.id): {"guest_id": str(two.id), "open": False, "first_date": None, "last_date": None,
-                      "window": None, "need": None, "request": None},
+                      "window": None, "need": None, "request": None, "misses_ceremony": False},
     }
     before = counts(dev_db)
     for guest in (two, three, FIRST.guests[3]):
@@ -251,3 +251,52 @@ def test_the_staff_panel_shows_stays_only_to_enter_rsvps_or_request_assistance(c
         {"guest_id": str(one.id), "ceremony_id": RECEPTION, "answer": "attending"}]})
     assert recorded.status_code == 200 and "stays" not in recorded.json()
     assert "stays" in person(make_client, "admin-1").get(path).json()  # an Admin still has Request Assistance
+
+
+# --- Removal, re-sync and a window that no longer covers ------------------------------------------
+
+
+@pytest.mark.parametrize("what", ["guest", "household"])
+def test_removing_a_guest_or_the_household_withdraws_their_requests(client, links, make_client, dev_db, what):
+    token = links.issue(household=FIRST.id)
+    one, two = FIRST.guests[:2]
+    attend(client, token, one, MUHURTHAM)
+    attend(client, token, two, MUHURTHAM)
+    stay(client, token, one, {"need": "host_arranged"})
+    stay(client, token, two, {"need": "host_arranged"})
+    path = f"/api/households/{FIRST.id}" + (f"/guests/{one.id}" if what == "guest" else "")
+
+    removed = person(make_client, "admin-1").post(f"{path}/remove", json={})
+
+    assert removed.status_code == 200, removed.text
+    assert [r[1] for r in requests(dev_db, one)] == ["withdrawn"]
+    assert [r[1] for r in requests(dev_db, two)] == (["requested"] if what == "guest" else ["withdrawn"])
+
+
+def test_any_attendance_save_naming_a_guest_withdraws_their_stale_requests(client, links, dev_db):
+    token = links.issue(household=FIRST.id)
+    one = FIRST.guests[0]
+    attend(client, token, one, MUHURTHAM, RECEPTION)
+    ride = {"ceremony_id": MUHURTHAM, "kind": "to_ceremony", "need": "needed",
+            "place": "Station", "city": "Bengaluru", "time": "07:00"}
+    client.put(f"/api/link/rsvp/guests/{one.id}/transfers", headers={"X-Link-Token": token}, json={"transfers": [ride]})
+    assert [r[:2] for r in requests(dev_db, one)] == [("transfer", "requested")]
+    query(dev_db, f"UPDATE household_invitations SET ceremony_id = '{HALDI}' WHERE household_id = '{FIRST.id}' AND ceremony_id = '{MUHURTHAM}'")
+
+    attend(client, token, one, RECEPTION)  # the same answer again
+
+    assert [r[:2] for r in requests(dev_db, one)] == [("transfer", "withdrawn")]
+
+
+def test_a_window_that_stops_covering_is_flagged_and_blocks_nothing(client, links, make_client):
+    token = links.issue(household=FIRST.id)
+    one = FIRST.guests[0]
+    attend(client, token, one, MUHURTHAM)
+    assert stays(stay(client, token, one, {"window": {"arrival": "2027-02-13", "departure": "2027-02-14"}}))[str(one.id)]["misses_ceremony"] is False
+
+    saved = stays(attend(client, token, one, RECEPTION))[str(one.id)]
+
+    assert saved["misses_ceremony"] is True
+    assert stays(stay(client, token, one, {"need": "host_arranged"}))[str(one.id)]["misses_ceremony"] is True
+    shown = stays(person(make_client, "admin-1").get(f"/api/households/{FIRST.id}/rsvp"))[str(one.id)]
+    assert shown["misses_ceremony"] is True
