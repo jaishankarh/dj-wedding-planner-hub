@@ -76,7 +76,7 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
       if (lastRef.current === tapped && !tapped.result) remember({ ...tapped, result });
     }
     await flush();
-    show(await source.current());
+    show(await source.current().catch(() => null));
   }, [remember, show, source]);
 
   useEffect(() => {
@@ -103,19 +103,17 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
 
   async function act(action: "skip" | "pause" | "resume" | "finish") {
     setBusy(true);
-    try {
-      show(await source.act(state.run.id, action, state.item ?? undefined));
-      if (action === "skip") remember(null);
-    } finally {
-      setBusy(false);
-    }
+    const skipped = state.item;
+    show(await source.act(state.run.id, action, skipped ?? undefined).catch(() => null));
+    if (action === "skip" && lastRef.current?.item.id === skipped?.id) remember(null); // an earlier send can still be taken back
+    setBusy(false);
   }
 
   async function undo(tapped: Last) {
     const result = await tapped.delivery;
     await didNotSend({ owner: tapped.owner, householdId: tapped.item.id, body: tapped.body }, result.id);
     remember(null);
-    show(await source.current());
+    show(await source.current().catch(() => null));
   }
 
   const { run, item } = state;
