@@ -96,7 +96,10 @@ IDS = [f"{e.method} {e.path}" for e in ENTRIES]
 def test_the_callers_own_link_works_so_the_probe_is_live(client, links, entry, kind):
     response = call(client, entry, HOME, issue(links, HOME, kind))
 
-    assert response.status_code == entry.ok_status
+    if kind == "guest" and entry.guest_refusal is not None:
+        assert (response.status_code, response.json()) == entry.guest_refusal
+    else:
+        assert response.status_code == entry.ok_status
 
 
 @pytest.mark.parametrize("kind", KINDS)

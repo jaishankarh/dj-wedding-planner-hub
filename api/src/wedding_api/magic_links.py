@@ -304,15 +304,22 @@ def privacy_notice_required_response(request: Request, exc: PrivacyNoticeRequire
 # --- Magic Link routes ----------------------------------------------------------------------
 
 
-def link_router():
-    """`GET /api/link`: only the link's kind. The link pages read `GET /api/link/home` (link_home.py)."""
+def link_router(engine: sa.Engine):
+    """`GET /api/link`: only the link's kind, and on a Household Link when its open Deletion Request was
+    made (Spec 4.1, #212). The link pages read `GET /api/link/home` (link_home.py)."""
     from fastapi import APIRouter
 
     router = APIRouter()
 
     @router.get("/api/link")
     def link(scope: LinkScope = Depends(link_scope)):
-        """Only the link's kind: nothing about the Household or Guest."""
-        return {"kind": scope.kind}
+        """The link's kind: nothing about the Household or Guest beyond its own request to be deleted."""
+        from .deletion_requests import open_requested_at  # here: deletion_requests imports this module
+
+        if scope.kind != HOUSEHOLD:
+            return {"kind": scope.kind}
+        with engine.connect() as conn:
+            asked = open_requested_at(conn, scope.household_id)
+        return {"kind": scope.kind} if asked is None else {"kind": scope.kind, "deletion_requested_at": asked.isoformat()}
 
     return router

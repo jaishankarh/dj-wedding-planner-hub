@@ -621,6 +621,34 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **If it goes wrong:** *a mark that seems wrong* can't be cleared by hand; correct the address to a working one. *Every email stays **Handed over** for hours on the Wedding domain:* delivery reports aren't arriving; tell a Tech Deputy (RUNBOOK, *Email isn't going out*).
 
+## Deletion Requests
+
+**What it's for:** a Household asking for all its details to be deleted. Each request has one outcome: cancelled by the Household, closed by you without erasing, or (once it is built, #213) carried out.
+
+**Who can do it:** only you (**Handle Deletion Requests**, which can't be granted to anyone).
+
+**Where they appear:** when a Household taps **Delete our details** on its Household Link you get an email at once, **A Household has asked for its details to be deleted**. It names nobody; its link opens the screen. The screen is also **Deletion Requests** on your home screen: waiting ones first, each with the Household, the day it was asked, how it reached you, its status and how long it has waited. There is no deadline in the app, so look at the oldest.
+
+**Logging one** that reached you by phone, the family mailbox or in person:
+
+1. Under **Log a request**, type part of the Household's name and tap **Search**.
+2. Choose the Household, then **How it reached you**.
+3. Tap **Log request**. The Household's link now shows **Deletion requested on** that date.
+
+**Closing one without erasing** (for example they only wanted one Guest removed, or withdrew it by phone):
+
+1. On the request tap **Close without erasing**.
+2. Write a **Note (staff only)** saying why. The Household never sees it.
+3. Tap **Close request**. The request records you, the time and the note. Nothing is erased, and the link stops showing it.
+
+**Erasing** is not in the app yet (#213). Leave the request waiting until it is.
+
+**If something goes wrong**
+
+- *"That Household already has a request waiting."*: use the one already listed.
+- *"That request is no longer waiting."*: the Household cancelled it, or it was already closed. The list is up to date now.
+- *No email arrived*: the request is still on the screen; ask a Tech Deputy to check the runbook under **Handling a Deletion Request**.
+
 ## Health Notes
 
 A **Health Note** says a Guest is Diabetic, has High BP or another condition, with a short note, for the few people looking after them on the day. It is sealed with its own key, stored only with the Guest's consent, and never reaches Headcounts, AI, logs, exports or Vendors.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { linkFetch, linkToken } from "../api";
+import { DeleteOurDetails } from "./DeleteOurDetails";
 import { GuestFrame } from "./GuestFrame";
 import { HelpLine } from "./HelpLine";
 import { isLanguage, languageFromAddress, type Language } from "./i18n";
@@ -67,7 +68,10 @@ export function LinkPage() {
         <LanguagePicker onPick={pick} />
         <Eyebrow />
         {result.state === "ok" ? (
-          <LinkHome home={result.home} onStale={again} />
+          <>
+            <LinkHome home={result.home} onStale={again} />
+            {result.home.kind === "household" && <DeleteOurDetails token={linkToken(window.location.hash) ?? ""} onStale={again} />}
+          </>
         ) : result.state === "notice" ? (
           <PrivacyNotice notice={result.notice} token={linkToken(window.location.hash) ?? ""} onAccepted={again} onChanged={again} />
         ) : result.state === "checking" ? (

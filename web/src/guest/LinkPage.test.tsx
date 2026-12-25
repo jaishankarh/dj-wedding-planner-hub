@@ -59,7 +59,7 @@ describe("the link pages (/h and /g)", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Fakename family" })).toBeInTheDocument();
-    expect(calls.map((c) => c.url)).toEqual(["/api/link/home"]);
+    expect(calls.map((c) => c.url)).toEqual(["/api/link/home", "/api/link"]); // the second: whether a Deletion Request waits
     expect(calls[0].headers.get("X-Link-Token")).toBe(TOKEN);
   });
 

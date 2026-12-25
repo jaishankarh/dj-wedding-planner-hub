@@ -26,6 +26,7 @@ from .bulk_runs_routes import bulk_runs_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
 from .dispatch_routes import dispatch_router
+from .deletion_requests import deletion_requests_router
 from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .help_number import help_number_router
@@ -185,7 +186,8 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     api.include_router(public_contact_router(settings))
     api.include_router(events_router())
     if api.state.links is not None:
-        api.include_router(link_router())
+        api.include_router(link_router(engine))
+        api.include_router(deletion_requests_router(engine, sending, clock))
         api.include_router(privacy_notice_router(engine, clock, settings))
         api.include_router(link_home_router(engine, clock, providers.storage))
         api.include_router(link_management_router(engine, api.state.links, clock, settings.app_origin))

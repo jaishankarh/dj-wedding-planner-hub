@@ -131,6 +131,70 @@
     "en": "Open {label} (PDF)",
     "note": "Link that opens an invitation card saved as a PDF file; {label} is what it is, e.g. Invitation card, and the file's language if it has one"
   },
+  "link.delete.action": {
+    "en": "Delete our details",
+    "note": "Quiet button at the foot of the Household Link"
+  },
+  "link.delete.title": {
+    "en": "Delete our details?",
+    "note": "Heading of the confirmation"
+  },
+  "link.delete.intro": {
+    "en": "If you ask for this:",
+    "note": "Line above the list of what happens"
+  },
+  "link.delete.told": {
+    "en": "The families are told.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.erased": {
+    "en": "Your Household's details are deleted.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.links": {
+    "en": "Your links stop working.",
+    "note": "What happens, one line of a list; links are the personal web links sent to the Household"
+  },
+  "link.delete.messages": {
+    "en": "You get no more messages from the app.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.travel": {
+    "en": "Travel or stay already arranged for you may be cancelled.",
+    "note": "What happens, one line of a list"
+  },
+  "link.delete.undo": {
+    "en": "You can cancel this request until it is carried out.",
+    "note": "Under the list"
+  },
+  "link.delete.confirm": {
+    "en": "Ask to delete our details",
+    "note": "Button that sends the request"
+  },
+  "link.delete.sending": {
+    "en": "Sending…",
+    "note": "The same button while the request is being sent"
+  },
+  "link.delete.keep": {
+    "en": "Keep our details",
+    "note": "Button that closes the confirmation without asking"
+  },
+  "link.delete.waiting": {
+    "en": "Deletion requested on {date}",
+    "note": "Heading while the request waits; {date} is the day it was asked"
+  },
+  "link.delete.waiting_note": {
+    "en": "The families have been told. Nothing is deleted yet, and your links work until it is.",
+    "note": "Under that heading"
+  },
+  "link.delete.cancel": {
+    "en": "Cancel request",
+    "note": "Button that takes the request back"
+  },
+  "link.delete.failed": {
+    "en": "That didn't work. Please try again.",
+    "note": "Shown when asking or cancelling failed"
+  },
   "link.invited": {
     "en": "Invited: {names}",
     "note": "Line on a wedding event's card naming who in this family is invited to it; {names} is their names, separated by commas"

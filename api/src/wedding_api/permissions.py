@@ -66,6 +66,9 @@ register("manage_permissions", "People", "Grant and revoke Permissions, and see 
 # Settings: never granted, so only the Super Admin holds it (Spec 1.2)
 register("manage_settings", "Settings", "Change the planning rules (Household Size Cap, Age Group bands, Invitation Quotas) and the Sending Account.", grantable_by=())
 
+# Delete our details (Spec 4.1, #212): erasure has one final word, so it is never granted either
+register("handle_deletion_requests", "Guests", "See, log and close Deletion Requests (a Household asking for its details to be deleted).", grantable_by=())
+
 # Costs: never in any Role's default bundle
 register("view_costs", "Costs", "See what the wedding costs.")
 register("record_expenses", "Costs", "Record Expenses.")

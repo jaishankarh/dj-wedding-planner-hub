@@ -39,6 +39,27 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 - *"That didn't work. Please try again."*: check your connection and tap **I agree** again.
 - *"The notice has just changed. Please read it again."*: read the new one, then tap **I agree**.
 
+## Asking to delete your details
+
+**What it's for:** to ask the families to delete everything the wedding app holds about your Household.
+
+**Who can do it:** anyone with the family's **Household Link**. A **Guest Link** can't: use the family's link, or ask the person who invited you. You need to have agreed to the [Privacy Notice](#the-privacy-notice) on that link first.
+
+**Steps**
+
+1. Open your Household Link and tap **Delete our details** at the bottom of the page.
+2. Read what will happen: the families are told, your Household's details are deleted, your links stop working, you get no more messages from the app, and travel or stay already arranged for you may be cancelled.
+3. Tap **Ask to delete our details** (or **Keep our details** to go back). The page then shows **Deletion requested on** and the date.
+
+Nothing is deleted at once. The person responsible for the app carries it out; until then your links keep working.
+
+**Changing your mind:** until it is carried out, tap **Cancel request** on the same page.
+
+**If something goes wrong**
+
+- *"That didn't work. Please try again."*: check your connection and try again.
+- *You can't use your link*: tell the person who invited you, or write to the families' email address. They can record your request for you.
+
 ## Opening your Household Link or Guest Link
 
 **What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.

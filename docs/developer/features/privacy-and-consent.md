@@ -2,7 +2,7 @@
 
 **What it does:** the **Privacy Notice** comes first on every link: nothing else on a Household Link or Guest Link loads or can be answered until it is accepted, and every acceptance is a **Consent** with its wording version and the language it was shown in.
 
-Spec 4.1 (issue #22), tickets #207 and #208. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md). Related: [magic-links.md](magic-links.md), [health-notes.md](health-notes.md), [translations.md](translations.md), [rsvp.md](rsvp.md).
+Spec 4.1 (issue #22), tickets #207, #208 and #212. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md). Related: [magic-links.md](magic-links.md), [health-notes.md](health-notes.md), [translations.md](translations.md), [rsvp.md](rsvp.md).
 
 ## How it works
 
@@ -68,6 +68,30 @@ A removed or not accepted Household, or a Guest Link whose Guest is removed or n
 
 `web/src/guest/PrivacyNotice.tsx`: the whole link page until accepted. `LinkPage` asks for the home; on `409` it fetches the notice. Short notice, **Read more**, **I agree**, and **I don't agree** (the family address and Help Number; nothing is sent). A `409 wording_changed`, or a version bump met while saving answers (`Attendance`), shows the new notice.
 
+### Deletion Requests (`deletion_requests.py`, #212)
+
+"Delete our details". A request only records and tells; **nothing is erased here** (Erasure is #213).
+
+Table `deletion_requests` (migration `0051`, expand): `household_id`, `via` (`household_link`, `phone`, `family_mailbox`, `in_person`), `requested_by` (staff User; null for a link), `requested_at`, `status` (`requested`, `cancelled`, `carried_out` for #213, `closed`), `decided_by` (null when the Household cancelled), `decided_at`, `note` (staff only, never logged). A partial unique index allows one open request per Household.
+
+| Method and path | Access | Answer |
+| :-- | :-- | :-- |
+| `POST /api/link/deletion-request` | Household Link, behind the gate | `201 {deletion_requested_at}`; `409 already_requested`; Guest Link `403 household_link_only` |
+| `DELETE /api/link/deletion-request` | the same | `204`, also when nothing is open; cancels any open request, one staff logged too |
+| `GET /api/link` | pre-acceptance | a Household Link with an open request adds `deletion_requested_at` |
+| `GET /api/deletion-requests` | Handle Deletion Requests | `{requests: [{id, household: {id, name}, via, requested_at, status, age_days, decided_at, decided_by, note}]}`, open ones first, oldest first |
+| `GET /api/deletion-requests/households?q=` | the same | up to 20 Households by name, any planning status, removed ones too |
+| `POST /api/deletion-requests` `{household_id, via}` | the same | `201` the request; `404`; `409 already_requested`; `422 invalid_body` |
+| `POST /api/deletion-requests/{id}/close` `{note}` | the same | the request; `422 note_required` (1 to 500 characters); `409 not_open`; `404` |
+
+**Email.** A request made on a link queues one email per active Super Admin (kind `deletion_request`, stream `updates`) in the same transaction, then nudges the Email Queue. It names nobody and links to `/deletion-requests`. If it is still queued when the request stops being open, it is cancelled. A request staff log sends nothing.
+
+**Web.** `web/src/guest/DeleteOurDetails.tsx` (foot of the Household Link page; strings `link.delete.*`) and `web/src/DeletionRequests.tsx` (`/deletion-requests`).
+
+**Logs.** `deletion requested` (`household`, `deletion_request`, `asked_via`, `by` for staff), `deletion request cancelled`, `deletion request closed`.
+
+**Seed.** `seed_deletion_requests.py`: one open request on household-006.
+
 ### Logging
 
 `privacy notice accepted` (`household`, `guest` for a Guest Link, `consent`, `kind`, `version`, `language`) and `privacy notice required` (`route`, `household`, `version`). Never wording text or names.
@@ -79,14 +103,15 @@ A removed or not accepted Household, or a Guest Link whose Guest is removed or n
 
 ## Permissions and access checks
 
-Link routes are scoped by the one Magic Link check. The families' names are read and set with `manage_settings` (Super Admin only). No staff route for Consents yet (#209 shows the status). Correcting the notice's translations needs Edit Legal Translations.
+Link routes are scoped by the one Magic Link check. The Deletion Requests staff routes need **Handle Deletion Requests** (`grantable_by=()`: the Super Admin only); The families' names are read and set with `manage_settings` (Super Admin only). No staff route for Consents yet (#209 shows the notice status). Correcting the notice's translations needs Edit Legal Translations.
 
 ## Tests
 
-`api/tests/test_privacy_notice.py`; `test_privacy_notice_details.py` (the families' names: the notice, history, who may set them, logs); `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`, `0050`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/src/Settings.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`; `settings` (the warning) and `settings-families-named` (which saves names in the dev database). Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
+`api/tests/test_privacy_notice.py`; `test_deletion_requests.py`; `web/src/guest/DeleteOurDetails.test.tsx`, `web/src/DeletionRequests.test.tsx`, `web/e2e/deletion-requests.e2e.ts` (screenshots `link-delete-confirm`, `link-delete-waiting`, `deletion-requests`); `test_privacy_notice_details.py` (the families' names: the notice, history, who may set them, logs); `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`, `0050`, `0051`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/src/Settings.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`; `settings` (the warning) and `settings-families-named` (which saves names in the dev database). Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
 
 ## Known issues
 
 - The language picked on the notice isn't saved for the Household (#168).
 - A dev database seeded before #207 has no seed Consents until `reset-and-seed`.
+- A Household Link can ask and cancel repeatedly; each new request emails the Super Admin.
 - Erasure (#213) keeps Consents and marks them withdrawn.

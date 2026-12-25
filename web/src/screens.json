@@ -30,6 +30,7 @@
   "/proposals": "proposals",
   "/acceptance-queue": "acceptance-queue",
   "/quota-usage": "quota-usage",
+  "/deletion-requests": "deletion-requests",
   "/circle": "circle",
   "/health-notes": "health-notes",
   "/health-notes/views": "health-note-views",
