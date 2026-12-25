@@ -1,6 +1,6 @@
 """The Invitation Message composer (Spec 4.4, #214; Spec 4.5's Bulk Email sends the same one).
 
-    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, card_address=None)
+    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, card_address=None, guest_id=None)
     invited_ceremony_ids(conn, household_id) -> [UUID]     Spec 3.3's resolver, at Household level
 
 The message carries the Household's name, its own Ceremonies (every one any of its Guests is
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import sqlalchemy as sa
 
 from . import ceremonies, translations
-from .invitations import household_invitations
+from .invitations import household_invitations, invited_in_household
 from .providers import UNSUBSCRIBE_URL_MARKER
 
 LINK_PLACEHOLDER = "{household_link}"
@@ -28,6 +28,8 @@ _KEYS = tuple(
     f"message.invitation.{name}"
     for name in ("subject", "greeting", "intro", "ceremony", "ceremony_venue", "card", "link", "signoff")
 )
+# The personal variant (spec #383): a member's own greeting and link words.
+_GUEST_KEYS = tuple(k + "_guest" if k.endswith((".greeting", ".link")) else k for k in _KEYS)
 
 
 @dataclass(frozen=True)
@@ -39,10 +41,12 @@ class InvitationMessage:
     message_version: str
 
 
-def message_version() -> str:
-    """A short hash of the English wording: it changes whenever any of it does."""
+def message_version(personal: bool = False) -> str:
+    """A short hash of the English wording (of the Household message, or a member's `personal` one): it
+    changes whenever any of it does."""
     entries = translations.catalogue()
-    return hashlib.sha256("\n".join(entries[k].english for k in _KEYS).encode()).hexdigest()[:12]
+    keys = _GUEST_KEYS if personal else _KEYS
+    return hashlib.sha256("\n".join(entries[k].english for k in keys).encode()).hexdigest()[:12]
 
 
 def unsubscribe_line(conn: sa.Connection, language: str) -> str:
@@ -60,15 +64,24 @@ def invited_ceremony_ids(conn: sa.Connection, household_id: uuid.UUID) -> list[u
 
 def compose_message(
     conn: sa.Connection, household_id: uuid.UUID, language: str, sender_name: str, link: str = LINK_PLACEHOLDER,
-    card_address: str | None = None,
+    card_address: str | None = None, guest_id: uuid.UUID | None = None,
 ) -> InvitationMessage:
-    name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
+    """The Household's message, or with `guest_id` that member's own (spec #383): their name, only their
+    Ceremonies, and `link` is their Guest Link. It names no other Guest."""
+    if guest_id is None:
+        name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
+        ceremony_ids = invited_ceremony_ids(conn, household_id)
+    else:
+        name = conn.execute(
+            sa.text("SELECT name FROM guests WHERE id = :g AND household_id = :h"), {"g": guest_id, "h": household_id}
+        ).scalar_one()
+        ceremony_ids = invited_in_household(conn, household_id).get(guest_id, [])
 
     def say(key: str, **values) -> str:
         return translations.render(conn, f"message.invitation.{key}", language, values)
 
     listed, lines = [], []
-    for ceremony_id in invited_ceremony_ids(conn, household_id):
+    for ceremony_id in ceremony_ids:
         found = ceremonies.for_guest(conn, ceremony_id, language)
         date = f"{found['date']}, {found['start_time']}" if found["start_time"] else found["date"]
         values = {"ceremony": found["name"], "date": date, "city": found["city"]}
@@ -79,11 +92,11 @@ def compose_message(
         listed.append({"id": found["id"], "name": found["name"]})
     text = "\n\n".join(
         [
-            say("greeting", household_name=name),
+            say("greeting", household_name=name) if guest_id is None else say("greeting_guest", guest_name=name),
             say("intro") + "\n" + "\n".join(lines),
             *([say("card", address=card_address)] if card_address else []),
-            say("link", link=link),
+            say("link" if guest_id is None else "link_guest", link=link),
             say("signoff", sender_name=sender_name),
         ]
     )
-    return InvitationMessage(language, say("subject"), text, tuple(listed), message_version())
+    return InvitationMessage(language, say("subject"), text, tuple(listed), message_version(guest_id is not None))

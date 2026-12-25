@@ -23,6 +23,7 @@ type Dispatch = {
   id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string; sending_account?: string | null;
   at: string; ceremonies: { id: string; name: string }[]; can_mark_not_sent: boolean;
   events?: { status: string; detail_code: string | null }[];
+  member?: { id: string; name: string } | null; // whose Guest Link it carried
 };
 type History = { invitation_status: InvitationStatus; dispatches: Dispatch[] };
 
@@ -43,9 +44,15 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 type Sent = { body: Tap; recorded: boolean; id?: string; refused?: boolean; waiting?: boolean; undone: boolean };
 
 function statusLine(d: Dispatch): string {
-  if (d.status === "cancelled") return cancelledText(d.events?.find((e) => e.status === "cancelled")?.detail_code);
+  if (d.status === "cancelled") return cancelledText(d.events?.find((e) => e.status === "cancelled")?.detail_code, !!d.member);
   if (d.sending_account === "gmail" && d.status === "handed_over") return "Handed over to Gmail (no delivery status)";
   return STATUS_WORDS[d.status] ?? d.status;
+}
+
+function sentTo(d: Dispatch): string {
+  if (!d.contact_kind) return "";
+  const what = d.contact_kind === "email" ? "email address" : "phone";
+  return d.member ? ` · to ${d.member.name}'s ${what} (their Guest Link)` : ` · to their ${what}`;
 }
 
 function undoneWords({ recorded, refused, waiting }: Sent): string {
@@ -220,7 +227,7 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
                 <span className="font-medium text-stone-900">
                   {CHANNEL_LABELS[d.channel]} · {d.mode === "bulk" ? "Bulk" : "Personal"} · by {d.sender.name}
                 </span>
-                <span>{when(d.at)}{d.contact_kind ? ` · to their ${d.contact_kind === "email" ? "email address" : "phone"}` : ""} · {LANGUAGE_LABELS[d.language]}</span>
+                <span>{when(d.at)}{sentTo(d)} · {LANGUAGE_LABELS[d.language]}</span>
                 <span>{d.ceremonies.map((c) => c.name).join(", ")}</span>
                 <span>{statusLine(d)}</span>
                 {d.can_mark_not_sent && (

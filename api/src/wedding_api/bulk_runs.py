@@ -10,16 +10,22 @@
 and every count of Households or emails, is inside it.
 
 **Who is included.** Accepted, live Households with at least one invited Ceremony (Spec 3.3's
-resolver). One with a Bulk email still waiting is always left out; one already sent an Invitation by
-any mode is left out unless `send_again`. An email Contact that is bouncing or complained
+resolver). One with a Bulk email still waiting is always left out; one whose addresses have all been
+sent an Invitation (by any mode), or that was sent one and has no address, is left out unless
+`send_again`. An email Contact that is bouncing or complained
 (`unusable_contacts`) is listed, not sent.
 
-**Writing.** Confirm writes, in one transaction, the run, one Invitation Dispatch per email Contact
-(Spec 4.4's log, status `queued`) and one Email Queue entry per Dispatch (`invitation_bulk`, the
-Dispatch's id). Nothing rendered is stored.
+**Which link.** `invitation_recipients` (the one rule): an email owned by an invited adult gets that
+Guest's Guest Link, every other email the Household Link. An address already sent an Invitation for the
+Household is left out unless `send_again`, so a member added later is picked up alone.
 
-**At hand-over** `render` builds the message afresh: the Household's Ceremonies now, its Hero Asset and
-its Household Link. Every email of one run to a Household carries the same link, each with its own random
+**Writing.** Confirm writes, in one transaction, the run, one Invitation Dispatch per email Contact
+(Spec 4.4's log, status `queued`) and one Email Queue entry per Dispatch (`invitation_bulk`, or
+`invitation_bulk_guest` for a member's own, with the Dispatch's id). Nothing rendered is stored.
+
+**At hand-over** `render` builds the message afresh: the Household's (or the member's) Ceremonies now,
+its Hero Asset and its Household Link or Guest Link. An address that would now get another kind of link
+is Cancelled. Every email of one run to a Household carries the same link, each with its own random
 token (`sendable_link(once=)`), so a second address or a retried hand-over never kills a link already
 delivered. It answers None (the email is Cancelled) when there is nothing right to send any more: the
 Household removed, uninvited, or the address removed or changed. If the Household Link was revoked or
@@ -40,8 +46,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from . import ceremonies, ceremony_assets, email_queue
 from .access import Reach
 from .dispatch import NOT_COUNTED, Dispatches
-from .households import NotFound
+from .households import Households, NotFound
 from .invitation_message import compose_message, invited_ceremony_ids, message_version, unsubscribe_line
+from .invitation_recipients import members_written_to
 from .invitations import ANY_INVITED_SQL, invited_households
 from .link_management import LinkManagement, LinkWithdrawn
 from .sending_account import (
@@ -49,10 +56,13 @@ from .sending_account import (
 )
 
 KIND = "invitation_bulk"
+# A member's own email is its own kind, so no release can render it with the Household Link.
+GUEST_KIND = "invitation_bulk_guest"
 STREAM = "invites"
 ORIGIN = "bulk_invitation"
 PREVIEW_SECONDS = 30 * 60
 LINK_SHOWN = "(their family's private link)"  # a preview never makes a link
+GUEST_LINK_SHOWN = "(their own private link)"
 STATUSES = ("queued", "handed_over", "delivered", "bounced", "complained", "failed", "cancelled")
 FILTERS = ("side", "inviter_id", "ceremony_id", "has_email", "send_again")
 _LOCK = 0x42554C4B  # "BULK": one Confirm at a time
@@ -117,6 +127,11 @@ def parse_filters(body) -> dict:
     return out
 
 
+def _keys(recipients: list) -> list[str]:
+    """What a preview showed, to compare at Confirm: each address and the kind of link it gets."""
+    return sorted(f"{h.id}:{cid}:{member.guest_id if member else ''}" for h, found in recipients for cid, _, member in found)
+
+
 def _hero_for(conn: sa.Connection, ceremony_ids: list, language: str):
     """The Invitation's Hero Asset: that of the Household's first invited Ceremony."""
     return ceremony_assets.hero_asset(conn, ceremony_ids[0], language) if ceremony_ids else None
@@ -128,6 +143,7 @@ class BulkRuns:
         self._clock = clock
         self._address = public_address
         self._log = Dispatches(engine, clock)
+        self._households = Households(engine, clock)
 
     # --- choosing --------------------------------------------------------------------------------
 
@@ -165,6 +181,8 @@ class BulkRuns:
             sa.text(
                 "SELECT h.id, h.name, h.preferred_language, u.name AS inviter_name,"
                 f" EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS sent,"
+                f" ARRAY(SELECT d.contact_id FROM invitation_dispatches d WHERE d.household_id = h.id AND d.contact_id IS NOT NULL"
+                f" AND d.status NOT IN ({_NOT_COUNTED_SQL})) AS sent_to,"
                 " EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id AND d.mode = 'bulk' AND d.status = 'queued') AS waiting"
                 " FROM households h LEFT JOIN users u ON u.id = h.proposer_id"
                 f" WHERE {' AND '.join(where)} ORDER BY lower(h.name), h.id" + (" FOR UPDATE OF h" if lock else "")
@@ -181,23 +199,26 @@ class BulkRuns:
         ):
             contacts.setdefault(row.household_id, []).append((row.id, row.value))
         unusable = unusable_contacts(conn, [c for found in contacts.values() for c, _ in found])
-        out: dict = {"recipients": [], "no_email": [], "unusable": [], "already_sent": 0, "already_waiting": 0}
+        out: dict = {"recipients": [], "no_email": [], "unusable": [], "already_sent": 0, "already_waiting": 0, "addresses_sent": 0}
         for h in households:
             if h.waiting:
                 out["already_waiting"] += 1
                 continue
-            if h.sent and "send_again" not in filters:
+            found = contacts.get(h.id, [])
+            pending = found if "send_again" in filters else [(c, v) for c, v in found if c not in h.sent_to]
+            if h.sent and "send_again" not in filters and not pending:
                 out["already_sent"] += 1
                 continue
-            found = contacts.get(h.id, [])
             if not found:
                 if "has_email" not in filters:
                     out["no_email"].append(h)
                 continue
-            out["unusable"] += [(h, value, unusable[cid]) for cid, value in found if cid in unusable]
-            usable = [(cid, value) for cid, value in found if cid not in unusable]
+            out["unusable"] += [(h, value, unusable[cid]) for cid, value in pending if cid in unusable]
+            usable = [(cid, value) for cid, value in pending if cid not in unusable]
             if usable:
-                out["recipients"].append((h, usable))
+                out["addresses_sent"] += len(found) - len(pending)
+                members = members_written_to(conn, self._households, h.id)
+                out["recipients"].append((h, [(cid, value, members.get(cid)) for cid, value in usable]))
         return out
 
     def preview(self, actor, reach: Reach, body, sending: SendingAccount) -> dict:
@@ -210,27 +231,43 @@ class BulkRuns:
             token = uuid.uuid4()
             conn.execute(
                 sa.text(
-                    "INSERT INTO bulk_previews (id, actor_id, filters, contact_ids, created_at)"
-                    " VALUES (:id, :actor, :filters, :contacts, :now)"
+                    "INSERT INTO bulk_previews (id, actor_id, filters, contact_ids, recipients, created_at)"
+                    " VALUES (:id, :actor, :filters, :contacts, :recipients, :now)"
                 ).bindparams(sa.bindparam("filters", type_=JSONB)),
                 {"id": token, "actor": actor.id, "filters": filters,
-                 "contacts": [cid for _, found in recipients for cid, _ in found], "now": now},
+                 "contacts": [cid for _, found in recipients for cid, _, _ in found], "recipients": _keys(recipients), "now": now},
             )
             queue = email_queue.summary(conn, now, extra=emails)
             waiting = queue["waiting"]
             going = max(0, min(emails, queue["going_next_24h"] - waiting))
+            family = [(h, found) for h, found in recipients if any(member is None for _, _, member in found)]
+            personal = [(h, member) for h, found in recipients for _, _, member in found if member]
             replaced = conn.execute(
                 sa.text("SELECT count(*) FROM magic_links WHERE kind = 'household' AND revoked_at IS NULL AND household_id = ANY(:ids)"),
-                {"ids": [h.id for h, _ in recipients]},
+                {"ids": [h.id for h, _ in family]},
             ).scalar_one()
-            sample = self._sample(conn, recipients[0][0], actor) if recipients else None
+            guests_replaced = conn.execute(
+                sa.text("SELECT count(*) FROM magic_links WHERE kind = 'guest' AND revoked_at IS NULL AND guest_id = ANY(:ids)"),
+                {"ids": [member.guest_id for _, member in personal]},
+            ).scalar_one()
+            sample = self._sample(conn, family[0][0], actor) if family else None
+            personal_sample = self._sample(conn, personal[0][0], actor, personal[0][1]) if personal else None
         return {
             "preview_token": str(token),
             "households": len(recipients),
             "emails": emails,
             "recipients": [
-                {"household_id": str(h.id), "name": h.name, "addresses": [value for _, value in found]} for h, found in recipients
+                {
+                    "household_id": str(h.id), "name": h.name, "addresses": [value for _, value, _ in found],
+                    "emails": [
+                        {"address": value, "member": {"id": str(m.guest_id), "name": m.name} if m else None}
+                        for _, value, m in found
+                    ],
+                }
+                for h, found in recipients
             ],
+            "personal_emails": len(personal),
+            "household_emails": emails - len(personal),
             "no_email": [{"household_id": str(h.id), "name": h.name, "inviter_name": h.inviter_name} for h in chosen["no_email"]],
             "bouncing": [
                 {"household_id": str(h.id), "name": h.name, "inviter_name": h.inviter_name, "address": value, "state": state}
@@ -238,22 +275,28 @@ class BulkRuns:
             ],
             "already_sent": chosen["already_sent"],
             "already_waiting": chosen["already_waiting"],
+            "addresses_already_sent": chosen["addresses_sent"],
             "links_replaced": replaced,
+            "guest_links_replaced": guests_replaced,
             "going_today": going,
             "waiting_later": emails - going,
             "ahead_in_queue": waiting,
             "expected_empty_at": queue["expected_empty_at"],
             "sample": sample,
+            "personal_sample": personal_sample,
         }
 
-    def _sample(self, conn: sa.Connection, household, actor) -> dict:
-        ceremony_ids = invited_ceremony_ids(conn, household.id)
+    def _sample(self, conn: sa.Connection, household, actor, member=None) -> dict:
+        ceremony_ids = member.ceremony_ids if member else invited_ceremony_ids(conn, household.id)
         hero = _hero_for(conn, ceremony_ids, household.preferred_language)
         message = compose_message(
-            conn, household.id, household.preferred_language, actor.name, LINK_SHOWN,
-            self._address(hero.storage_key) if hero else None,
+            conn, household.id, household.preferred_language, actor.name, GUEST_LINK_SHOWN if member else LINK_SHOWN,
+            self._address(hero.storage_key) if hero else None, guest_id=member.guest_id if member else None,
         )
-        return {"household_name": household.name, "language": message.language, "subject": message.subject, "text": message.text}
+        return {
+            "household_name": household.name, "member_name": member.name if member else None,
+            "language": message.language, "subject": message.subject, "text": message.text,
+        }
 
     # --- confirm ---------------------------------------------------------------------------------
 
@@ -267,7 +310,7 @@ class BulkRuns:
         with self._engine.begin() as conn:
             conn.execute(sa.text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK})
             seen = conn.execute(
-                sa.text("SELECT filters, contact_ids, created_at, bulk_run_id FROM bulk_previews WHERE id = :id AND actor_id = :actor FOR UPDATE"),
+                sa.text("SELECT filters, contact_ids, recipients, created_at, bulk_run_id FROM bulk_previews WHERE id = :id AND actor_id = :actor FOR UPDATE"),
                 {"id": token_id, "actor": actor.id},
             ).one_or_none()
             if seen is None:
@@ -278,8 +321,11 @@ class BulkRuns:
                 raise BulkError("account_not_ready")
             chosen = self._chosen(conn, reach, seen.filters, lock=True)
             recipients = chosen["recipients"]
-            contact_ids = [cid for _, found in recipients for cid, _ in found]
-            if (now - seen.created_at).total_seconds() > PREVIEW_SECONDS or sorted(contact_ids) != sorted(seen.contact_ids):
+            contact_ids = [cid for _, found in recipients for cid, _, _ in found]
+            changed = sorted(contact_ids) != sorted(seen.contact_ids) or (
+                seen.recipients is not None and _keys(recipients) != sorted(seen.recipients)  # null: previewed by the last release
+            )
+            if (now - seen.created_at).total_seconds() > PREVIEW_SECONDS or changed:
                 raise BulkError("preview_stale")
             if not contact_ids:
                 raise BulkError("nothing_to_send")
@@ -293,17 +339,19 @@ class BulkRuns:
                 {"id": run_id, "by": actor.id, "now": now, "filters": seen.filters, "households": len(recipients),
                  "emails": len(contact_ids), "no_email": len(chosen["no_email"]), "unusable": len(chosen["unusable"]), "account": account},
             )
-            version = message_version()
             for household, found in recipients:
-                ceremony_ids = invited_ceremony_ids(conn, household.id)
-                hero = _hero_for(conn, ceremony_ids, household.preferred_language)
-                for contact_id, address in found:
+                household_ceremonies = invited_ceremony_ids(conn, household.id)
+                for contact_id, address, member in found:
+                    ceremony_ids = member.ceremony_ids if member else household_ceremonies
+                    hero = _hero_for(conn, ceremony_ids, household.preferred_language)
                     dispatch_id = uuid.uuid5(run_id, f"{household.id}:{contact_id}")
-                    email = sending.queue_on(conn, STREAM, address, MessageRef(KIND, dispatch_id), ORIGIN, contact_id)
+                    kind = GUEST_KIND if member else KIND
+                    email = sending.queue_on(conn, STREAM, address, MessageRef(kind, dispatch_id), ORIGIN, contact_id)
                     made = self._log.record_on(
                         conn, household_id=household.id, channel="email", mode="bulk", sender_id=actor.id,
-                        language=household.preferred_language, message_version=version, client_id=dispatch_id,
-                        contact_id=contact_id, ceremonies=ceremony_ids, assets=[(hero.id, "linked")] if hero else [],
+                        language=household.preferred_language, message_version=message_version(member is not None),
+                        client_id=dispatch_id, contact_id=contact_id, guest_id=member.guest_id if member else None,
+                        ceremonies=list(ceremony_ids), assets=[(hero.id, "linked")] if hero else [],
                         sending_account=email.sending_account, email_stream=STREAM, bulk_run_id=run_id, email_id=email.id,
                     )
                     # The queued email names the Dispatch, whose id the log chose.
@@ -387,7 +435,7 @@ class BulkRuns:
         with self._engine.connect() as conn:
             rows = conn.execute(
                 sa.text(
-                    "SELECT h.id, h.name, d.status, d.status_at, c.value,"
+                    "SELECT h.id, h.name, d.status, d.status_at, c.value, g.name AS guest_name,"
                     " CASE WHEN d.status = 'cancelled' THEN (SELECT se.detail_code FROM dispatch_status_events se"
                     " WHERE se.dispatch_id = d.id AND se.status = 'cancelled' ORDER BY se.seq DESC LIMIT 1) END AS reason,"
                     # The badge only while the Household still has that address.
@@ -395,6 +443,7 @@ class BulkRuns:
                     " AND hc.contact_id = d.contact_id AND hc.removed_at IS NULL) THEN c.bounce_state ELSE 'none' END AS bounce_state"
                     " FROM invitation_dispatches d"
                     " JOIN households h ON h.id = d.household_id LEFT JOIN contacts c ON c.id = d.contact_id"
+                    " LEFT JOIN guests g ON g.id = d.guest_id AND g.household_id = d.household_id"
                     f" WHERE d.bulk_run_id = :run AND {clause} ORDER BY lower(h.name), h.id, c.value, d.id"
                 ),
                 {**params, "run": run_id},
@@ -403,7 +452,7 @@ class BulkRuns:
         for r in rows:
             entry = households.setdefault(r.id, {"household_id": str(r.id), "name": r.name, "emails": []})
             entry["emails"].append(
-                {"address": r.value, "status": r.status, "at": r.status_at.isoformat(), "reason": r.reason,
+                {"address": r.value, "member": r.guest_name, "status": r.status, "at": r.status_at.isoformat(), "reason": r.reason,
                  "bounce_state": r.bounce_state or "none"}
             )
         return {**run, "households": list(households.values())}
@@ -451,7 +500,7 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         raise RenderNotReady
     row = conn.execute(
         sa.text(
-            "SELECT d.id, d.household_id, d.contact_id, d.language, d.sender_id, d.bulk_run_id, u.name AS sender_name, br.started_at"
+            "SELECT d.id, d.household_id, d.contact_id, d.guest_id, d.language, d.sender_id, d.bulk_run_id, u.name AS sender_name, br.started_at"
             " FROM invitation_dispatches d JOIN users u ON u.id = d.sender_id JOIN emails e ON e.id = d.email_id"
             " JOIN bulk_runs br ON br.id = d.bulk_run_id"
             " JOIN households h ON h.id = d.household_id AND h.removed_at IS NULL AND h.planning_status = 'accepted'"
@@ -463,13 +512,16 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
     ).one_or_none()
     if row is None or unusable_contacts(conn, [row.contact_id]):
         return None
-    ceremony_ids = invited_ceremony_ids(conn, row.household_id)
+    member = members_written_to(conn, Households(context.engine, context.now), row.household_id).get(row.contact_id)
+    if (member.guest_id if member else None) != row.guest_id:
+        return None  # the address now belongs to someone else, or to the family: the next run picks it up
+    ceremony_ids = member.ceremony_ids if member else invited_ceremony_ids(conn, row.household_id)
     if not ceremony_ids:
         return None
     links = LinkManagement(context.engine, context.links, context.now, context.app_origin)
     try:
         link = links.sendable_link(
-            row.household_id, actor_id=row.sender_id, once=f"bulk-run:{row.bulk_run_id}", since=row.started_at
+            row.household_id, row.guest_id, actor_id=row.sender_id, once=f"bulk-run:{row.bulk_run_id}", since=row.started_at
         )
     except NotFound:
         return None
@@ -478,7 +530,7 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
     hero = _hero_for(conn, ceremony_ids, row.language)
     message = compose_message(
         conn, row.household_id, row.language, row.sender_name, link.address,
-        context.public_address(hero.storage_key) if hero else None,
+        context.public_address(hero.storage_key) if hero else None, guest_id=row.guest_id,
     )
     # The log records what actually went, which may differ from what was chosen at Confirm.
     conn.execute(sa.text("DELETE FROM dispatch_ceremonies WHERE dispatch_id = :d"), {"d": row.id})
@@ -506,5 +558,6 @@ def settled(conn: sa.Connection, ref_id: str, status: str, *, at, account, provi
     )
 
 
-register_renderer(KIND, render)
-register_outcome(KIND, settled)
+for _kind in (KIND, GUEST_KIND):
+    register_renderer(_kind, render)
+    register_outcome(_kind, settled)

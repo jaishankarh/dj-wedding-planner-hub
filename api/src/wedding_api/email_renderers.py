@@ -3,6 +3,7 @@ subject and text, when the worker hands the email over. Importing this module re
 
     welcome          id = the new person's User id   the welcome email of a person added by `manage_people`
     invitation_bulk  id = the Invitation Dispatch    a Bulk Run's Invitation (in `bulk_runs.py`)
+    invitation_bulk_guest  id = the Invitation Dispatch    the same to one member, with their Guest Link
 """
 
 from __future__ import annotations

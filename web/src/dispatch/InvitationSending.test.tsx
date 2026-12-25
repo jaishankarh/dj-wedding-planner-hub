@@ -114,6 +114,13 @@ describe("Sending an Invitation", () => {
     expect(screen.queryByRole("button", { name: "I didn't send it" })).not.toBeInTheDocument();
   });
 
+  it("says in the history which member an Invitation was for", async () => {
+    history = { ...sentOne, dispatches: [{ ...sentOne.dispatches[0], mode: "bulk", member: { id: "g1", name: "Priya Testwani" } }] };
+    render(<InvitationSending householdId="h1" />);
+
+    expect(await screen.findByTestId("dispatch")).toHaveTextContent("to Priya Testwani's email address (their Guest Link)");
+  });
+
   it("warns before replacing a link already sent, and writes only when asked", async () => {
     preview = { ...message, link_live: true, last_dispatch: { at: "2027-01-04T09:00:00+00:00", channel: "email", mode: "personal", sender: { id: "u", name: "Anil Seedwell" } } };
     render(<InvitationSending householdId="h1" />);

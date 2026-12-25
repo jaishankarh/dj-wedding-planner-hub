@@ -3,7 +3,9 @@ statuses. The Super Admin's run has one Household each handed over, delivered, b
 bouncing) and failed;
 `inviter-3` (who holds Bulk Send) has a cancelled one over their own Circle. Nothing is left `queued`,
 so the queue worker never sends a seed row. The Households are the last of the cast with an email
-Contact and no Dispatch yet. No Email Queue rows are written: the queue starts empty, as tests and the
+Contact and no Dispatch yet. The first run also reached the Household whose members have their own email
+(spec #383, `seed_data.member_email_household`): the family address got the Household Link and one member
+their Guest Link; the other member's email has not been sent to. No Email Queue rows are written: the queue starts empty, as tests and the
 worker expect. Ids and times are fixed, so a second run adds nothing. Never commits.
 """
 
@@ -15,7 +17,8 @@ from datetime import timedelta
 import sqlalchemy as sa
 
 from .invitation_message import invited_ceremony_ids, message_version
-from .seed_data import SEED_NAMESPACE, build_cast, household_proposers, staff_id
+from .invitations import invited_in_household
+from .seed_data import SEED_NAMESPACE, build_cast, household_contacts, household_proposers, member_email_household, staff_id
 from .seed_dispatches import SENT_AT
 
 # (run key, who started it, only their own proposals, statuses, one Household each)
@@ -32,7 +35,8 @@ def bulk_run_id(key: str) -> uuid.UUID:
 def bulk_step(conn: sa.Connection, ctx) -> None:
     cast = build_cast(ctx.size, ctx.mailbox)
     proposers = household_proposers(cast)
-    used: set = set()
+    members = member_email_household(cast)
+    used: set = {members.key} if members else set()
     for index, (key, starter, own, statuses) in enumerate(PLAN):
         run = bulk_run_id(key)
         by = staff_id(starter)
@@ -61,34 +65,53 @@ def bulk_step(conn: sa.Connection, ctx) -> None:
                 used.add(household.key)
         if not chosen:
             continue
+        family = _member_emails(conn, cast, members) if key == "first" else []
         started = SENT_AT + timedelta(days=1, hours=index)
         conn.execute(
             sa.text(
                 "INSERT INTO bulk_runs (id, started_by, started_at, filters, households, emails, no_email, unusable,"
-                " sending_account, cancelled_at, cancelled_by) VALUES (:id, :by, :at, '{}'::jsonb, :n, :n, 0, 0,"
+                " sending_account, cancelled_at, cancelled_by) VALUES (:id, :by, :at, '{}'::jsonb, :n, :emails, 0, 0,"
                 " 'wedding_domain', :cancelled_at, :cancelled_by)"
             ),
-            {"id": run, "by": by, "at": started, "n": len(chosen),
+            {"id": run, "by": by, "at": started, "n": len(chosen) + bool(family), "emails": len(chosen) + len(family),
              "cancelled_at": started + timedelta(minutes=2) if key == "cancelled" else None,
              "cancelled_by": by if key == "cancelled" else None},
         )
         for (household, contact, ceremony_ids), status in zip(chosen, statuses, strict=False):
             _email(conn, run, by, started, household, contact, ceremony_ids, status)
+        for contact, guest_id, ceremony_ids in family:
+            _email(conn, run, by, started, members, contact, ceremony_ids, "delivered", guest_id)
 
 
-def _email(conn, run, by, started, household, contact, ceremony_ids, status) -> None:
+def _member_emails(conn, cast, household) -> list[tuple]:
+    """(Contact, member's Guest id or None, Ceremony ids) of the family address and the first member's own."""
+    if household is None:
+        return []
+    family, *own = [c for c in household_contacts(cast)[household.key] if c.kind == "email"]
+    invited = invited_in_household(conn, household.id)
+    found = []
+    for contact, ceremony_ids, guest_id in (
+        (family, invited_ceremony_ids(conn, household.id), None),
+        (own[0], invited.get(own[0].owner_guest_id, []), own[0].owner_guest_id),
+    ):
+        if ceremony_ids:
+            found.append((contact, guest_id, ceremony_ids))
+    return found
+
+
+def _email(conn, run, by, started, household, contact, ceremony_ids, status, guest_id=None) -> None:
     dispatch = uuid.uuid5(run, f"{household.id}:{contact.id}")
     sent = status in ("handed_over", "delivered", "bounced")
     after = started + timedelta(minutes=2)
     conn.execute(
         sa.text(
             "INSERT INTO invitation_dispatches (id, household_id, channel, mode, sender_id, contact_id, language,"
-            " message_version, client_id, sending_account, email_stream, status, status_at, created_at, bulk_run_id)"
+            " message_version, client_id, sending_account, email_stream, status, status_at, created_at, bulk_run_id, guest_id)"
             " VALUES (:id, :h, 'email', 'bulk', :by, :contact, :language, :version, :id, 'wedding_domain', 'invites',"
-            " :status, :after, :at, :run)"
+            " :status, :after, :at, :run, :guest)"
         ),
         {"id": dispatch, "h": household.id, "by": by, "contact": contact.id, "language": household.guests[0].preferred_language,
-         "version": message_version(), "status": status, "after": after, "at": started, "run": run},
+         "version": message_version(guest_id is not None), "status": status, "after": after, "at": started, "run": run, "guest": guest_id},
     )
     for position, ceremony_id in enumerate(ceremony_ids):
         conn.execute(
