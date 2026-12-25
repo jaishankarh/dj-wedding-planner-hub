@@ -7,7 +7,7 @@ import { InvitationSending } from "./dispatch/InvitationSending";
 import { BounceBadge, StatusBadge, type InvitationStatus } from "./dispatch/status";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
-import { Link } from "./householdUi";
+import { Link, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { RsvpPanel } from "./RsvpPanel";
 import { useMyAccess } from "./useMyAccess";
@@ -69,6 +69,7 @@ export function MyCircle() {
       </header>
       {refused ? <NoPermission /> : (
         <>
+          {maySend && <Link to="/send-run" className={`${secondary} text-center`}>Start a Send Run</Link>}
           {maySend && (
             <label className="flex items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} className="h-5 w-5 accent-rose-700" />

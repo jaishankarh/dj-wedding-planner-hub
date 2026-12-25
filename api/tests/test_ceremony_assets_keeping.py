@@ -168,7 +168,7 @@ def test_the_database_itself_allows_one_shared_by_default_per_ceremony_and_langu
             with engine.begin() as conn:
                 conn.execute(sa.text("UPDATE ceremony_assets SET shared_by_default = true WHERE id = :a"), {"a": pair[1]})
     engine.dispose()
-    assert query(dev_db, "SELECT count(*) FROM ceremony_assets WHERE shared_by_default") == [(2,)]
+    assert query(dev_db, f"SELECT count(*) FROM ceremony_assets WHERE shared_by_default AND ceremony_id = '{MEHENDI}'") == [(2,)]
 
 
 # ---- Retire and restore --------------------------------------------------------------------------

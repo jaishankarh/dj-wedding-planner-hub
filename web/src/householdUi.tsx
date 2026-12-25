@@ -8,9 +8,9 @@ export const primary = "rounded-xl bg-rose-700 px-4 py-3 text-base font-medium t
 export const secondary = "rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-medium text-stone-800";
 export const card = "flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm";
 
-export function Link({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) {
+export function Link({ to, children, className, "aria-label": ariaLabel }: { to: string; children: React.ReactNode; className?: string; "aria-label"?: string }) {
   return (
-    <a href={to} onClick={(e) => { e.preventDefault(); navigate(to); }} className={className}>
+    <a href={to} onClick={(e) => { e.preventDefault(); navigate(to); }} className={className} aria-label={ariaLabel}>
       {children}
     </a>
   );

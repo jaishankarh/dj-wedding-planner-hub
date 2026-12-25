@@ -2,6 +2,9 @@
 
 export const SIDE_LABELS: Record<string, string> = { bride: "Bride's Side", groom: "Groom's Side" };
 export const LANGUAGE_LABELS: Record<string, string> = { en: "English", kn: "Kannada", ta: "Tamil", hi: "Hindi" };
+/** The Channels a person can send by from their own apps. */
+export const PERSONAL_CHANNELS = ["email", "whatsapp", "signal", "telegram"];
+
 export const CHANNEL_LABELS: Record<string, string> = {
   email: "Email",
   whatsapp: "WhatsApp",

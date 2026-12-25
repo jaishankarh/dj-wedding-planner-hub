@@ -145,3 +145,18 @@ describe("A Household's Home location", () => {
     expect(await screen.findByTestId("household-location")).toHaveTextContent("Not given");
   });
 });
+
+describe("Households by Invitation status", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/households"));
+
+  it("filters by every Invitation status, for people who may send", async () => {
+    const calls = serve({ "/api/households": { body: { households: [], total: 0 } }, "/api/my-access": { body: { permissions: ["send_to_circle"] } } });
+    render(<App />);
+
+    const filter = await screen.findByLabelText("Invitation status");
+    expect([...filter.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Any", "Not sent", "Queued", "Sent", "Delivered", "Bounced or complained"]);
+    await userEvent.selectOptions(filter, "bounced");
+
+    await vi.waitFor(() => expect(calls.some((c) => c.url.includes("invitation_status=bounced"))).toBe(true));
+  });
+});

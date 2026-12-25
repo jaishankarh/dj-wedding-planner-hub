@@ -365,23 +365,70 @@ The place and time are personal details: use them only to arrange the ride. They
 
 ## Sending an Invitation
 
-**What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.
+**What it's for:** to send a Household its Invitation from your own email, WhatsApp, Signal or Telegram, with the message already written in its language.
 
-**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far.
+**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). A Household must be accepted and invited to at least one Ceremony, and have an email address or a phone number ticked for WhatsApp, Signal or Telegram.
 
 **Steps**
 1. Open **My Circle** and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
-2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like, and another email address if there is more than one.
-3. Tap **Open in my email app**, then press **Send** there. The send is recorded when you tap: the app can't know whether you pressed Send.
+2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like.
+3. Check **Channel**. Only the ways this Household can be reached are listed, with their Preferred Channel chosen first. If there is more than one number or email address, pick one.
+4. Tap the button for that Channel, then press **Send** in the app that opens. The send is recorded when you tap: the app can't know whether you pressed Send.
+    - **Email:** **Open in my email app**. The address, subject and message are filled in.
+    - **WhatsApp:** **Open in WhatsApp** opens their chat with the message typed in, on your phone or in WhatsApp Web on a computer.
+    - **Telegram:** **Open in Telegram** shows Telegram's share screen with the message. You pick their chat; their number is shown above the message. The Household Link appears twice, which is harmless.
+    - **Signal on a phone:** **Share to Signal** copies the message and opens your phone's share sheet. Pick Signal, then their chat. If only an empty chat opens, paste the message.
+    - **Signal on a computer:** **Copy the message and open Signal** copies the message and opens Signal on their number. Paste it into the chat.
+
+**The card**. The sheet shows which card goes; tap its name to look at it.
+- **On a phone that can share files**, for WhatsApp, Signal and Telegram: **Share the card and message** opens your phone's share sheet with the card file and the message. Pick the app, then their chat, and press **Send**. The message is also copied: if only the card arrives, paste it.
+- **On a computer, on a phone that can't share files, and for email**, the message carries a link to the card.
+- To skip the share sheet and open their chat directly, tap **Send a link to the card instead**.
+- **Send each Ceremony's card separately** (on the sheet, or under **Invitation** on the Household): for relatives who don't follow links, one card goes for each Ceremony they are invited to. It is remembered for the Household and shown in its history.
+- **A shared card is recorded as soon as you tap Share**, before you pick an app. If you close the share sheet, tap **I didn't send it**.
+- *"Couldn't attach the card":* the app has marked that try **Not sent** and the message now has a link instead; tap to send it.
+- *"Couldn't get the card file":* the message has a link instead; tap to send it.
 
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**
 - *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
+- *You changed the language or the card choice after tapping:* **I didn't send it** stays. Opening the app again with the same message, Channel and number is the same send; if what goes has changed and you tap again, that is recorded as another send.
 - *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
 - *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
-- *"There's no email address":* add one under Contacts.
-- *No address in your mail app, with a TEST note:* this is the test copy of the app, which only fills in allow-listed addresses. Type your own.
+- *"This Household can't be messaged":* they have no email address and no number ticked for WhatsApp, Signal or Telegram. Add one (or tick the app on their number) under Contacts, or give the Invitation by Hand Delivery or Post/Courier.
+- *The app didn't open:* check it is installed (for Signal and Telegram) and that your browser didn't block a pop-up, then tap the button again: it is still the same send. Or tap **Copy the message** and paste it into the chat yourself.
+- *The chat opened but the message is missing:* tap **Copy the message** and paste it. On a computer, sign in to WhatsApp Web, Signal or Telegram first, then tap again.
+- *"Couldn't copy the message":* press and hold the message on the screen and copy it.
+- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link (the note shows when the card goes as a file too): type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
+
+## Send Runs
+
+**What it's for:** to send many Invitations in one sitting, one Household after another, one tap each.
+
+**Who can do it:** anyone with **Send to Circle**, for the Households they can reach (Inviters: their Circle).
+
+**Start one**
+1. Open **My Circle** and tap **Start a Send Run**.
+2. A run takes the Households not sent yet. **Channel** can narrow it to one (say a WhatsApp evening): Households that prefer it, and those with no usable preference who can be reached that way. **Also resend to those already sent** adds the others, for instance after a link problem.
+3. Tap **Start the Send Run**.
+
+**Walking it**
+- You see one Household, its Channel, number or address and message, and "1 of 40". Tap the button, press **Send** in your app, then come back: the run has moved to the next Household. If it hasn't, tap **Next**.
+- **I didn't send it** takes the last send back, and the run shows that Household again.
+- **Write the message:** a Household with a working link is not given a new one until you tap this, because the old link then stops working. **Skip** leaves it alone.
+- **Skip** leaves a Household out of this run (to phone them, say). They are still not sent, so your next run has them again.
+- **Pause** keeps your place. **Resume** it later, on this phone or any other you sign in on. **Finish** ends the run.
+- You have one run open at a time.
+- *"This Send Run is finished":* it was finished, for instance on your other device. Nothing is lost; tap **Start another run**.
+
+**The end of the run** lists **Can't be messaged** (give those by Hand Delivery or Post/Courier, or add a Contact; a Household not invited to any Ceremony is listed too, and needs an Admin) and **Skipped**.
+
+**If it goes wrong**
+- *"Just sent by …":* someone else sent to that Household since you started, so it left your run.
+- A Household that leaves your Circle leaves the run too.
+- *"No Household matches":* nothing fits your choices; everyone may have been sent already.
+- *"Not recorded yet" / "Couldn't reach the run":* you are offline. The send is kept on your phone and recorded when you're back online; then the run moves on.
 
 ## Seeing who has been sent
 

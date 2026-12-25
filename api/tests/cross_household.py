@@ -286,10 +286,35 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             ok_status=201, ids_refusal=OUTSIDE_REACH,
         ),
         Entry("GET", "/api/households/{household_id}/dispatches", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        # Invitation Message wording (#219): no Household in the path; the list of Households to preview joins reach.
+        Entry("GET", "/api/invitation-message"),
+        Entry(
+            "PUT", "/api/invitation-message",
+            lambda t: Probe({}, {"wording": {
+                "subject": "S", "greeting": "{household_name}", "intro": "{ceremonies}", "link": "{link}", "signoff": "{sender_name}",
+            }}),
+        ),
+        # Invitation Message preview (#219): Manage Invitations; a Household outside reach is unknown.
+        Entry("GET", "/api/households/{household_id}/invitation-message/preview", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "PUT", "/api/households/{household_id}/invitation/cards",
+            lambda t: Probe(_h(t), {"send_each_ceremony_asset": True}), ids_refusal=OUTSIDE_REACH,
+        ),
         Entry(
             "POST", "/api/dispatches/{dispatch_id}/not-sent",
             lambda t: Probe({"dispatch_id": str(dispatch_id(t.household.key))}), ids_refusal=OUTSIDE_REACH,
         ),
+        # Sending progress (#218): Manage Invitations; no Household in the path, counts and lists join reach.
+        Entry("GET", "/api/sending-progress"),
+        Entry("GET", "/api/sending-progress/households"),
+        # Send Runs (#217): no Household in the path; every read cuts the run to reach. A made-up run id is
+        # unknown (404); another sender's run and reach are tried in test_send_runs.py.
+        Entry("GET", "/api/send-runs/current"),
+        Entry("POST", "/api/send-runs", lambda t: Probe({}, {}), ok_status=201),
+        Entry("POST", "/api/send-runs/{run_id}/skip", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {"household_id": str(t.household.id)}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/pause", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/resume", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/finish", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
         # A Ceremony's Invited screen and bulk (#173): no Household in the path; counts, lists and sets join reach.
         Entry("GET", "/api/ceremonies/{ceremony_id}/invited", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
         Entry(

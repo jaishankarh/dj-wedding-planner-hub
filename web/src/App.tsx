@@ -29,6 +29,8 @@ import { RsvpAccessAdmin } from "./RsvpAccess";
 import { RsvpSummary } from "./RsvpSummary";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { SendingAccountSettings } from "./SendingAccount";
+import { SendRun } from "./SendRun";
+import { SendingProgress, SendingProgressHouseholds } from "./SendingProgress";
 import { Settings } from "./Settings";
 import { Hotels } from "./Hotels";
 import { Places } from "./Places";
@@ -42,6 +44,7 @@ import { Translations } from "./Translations";
 import { TriageInbox, TriageReply } from "./Triage";
 import { UpdateBanner } from "./UpdateBanner";
 import { usePath } from "./router";
+import { InvitationMessageSettings } from "./invitation-message/InvitationMessageSettings";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
 // screens by (#149). `/` is the signed-in home (the public page when signed out), `/status` the system status page; any other path shows home.
@@ -62,12 +65,16 @@ const SCREENS: Record<string, () => ReactNode> = {
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
   "deletion-requests": () => <DeletionRequests />, // Handle Deletion Requests (Spec 4.1)
+  "send-run": () => <SendRun />, // Send to Circle (#217)
+  "sending-progress": () => <SendingProgress />, // Manage Invitations (#218)
+  "sending-progress-households": () => <SendingProgressHouseholds />,
   imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,
   "help-number": () => <HelpNumberSetup />,
   "card-qr": () => <CardQrSetup />,
   "hot-periods": () => <HotPeriods />,
+  "invitation-message": () => <InvitationMessageSettings />,
   translations: () => <Translations />,
   "health-notes": () => <HealthNotes />,
   "health-note-views": () => <HealthNoteViews />,

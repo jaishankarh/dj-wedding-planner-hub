@@ -5,6 +5,7 @@ default), except that Manage Invitations may also mark a Dispatch Not sent.
     GET  /api/households/{household_id}/invitation/compose?language=   a preview: no link is made
     POST /api/households/{household_id}/invitation/compose  {language?}  the message to send, with a link
     POST /api/households/{household_id}/dispatches                     record a Personal send (on tap)
+    PUT  /api/households/{household_id}/invitation/cards {send_each_ceremony_asset}
     GET  /api/households/{household_id}/dispatches                     history and Invitation status
     POST /api/dispatches/{dispatch_id}/not-sent                        "I didn't send it"
 
@@ -13,8 +14,16 @@ it replaces the Household Link in any earlier message (`link_replaced`). The GET
 its text holds `{household_link}`, and the screen calls the POST only when the message is being
 made to send.
 
+**Channels.** `contacts` are the Household's emails and the phones marked with WhatsApp, Signal or
+Telegram (#215); `preferred` is the Channel and Contact to suggest. None at all is `not_reachable`.
+
+**Cards** (#216). `assets` are the Ceremony Assets going (`invitation_message.invitation_cards`);
+`text` carries their addresses, `text_without_cards` goes with the files. The tap lists each in
+`assets` as `attached` or `linked`. The switch is kept on the Household (and in its history).
+
 **Outside production** an email address is given to open in a mail app only if the email
-allow-list allows it (`mailto_address`), so a test send never reaches a stranger.
+allow-list allows it (`mailto_address`), and no phone number is given to put into a link
+(`link_number`), so a test send never reaches a stranger.
 
 Refusals: 401; the fixed 403; `404 not_found` outside reach (also for a Dispatch of a Household
 outside it) and for a Household that isn't accepted; `409 no_invitations`, `409 not_reachable`,
@@ -36,20 +45,21 @@ from fastapi.responses import JSONResponse
 from . import logs
 from .dispatch import LANGUAGES, NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused
 from .households import Households, NotFound
-from .invitation_message import LINK_PLACEHOLDER, compose_message, invited_ceremony_ids
+from .invitation_message import LINK_PLACEHOLDER, compose_message, invitation_cards, invited_ceremony_ids
 from .link_management import LinkExists, LinkManagement
 from .magic_links import MagicLinks
 from .providers.staging_guard import allowed_mailboxes, mailbox_of
+from .send_runs import InvitationItems, SendRuns
 from .route_policy import FORBIDDEN_BODY, NOT_FOUND_BODY, parse_uuid, refuse, require_any, require_household
 from .settings import Settings
 
 NEEDS = "send_to_circle"
 MANAGES = "manage_invitations"
 _VERSION = re.compile(r"^[0-9a-f]{12}$")
-_FIELDS = {"client_id", "channel", "contact_id", "language", "message_version", "ceremony_ids"}
+_FIELDS = {"client_id", "channel", "contact_id", "language", "message_version", "ceremony_ids", "assets", "send_run_id"}
 _REFUSED_FIELD = {
     "invalid_channel": "channel", "invalid_contact": "contact_id", "invalid_language": "language",
-    "invalid_message_version": "message_version", "invalid_ceremonies": "ceremony_ids",
+    "invalid_message_version": "message_version", "invalid_ceremonies": "ceremony_ids", "invalid_assets": "assets",
 }
 
 logs.register_field("channel", "enum")
@@ -72,11 +82,12 @@ def _not_found() -> JSONResponse:
 
 
 def dispatch_router(
-    engine: sa.Engine, links: MagicLinks, clock: Callable[[], datetime], settings: Settings,
+    engine: sa.Engine, links: MagicLinks, clock: Callable[[], datetime], settings: Settings, storage,
 ) -> APIRouter:
     router = APIRouter()
     log = Dispatches(engine, clock)
     households = Households(engine, clock)
+    runs = SendRuns(engine, clock, InvitationItems())
     managing = LinkManagement(engine, links, clock, settings.app_origin)
     production = settings.app_env == "production"
     allowed = allowed_mailboxes(settings.email_allow_list)
@@ -108,6 +119,27 @@ def dispatch_router(
     def mailto_address(value: str) -> str | None:
         return value if production or mailbox_of(value) in allowed else None
 
+    def offered(contact: dict) -> dict:
+        """A Contact as the send sheet needs it: what may go into the link it opens."""
+        email = contact["kind"] == "email"
+        return {
+            "id": contact["id"], "kind": contact["kind"], "value": contact["value"],
+            "apps": [] if email else contact["apps"],
+            "mailto_address": mailto_address(contact["value"]) if email else None,
+            "link_number": contact["value"] if not email and production else None,
+        }
+
+    def suggested(contacts: list[dict], preferred: str | None) -> dict:
+        """The Preferred Channel and its first Contact, else the first Channel that can be used."""
+        reaching = {
+            channel: next(
+                (c for c in contacts if (c["kind"] == "email" if channel == "email" else channel in c["apps"])), None
+            )
+            for channel in PERSONAL_CHANNELS
+        }
+        channel = preferred if reaching.get(preferred) else next(c for c in PERSONAL_CHANNELS if reaching[c])
+        return {"channel": channel, "contact_id": reaching[channel]["id"]}
+
     def composed(request: Request, actor, household_id: str, language, issue: bool) -> dict:
         hid, household = reachable(household_id, request, actor)
         if language is None:
@@ -117,14 +149,18 @@ def dispatch_router(
         with engine.connect() as conn:
             if not invited_ceremony_ids(conn, hid):
                 raise _Conflict("no_invitations")
-        emails = [c for c in household["contacts"] if c["kind"] == "email"]
-        if not emails:
+        usable = [c for c in household["contacts"] if c["kind"] == "email" or (c["kind"] == "phone" and c["apps"])]
+        contacts = [offered(c) for c in sorted(usable, key=lambda c: c["kind"] != "email")]  # emails first
+        if not contacts:
             raise _Conflict("not_reachable")
         live = managing.overview(hid)["household"]["live"]
         sent = next((d for d in log.history(hid) if d["status"] not in NOT_COUNTED), None)
         link = managing.sendable_link(hid, actor_id=actor.id) if issue else None
         with engine.connect() as conn:
-            message = compose_message(conn, hid, language, actor.name, link.address if link else LINK_PLACEHOLDER)
+            found = invitation_cards(conn, hid, language, lambda key: storage.public_address("public", key))
+            message = compose_message(
+                conn, hid, language, actor.name, link.address if link else LINK_PLACEHOLDER, cards=found.cards
+            )
         return {
             "language": message.language,
             "preferred_language": household["preferred_language"],
@@ -132,14 +168,21 @@ def dispatch_router(
             "text": message.text,
             "message_version": message.message_version,
             "ceremonies": list(message.ceremonies),
-            "assets": [],
+            "text_without_cards": message.text_without_cards,
+            "send_each_ceremony_asset": found.each,
+            "assets": [
+                {
+                    "id": str(c.id), "ceremony_id": str(c.ceremony_id), "ceremony": c.ceremony,
+                    "content_type": c.content_type, "address": c.address, "file_name": c.file_name,
+                }
+                for c in found.cards
+            ],
+            "missing_cards": list(found.missing),
             "household_link": link.address if link else None,
             "link_replaced": link.replaced if link else False,
             "link_live": live,
-            "contacts": [
-                {"id": c["id"], "kind": "email", "value": c["value"], "mailto_address": mailto_address(c["value"])}
-                for c in emails
-            ],
+            "contacts": contacts,
+            "preferred": suggested(contacts, household["preferred_channel"]),
             "test_mode": not production,
             "last_dispatch": {k: sent[k] for k in ("at", "channel", "mode", "sender")} if sent else None,
         }
@@ -178,11 +221,22 @@ def dispatch_router(
         ceremony_ids = [parse_uuid(c) for c in listed] if isinstance(listed, list) else []
         if not ceremony_ids or None in ceremony_ids:
             errors["ceremony_ids"] = "invalid_ceremonies"
+        sent = raw.get("assets", [])
+        assets = [
+            (parse_uuid(a.get("id")), a.get("how")) if isinstance(a, dict) else (None, None)
+            for a in (sent if isinstance(sent, list) else [None])
+        ]
+        if any(i is None or how not in ("attached", "linked") for i, how in assets):
+            errors["assets"] = "invalid_assets"
+        run = raw.get("send_run_id")
+        run_id = parse_uuid(run) if run is not None else None
+        if run is not None and run_id is None:
+            errors["send_run_id"] = "invalid_send_run"
         if errors:
             raise _Invalid(**errors)
         return {
             "client_id": client_id, "channel": channel, "contact_id": contact_id, "language": raw["language"],
-            "message_version": version, "ceremonies": ceremony_ids,
+            "message_version": version, "ceremonies": ceremony_ids, "assets": assets, "send_run_id": run_id,
         }
 
     @router.post("/api/households/{household_id}/dispatches", status_code=201)
@@ -190,23 +244,42 @@ def dispatch_router(
         def tap():
             hid, _ = reachable(household_id, request, actor)
             values = parsed(raw)
+            run_id = values["send_run_id"]
+            # Only the sender's own run that lists this Household; it may be finished by now (a tap queued offline).
+            if run_id is not None and not runs.holds(run_id, actor.id, hid):
+                raise _Invalid(send_run_id="invalid_send_run")
             made = log.record(household_id=hid, mode="personal", sender_id=actor.id, **values)
             status = log.invitation_status(hid)
             if made.created:
                 logs.event(
                     "invitation dispatched", id=made.id, household=hid, channel=values["channel"], mode="personal",
                     dispatch_status="opened", by=actor.id,
+                    **({"run": values["send_run_id"]} if values["send_run_id"] else {}),
                 )
             return JSONResponse({"id": str(made.id), "invitation_status": status}, status_code=201 if made.created else 200)
 
         return run(tap)
 
+    @router.put("/api/households/{household_id}/invitation/cards")
+    def cards(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):
+        def switch():
+            hid, _ = reachable(household_id, request, actor)
+            on = raw.get("send_each_ceremony_asset") if isinstance(raw, dict) and len(raw) == 1 else None
+            if not isinstance(on, bool):
+                raise _Invalid(send_each_ceremony_asset="invalid_send_each_ceremony_asset")
+            households.set_send_each_ceremony_asset(actor.id, hid, on)
+            logs.event("invitation cards chosen", household=hid, by=actor.id)
+            return {"send_each_ceremony_asset": on}
+
+        return run(switch)
+
     @router.get("/api/households/{household_id}/dispatches")
     def history(request: Request, household_id: str, actor=require_household(NEEDS)):
         def read():
-            hid, _ = reachable(household_id, request, actor)
+            hid, household = reachable(household_id, request, actor)
             manages = request.app.state.access.may(actor, MANAGES)
             return {
+                "send_each_ceremony_asset": household["send_each_ceremony_asset"],
                 "invitation_status": log.invitation_status(hid),
                 "dispatches": [
                     {

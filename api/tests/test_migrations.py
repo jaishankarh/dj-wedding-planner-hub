@@ -947,3 +947,22 @@ def test_the_transfer_needs_revision_is_an_expand_that_upgrades_from_the_previou
             " VALUES (gen_random_uuid(), gen_random_uuid(), 'arrival', 'needed', 'household_link', gen_random_uuid(), 'app', false, now())",
         )
     engine.dispose()
+
+
+def test_the_household_cards_revision_is_an_expand_that_leaves_households_unticked(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0060")
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT send_each_ceremony_asset FROM households") == [(False,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0061")
+    assert revision.down_revision == "0060" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

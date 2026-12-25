@@ -2,33 +2,36 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch, newRequestId } from "../api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
-import { mailtoLink } from "./mailto";
-import { didNotSend, onDelivered, tapSend, type Tap } from "./outbox";
+import { didNotSend, onDelivered, tapSend, type Result, type Tap } from "./outbox";
+import { SendVia, type SendContact, type Sending, type SentAsset } from "./SendVia";
+import type { SendCard } from "./useCardFiles";
 import { cancelledText, StatusBadge, type InvitationStatus } from "./status";
 
 // Sending an Invitation personally (Spec 4.4, #214), on a Household of the Circle view or the Admin
 // detail, for holders of Send to Circle: the Invitation status, "Send Invitation" (the message in the
-// Household's language, then one tap into the sender's own mail app, recorded on that tap) and the
-// Dispatch history. Making the message makes a new Household Link, so an earlier one stops working:
+// Household's language, then one tap into the sender's own app, recorded on that tap) and the
+// Dispatch history. The Channel, Contact and one-tap part is SendVia (#215). Making the message makes a new Household Link, so an earlier one stops working:
 // the sheet asks first when one is live, and switching language never makes another.
 
 type Sender = { id: string; name: string };
 type Message = {
   language: string; preferred_language: string; subject: string; text: string; message_version: string;
   ceremonies: { id: string; name: string }[]; household_link: string | null; link_live: boolean;
-  contacts: { id: string; value: string; mailto_address: string | null }[]; test_mode: boolean;
+  contacts: SendContact[]; preferred: Sending["preferred"]; test_mode: boolean;
+  assets: SendCard[]; text_without_cards: string; missing_cards: string[]; send_each_ceremony_asset: boolean;
   last_dispatch: { at: string; channel: string; mode: string; sender: Sender } | null;
 };
 type Dispatch = {
   id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string; sending_account?: string | null;
   at: string; ceremonies: { id: string; name: string }[]; can_mark_not_sent: boolean;
   events?: { status: string; detail_code: string | null }[];
+  assets?: SentAsset[];
 };
-type History = { invitation_status: InvitationStatus; dispatches: Dispatch[] };
+type History = { invitation_status: InvitationStatus; dispatches: Dispatch[]; send_each_ceremony_asset: boolean };
 
 const PROBLEMS: Record<string, string> = {
   no_invitations: "This Household isn't invited to any Ceremony yet.",
-  not_reachable: "There's no email address for this Household. Add one under Contacts, or use Hand Delivery or Post/Courier.",
+  not_reachable: "This Household can't be messaged: it has no email address and no phone marked WhatsApp, Signal or Telegram. Use Hand Delivery or Post/Courier, or add one under Contacts.",
   link_exists: "Someone else was making a link just then. Try again.",
 };
 const OFFLINE = "Couldn't get the message. Check your connection and try again.";
@@ -42,10 +45,45 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 
 type Sent = { body: Tap; recorded: boolean; id?: string; refused?: boolean; waiting?: boolean; undone: boolean };
 
+/** Whether two taps would send the same thing by the same way. */
+function sameContent(a: Tap, b: Tap): boolean {
+  const content = (t: Tap) => JSON.stringify([t.channel, t.contact_id, t.language, t.message_version, t.ceremony_ids, t.assets]);
+  return content(a) === content(b);
+}
+
 function statusLine(d: Dispatch): string {
   if (d.status === "cancelled") return cancelledText(d.events?.find((e) => e.status === "cancelled")?.detail_code);
   if (d.sending_account === "gmail" && d.status === "handed_over") return "Handed over to Gmail (no delivery status)";
   return STATUS_WORDS[d.status] ?? d.status;
+}
+
+function cardLine(assets: SentAsset[]): string {
+  const counted = (how: SentAsset["how"], word: string) => {
+    const n = assets.filter((a) => a.how === how).length;
+    return n ? `${n === 1 ? "1 card" : `${n} cards`} ${word}` : "";
+  };
+  return [counted("attached", "attached"), counted("linked", "linked")].filter(Boolean).join(", ");
+}
+
+/** "Send each Ceremony's card separately", kept on the Household. */
+function EachSwitch({ householdId, checked, onSaved, onProblem }: { householdId: string; checked: boolean; onSaved: () => Promise<unknown>; onProblem: (text: string) => void }) {
+  const [saving, setSaving] = useState<boolean | null>(null); // the value being saved, shown meanwhile
+  async function change(on: boolean) {
+    setSaving(on);
+    onProblem("");
+    const response = await apiFetch(`/households/${householdId}/invitation/cards`, {
+      method: "PUT", body: JSON.stringify({ send_each_ceremony_asset: on }),
+    }).catch(() => null);
+    if (response?.ok) await onSaved();
+    else onProblem("Couldn't save that. Check your connection and try again.");
+    setSaving(null);
+  }
+  return (
+    <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
+      <input type="checkbox" className="h-5 w-5" checked={saving ?? checked} disabled={saving !== null} onChange={(e) => change(e.target.checked)} />
+      Send each Ceremony's card separately
+    </label>
+  );
 }
 
 function undoneWords({ recorded, refused, waiting }: Sent): string {
@@ -53,10 +91,21 @@ function undoneWords({ recorded, refused, waiting }: Sent): string {
   return recorded && !waiting ? "Marked as not sent." : "It will be marked as not sent when you're back online.";
 }
 
-function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: string; onChanged: () => void; onClose: () => void; onLinkMade?: () => void }) {
+/** What a Send Run (#217) adds to the sheet: the run each tap belongs to, and hearing of it. */
+export type InRun = {
+  id: string;
+  /** A one-Channel run suggests this Channel. */
+  channel: string | null;
+  onTapped: (body: Tap, owner: string, delivery: Promise<Result>) => void;
+  /** A tap is being taken back; `delivery` settles once the API has been told (or can't be). */
+  onUndone: (delivery: Promise<unknown>) => void;
+};
+
+export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: {
+  householdId: string; onChanged: () => void; onClose?: () => void; onLinkMade?: () => void; run?: InRun;
+}) {
   const [message, setMessage] = useState<Message | null>(null);
   const [link, setLink] = useState<string | null>(null);
-  const [contact, setContact] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -77,7 +126,6 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
         return null;
       }
       setMessage(body);
-      setSent(null);
       if (body.household_link) {
         setLink(body.household_link);
         onLinkMade?.();
@@ -107,36 +155,47 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       : s));
   }), []);
 
-  const chosen = message?.contacts.find((c) => c.id === contact) ?? message?.contacts[0];
-  const text = message && link ? message.text.replace(LINK_PLACEHOLDER, link) : message?.text ?? "";
+  const wanted = run?.channel;
+  const suggested = wanted ? message?.contacts.find((c) => (wanted === "email" ? c.kind === "email" : c.apps.includes(wanted))) : undefined;
+  const filled = (words: string) => (link ? words.replace(LINK_PLACEHOLDER, link) : words);
+  const text = message ? filled(message.text) : "";
 
-  function tap() {
-    if (!message || !chosen) return;
-    if (sent && !sent.undone && !sent.refused) return; // opening the mail app again is the same send
+  /** Records the tap; returns how to take that record back, or nothing if it isn't a new send. */
+  function tap(channel: string, contactId: string | null, assets: SentAsset[]) {
+    if (!message) return;
     const body: Tap = {
-      client_id: newRequestId(), channel: "email", contact_id: chosen.id, language: message.language,
-      message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id),
+      client_id: newRequestId(), channel, contact_id: contactId, language: message.language,
+      message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id), assets,
+      ...(run ? { send_run_id: run.id } : {}),
     };
+    if (sent && !sent.undone && !sent.refused && sameContent(sent.body, body)) return; // opening the app again is the same send
     setSent({ body, recorded: false, undone: false });
-    tapSend({ owner: me, householdId, body }).then(onChanged);
+    const delivery = tapSend({ owner: me, householdId, body });
+    run?.onTapped(body, me, delivery);
+    delivery.then(onChanged);
+    return () => void takeBack(body).catch(() => undefined);
   }
 
-  async function undo() {
-    if (!sent) return;
-    await didNotSend({ owner: me, householdId, body: sent.body }, sent.id);
-    setSent((s) => (s ? { ...s, undone: true } : s));
+  async function takeBack(body: Tap, id?: string) {
+    const delivery = didNotSend({ owner: me, householdId, body }, id);
+    run?.onUndone(delivery);
+    await delivery;
+    setSent((s) => (s?.body.client_id === body.client_id ? { ...s, undone: true } : s));
     onChanged();
   }
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-      {message?.test_mode && chosen && !chosen.mailto_address && (
-        <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">TEST: the address is left out, so a test send can't reach a stranger. Type your own in the mail app.</p>
-      )}
       {message?.last_dispatch && !sent && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Already sent by {message.last_dispatch.sender.name} on {when(message.last_dispatch.at)} by {CHANNEL_LABELS[message.last_dispatch.channel]}. You can send again.
         </p>
+      )}
+      {message && (
+        <EachSwitch
+          householdId={householdId} checked={message.send_each_ceremony_asset} onProblem={setProblem}
+          onSaved={() => load(message.language, false)}
+        />
       )}
       {message && !link && message.link_live && (
         <>
@@ -144,34 +203,26 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
           <button type="button" disabled={busy} onClick={() => load(message.language, true)} className={primary}>Write the message</button>
         </>
       )}
-      {message && chosen && link && (
-        <>
-          {message.contacts.length > 1 ? (
-            <Select text="Email address" value={chosen.id} onChange={(v) => { setContact(v); setSent(null); }}
-              options={Object.fromEntries(message.contacts.map((c) => [c.id, c.value]))} />
-          ) : (
-            <p className="break-words text-sm text-stone-600">To {chosen.value}</p>
-          )}
+      {message && link && (
+        <SendVia
+          contacts={message.contacts} preferred={suggested ? { channel: wanted!, contact_id: suggested.id } : message.preferred} subject={message.subject} text={text} link={link}
+          cards={message.assets} bareText={filled(message.text_without_cards)} missingCards={message.missing_cards}
+          language={message.language} testMode={message.test_mode} onSend={tap}
+        >
           <Select text="Language of this message" value={message.language} onChange={(v) => { load(v, false); }} options={LANGUAGE_LABELS} />
-          <div data-testid="message" lang={message.language} className="whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-3 text-sm text-stone-800">
-            <p className="font-semibold">{message.subject}</p>
-            <p className="mt-2">{text}</p>
-          </div>
-          <a href={mailtoLink(chosen.mailto_address, message.subject, text)} onClick={tap} className={`${primary} text-center`}>Open in my email app</a>
-          <p className="text-sm text-stone-500">Press Send in your mail app. It is recorded here when you tap.</p>
-        </>
+        </SendVia>
       )}
       {sent && !sent.undone && (
         <>
           <p role="status" className="text-sm text-stone-800">
             {sent.recorded ? "Recorded as sent (Personal, not confirmable)." : sent.refused ? "This send couldn't be recorded, so it doesn't count as sent." : "Not recorded yet. It will be recorded when you're back online."}
           </p>
-          {(sent.recorded || !sent.refused) && <button type="button" onClick={undo} className={secondary}>I didn't send it</button>}
+          {(sent.recorded || !sent.refused) && <button type="button" onClick={() => takeBack(sent.body, sent.id)} className={secondary}>I didn't send it</button>}
         </>
       )}
       {sent?.undone && <p role="status" className="text-sm text-stone-800">{undoneWords(sent)}</p>}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
-      <button type="button" onClick={onClose} className={secondary}>Close</button>
+      {onClose && <button type="button" onClick={onClose} className={secondary}>Close</button>}
     </div>
   );
 }
@@ -179,6 +230,7 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
 export function InvitationSending({ householdId, onLinkMade }: { householdId: string; onLinkMade?: () => void }) {
   const [history, setHistory] = useState<History | null>(null);
   const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState("");
 
   const fetchHistory = useCallback(async (): Promise<History | null> => {
     const response = await apiFetch(`/households/${householdId}/dispatches`).catch(() => null);
@@ -207,9 +259,15 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
       <h2 id="invitation-heading" className="text-lg font-semibold text-stone-900">Invitation</h2>
       {history && <StatusBadge status={history.invitation_status} />}
       {open ? (
-        <Sheet householdId={householdId} onChanged={reload} onLinkMade={onLinkMade} onClose={() => { setOpen(false); reload(); }} />
+        <SendSheet householdId={householdId} onChanged={reload} onLinkMade={onLinkMade} onClose={() => { setOpen(false); reload(); }} />
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className={primary}>Send Invitation</button>
+        <>
+          {history && (
+            <EachSwitch householdId={householdId} checked={history.send_each_ceremony_asset} onSaved={reload} onProblem={setProblem} />
+          )}
+          {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
+          <button type="button" onClick={() => setOpen(true)} className={primary}>Send Invitation</button>
+        </>
       )}
       {!open && history && history.dispatches.length > 0 && (
         <>
@@ -222,6 +280,7 @@ export function InvitationSending({ householdId, onLinkMade }: { householdId: st
                 </span>
                 <span>{when(d.at)}{d.contact_kind ? ` · to their ${d.contact_kind === "email" ? "email address" : "phone"}` : ""} · {LANGUAGE_LABELS[d.language]}</span>
                 <span>{d.ceremonies.map((c) => c.name).join(", ")}</span>
+                {d.assets && d.assets.length > 0 && <span>{cardLine(d.assets)}</span>}
                 <span>{statusLine(d)}</span>
                 {d.can_mark_not_sent && (
                   <button type="button" onClick={() => notSent(d.id)} className="self-start font-medium text-rose-700">I didn't send it</button>
