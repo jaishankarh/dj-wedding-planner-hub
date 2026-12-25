@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures";
 import { signIn } from "./helpers";
 
-// Sending one member their own Guest Link by hand (spec #383, #386): their own Contacts, the warning
+// Sending one Guest their own Guest Link by hand (spec #383, #386): their own Contacts, the warning
 // before their link is replaced, and a Personal Dispatch naming them.
 
-test("a member is sent their Guest Link on WhatsApp and Signal, and warned before it is replaced", async ({ page }) => {
+test("a Guest is sent their Guest Link on WhatsApp and Signal, and warned before it is replaced", async ({ page }) => {
   await signIn(page, "/households");
   const made = await page.request.post("/api/households", {
     data: { name: `Member send ${Date.now()}`, default_side: "groom", guests: [{ name: "Memba Sendha" }] },

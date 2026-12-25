@@ -13,7 +13,7 @@ it replaces the Household Link in any earlier message (`link_replaced`). The GET
 its text holds `{household_link}`, and the screen calls the POST only when the message is being
 made to send.
 
-**One member** (spec #383). With `guest_id` the message is that adult's own: their Ceremonies, their
+**One Guest** (spec #383). With `guest_id` the message is that adult's own: their Ceremonies, their
 Guest Link, and only the Contacts they own (email, and phones with a messaging app). `404` for a
 Guest not of this Household, `409 minor_no_guest_link` for a minor.
 
@@ -42,6 +42,7 @@ from . import logs
 from .dispatch import LANGUAGES, NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused
 from .households import Households, NotFound
 from .invitation_message import LINK_PLACEHOLDER, compose_message, invited_ceremony_ids
+from .invitation_recipients import invited_adults, own_contacts, takes_guest_link
 from .invitations import invited_in_household
 from .link_management import LinkExists, LinkManagement
 from .magic_links import MagicLinks
@@ -116,49 +117,46 @@ def dispatch_router(
     def mailto_address(value: str) -> str | None:
         return value if production or mailbox_of(value) in allowed else None
 
-    def member_of(household: dict, guest_id) -> uuid.UUID | None:
-        """The adult member a request names (None for the Household's message); NotFound otherwise."""
+    def guest_of(household: dict, guest_id) -> uuid.UUID | None:
+        """The adult Guest a request names (None for the Household's message); NotFound otherwise."""
         if guest_id is None:
             return None
         gid = parse_uuid(guest_id)
         guest = next((g for g in household["guests"] if gid and g["id"] == str(gid)), None)
         if guest is None:
             raise NotFound
-        if guest["age_group"] != "adult":
+        if not takes_guest_link(guest):
             raise _Conflict("minor_no_guest_link")
         return gid
 
     def offered(household: dict, gid: uuid.UUID | None) -> list[dict]:
-        """The Household's email addresses; or, for a member, the email addresses and messaging phones they own."""
+        """The Household's email addresses; or, for one Guest, their own email addresses and messaging phones."""
+        def email(c: dict) -> dict:
+            return {"id": c["id"], "kind": "email", "value": c["value"], "mailto_address": mailto_address(c["value"])}
+
         if gid is None:
-            return [
-                {"id": c["id"], "kind": "email", "value": c["value"], "mailto_address": mailto_address(c["value"])}
-                for c in household["contacts"] if c["kind"] == "email"
-            ]
+            return [email(c) for c in household["contacts"] if c["kind"] == "email"]
         return [
-            {"id": c["id"], "kind": "email", "value": c["value"], "mailto_address": mailto_address(c["value"])}
-            if c["kind"] == "email"
-            else {
+            email(c) if c["kind"] == "email" else {
                 "id": c["id"], "kind": "phone", "value": c["value"], "apps": c["apps"],
                 "link_number": c["value"] if production else None,
             }
-            for c in household["contacts"]
-            if c["owner_guest_id"] == str(gid) and (c["kind"] == "email" or (c["kind"] == "phone" and c["apps"]))
+            for c in own_contacts(household["contacts"], gid)
         ]
 
-    def sendable_members(household: dict, hid: uuid.UUID) -> list[dict]:
-        """The adults who can be sent their own Guest Link: invited, with a Contact of their own."""
+    def sendable_guests(household: dict, hid: uuid.UUID) -> list[dict]:
+        """The Guests who can be sent their own Guest Link: invited adults with a Contact of their own."""
         with engine.connect() as conn:
-            invited = invited_in_household(conn, hid)
+            adults = invited_adults(household["guests"], invited_in_household(conn, hid))
         return [
-            {"id": g["id"], "name": g["name"]}
-            for g in household["guests"]
-            if g["age_group"] == "adult" and invited.get(uuid.UUID(g["id"])) and offered(household, uuid.UUID(g["id"]))
+            {"id": str(a.guest_id), "name": a.name}
+            for a in adults.values()
+            if own_contacts(household["contacts"], a.guest_id)
         ]
 
     def composed(request: Request, actor, household_id: str, language, guest_id, issue: bool) -> dict:
         hid, household = reachable(household_id, request, actor)
-        gid = member_of(household, guest_id)
+        gid = guest_of(household, guest_id)
         if language is None:
             language = household["preferred_language"]
         if language not in LANGUAGES:
@@ -177,7 +175,7 @@ def dispatch_router(
         sent = next(
             (
                 d for d in log.history(hid)
-                if d["status"] not in NOT_COUNTED and (gid is None or (d["member"] or {}).get("id") == str(gid))
+                if d["status"] not in NOT_COUNTED and (gid is None or (d["guest"] or {}).get("id") == str(gid))
             ),
             None,
         )
@@ -274,7 +272,7 @@ def dispatch_router(
             manages = request.app.state.access.may(actor, MANAGES)
             return {
                 "invitation_status": log.invitation_status(hid),
-                "members": sendable_members(household, hid),
+                "guests": sendable_guests(household, hid),
                 "dispatches": [
                     {
                         **d,

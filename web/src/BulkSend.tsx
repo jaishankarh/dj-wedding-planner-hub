@@ -18,7 +18,7 @@ type Preview = {
   preview_token: string;
   households: number;
   emails: number;
-  recipients: { household_id: string; name: string; emails: { address: string; member: { id: string; name: string } | null }[] }[];
+  recipients: { household_id: string; name: string; emails: { address: string; guest: { id: string; name: string } | null }[] }[];
   personal_emails: number;
   household_emails: number;
   addresses_already_sent: number;
@@ -36,7 +36,7 @@ type Preview = {
   sample: Sample | null;
   personal_sample: Sample | null;
 };
-type Sample = { household_name: string; member_name: string | null; language: keyof typeof LANGUAGE_LABELS; subject: string; text: string };
+type Sample = { household_name: string; guest_name: string | null; language: keyof typeof LANGUAGE_LABELS; subject: string; text: string };
 type Status = "queued" | "handed_over" | "delivered" | "bounced" | "complained" | "failed" | "cancelled";
 type Run = {
   id: string;
@@ -50,7 +50,7 @@ type Run = {
   emails: number;
   counts: Record<Status, number>;
 };
-type RunDetail = Omit<Run, "households"> & { households: { household_id: string; name: string; emails: { address: string | null; member?: string | null; status: Status; at: string; reason?: string | null; bounce_state?: BounceState }[] }[] };
+type RunDetail = Omit<Run, "households"> & { households: { household_id: string; name: string; emails: { address: string | null; guest?: string | null; status: Status; at: string; reason?: string | null; bounce_state?: BounceState }[] }[] };
 
 const ACCOUNTS: Record<Account, string> = { wedding_domain: "the wedding domain", gmail: "Gmail" };
 const SIDES = { bride: "Bride's Side", groom: "Groom's Side" };
@@ -228,7 +228,7 @@ function Compose() {
               <p className="text-sm text-stone-700">
                 To {plural(preview.households, "Household")}, from {ACCOUNTS[preview.account]}.
                 {preview.links_replaced > 0 && ` Earlier links of ${plural(preview.links_replaced, "Household")} stop working.`}
-                {preview.guest_links_replaced > 0 && ` Earlier Guest Links of ${plural(preview.guest_links_replaced, "member")} stop working.`}
+                {preview.guest_links_replaced > 0 && ` Earlier Guest Links of ${plural(preview.guest_links_replaced, "Guest")} stop working.`}
               </p>
               <label className="flex items-center gap-2 text-sm text-stone-800">
                 <input type="checkbox" checked={keepReady} onChange={(e) => setKeepReady(e.target.checked)} />
@@ -273,7 +273,7 @@ function PreviewView({ preview, sendAgain }: { preview: Preview; sendAgain: bool
           <p role="note" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {[
               preview.links_replaced > 0 && `${plural(preview.links_replaced, "Household")} already ${preview.links_replaced === 1 ? "has" : "have"} a Household Link`,
-              preview.guest_links_replaced > 0 && `${plural(preview.guest_links_replaced, "member")} already ${preview.guest_links_replaced === 1 ? "has" : "have"} a Guest Link`,
+              preview.guest_links_replaced > 0 && `${plural(preview.guest_links_replaced, "Guest")} already ${preview.guest_links_replaced === 1 ? "has" : "have"} a Guest Link`,
             ].filter(Boolean).join(" and ")}. Sending makes a new one and the earlier link stops working
             {sendAgain ? ", including the one in the email sent before" : ""}.
           </p>
@@ -290,7 +290,7 @@ function PreviewView({ preview, sendAgain }: { preview: Preview; sendAgain: bool
       </div>
       {preview.sample && <SampleCard title={`Sample: ${preview.sample.household_name}`} sample={preview.sample} testId="sample" />}
       {preview.personal_sample && (
-        <SampleCard title={`Personal sample: ${preview.personal_sample.member_name}`} sample={preview.personal_sample} testId="personal-sample" />
+        <SampleCard title={`Personal sample: ${preview.personal_sample.guest_name}`} sample={preview.personal_sample} testId="personal-sample" />
       )}
       {preview.no_email.length > 0 && (
         <NotSent title={`No email address (${preview.no_email.length})`} hint="Hand these to their Inviter to send from their phone."
@@ -308,7 +308,7 @@ function PreviewView({ preview, sendAgain }: { preview: Preview; sendAgain: bool
               <li key={r.household_id} className="py-2 text-sm text-stone-700">
                 <span className="block font-medium text-stone-900">{r.name}</span>
                 {r.emails.map((e) => (
-                  <span key={e.address} className="block break-all">{e.address} · {e.member ? `${e.member.name}'s Guest Link` : "Household Link"}</span>
+                  <span key={e.address} className="block break-all">{e.address} · {e.guest ? `${e.guest.name}'s Guest Link` : "Household Link"}</span>
                 ))}
               </li>
             ))}
@@ -429,7 +429,7 @@ function RunScreen({ id }: { id: string }) {
                 {h.emails.map((e, i) => (
                   <span key={i} className="flex flex-col gap-1">
                     <span className="break-all">
-                      {e.address ?? "Address removed"}{e.member ? ` · for ${e.member}` : ""} · {e.status === "cancelled" ? cancelledText(e.reason, !!e.member) : statusWord(e.status, run.sending_account)}
+                      {e.address ?? "Address removed"}{e.guest ? ` · for ${e.guest}` : ""} · {e.status === "cancelled" ? cancelledText(e.reason, !!e.guest) : statusWord(e.status, run.sending_account)}
                     </span>
                     {e.bounce_state && e.bounce_state !== "none" && <BounceBadge>{BOUNCE_WORDS[e.bounce_state]}</BounceBadge>}
                   </span>

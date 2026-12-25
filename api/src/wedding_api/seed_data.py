@@ -349,7 +349,7 @@ def _adult(age: SeedGuestAge) -> bool:
 
 
 def _member_household(cast: Cast, contacts, ages) -> SeedHousehold | None:
-    """The Household whose members have their own email (spec #383): the first after the first three with
+    """The Household whose Guests have their own email (spec #383): the first after the first three with
     a family email and, after the first Guest, two adults."""
     for household in cast.households[3:-1]:
         adults = [g for g in household.guests[1:] if _adult(ages[g.id])]
@@ -372,7 +372,7 @@ def _give_members_their_own_email(cast: Cast, contacts, ages) -> None:
 
 
 def member_email_contact_ids(cast: Cast) -> set[uuid.UUID]:
-    """The member emails of that Household, which were added after every earlier Contact was drawn."""
+    """The Guests' own emails in that Household, which were added after every earlier Contact was drawn."""
     household = member_email_household(cast)
     if household is None:
         return set()

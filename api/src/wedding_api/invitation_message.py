@@ -28,7 +28,7 @@ _KEYS = tuple(
     f"message.invitation.{name}"
     for name in ("subject", "greeting", "intro", "ceremony", "ceremony_venue", "card", "link", "signoff")
 )
-# The personal variant (spec #383): a member's own greeting and link words.
+# The personal variant (spec #383): one Guest's own greeting and link words.
 _GUEST_KEYS = tuple(k + "_guest" if k.endswith((".greeting", ".link")) else k for k in _KEYS)
 
 
@@ -42,7 +42,7 @@ class InvitationMessage:
 
 
 def message_version(personal: bool = False) -> str:
-    """A short hash of the English wording (of the Household message, or a member's `personal` one): it
+    """A short hash of the English wording (of the Household message, or one Guest's `personal` one): it
     changes whenever any of it does."""
     entries = translations.catalogue()
     keys = _GUEST_KEYS if personal else _KEYS
@@ -66,7 +66,7 @@ def compose_message(
     conn: sa.Connection, household_id: uuid.UUID, language: str, sender_name: str, link: str = LINK_PLACEHOLDER,
     card_address: str | None = None, guest_id: uuid.UUID | None = None,
 ) -> InvitationMessage:
-    """The Household's message, or with `guest_id` that member's own (spec #383): their name, only their
+    """The Household's message, or with `guest_id` that Guest's own (spec #383): their name, only their
     Ceremonies, and `link` is their Guest Link. It names no other Guest."""
     if guest_id is None:
         name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()

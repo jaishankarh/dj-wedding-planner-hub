@@ -1,4 +1,4 @@
-"""The member a Bulk Invitation was for (Spec #383, #385).
+"""The Guest a Bulk Invitation was for (Spec #383, #385).
 
 Revision ID: 0049
 Revises: 0048

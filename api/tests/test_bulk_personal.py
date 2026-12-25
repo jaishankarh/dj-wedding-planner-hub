@@ -55,7 +55,7 @@ def entry(seen, household):
 
 
 def who(seen, household):
-    return {e["address"]: (e["member"] or {}).get("name") for e in entry(seen, household)["emails"]}
+    return {e["address"]: (e["guest"] or {}).get("name") for e in entry(seen, household)["emails"]}
 
 
 def drain(dev_db):
@@ -81,8 +81,8 @@ def test_the_preview_says_who_gets_a_personal_link_and_who_the_household_link(bo
 
     assert who(seen, family) == {ASHA: "Asha Pf", BALA: "Bala Pf", ESHA: None, FAMILY: None}
     assert sorted(entry(seen, family)["addresses"]) == sorted([ASHA, BALA, ESHA, FAMILY])
-    members = [e["member"] for r in seen["recipients"] for e in r["emails"]]
-    assert seen["personal_emails"] == sum(m is not None for m in members) >= 2
+    guests = [e["guest"] for r in seen["recipients"] for e in r["emails"]]
+    assert seen["personal_emails"] == sum(g is not None for g in guests) >= 2
     assert seen["household_emails"] == seen["emails"] - seen["personal_emails"]
     sample = seen["personal_sample"]
     assert sample["text"].startswith("Dear ") and "(their own private link)" in sample["text"]
@@ -262,10 +262,21 @@ def test_the_history_and_the_run_say_which_member_each_email_was_for(boss, dev_d
     history = boss.get(f"/api/households/{family['id']}/dispatches").json()["dispatches"]
     (detail,) = [h for h in boss.get(f"{BASE}/{run['id']}").json()["households"] if h["household_id"] == family["id"]]
 
-    assert sorted((d["member"] or {}).get("name", "") for d in history) == ["", "", "Asha Pf", "Bala Pf"]
-    assert {(e["address"], e["member"]) for e in detail["emails"]} == {(ASHA, "Asha Pf"), (BALA, "Bala Pf"), (ESHA, None), (FAMILY, None)}
-    (bala,) = [d for d in history if (d["member"] or {}).get("name") == "Bala Pf"]
+    assert sorted((d["guest"] or {}).get("name", "") for d in history) == ["", "", "Asha Pf", "Bala Pf"]
+    assert {(e["address"], e["guest"]) for e in detail["emails"]} == {(ASHA, "Asha Pf"), (BALA, "Bala Pf"), (ESHA, None), (FAMILY, None)}
+    (bala,) = [d for d in history if (d["guest"] or {}).get("name") == "Bala Pf"]
     assert [c["name"] for c in bala["ceremonies"]] == ["Haldi"]
+
+
+def test_the_history_no_longer_names_a_guest_who_has_moved_to_another_household(boss, dev_db, family):
+    send(boss)
+    drain(dev_db)
+    other = post(boss, "/api/households", {"name": "Elsewhere", "default_side": "bride", "guests": [{"name": "Zed Pf"}]})
+    query(dev_db, f"UPDATE guests SET household_id = '{other['id']}' WHERE id = '{family['guests']['Bala']}' RETURNING 1")  # as a split does
+
+    history = boss.get(f"/api/households/{family['id']}/dispatches").json()["dispatches"]
+
+    assert sorted((d["guest"] or {}).get("name", "") for d in history) == ["", "", "", "Asha Pf"]
 
 
 def bounce(dev_db, run, address):
@@ -291,6 +302,49 @@ def test_one_members_bounce_does_not_show_the_household_bounced_while_another_go
     assert status() == "sent"
     query(dev_db, f"UPDATE invitation_dispatches SET status = 'bounced' WHERE household_id = '{family['id']}' RETURNING 1")
     assert status() == "bounced"
+
+
+def invitation_status(person, household):
+    return person.get(f"/api/households/{household['id']}/dispatches").json()["invitation_status"]["status"]
+
+
+def telegram_by_hand(person, household):
+    """A Personal send with no Contact: the sender picks the chat."""
+    base = f"/api/households/{household['id']}"
+    composed = post(person, f"{base}/invitation/compose", {})
+    post(person, f"{base}/dispatches", {
+        "client_id": str(uuid.uuid4()), "channel": "telegram", "language": composed["language"],
+        "message_version": composed["message_version"], "ceremony_ids": [c["id"] for c in composed["ceremonies"]],
+    })
+
+
+def test_a_send_with_no_address_hides_a_bounce_only_if_it_is_newer(boss, dev_db, clock, family):
+    telegram_by_hand(boss, family)
+    clock.advance(minutes=1)
+    _, run = send(boss, send_again=True)
+    drain(dev_db)
+    for address in (FAMILY, ASHA, BALA, ESHA):
+        bounce(dev_db, run, address)
+
+    assert invitation_status(boss, family) == "bounced"
+    clock.advance(minutes=1)
+    telegram_by_hand(boss, family)
+    assert invitation_status(boss, family) == "sent"
+
+
+def test_a_delivery_to_a_removed_address_does_not_hide_a_newer_bounce(boss, dev_db, clock, family):
+    _, first = send(boss)
+    drain(dev_db)
+    for contact in boss.get(f"/api/households/{family['id']}").json()["contacts"]:
+        post(boss, f"/api/households/{family['id']}/contacts/{contact['id']}/remove", {})
+    clock.advance(minutes=1)
+    post(boss, f"/api/households/{family['id']}/contacts", {"kind": "email", "value": "new.pf@seed.invalid"})
+    _, later = send(boss)
+    drain(dev_db)
+
+    assert invitation_status(boss, family) == "sent"
+    bounce(dev_db, later, "new.pf@seed.invalid")
+    assert invitation_status(boss, family) == "bounced"
 
 
 def test_the_personal_message_is_in_the_households_preferred_language(boss, client, dev_db, family):
@@ -342,5 +396,5 @@ def test_the_seed_has_a_household_with_member_emails_one_reached_and_one_not_yet
     seen = preview(boss)
 
     (found,) = [r for r in seen["recipients"] if r["household_id"] == str(household.id)]
-    assert [bool(e["member"]) for e in found["emails"]] == [True]
+    assert [bool(e["guest"]) for e in found["emails"]] == [True]
     assert seen["addresses_already_sent"] >= 2

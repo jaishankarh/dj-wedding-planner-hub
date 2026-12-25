@@ -30,8 +30,8 @@ test("a Bulk Send holder previews, sends and finds the Bulk Run", async ({ page 
   await expect(page.getByTestId("bulk-run").first()).toContainText("Including those already sent");
 });
 
-// Spec #383 (#385): the seeded Household whose members have their own email (seed_data.member_email_household).
-test("a Household's history says which member an Invitation was for", async ({ page }) => {
+// Spec #383 (#385): the seeded Household whose Guests have their own email (seed_data.member_email_household).
+test("a Household's history says which Guest an Invitation was for", async ({ page }) => {
   await signIn(page);
   await page.goto("/households/d4a24af0-0875-56ee-a621-516462e7743b");
   await expect(page.getByTestId("dispatch").filter({ hasText: "their Guest Link" }).first()).toBeVisible();

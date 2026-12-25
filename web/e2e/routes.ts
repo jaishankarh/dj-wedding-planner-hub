@@ -117,7 +117,7 @@ export const routes: Record<string, Route> = {
   "send-invitation-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation"] },
   "send-invitation": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message"] },
   "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
-  // Spec #383 (#386): one member sent their own Guest Link. Its live link makes the sheet ask first;
+  // Spec #383 (#386): one Guest sent their own Guest Link. Its live link makes the sheet ask first;
   // the second picks WhatsApp among their own Contacts.
   "member-send-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" }, click: ["Send to Priya Testwani"] },
   "member-send": {
@@ -209,7 +209,7 @@ export const routes: Record<string, Route> = {
   // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
   "bulk-send": { path: "/bulk-send", signedIn: true },
   "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
-  // Spec #383 (#385): who gets which link, and the seeded Household whose members have their own email.
+  // Spec #383 (#385): who gets which link, and the seeded Household whose Guests have their own email.
   "bulk-send-recipients": { path: "/bulk-send", signedIn: true, click: ["Preview", "Who gets it"] },
   "household-member-dispatch": { path: "/households/d4a24af0-0875-56ee-a621-516462e7743b", signedIn: true },
   "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },

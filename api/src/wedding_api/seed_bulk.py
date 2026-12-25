@@ -3,9 +3,9 @@ statuses. The Super Admin's run has one Household each handed over, delivered, b
 bouncing) and failed;
 `inviter-3` (who holds Bulk Send) has a cancelled one over their own Circle. Nothing is left `queued`,
 so the queue worker never sends a seed row. The Households are the last of the cast with an email
-Contact and no Dispatch yet. The first run also reached the Household whose members have their own email
-(spec #383, `seed_data.member_email_household`): the family address got the Household Link and one member
-their Guest Link; the other member's email has not been sent to. No Email Queue rows are written: the queue starts empty, as tests and the
+Contact and no Dispatch yet. The first run also reached the Household whose Guests have their own email
+(spec #383, `seed_data.member_email_household`): the family address got the Household Link and one Guest
+their Guest Link; the other Guest's email has not been sent to. No Email Queue rows are written: the queue starts empty, as tests and the
 worker expect. Ids and times are fixed, so a second run adds nothing. Never commits.
 """
 
@@ -84,7 +84,7 @@ def bulk_step(conn: sa.Connection, ctx) -> None:
 
 
 def _member_emails(conn, cast, household) -> list[tuple]:
-    """(Contact, member's Guest id or None, Ceremony ids) of the family address and the first member's own."""
+    """(Contact, Guest id or None, Ceremony ids) of the family address and the first member's own."""
     if household is None:
         return []
     family, *own = [c for c in household_contacts(cast)[household.key] if c.kind == "email"]

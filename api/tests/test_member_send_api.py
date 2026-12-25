@@ -66,7 +66,7 @@ def test_a_tap_records_one_personal_dispatch_for_that_member_on_each_channel(sen
 
     made = history(sender)["dispatches"]
     assert [d["channel"] for d in made] == ["telegram", "signal", "whatsapp", "email"]
-    assert {(d["mode"], d["member"]["name"]) for d in made} == {("personal", ME.name)}
+    assert {(d["mode"], d["guest"]["name"]) for d in made} == {("personal", ME.name)}
     assert sender.post(f"/api/dispatches/{made[0]['id']}/not-sent").status_code == 200
 
 
@@ -125,11 +125,11 @@ def test_the_warning_is_about_the_members_own_link_and_a_preview_makes_none(send
 
 
 def test_the_history_lists_the_adults_who_can_be_sent_their_own_link(sender, who):
-    assert history(sender)["members"] == []
+    assert history(sender)["guests"] == []
 
     add_contact(who("admin-1"), ME)
     add_contact(who("admin-1"), OTHER, "phone", PHONE, apps=[])  # a phone with no messaging app is no way to send
-    assert history(sender)["members"] == [{"id": str(ME.id), "name": ME.name}]
+    assert history(sender)["guests"] == [{"id": str(ME.id), "name": ME.name}]
 
 
 def test_no_name_address_number_or_token_of_a_member_reaches_a_log_line(sender, own, caplog):

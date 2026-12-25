@@ -224,7 +224,7 @@ Every Invitation Dispatch of every Household, Personal and Bulk, with its status
 _Avoid_: send history, outbox, message log
 
 **Invitation status**:
-A Household's sending state worked out from its Dispatches: Not sent, Queued, Sent, Delivered or Bounced. Bounced only when the latest Dispatch to every address bounced or was complained about.
+A Household's sending state worked out from its Dispatches: Not sent, Queued, Sent, Delivered or Bounced. Bounced when its newest bounce or complaint stands: nothing sent since has got past one, and no other address the Household still has had its latest Dispatch get past one. So one Guest's bounce doesn't hide another's Invitation, while an earlier send with no address, or to an address since removed, never hides a bounce.
 _Avoid_: delivery status (that's one Dispatch's), invite state
 
 **Invitation Message**:

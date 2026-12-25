@@ -30,7 +30,7 @@ Partial unique indexes `magic_links_one_live_household` and `magic_links_one_liv
 - 16 random bytes from `secrets` (128 bits), base64url without padding: **22 characters** (`[A-Za-z0-9_-]`; the last one is always `A`, `Q`, `g` or `w`).
 - Only `HMAC-SHA-256(LINK_HASH_KEY, token)` is stored. A database leak alone gives no working link. The key is its own, never the code hash key (start-up refuses the same value).
 - The token is returned once, by `issue`/`reissue`. It never goes into a log line (the request line logs the route template, and the logging module's pattern net masks token-shaped strings anyway), never into an API address and never into the database.
-- Bulk Runs send Guest Links too (#385): a member's own email carries their Guest Link, through the same `sendable_link(household, guest_id, once=...)`.
+- Bulk Runs send Guest Links too (#385): a Guest's own email carries their Guest Link, through the same `sendable_link(household, guest_id, once=...)`.
 - Every token is random, Bulk email's included. A retried hand-over or a second address gets another token of the same link (`add_token_on`), so nothing delivered stops working ([Bulk Runs](sending-account.md#bulk-runs-spec-45-191)). The ops function reads the same key.
 - **Changing `LINK_HASH_KEY` breaks every link already sent.** Set it once per environment and never rotate it after invitations go out, except as a breach response ([RUNBOOK](../../RUNBOOK.md#suspected-data-breach)).
 

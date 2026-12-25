@@ -114,8 +114,8 @@ describe("Sending an Invitation", () => {
     expect(screen.queryByRole("button", { name: "I didn't send it" })).not.toBeInTheDocument();
   });
 
-  it("says in the history which member an Invitation was for", async () => {
-    history = { ...sentOne, dispatches: [{ ...sentOne.dispatches[0], mode: "bulk", member: { id: "g1", name: "Priya Testwani" } }] };
+  it("says in the history which Guest an Invitation was for", async () => {
+    history = { ...sentOne, dispatches: [{ ...sentOne.dispatches[0], mode: "bulk", guest: { id: "g1", name: "Priya Testwani" } }] };
     render(<InvitationSending householdId="h1" />);
 
     expect(await screen.findByTestId("dispatch")).toHaveTextContent("to Priya Testwani's email address (their Guest Link)");
@@ -200,7 +200,7 @@ describe("Sending an Invitation", () => {
   });
 });
 
-describe("Sending one member their Guest Link", () => {
+describe("Sending one Guest their Guest Link", () => {
   const link = "https://app.example.org/g#BBBBBBBBBBBBBBBBBBBBBB";
   const theirs = {
     ...message, text: "Dear Priya,\n{household_link}\nAnil",
@@ -212,7 +212,7 @@ describe("Sending one member their Guest Link", () => {
   const written = `Dear Priya,\n${link}\nAnil`;
 
   beforeEach(() => {
-    history = { ...none, members: [{ id: "g1", name: "Priya Testwani" }] };
+    history = { ...none, guests: [{ id: "g1", name: "Priya Testwani" }] };
     preview = theirs;
     const real = fetch;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -228,7 +228,7 @@ describe("Sending one member their Guest Link", () => {
   }
   const recorded = () => JSON.parse(calls.find((c) => c.method === "POST" && c.url.endsWith("/dispatches"))!.body);
 
-  it("asks for that member's message and records the email send for them", async () => {
+  it("asks for that Guest's message and records the email send for them", async () => {
     await start();
 
     const open = await screen.findByRole("link", { name: "Open in my email app" });
