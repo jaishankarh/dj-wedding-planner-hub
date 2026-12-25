@@ -3,6 +3,7 @@ import { CardQrSetup } from "./card/CardQrSetup";
 import { BulkSend } from "./BulkSend";
 import { Ceremonies } from "./Ceremonies";
 import { CeremonyKinds } from "./CeremonyKinds";
+import { DeletionRequests } from "./DeletionRequests";
 import { screenFor } from "./clientErrors";
 import { flush } from "./dispatch/outbox";
 import { EnvBanner } from "./EnvBanner";
@@ -58,6 +59,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "settings-email": () => <SendingAccountSettings />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
+  "deletion-requests": () => <DeletionRequests />, // Handle Deletion Requests (Spec 4.1)
   imports: () => <Imports />, // `/imports`: Import Households (Spec 2.3)
   setup: () => <Setup />,
   "ceremony-kinds": () => <CeremonyKinds />,

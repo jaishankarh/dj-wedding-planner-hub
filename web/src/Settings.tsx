@@ -4,7 +4,7 @@ import { NoPermission } from "./NoPermission";
 import { QuotaSettings } from "./Quotas";
 import { navigate } from "./router";
 
-// Settings (Super Admin only): the planning rules every later feature reads. The API validates and
+// Settings (Super Admin only): the planning rules every later feature reads, and the Privacy Notice details. The API validates and
 // records every change in the settings history; this screen only shows and asks.
 
 type Bands = { child_from: number; teen_from: number; adult_from: number };
@@ -13,6 +13,7 @@ export type AllSettings = {
   bands?: Bands;
   default_quotas?: Record<string, number>;
   worst_case?: { quotas: number; size_cap: number; guests: number };
+  families_names?: string | null;
 };
 type Change = { setting: string; setting_label: string; person: { id: string; name: string } | null; old: number | string | null; new: number | string | null; by: string; at: string };
 
@@ -22,6 +23,7 @@ const PROBLEMS: Record<string, string> = {
   adult_from_out_of_range: "Adult must start at 25 or below.",
   bands_out_of_order: "Each band must start after the one before: Child, then Teen, then Adult.",
   invalid_request: "Type whole numbers only.",
+  families_names_too_long: "The families' names must be 120 characters or fewer.",
   quota_out_of_range: "A Quota must be a whole number from 0 to 1000.",
   not_a_proposing_role: "Only the Super Admin, Admins and Inviters have a Quota.",
 };
@@ -51,6 +53,7 @@ export function Settings() {
   const [changes, setChanges] = useState<Change[] | null>(null);
   const [denied, setDenied] = useState(false);
   const [cap, setCap] = useState("");
+  const [families, setFamilies] = useState("");
   const [edges, setEdges] = useState({ child_from: "", teen_from: "", adult_from: "" });
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
 
@@ -60,6 +63,7 @@ export function Settings() {
       const body: AllSettings = await s.json();
       setSettings(body);
       setCap(String(body.size_cap));
+      setFamilies(body.families_names ?? "");
       if (body.bands) setEdges({ child_from: String(body.bands.child_from), teen_from: String(body.bands.teen_from), adult_from: String(body.bands.adult_from) });
     }
     if (h.ok) setChanges((await h.json()).changes);
@@ -98,7 +102,7 @@ export function Settings() {
       <header>
         <a href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }} className="text-sm text-rose-700">← Home</a>
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">Settings</h1>
-        <p className="mt-1 text-base text-stone-600">The planning rules. Only you can change them; every change is kept in the history below.</p>
+        <p className="mt-1 text-base text-stone-600">The planning rules and Privacy Notice details. Only you can change them; every change is kept in the history below.</p>
       </header>
 
       {message && <p role={message.kind} className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-base text-stone-800">{message.text}</p>}
@@ -106,6 +110,18 @@ export function Settings() {
       <a href="/settings/email" onClick={(e) => { e.preventDefault(); navigate("/settings/email"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
         Email: the Sending Account
       </a>
+
+      <section aria-labelledby="notice-heading" className="flex flex-col gap-3">
+        <h2 id="notice-heading" className="text-lg font-semibold text-stone-900">Privacy Notice details</h2>
+        <form onSubmit={(e) => { e.preventDefault(); void save({ families_names: families }); }} className={card}>
+          {settings && !settings.families_names && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">Privacy Notice not ready: name the families</p>}
+          <label className="flex flex-col gap-1 text-sm text-stone-600">Families' names
+            <input type="text" maxLength={120} autoComplete="off" disabled={!settings} value={families} onChange={(e) => setFamilies(e.target.value)} className={input} />
+          </label>
+          <p className="text-sm text-stone-500">How the Privacy Notice names the families, for example "the Sharma and Iyer families". It reads "on behalf of …", shown as typed in every language. While empty it says "the families of the bride and the groom". Changing it asks nobody to agree again.</p>
+          <button type="submit" disabled={!settings} className={primary}>Save families' names</button>
+        </form>
+      </section>
 
       <section aria-labelledby="cap-heading" className="flex flex-col gap-3">
         <h2 id="cap-heading" className="text-lg font-semibold text-stone-900">Household Size</h2>

@@ -39,7 +39,7 @@ from . import logs, override_lock, overrides
 from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony, name_sql
 from .households import Households
 from .invitations import invited_in_household
-from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, is_live_on, link_scope
+from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, gated_scope, is_live_on
 from .permissions import SUPER_ADMIN
 
 
@@ -187,7 +187,7 @@ def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/link/rsvp")
-    def the_answers(scope: LinkScope = Depends(link_scope)):
+    def the_answers(scope: LinkScope = Depends(gated_scope)):
         with engine.connect() as conn:
             found = read(conn, scope, clock())
         if found is None:

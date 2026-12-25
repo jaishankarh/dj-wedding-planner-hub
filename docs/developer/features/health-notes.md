@@ -2,6 +2,8 @@
 
 **What it does:** keeps a Guest's **Health Note** (any of Diabetic, High BP and Other, with a note of up to 4,096 characters) in a safe box: sealed with its own key, stored only with a **Consent**, opened only by a call that records who looked (a **Health Note view**), withdrawable at once and deleted when the Guest is removed or the notes are purged. Nothing else in the app can read it.
 
+Guests add and withdraw their own on their links (Spec 4.1, #210); links are write-only.
+
 Spec 2.4 (issue #16): #147 the storage, #150 entering on a Guest's behalf (consent first), #153 showing to View Health Notes holders with the view log and the exposure guard, #156 withdrawing and purging. Decisions: [ADR-023](../../adr/023-per-guest-diet-access-needs-and-health-notes.md), [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md), [ADR-012](../../adr/012-india-data-residency-and-swappable-providers.md), [ADR-021](../../adr/021-central-logging-in-cloudwatch-mumbai.md).
 
 ## How it works
@@ -10,22 +12,23 @@ Spec 2.4 (issue #16): #147 the storage, #150 entering on a Guest's behalf (conse
 
 | Table | Columns | Notes |
 | :-- | :-- | :-- |
-| `consents` | `id`, `kind` (`health_note` only, for now), `subject_guest_id` or `subject_household_id` (exactly one), `given_by_guest_id`, `given_as` (`self`, `guardian`), `relayed_by` (the staff User; required when `given_via` is `staff_on_behalf`, null for `link`), `given_via`, `wording_key`, `wording_version` (≥ 1), `given_at`, `withdrawn_at`, `withdrawn_by`, `withdrawn_how` (`withdrawn`, `replaced`, `guest_removed`, `purged`) | The minimal Consent store; Spec 4.1 adds kinds and link flows without reshaping it. A withdrawn Consent keeps its row. |
-| `health_notes` | `guest_id` (primary key: one live note per Guest), `sealed` (bytea), `consent_id` (unique, required), `entered_by`, `entered_at` | No plaintext column and no condition flags in clear, so no SQL query or Headcount can count conditions. |
+| `consents` | `id`, `kind` (`health_note`, `privacy_notice`, `guardian`, `id_proof`), `subject_guest_id` or `subject_household_id` (exactly one), `given_by_guest_id` and `given_as` (`self`, `guardian`; both null when no person is known, as for a Household Link's Privacy Notice), `relayed_by` (the staff User; required when `given_via` is `staff_on_behalf`, null otherwise), `given_via` (`staff_on_behalf`, `link`, `household_link`, `guest_link`, `card_qr`), `wording_key`, `wording_version` (≥ 1), `language` (`0049`), `given_at`, `withdrawn_at`, `withdrawn_by` (staff User), `withdrawn_by_guest_id` (`0054`: the adult of a Guest Link), `withdrawn_how` (`withdrawn`, `replaced`, `guest_removed`, `purged`), `withdrawn_via` (`0052`: `household_link`, `guest_link`, `card_qr`, `staff`) | The Consent store, shared with the Privacy Notice (Spec 4.1; see [privacy-and-consent.md](privacy-and-consent.md)). A withdrawn Consent keeps its row. |
+| `health_notes` | `guest_id` (primary key: one live note per Guest), `sealed` (bytea), `consent_id` (unique, required), `entered_by` (null for a note added on a link, `0052`), `entered_at` | No plaintext column and no condition flags in clear, so no SQL query or Headcount can count conditions. |
 | `health_note_views` | `seq`, `viewer_id`, `guest_id`, `via` (`guest_page`, `list`), `viewed_at` | Append-only. Records access, not content: kept through withdrawal and the purge until Wind-down Closed (Spec 9.2). |
 
 ### Modules (`api/src/wedding_api/`)
 
 - `health_notes.py`, **the Health Notes module**, the only code that names `health_notes` or `health_note_views` in SQL (a test, `test_no_other_module_names_the_health_notes_tables_in_sql`, fails the build otherwise; migrations are exempt). `HealthNotes(engine, sealed_data, clock)`:
-    - `store(guest_id, conditions, note, consent, entered_by)`: checks the note (`Invalid({field: code})`: `invalid_conditions`, `invalid_note`, `note_too_long` over 4,096 characters, `note_required_with_other`), seals it, then in one transaction locks the live Guest (`NotFound` otherwise), deletes any live note and marks its Consent `replaced`, records the new Consent and inserts the note. It does no access or consent-rule check; #150's endpoint does.
+    - `store(guest_id, conditions, note, consent, entered_by)` (`entered_by` is None on a link; `consent` is a `ConsentGiven`, or a function of the connection that checks and returns one, run first in the same transaction): checks the note (`Invalid({field: code})`: `invalid_conditions`, `invalid_note`, `note_too_long` over 4,096 characters, `note_required_with_other`), seals it, then in one transaction locks the live Guest (`NotFound` otherwise), deletes any live note and marks its Consent `replaced`, records the new Consent and inserts the note. It does no access or consent-rule check; #150's endpoint does.
     - `open_note(guest_id, viewer_id, via)` and `list_notes(reach, viewer_id)`: the only reads. Each writes one `health_note_views` row per note in the same transaction as it reads, then opens the bytes; `open_note` gives `None` (and no view) when there is no note. They return the Guest, Household, conditions, note, who entered it and when, `on_behalf`, and the Consent (who gave it, as self or guardian, relayed by whom, the wording version, when). Neither checks access; the endpoints do first.
-    - `withdraw(guest_id, by)`: deletes the note at once and marks its Consent `withdrawn` (who, when); does nothing, and says nothing, when there is none.
+    - `withdraw(guest_id, by, via="staff", check=None, by_guest_id=None)`: deletes the note at once and marks its Consent `withdrawn` (who, when; on a Guest Link, `by_guest_id`); does nothing, and says nothing, when there is none.
     - `views(viewer=None, guest=None)`: the view log, newest first, with viewer, Guest and Household names.
-    - `consent_wording()`: the current Health Note consent (`WORDINGS`, a dict of versions in code; a changed wording is a new version, so old Consents keep what they agreed to).
+    - `consent_wording()`: the current Health Note consent in English, for staff to read aloud. The versions are with every other Consent's in `consent_wordings.py` (Catalogue keys `consent.health_note.v<n>.*`; version 2 adds caterers, vendors and AI).
+    - its `health_note` **withdrawal handler** (registered on import) deletes the note resting on a Consent (Your consents).
     - `purge_all(conn, by, now)`: deletes every note and marks every live `health_note` Consent `purged`; safe to run twice.
     - `seed_note(...)`: the seed step's way in (dev only).
     - `delete_for_guest(conn, guest_id, by, now)` and `delete_for_household(conn, household_id, by, now)`: delete the note(s) in the caller's transaction and mark their Consents `guest_removed`. The Households module calls them from `remove_guest` and `remove` ([households.md](households.md)). They need no key.
-- `consents.py`, **the Consent store**: `ConsentGiven` (who gave it, as self or guardian, relayed by whom, via what, wording key and version), `record(conn, kind, subject_guest_id=, given=, now=)`, `withdraw(conn, ids, by=, how=, now=)` (keeps the first mark), `read(conn, id)`. Callers pass their own connection so a Consent and what rests on it are written together.
+- `consents.py`, **the Consent module**, shared with the Privacy Notice ([privacy-and-consent.md](privacy-and-consent.md)): Health Notes use `ConsentGiven`, `record`, `withdraw` and `read`. Callers pass their own connection so a Consent and what rests on it are written together.
 
 ### Sealing
 
@@ -60,6 +63,16 @@ Dev only: `seed_health_notes.py` writes three invented notes (first Guest of the
 
 `wedding-ops purge-health-notes [--confirm-super-admin]` (CLI only, not offered by the ops function) runs `purge_all` and reports a count; in production it refuses without `--confirm-super-admin`. Spec 9.1 adds the Super Admin's button with the ID Proof purge; the view log stays until Closed (Spec 9.2).
 
+## On the links (Spec 4.1, #210; `link_consents.py`)
+
+| Method and path | Notes |
+| :-- | :-- |
+| `GET /api/link/consent-wording/health_note?guest=&lang=` | the consent step's wording |
+| `PUT /api/link/guests/{guest_id}/health-note` | `{conditions, note, consent: {wording_version, language}}` → `204`, no echo. A stale version is `409 wording_changed`; a missing Consent `422 consent_required` |
+| `DELETE /api/link/guests/{guest_id}/health-note` | `204` whether or not there was one |
+
+All three are behind the privacy gate. A Household Link acts for any Guest of its Household, a Guest Link for its own Guest and the Household's minors (ADR-022, amendment 2026-12-25); anything else is the same `404 link_not_found`. An adult's Consent is their own (`self`, `given_via` the link, no relayer); `health_notes.entered_by` is null (`0052`). A minor's note needs [guardian consent](privacy-and-consent.md) (`409 {"error": "consent_required", "kind": "guardian"}` without it, also on the wording), and its Consent is `guardian`.
+
 ## Permissions and access checks
 
 - **Enter RSVPs** (`enter_rsvps`) for entering and withdrawing; **View Health Notes** (`view_health_notes`, granted only by the Super Admin, no Role default) for showing and the list; **Manage Permissions** (only the Super Admin) for the view log. Entering never grants seeing. All through the one staff access check, read on every request, so a revocation applies on the next request.
@@ -80,4 +93,4 @@ Dev only: `seed_health_notes.py` writes three invented notes (first Guest of the
 - On the Inviter's Circle page, Guests carry no Age Group (`circle.py` gives id, name and Side only), so the consent step there asks whether the Guest agreed themself or a guardian did; the API still refuses a wrong choice (`minor_needs_guardian`, `adult_consents_for_themself`). The Household page uses the Age Group.
 - Staging has no seed Health Notes (its ops function can't use the key by design); enter some through the screens to try it.
 - Coordinators see notes only with Reach every Household as well; Spec 8.1 scopes them to their Posts and the day view.
-- Guests can't yet add or withdraw their own note on a link: Spec 4.3 (#24). Consent wording translations: Spec 4.2.
+- After a rollback to the Release before `0052`, notes added on links are not listed to staff (its reads join `users` on `entered_by`); they are intact and come back with the new version.

@@ -18,6 +18,48 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 - *No address under Contact*: ask the family member who invited you.
 
+## The Privacy Notice
+
+**What it's for:** before your invitation shows, a short notice says what the families keep about you, why, who sees it, that it is kept in India, that bills from hotels and cab agencies may be read by an AI service in India to record costs, that it is deleted within 90 days of the last Ceremony, and how to see, correct or delete it. Jaishankar Hebballi is responsible for it on behalf of both families.
+
+**Who can do it:** anyone with the link. A **Household Link** asks once for the family. A **Guest Link** asks that person, even if the family has already agreed on the family's link.
+
+**Steps**
+
+1. Open your link. Choose your language at the top.
+2. Read the notice. Tap **Read more** for the full detail, then **Back**.
+3. Tap **I agree**. Your invitation shows.
+
+**If you don't agree:** tap **I don't agree**. Nothing is saved. The page shows the families' email address: you can still tell them your answer that way, or ask the family member who invited you. **Read the notice again** takes you back.
+
+**When it comes back:** only if the notice itself changes. It is then headed **We've updated our Privacy Notice**, with a line saying what changed, and you tap **I agree** again. Reopening your link, or a better translation, doesn't ask again.
+
+**If something goes wrong**
+
+- *"That didn't work. Please try again."*: check your connection and tap **I agree** again.
+- *"The notice has just changed. Please read it again."*: read the new one, then tap **I agree**.
+
+## Asking to delete your details
+
+**What it's for:** to ask the families to delete everything the wedding app holds about your Household.
+
+**Who can do it:** anyone with the family's **Household Link**. A **Guest Link** can't: use the family's link, or ask the person who invited you. You need to have agreed to the [Privacy Notice](#the-privacy-notice) on that link first.
+
+**Steps**
+
+1. Open your Household Link and tap **Delete our details** at the bottom of the page.
+2. Read what will happen: the families are told, your Household's details are deleted, your links stop working, you get no more messages from the app, and travel or stay already arranged for you may be cancelled.
+3. Tap **Ask to delete our details** (or **Keep our details** to go back). The page then shows **Deletion requested on** and the date.
+
+Nothing is deleted at once. The person responsible for the app carries it out; until then your links keep working.
+
+**Changing your mind:** until it is carried out, tap **Cancel request** on the same page.
+
+**If something goes wrong**
+
+- *"That didn't work. Please try again."*: check your connection and try again.
+- *You can't use your link*: tell the person who invited you, or write to the families' email address. They can record your request for you.
+
 ## Opening your Household Link or Guest Link
 
 **What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.
@@ -26,7 +68,7 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 **Steps**
 
-1. Tap the link in the message. Keep the message, so you can open the page again.
+1. Tap the link in the message. Keep the message, so you can open the page again. The first time, read and accept the [Privacy Notice](#the-privacy-notice).
 2. If you'd rather read in another language, tap **English**, **ಕನ್ನಡ**, **தமிழ்** or **हिन्दी** at the top.
 3. **Your Household** lists each of you, with the Ceremonies that person is invited to. Not everyone is always invited to everything.
 4. Under **Ceremonies**, each card shows the day, time, venue and city, and who in your family is invited.
@@ -67,6 +109,68 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 - *"The invitation has changed"*: who is invited to what changed while your page was open. The page now shows the current invitation with your choices kept; check them, then tap **Save answers** again.
 - *A person or a Ceremony is missing*: tell the person who invited you.
 - *"This link doesn't work"* when saving or opening: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
+
+## Adding a Health Note
+
+**What it's for:** telling the families about a health condition (Diabetic, High BP or another, with a few words) so that the few people looking after you on the wedding days can watch out for you. It is optional. It is kept in India, shown only to people the families trust with it (every look is recorded), never to caterers, hotels or any AI service, and deleted after the wedding or the moment you take it back.
+
+**Who can do it:** on a **Household Link**, anyone in your family can add one for any grown-up in it; only add one if that person agrees. On a **Guest Link**, for yourself and for the children in your family. For a child, an adult of your family agrees first: see [Giving consent for your child](#giving-consent-for-your-child).
+
+**Steps**
+
+1. Open your link and go to **Health Notes**. Tap **Add a Health Note** under the person's name.
+2. Read the consent, then tap **I agree**. Nothing is saved yet.
+3. Tick **Diabetic**, **High BP** and/or **Other**, and write a few words (needed with Other). Tap **Save Health Note**.
+4. You see **A Health Note is saved for …**. For your privacy, the note is never shown again on any link.
+
+**To change it:** tap **Replace**, agree again, and fill it in afresh; the new note replaces the old one.
+
+**To remove it:** tap **Withdraw**, then **Yes, delete it**. It is deleted at once.
+
+**If something goes wrong**
+
+- *"This has just changed. Please read it again."*: read the new consent, tap **I agree** and fill the form in again.
+- *"That didn't work. Please try again."*: check your connection and tap again.
+- *There is no Add button for a child*: tap **Give consent for …** first.
+
+## Giving consent for your child
+
+**What it's for:** before anything optional about a child is recorded (their age, food and access needs, a Health Note, and later an identity document if a booking needs one), an adult of the family has to agree. Their name and which Ceremonies they attend don't need this.
+
+**Who can do it:** a grown-up of your family, from the **Household Link** or from their own **Guest Link**. You are asked once for each child (and again if the wording changes).
+
+**Steps**
+
+1. Open your link, go to **Health Notes** and find the child. Tap **Give consent for …**.
+2. Read the consent. On the Household Link, choose your name under **Who is agreeing?** (on your own Guest Link it is already you).
+3. Tap **I agree**. You can now add the child's details.
+
+**To take it back:** go to **Your consents**, tap **Take it back** on **Consent for a child**, then **Yes, take it back**. The child's age, food and access needs and any Health Note are deleted at once. Their name and attendance stay, and the details can be added again only after someone agrees again.
+
+**If something goes wrong**
+
+- *The **I agree** button is greyed out*: choose who is agreeing.
+- *"This has just changed. Please read it again."*: read the new wording and agree again.
+- *"That didn't work. Please try again."*: check your connection and tap again.
+- *A grown-up is missing from the list*: tell the person who invited you; their age may be recorded wrongly.
+
+## Your consents and taking one back
+
+**What it's for:** seeing what you have agreed to, for whom, when and by whom, and taking back what is optional.
+
+**Who can do it:** anyone with the link. A **Household Link** lists the family's consents; a **Guest Link** lists your own and those for your family's children.
+
+**Steps**
+
+1. Open your link and go to **Your consents** (below Health Notes).
+2. To take one back, tap **Take it back**, then **Yes, take it back**. What it covers is deleted at once, and the entry says **Taken back on** the date.
+
+The **Privacy Notice** can't be taken back on its own. To take everything back, use **Delete our details**, or ask the person who invited you.
+
+**If something goes wrong**
+
+- *No **Take it back** button*: it has already been taken back, or it is the Privacy Notice.
+- *Something you don't recognise, "told to the family team"*: someone in your family told the families this by phone; ask them, or take it back.
 
 ## Invitation cards and links
 

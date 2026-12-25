@@ -92,6 +92,11 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
     setStatus("saving");
     try {
       const response = await linkFetch("/link/rsvp/attendance", token, { method: "PUT", body: JSON.stringify({ answers }) });
+      if (response.status === 409 && (await response.clone().json()).error === "privacy_notice_required") {
+        // The Privacy Notice changed while the page was open: show it (Spec 4.1).
+        onStale();
+        return setStatus("clean");
+      }
       if (response.status === 409) {
         // One was overridden while the page was open: show it, and keep the other choices.
         const found = await fetchAnswers();

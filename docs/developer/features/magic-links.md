@@ -52,16 +52,23 @@ Every Magic Link route takes it: `def handler(scope: LinkScope = Depends(link_sc
 
 The handler must then reach only data inside `scope.household_id` (and, for a Guest Link, what ADR-024 lets `scope.guest_id` see). Ids in a path or body are checked against the scope, never trusted.
 
-**Answer routes.** A route that writes takes `answer_scope` instead: the same check, flagged so one place can refuse answers until the Privacy Notice is accepted (Spec 4.1, #207). `route_policy.answer_routes(app)` lists them.
+**The privacy gate** (Spec 4.1, #207). Handlers take `gated_scope` (reads) or `answer_scope` (writes), not `link_scope`: the same check, then `409 {"error": "privacy_notice_required", "version": n}` until the link's Household (or, for a Guest Link, Guest) has accepted the current Privacy Notice. Only `route_policy.PRE_ACCEPTANCE` (the link's kind, the notice, accepting it) takes plain `link_scope`; the inventory fails a route on neither. `route_policy.answer_routes(app)` lists the writes. See [privacy-and-consent.md](privacy-and-consent.md).
 
 ## Endpoints
 
 | Route | Policy | Answer |
 | :-- | :-- | :-- |
-| `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}` and nothing else |
+| `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}`; a Household Link with an open Deletion Request adds `deletion_requested_at` |
 | `GET /api/link/home` | `MAGIC_LINK` | the Household home or Guest home ([rsvp.md](rsvp.md)) |
 | `GET /api/link/rsvp` | `MAGIC_LINK` | the Household's attendance answers ([rsvp.md](rsvp.md)) |
 | `PUT /api/link/rsvp/attendance` | `MAGIC_LINK`, answer route | answer who is coming |
+| `POST` / `DELETE /api/link/deletion-request` | `MAGIC_LINK`, answer route, Household Link only | Delete our details ([privacy-and-consent.md](privacy-and-consent.md)) |
+| `GET /api/link/privacy-notice`, `POST …/accept` | `MAGIC_LINK`, `PRE_ACCEPTANCE` | the Privacy Notice ([privacy-and-consent.md](privacy-and-consent.md)) |
+| `GET /api/link/consent-wording/{kind}` | `MAGIC_LINK` | the consent step's wording (#210) ([privacy-and-consent.md](privacy-and-consent.md)) |
+| `GET /api/link/consents` | `MAGIC_LINK` | Your consents (#210) |
+| `POST /api/link/consents/{consent_id}/withdraw` | `MAGIC_LINK`, answer route | take an optional Consent back (#210) |
+| `POST /api/link/guests/{guest_id}/guardian-consent` | `MAGIC_LINK`, answer route | guardian consent for a minor (#211) |
+| `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | `MAGIC_LINK`, answer route | add, replace or withdraw a Health Note, write-only (#210) ([health-notes.md](health-notes.md)) |
 
 ## Staff link management (Spec 4.3, #205)
 
@@ -129,11 +136,11 @@ Entry(
 
 It also fails when a Magic Link route (listed or taking the dependency) has no entry (`uncovered_routes(app)`), and when an entry names a route that's no longer listed.
 
-**Adding a Magic Link route (Spec 2.1 and later):** add `(METHOD, path)` to `MAGIC_LINK`, give the handler `Depends(link_scope)`, and add its `Entry` to `CATALOGUE` in the same change. Staff routes that reach Household data join the catalogue when Specs 2.1 and 2.2 add a staff side to the runner (Circles).
+**Adding a Magic Link route (Spec 2.1 and later):** add `(METHOD, path)` to `MAGIC_LINK`, give the handler `Depends(gated_scope)` (a write: `answer_scope`), and add its `Entry` to `CATALOGUE` in the same change. Staff routes that reach Household data join the catalogue when Specs 2.1 and 2.2 add a staff side to the runner (Circles).
 
 ## Web: the link pages
 
-`web/src/guest/LinkPage.tsx` at `/h` and `/g`: reads the token from `window.location.hash` (`linkToken` in `web/src/api.ts`) and calls `GET /api/link/home` through `linkFetch(path, token)`, which sends it only in `X-Link-Token`. A missing or malformed token, or a 404, shows "This link doesn't work". What the pages show is in [rsvp.md](rsvp.md). CloudFront's app-routes function already serves the app shell for `/h` and `/g`; the fragment never reaches it. A `link` route in `web/e2e/routes.ts` issues a fresh link with `issue-link` first.
+`web/src/guest/LinkPage.tsx` at `/h` and `/g`: reads the token from `window.location.hash` (`linkToken` in `web/src/api.ts`) and calls `GET /api/link/home` (and, on `409`, shows the Privacy Notice) through `linkFetch(path, token)`, which sends it only in `X-Link-Token`. A missing or malformed token, or a 404, shows "This link doesn't work". What the pages show is in [rsvp.md](rsvp.md). CloudFront's app-routes function already serves the app shell for `/h` and `/g`; the fragment never reaches it. A `link` route in `web/e2e/routes.ts` issues a fresh link with `issue-link` first.
 
 ## Trying a link in dev: `wedding-ops issue-link`
 

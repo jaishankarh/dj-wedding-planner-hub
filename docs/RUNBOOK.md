@@ -243,6 +243,17 @@ The escape hatch (ADR-013): the database is lost or damaged and must come back f
 7. **Force a cold start** so the API and ops functions read the new URLs: `aws lambda update-function-configuration --function-name wedding-production-api --description "restored $(date -u +%FT%TZ)"`, and the same for `wedding-production-ops`. (The backup function reads its URL on every run.)
 8. **Check:** open the app, sign in, check the Household count; run one backup by hand (`aws lambda invoke --function-name wedding-production-backup /dev/stdout`) and [check the backups are running](#check-the-backups-are-running). Leave the old project alone until the builder decides what to do with it.
 
+## Handling a Deletion Request
+
+A Household asked for its details to be deleted. Only the **Super Admin** acts on it.
+
+1. Open **Deletion Requests** (home screen, or the link in the names-free email). Waiting requests come first, with their age.
+2. A request that came by phone, the family mailbox or in person and isn't listed: log it under **Log a request** so it is on record.
+3. Speak to the family if it may have been a mistake. They can **Cancel request** on their Household Link; if they withdraw it by phone, or only wanted one Guest removed, **Close without erasing** with a note.
+4. Erasure itself is not built yet (#213): leave the request waiting. Don't delete rows by hand.
+
+**The email didn't arrive:** it goes through the Email Queue, so see [Email isn't going out](#email-isnt-going-out) and [The email queue isn't emptying](#the-email-queue-isnt-emptying). The request is on the screen either way.
+
 ## A staff person lost a device
 
 Use this when a phone is lost or stolen, or someone can't reach their own devices. Sessions are server-side, so signing out takes effect on the very next request from that device. (The docs site may keep working for up to 15 minutes more, because of the Docs Pass.)
