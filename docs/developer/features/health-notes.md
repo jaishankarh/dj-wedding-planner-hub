@@ -71,7 +71,7 @@ Dev only: `seed_health_notes.py` writes three invented notes (first Guest of the
 | `PUT /api/link/guests/{guest_id}/health-note` | `{conditions, note, consent: {wording_version, language}}` → `204`, no echo. A stale version is `409 wording_changed`; a missing Consent `422 consent_required` |
 | `DELETE /api/link/guests/{guest_id}/health-note` | `204` whether or not there was one |
 
-All three are behind the privacy gate. A Household Link acts for any Guest of its Household, a Guest Link for its own Guest and the Household's minors; anything else is the same `404 link_not_found`. An adult's Consent is their own (`self`, `given_via` the link, no relayer); `health_notes.entered_by` is null (`0052`). A minor's note needs [guardian consent](privacy-and-consent.md) (`409 {"error": "consent_required", "kind": "guardian"}` without it, also on the wording), and its Consent is `guardian`.
+All three are behind the privacy gate. A Household Link acts for any Guest of its Household, a Guest Link for its own Guest and the Household's minors (ADR-022, amendment 2026-12-25); anything else is the same `404 link_not_found`. An adult's Consent is their own (`self`, `given_via` the link, no relayer); `health_notes.entered_by` is null (`0052`). A minor's note needs [guardian consent](privacy-and-consent.md) (`409 {"error": "consent_required", "kind": "guardian"}` without it, also on the wording), and its Consent is `guardian`.
 
 ## Permissions and access checks
 

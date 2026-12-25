@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- ADR-022 amended (Spec 4.1): a Guest Link reaches Health Notes and Consents only for its own Guest and the Household's children, as built. Updated: glossary **Guest Link**, privacy-and-consent, health-notes.
 - Withdrawing a Consent on a Guest Link now records which adult did it (Spec 4.1, #210; migration `0054`); a Household Link names no one. Also fixed stale Consent, Health Note, link endpoint and translation docs. `privacy-and-consent.md`, `health-notes.md`, `magic-links.md`, `translations.md`
 - Guardian consent before a minor's details (Spec 4.1, #211): an adult of the Household agrees by name on the Household Link or their own Guest Link before a child's Health Note (and, from Spec 4.3, other details); taking it back erases the child's age, Diet, needs and Health Note and keeps name and attendance (migration `0053`). Guest, Admin and Inviter manuals, `privacy-and-consent.md`, `health-notes.md`, `households.md`
 - The Super Admin names the families in the Privacy Notice (Spec 4.1, #208): **Settings** → **Privacy Notice details**, with a not-ready warning while empty; shown on every link with no new wording version (`families_names` on `GET`/`PUT /api/settings`, migration `0050`). Docs: Super Admin manual, [privacy-and-consent](developer/features/privacy-and-consent.md), super-admin-settings, BUILD-PLAN.

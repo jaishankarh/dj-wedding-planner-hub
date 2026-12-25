@@ -293,7 +293,7 @@ What a Magic Link lets a request reach: one Household (a Household Link), or one
 The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone, adds people, and gives details, notes and uploads for any of its Guests.
 
 **Guest Link**:
-The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household just as the Household Link can (ADR-022, 2026-12-20).
+The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household as the Household Link can, except that it reaches Health Notes and Consents only for its own Guest and the Household's children (ADR-022, 2026-12-20 and 2026-12-25).
 
 **Itinerary**:
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others. The source of truth for every Guest Notice, and downloadable as a calendar file.

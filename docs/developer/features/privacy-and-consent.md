@@ -133,7 +133,7 @@ A kind's wording is shown, and agreed to, before the form behind it opens. The w
 | `POST /api/link/consents/{id}/withdraw` | `204` (also when already withdrawn); `409 not_withdrawable`; outside the link's scope `404` like unknown |
 | `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | see [health-notes.md](health-notes.md) |
 
-A Guest Link acts for its own Guest and the Household's minors.
+A Guest Link acts for its own Guest and the Household's minors (ADR-022, amendment 2026-12-25).
 
 Logs: `guardian consent given`, `health note entered`, `health note withdraw asked`, `consent withdraw asked` with ids, `via`, version and language only.
 
