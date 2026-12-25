@@ -262,6 +262,13 @@ def email_event(engine: sa.Engine, app_env: str, settings: Settings | None = Non
     return email_events.record(engine, event, datetime.now(UTC), topic=settings.ses_contact_topic if settings else None)
 
 
+def triage_inbound(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, event: dict) -> dict:
+    """File the mail SES received on the Wedding domain (Spec 5.3, #289): what the receipt rule sends."""
+    from . import triage_inbound as job
+
+    return job.run(engine, settings or load_settings(), event)
+
+
 def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
     """Bulk Import's expiry sweep (Spec 2.3): previews not applied within 24 hours lose their rows. The API
     already does this at the start of every import call; this is the same sweep run on its own."""
@@ -283,9 +290,10 @@ COMMANDS = {
     "purge-health-notes": purge_health_notes,
     "send-queue": send_queue,
     "email-event": email_event,
+    "triage-inbound": triage_inbound,
     "expire-imports": expire_imports,
 }
-EVENT_ONLY = frozenset({"email-event"})  # takes an event: the ops function only, never the CLI
+EVENT_ONLY = frozenset({"email-event", "triage-inbound"})  # takes an event: the ops function only, never the CLI
 CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 
 

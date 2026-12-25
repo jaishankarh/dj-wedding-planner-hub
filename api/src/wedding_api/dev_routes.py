@@ -150,15 +150,16 @@ def dev_router(
         @router.get("/outbox", response_class=HTMLResponse)
         def outbox_page():
             rows = "".join(
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><pre>{}</pre></td></tr>".format(
-                    escape(m["provider"]), escape(m["stream"]), escape(", ".join(m["to"])), escape(m["subject"]), escape(m["text"])
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><pre>{}</pre></td></tr>".format(
+                    escape(m["provider"]), escape(m["stream"]), escape(", ".join(m["to"])), escape(m["subject"]),
+                    "<br>".join(escape(f"{k}: {v}") for k, v in m.get("headers", {}).items()), escape(m["text"])
                 )
                 for m in reversed(email.messages())
             )
             return (
                 "<!doctype html><meta name=viewport content='width=device-width'>"
                 "<title>Dev outbox</title><h1>Dev outbox (fake email)</h1>"
-                "<table border=1 cellpadding=4><tr><th>Sent by</th><th>Stream</th><th>To</th><th>Subject</th><th>Text</th></tr>"
+                "<table border=1 cellpadding=4><tr><th>Sent by</th><th>Stream</th><th>To</th><th>Subject</th><th>Headers</th><th>Text</th></tr>"
                 f"{rows}</table>"
                 + (RECEIVE_FORM if inbound is not None and hasattr(inbound, "receive") and engine is not None else "")
             )

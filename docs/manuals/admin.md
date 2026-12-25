@@ -627,7 +627,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 - *No Open Household button*: the Household isn't within your reach. Ask an Admin who reaches it to record the Reply.
 - *A Reply says "This reply was longer than 100 KB; the rest was cut"*: the start is kept; ask the family by phone for anything missing.
 - *An Unmatched Reply*: attaching it to a Household by hand comes in a later update; for now, find the family under **Households**, record what it says, then mark the Reply Resolved.
-- *The Inbox stays empty*: replies arrive only once the wedding domain receives email (a later update) and only while the Sending Account is the Wedding domain.
+- *The Inbox stays empty*: replies arrive only while the Sending Account is the Wedding domain, at `rsvp@`, `invites@` or `updates@` on the wedding's domain. If a family says they replied and nothing shows, tell the builder. An email with a virus is never filed.
 
 ## Importing a guest list
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 from html import escape
 from urllib.parse import quote
@@ -32,6 +33,9 @@ from . import (
     check_schedule,
     check_storage_purpose,
     check_stream,
+    VERDICTS,
+    ReceivedEmail,
+    reply_to_address,
 )
 from . import sealed_format
 
@@ -156,10 +160,13 @@ class SesEmailSender:
     provider = "ses"
 
     def __init__(
-        self, client, from_domain: str, configuration_set: str | None = None, contact_list: tuple[str, str] | None = None
+        self, client, from_domain: str, configuration_set: str | None = None, contact_list: tuple[str, str] | None = None,
+        reply_to_domain: str | None = None,
     ):
         self._ses = client
         self._domain = from_domain
+        # Where replies are received (Spec 5.3); None sends without a Reply-To.
+        self._reply_to_domain = reply_to_domain
         # (contact list, topic) for SES list management (ADR-029, 2026-12-23); None until the bootstrap made it.
         self._contact_list = contact_list
         # The environment's configuration set: SES publishes delivery events only for sends naming it.
@@ -181,6 +188,7 @@ class SesEmailSender:
         body = {"Text": {"Data": text, "Charset": "UTF-8"}}
         if html is not None:
             body["Html"] = {"Data": html, "Charset": "UTF-8"}
+        reply_to = reply_to_address(stream, self._reply_to_domain)
         response = self._ses.send_email(
             FromEmailAddress=f"{stream}@{self._domain}",
             Destination={"ToAddresses": [to]},
@@ -188,6 +196,7 @@ class SesEmailSender:
             EmailTags=[{"Name": "stream", "Value": stream}],
             **({"ConfigurationSetName": self._configuration_set} if self._configuration_set else {}),
             **managed,
+            **({"ReplyToAddresses": [reply_to]} if reply_to else {}),
         )
         return SentEmail(self.provider, response["MessageId"])
 
@@ -249,11 +258,65 @@ def build_kms_sealed_data(id_proofs_key_arn: str, health_notes_key_arn: str) -> 
 
 
 def build_ses_sender(
-    from_domain: str, configuration_set: str | None = None, contact_list: tuple[str, str] | None = None
+    from_domain: str, configuration_set: str | None = None, contact_list: tuple[str, str] | None = None,
+    reply_to_domain: str | None = None,
 ) -> SesEmailSender:
     import boto3
 
-    return SesEmailSender(boto3.client("sesv2", region_name=REGION), from_domain, configuration_set, contact_list)
+    return SesEmailSender(
+        boto3.client("sesv2", region_name=REGION), from_domain, configuration_set, contact_list, reply_to_domain
+    )
+
+
+INBOUND_PREFIX = "inbound-mail/"  # the receipt rule's object key prefix (infra/bootstrap/inbound.tf)
+_SES_MESSAGE_ID = re.compile(r"[A-Za-z0-9]{1,128}")
+
+
+class SesInbound:
+    """Mail SES received: the receipt rule stored the raw message in the inbound bucket under its
+    SES message id, then invoked the ops function with the receipt (the verdicts). Spec 5.3, #289."""
+
+    provider = "ses"
+
+    def __init__(self, client, bucket: str | None):
+        self._s3 = client
+        self._bucket = bucket
+
+    def _key(self, message_id: str) -> str:
+        if not self._bucket:
+            raise ProviderError("no inbound mail bucket configured")
+        if not _SES_MESSAGE_ID.fullmatch(message_id):
+            raise ProviderError("not an SES message id")
+        return INBOUND_PREFIX + message_id
+
+    def from_event(self, event: dict) -> list[ReceivedEmail]:
+        received = []
+        for record in event.get("Records") or []:
+            if not isinstance(record, dict) or record.get("eventSource") != "aws:ses":
+                continue
+            ses = record.get("ses") or {}
+            message_id = str((ses.get("mail") or {}).get("messageId") or "")
+            if not _SES_MESSAGE_ID.fullmatch(message_id):
+                continue
+            receipt = ses.get("receipt") or {}
+            verdicts = {
+                name: str((receipt.get(f"{name}Verdict") or {}).get("status") or "gray").lower() for name in VERDICTS
+            }
+            try:
+                response = self._s3.get_object(Bucket=self._bucket, Key=self._key(message_id))
+            except self._s3.exceptions.NoSuchKey:
+                raise ObjectNotFound("no such received email") from None
+            received.append(ReceivedEmail(message_id, response["Body"].read(), verdicts))
+        return received
+
+    def discard(self, provider_message_id: str) -> None:
+        self._s3.delete_object(Bucket=self._bucket, Key=self._key(provider_message_id))
+
+
+def build_ses_inbound(bucket: str | None) -> SesInbound:
+    import boto3
+
+    return SesInbound(boto3.client("s3", region_name=REGION), bucket)
 
 
 class SsmRefreshTokenStore:

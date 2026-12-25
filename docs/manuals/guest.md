@@ -18,6 +18,10 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 - *No address under Contact*: ask the family member who invited you.
 
+## Replying to our emails
+
+You can press **Reply** on an invitation or update email and write in your own words ("we are 4, coming on the 13th"). The families read it and record it for you. You can attach a photo or PDF, such as a train ticket. Sign-in code emails can't be replied to.
+
 ## Opening your Household Link or Guest Link
 
 **What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.
