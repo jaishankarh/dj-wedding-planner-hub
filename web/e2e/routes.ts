@@ -130,6 +130,11 @@ export const routes: Record<string, Route> = {
   // reseed (`wedding-ops reset-and-seed`) before taking the sheets above again.
   "send-invitation-each-card": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message", "Send each Ceremony's card separately"] },
   "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  // Send Runs (#217): the start screen (with the resend warning), one item of a run (left open, so
+  // reseed before a second pass) and the end of a finished run with who can't be messaged.
+  "send-run-start": { path: "/send-run", signedIn: true, as: "inviter-1", click: ["Also resend to those already sent"] },
+  "send-run-item": { path: "/send-run", signedIn: true, as: "inviter-2", click: ["Start the Send Run"] },
+  "send-run-end": { path: "/send-run", signedIn: true, as: "admin-1", click: ["Start the Send Run", "Finish"] },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
   "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },

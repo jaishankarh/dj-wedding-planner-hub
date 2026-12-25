@@ -207,6 +207,7 @@ export function Households() {
             <button type="button" onClick={() => setAdding(true)} className={primary}>Add a Household</button>
           )}
           {mayImport && !adding && <Link to="/imports" className={`${secondary} text-center`}>Import a guest list</Link>}
+          {maySend && !adding && <Link to="/send-run" className={`${secondary} text-center`}>Start a Send Run</Link>}
 
           <section aria-label="Find a Household" className="flex flex-col gap-3">
             <label className={label}>

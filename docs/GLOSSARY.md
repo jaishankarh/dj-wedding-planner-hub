@@ -231,6 +231,10 @@ _Avoid_: delivery status (that's one Dispatch's), invite state
 An Admin's counts of Invitation status, overall and per Inviter (Proposer), within the reach of Manage Invitations.
 _Avoid_: send report, sending dashboard
 
+**Send Run**:
+A sender's walk, one tap per Household, through the Households in their reach not yet sent an Invitation (or also those already sent, to resend). One is open per sender; it can be paused and picked up on another device.
+_Avoid_: batch, campaign, queue
+
 **Invitation Message**:
 The one message every digital Invitation carries, in the Household's Preferred Language.
 _Avoid_: template, invite text
@@ -458,7 +462,7 @@ A message owed to a Guest because something on their Itinerary changed: a bookin
 _Avoid_: Notification, alert, update message
 
 **Notice Run**:
-A send run, in Personal mode, through the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
+A Send Run through Guest Notices: Personal mode, over the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
 
 **Triage Inbox**:
 The queue of **Replies**: free-text emails sent back to the wedding's addresses in answer to Invitations, Ceremony Updates and Guest Notices. Works only when the Sending Account is the Wedding domain (ADR-029). A Reply from a Contact of exactly one accepted Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it. Read by holders of **Handle Replies**.

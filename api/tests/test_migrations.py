@@ -758,13 +758,13 @@ def test_the_household_cards_revision_is_an_expand_that_leaves_households_untick
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
-    command.upgrade(alembic_config(engine, "dev"), "0049")
+    command.upgrade(alembic_config(engine, "dev"), "0050")
     query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
 
     assert ops.main(["migrate"]) == 0
 
     assert query(empty_db, "SELECT send_each_ceremony_asset FROM households") == [(False,)]
-    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0050")
-    assert revision.down_revision == "0049" and revision.module.phase == "expand"
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0051")
+    assert revision.down_revision == "0050" and revision.module.phase == "expand"
     assert not hasattr(revision.module, "downgrade")
     engine.dispose()

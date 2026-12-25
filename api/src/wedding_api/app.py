@@ -56,6 +56,7 @@ from .providers.registry import build_providers
 from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
 from .sending_account import SendingAccount
 from .sending_account_routes import sending_account_router, wedding_domain_configured
+from .send_runs_routes import send_runs_router
 from .sending_progress import sending_progress_router
 from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
@@ -180,6 +181,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(hotels_router(engine))
         api.include_router(vendors_router(engine))
         api.include_router(sending_progress_router(engine))
+        api.include_router(send_runs_router(engine, clock))
     api.include_router(public_contact_router(settings))
     api.include_router(events_router())
     if api.state.links is not None:

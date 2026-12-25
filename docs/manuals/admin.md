@@ -598,6 +598,19 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 - *"Couldn't copy the message":* press and hold the message on the screen and copy it.
 - *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link: type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
 
+## Send Runs
+
+**What it's for:** to send many Invitations one after another, or to cover for an Inviter who is travelling.
+
+**Who can do it:** **Send to Circle** (Admins by default, reaching every Household with **Reach every Household**). Covering one Inviter from Sending progress also needs **Manage Invitations**.
+
+**Steps**
+1. For every Household you reach: on **Households** tap **Start a Send Run**.
+2. For one Inviter's Households: open **Sending progress**, tap a count on that Inviter's card, then **Start a Send Run for these**. The run takes exactly that status (for **Not sent**, those not sent yet; any other status is a resend).
+3. Walk it as the [Inviter manual](inviter.md#send-runs) describes: send, come back, **Skip**, **I didn't send it**, **Pause**, **Finish**. The message carries your name, not the Inviter's.
+
+**If it goes wrong:** *You already have a Send Run open:* finish it first, then start the one you wanted. A resend gives the Household a new link, so the Inviter's earlier one stops working; **Skip** leaves it. A Bulk email still waiting for that Household is then cancelled.
+
 ## Seeing who has been sent
 
 **What it's for:** so nobody is missed or sent twice by accident.

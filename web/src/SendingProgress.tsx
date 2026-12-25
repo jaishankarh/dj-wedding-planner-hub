@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { INVITATION_STATUS_LABELS, StatusBadge, type InvitationStatus } from "./dispatch/status";
-import { Link, secondary } from "./householdUi";
+import { Link, primary, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { useMyAccess } from "./useMyAccess";
 
@@ -102,6 +102,16 @@ export function SendingProgress() {
   );
 }
 
+/** "Start a Send Run for these" (#217): the same filters, on the Send Run screen. Needs Send to Circle. */
+function StartRun({ status, proposerId }: { status: string | null; proposerId: string | null }) {
+  const maySend = !!useMyAccess()?.permissions.includes("send_to_circle");
+  if (!maySend) return null;
+  const query = new URLSearchParams();
+  if (status) query.set("status", status);
+  if (proposerId) query.set("proposer_id", proposerId);
+  return <Link to={`/send-run?${query}`} className={`${primary} text-center`}>Start a Send Run for these</Link>;
+}
+
 /** The Households behind one count. The filters come from the address, so it can be reloaded. */
 export function SendingProgressHouseholds() {
   const [query] = useState(() => new URLSearchParams(window.location.search));
@@ -111,7 +121,8 @@ export function SendingProgressHouseholds() {
   const [total, setTotal] = useState(0);
   const [refused, setRefused] = useState(false);
   const [failed, setFailed] = useState(false);
-  const mayOpen = (useMyAccess()?.permissions ?? []).includes("manage_households");
+  const access = useMyAccess();
+  const mayOpen = !!access?.permissions.includes("manage_households");
 
   const load = useCallback(async (offset: number) => {
     const params = new URLSearchParams(query);
@@ -136,7 +147,7 @@ export function SendingProgressHouseholds() {
   return (
     <Frame title={(status && INVITATION_STATUS_LABELS[status]) || "All statuses"} back={["/sending-progress", "Sending progress"]} note={note} refused={refused}>
       {failed && <p role="alert" className="text-sm text-rose-700">Couldn't load these Households. Try again.</p>}
-      {/* Spec 4.4, #217: "Start a Send Run for these" goes here, filtered by `status` and `proposerId`. */}
+      {rows && rows.length > 0 && <StartRun status={status} proposerId={proposerId} />}
       {rows && rows.length === 0 && <p className="text-base text-stone-600">No Households here now.</p>}
       <ul aria-label="Households" className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm empty:hidden">
         {(rows ?? []).map((h) => {
