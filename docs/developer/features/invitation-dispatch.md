@@ -59,13 +59,23 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 | Route | Needs | |
 | :-- | :-- | :-- |
-| `GET /api/households/{id}/invitation/compose?language=` | Send to Circle | preview; no link is made, the text holds `{household_link}` |
+| `GET /api/households/{id}/invitation/compose?language=&guest_id=` | Send to Circle | preview; no link is made, the text holds `{household_link}` |
 | `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `link_replaced`, `last_dispatch`, `test_mode` |
 | `POST /api/households/{id}/dispatches` | Send to Circle | record a Personal send: `201`, or `200` for a repeated `client_id` |
 | `GET /api/households/{id}/dispatches` | Send to Circle | Invitation status and history |
 | `POST /api/dispatches/{id}/not-sent` | Send to Circle or Manage Invitations | the sender, or a Manage Invitations holder |
 
-`409`: `no_invitations`, `not_reachable` (no email Contact), `client_id_used`, `link_exists`. `422` names fields by code.
+`409`: `no_invitations`, `not_reachable` (no email Contact), `minor_no_guest_link`, `client_id_used`, `link_exists`. `422` names fields by code.
+
+### Sending one member their Guest Link (spec #383, #386)
+
+Both compose routes and the record route take an optional `guest_id` (a query parameter on the GET, a body field on the POSTs).
+
+- The message is the personal variant, the link that Guest's (`sendable_link(household, guest_id)`), and `link_live` and `last_dispatch` are about them alone. A preview still makes no link.
+- `contacts` holds only the Contacts that Guest owns: email addresses, and phones with a messaging app (`{id, kind: "phone", value, apps, link_number}`; `link_number` is null outside production).
+- A Guest not of the Household is `404`; a minor `409 minor_no_guest_link`; not invited `409 no_invitations`; no Contact of their own `409 not_reachable`.
+- `record_on` with `guest_id` and `mode="personal"` also requires an adult, that Guest's own Contact (`422 contact_id`, also for Telegram, so the history can name it) and only that Guest's Ceremonies. Idempotency on `client_id` comes first, so a retry answers the same Dispatch.
+- `GET /api/households/{id}/dispatches` also answers `members`: the adults who can be sent their own link (invited, with a Contact of their own). The screen draws its buttons from it.
 
 `GET /api/households` and `GET /api/circle` add `invitation_status` to each row for a holder of Send to Circle and take `invitation_status=` (`not_sent`, `queued`, `sent`, `delivered`, `bounced`). Without the Permission the filter is `403`.
 
@@ -73,7 +83,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### Screens (`web/src/dispatch/`)
 
-`InvitationSending` (status, **Send Invitation** sheet, Dispatch history) is on the Circle Household view and the Admin Household screen. `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. If a flush has already recorded and dropped the tap, it is queued again: the API answers the same Dispatch for the same `client_id` (even if the Invitation has since ended), and that one is marked. A refusal ends the entry (`refused`), and `onDelivered` tells an open sheet how each tap ended. Switching language previews again and keeps the same link.
+`InvitationSending` (status, **Send Invitation** sheet, a **Send to** button per member, Dispatch history) is on the Circle Household view and the Admin Household screen. For a member the sheet offers each app: `appLinks.ts` builds `wa.me/<digits>?text=` (no digits outside production) and `t.me/share/url?url=&text=`; Signal takes no text, so the message is copied, then shared (`navigator.share`) or, without a share sheet, `signal.me/#p/<number>` is opened. The whole-Household send is still Email only (#215). `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. If a flush has already recorded and dropped the tap, it is queued again: the API answers the same Dispatch for the same `client_id` (even if the Invitation has since ended), and that one is marked. A refusal ends the entry (`refused`), and `onDelivered` tells an open sheet how each tap ended. Switching language previews again and keeps the same link.
 
 Outside production `mailto_address` is `null` unless the email allow-list allows it ([staging-safety.md](staging-safety.md)).
 
@@ -85,6 +95,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 
 - `api/tests/test_dispatch_contract.py`: the module, including a Bulk Dispatch with duplicate and out-of-order events as Spec 4.5 will record them.
 - `api/tests/test_dispatch_api.py`: composing, recording, history, filters, access, the log scrub, the reach provider.
+- `api/tests/test_member_send_api.py` and `web/e2e/member-send.e2e.ts`: sending one member their link (own Contacts only, minors, reach, the warning, the log scrub). Screenshots: `member-send-warning`, `member-send`, `member-send-household`.
 - `web/src/dispatch/*.test.ts(x)`, `web/e2e/invitation.e2e.ts` (network cut, recorded once, taken back). Screenshots: `send-invitation-warning`, `send-invitation`, `dispatch-history`, `my-circle`.
 - Seed (`seed_dispatches.py`): Personal Dispatches, one marked Not sent; the other Households were never sent.
 
@@ -94,6 +105,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - **Fixed (#214):** "I didn't send it" after the tap had been flushed or refused looped for ever and left the Dispatch counted as sent; a cancelled Bulk email was called "Already sent by"; and `record` accepted any existing Ceremony id.
 - A tap flushed only after its Ceremony's Invitation has ended is refused and not logged.
 - A Personal send can't be confirmed: the log records the tap.
+- WhatsApp and Telegram get the message, with its Guest Link, in the address that opens them, so their servers see it: that is how Personal mode on those apps works (ADR-011).
 - Making a message stops the earlier link working even if the message is never sent.
 - A tap queued offline is sent only when the same person opens the app again on that phone.
 - The Dispatch tables still need to register an eraser when retention erasure (#213) is built.

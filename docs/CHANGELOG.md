@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Sending one member their Guest Link by hand (#386, spec #383): a **Send to** button per adult on the Household screens, by email, WhatsApp, Signal or Telegram to their own Contacts, recorded as a Personal Dispatch for them. [invitation-dispatch](developer/features/invitation-dispatch.md), [staging-safety](developer/features/staging-safety.md), [admin](manuals/admin.md), [inviter](manuals/inviter.md) manuals.
 - Personal Invitations in Bulk (#385, spec #383): an adult's own email gets their Guest Link and only their Ceremonies, a family address the Household Link; addresses already sent are left out; history and runs say which member; one member's bounce no longer marks the Household bounced (migration `0049`). [sending account](developer/features/sending-account.md), [invitation-dispatch](developer/features/invitation-dispatch.md), [magic-links](developer/features/magic-links.md), [admin](manuals/admin.md), [inviter](manuals/inviter.md) manuals, glossary.
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.

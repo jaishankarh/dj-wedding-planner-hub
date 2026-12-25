@@ -526,7 +526,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 **What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.
 
-**Who can do it:** anyone with **Send to Circle** (Admins by default, for the Households within your reach). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far.
+**Who can do it:** anyone with **Send to Circle** (Admins by default, for the Households within your reach). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far for the whole Household; [one member](#sending-one-member-their-own-link) can also be sent theirs on WhatsApp, Signal or Telegram.
 
 **Steps**
 1. Open **Households** (or **My Circle**) and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
@@ -541,6 +541,30 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 - *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
 - *"There's no email address":* add one under Contacts.
 - *No address in your mail app, with a TEST note:* this is the test copy of the app, which only fills in allow-listed addresses. Type your own.
+
+## Sending one member their own link
+
+**What it's for:** to send one adult in a family their own Invitation, for example someone who has only a phone, or whose Bulk email bounced. It greets them by name, lists only their Ceremonies and carries their own **Guest Link**.
+
+**Who can do it:** anyone with **Send to Circle** (Admins by default, for the Households within your reach). The person must be an adult, invited to at least one Ceremony, with an email address or a phone marked for WhatsApp, Signal or Telegram that is **their own** (**Whose is it?** under Contacts). A child has no link of their own.
+
+**Steps**
+1. Open the Household, scroll to **Invitation** and tap **Send to** *their name*. (No button for someone means they aren't invited yet or have no Contact of their own.)
+2. If they already have a working Guest Link, the app warns that a new message stops it. Tap **Write the message** only if you mean to send it.
+3. Choose **How to send** (their email address, or WhatsApp, Signal or Telegram on their number) and, if you like, the language.
+4. Tap the button and press **Send** in that app:
+   - **Email:** **Open in my email app**.
+   - **WhatsApp:** **Open in WhatsApp** opens their chat with the message typed in.
+   - **Telegram:** **Open in Telegram** opens its share screen; pick their chat.
+   - **Signal:** **Copy and open Signal** copies the message, then opens your phone's share screen (choose Signal) or, on a computer, their chat. Paste the message if it isn't there.
+
+The send is recorded when you tap, and the **Dispatch history** says who it was for. Their Guest Link is separate: the Household Link and other people's links keep working.
+
+**If it goes wrong**
+- *You didn't press Send:* tap **I didn't send it**.
+- *"Not recorded yet":* you were offline; it is recorded once when you're back online.
+- *The message didn't appear in the app:* go back to the sheet, press and hold the message to copy it, and paste it into the chat.
+- *No number or address filled in, with a TEST note:* this is the test copy of the app. Pick your own chat or type your own address.
 
 ## Seeing who has been sent
 

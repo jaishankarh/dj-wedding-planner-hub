@@ -117,6 +117,14 @@ export const routes: Record<string, Route> = {
   "send-invitation-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation"] },
   "send-invitation": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message"] },
   "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  // Spec #383 (#386): one member sent their own Guest Link. Its live link makes the sheet ask first;
+  // the second picks WhatsApp among their own Contacts.
+  "member-send-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" }, click: ["Send to Priya Testwani"] },
+  "member-send": {
+    path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" },
+    click: ["Send to Priya Testwani", "Write the message"], select: [["How to send", "whatsapp:0cddf9fa-6299-5541-a0a3-14f0bfdbeb7f"]],
+  },
+  "member-send-household": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
   "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
