@@ -512,3 +512,18 @@ def test_seed_gives_answered_partly_answered_and_unanswered_households_and_a_sec
 
     assert run(capsys, "reset-and-seed")[0] == 0
     assert query(dev_db, ATTENDANCE_SQL) == first
+
+
+STAY_SQL = (
+    "SELECT w.guest_id::text, w.arrival_date, w.departure_date, n.need, r.state, r.how FROM stay_windows w"
+    " JOIN stay_needs n USING (guest_id) LEFT JOIN assistance_requests r ON r.guest_id = w.guest_id ORDER BY 1"
+)
+
+
+def test_seed_gives_one_stay_with_a_request_and_one_without_and_a_second_run_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, STAY_SQL)
+    assert sorted((r[3], r[4]) for r in first) == [("host_arranged", "requested"), ("self_arranged", None)]
+
+    run(capsys, "seed")
+    assert query(dev_db, STAY_SQL) == first

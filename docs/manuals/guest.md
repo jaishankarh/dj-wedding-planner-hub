@@ -68,6 +68,29 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 - *A person or a Ceremony is missing*: tell the person who invited you.
 - *"This link doesn't work"* when saving or opening: see [If your link doesn't work](#if-your-link-doesnt-work-the-help-number).
 
+## Where you'll stay and when you arrive
+
+**What it's for:** telling the families when each of you will be there, and whether you'd like them to arrange a place to stay. **Asking is a request the families will confirm, not a booking.**
+
+**Who can do it:** anyone with your Household Link or a Guest Link, for any of your family who is **Attending**.
+
+**Steps**
+
+1. Answer who is coming first, and tap **Save answers**.
+2. Scroll to **Travel and stay**. The questions appear for each person coming to a Ceremony that has a date. Until then it says they open once the date is announced.
+3. Give the **Arrival date** and **Departure date**. If you come and go the same day, tick **Arriving and leaving the same day** and give the one date. Your dates must include every day of the Ceremonies that person is coming to.
+4. Choose **Please arrange it for us**, **We'll arrange our own**, or **Not needed** (for example, you're staying with relatives).
+5. Tap **Save travel and stay**, once for each person.
+
+After **Please arrange it for us** you see **Requested. The families will confirm.** Choose one of the others to take the request back.
+
+**If something goes wrong**
+
+- *"Your dates must include …"*: move the arrival earlier or the departure later.
+- *"Please check the dates"*: a date is missing, or departure is before arrival.
+- *A person isn't listed*: they aren't marked **Attending** yet. Save that answer first.
+- *Your plans change*: change the answers here at any time. If a Ceremony date changes, check your dates.
+
 ## Invitation cards and links
 
 **What it's for:** the invitation card for each Ceremony, sometimes a short video, and where to watch the live stream or find the photos, all on your family's page.

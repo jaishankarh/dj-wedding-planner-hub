@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Stay Window and Stay Need on the link pages, with the first Assistance Requests (Requested, Withdrawn); staff see them with Request Assistance (new Permission, Admin default) or Enter RSVPs (migration `0050`, #200). Docs: Guest, Admin, Inviter and Super Admin manuals, rsvp, people-and-permissions, glossary **Assistance Request**
 - Staff see each Household's RSVP and an RSVP summary, and record attendance on a family's behalf (new Record Attendance Permission); Admins and Inviters now hold Enter RSVPs by default (#199, ADR-022). Docs: Inviter, Admin and Super Admin manuals, rsvp, people-and-permissions, glossary
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.

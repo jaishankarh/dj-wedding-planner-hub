@@ -1,10 +1,15 @@
-"""RSVP answers (Spec 4.3, #196): attendance per Guest per Ceremony. The only writer of them.
+"""RSVP answers (Spec 4.3, #196, #200): attendance per Guest per Ceremony, and each attending Guest's
+Stay Window and Stay Need. The only writer of them.
 
     read(conn, scope, now) -> {"answers": [...]} | None                what a Magic Link may see
     answer_attendance(conn, actor, household_id, answers)              in the caller's transaction
+    answer_stay(conn, actor, household_id, guest_id, body)             in the caller's transaction
 
     GET /api/link/rsvp               the answers in the link's Household, with who last changed each
     PUT /api/link/rsvp/attendance    {"answers": [{"guest_id", "ceremony_id", "answer"}]} (answer route)
+    PUT /api/link/rsvp/guests/{guest_id}/stay
+        {"window"?: {"arrival", "departure"}, "need"?: "host_arranged"|"self_arranged"|"not_needed"}
+        (answer route; equal dates mean they arrive and leave the same day)
 
 Rules:
 - `answer` is `attending` or `not_attending`; no row means not yet answered;
@@ -18,9 +23,14 @@ Rules:
 - a change to an answer the Super Admin has overridden refuses the batch (`override_lock.Overridden`);
   sending it unchanged is fine;
 - an answer for a Ceremony the Guest is no longer invited to is kept but not shown;
+- stay questions are open for a Guest attending a Ceremony that has a date (ADR-019), else
+  `NotOpen`; a Stay Window covers every such Ceremony, else `MissesCeremony`;
+- a Guest has a `requested` stay Assistance Request exactly while their Stay Need is Host-arranged
+  and they attend a dated Ceremony; this is re-checked when a stay or attendance answer is written;
 - logs carry ids, the actor's kind and counts only.
 
-Erasure (#213) must register an eraser for `attendance`.
+Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs` and
+`assistance_requests`.
 """
 
 from __future__ import annotations
@@ -28,14 +38,14 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse
 
-from . import logs, override_lock, overrides
+from . import assistance, logs, override_lock, overrides
 from .ceremonies import LISTED_SQL, PROGRAMME_ORDER, ceremony as listed_ceremony, name_sql
 from .households import Households
 from .invitations import invited_in_household
@@ -46,6 +56,9 @@ from .permissions import SUPER_ADMIN
 ATTENDANCE = "attendance"  # the Override kind: target "<guest>:<ceremony>"
 ANSWERS = ("attending", "not_attending")
 MAX_ANSWERS = 500  # far above a full Household times every Ceremony
+NEEDS = ("host_arranged", "self_arranged", "not_needed")
+MAX_STAY_DAYS = 60  # a longer window is a typed year or month gone wrong
+STAY = "stay"  # the Assistance Request kind
 HOUSEHOLD_LINK, GUEST_LINK, STAFF = "household_link", "guest_link", "staff"
 
 logs.register_field("actor_kind", "enum")
@@ -76,6 +89,14 @@ class OutOfScope(Exception):
     pass
 
 
+class NotOpen(Exception):
+    """This Guest attends no dated Ceremony yet."""
+
+
+class MissesCeremony(Exception):
+    """The Stay Window leaves out a dated Ceremony the Guest attends."""
+
+
 def _parse(answers: Any) -> dict[tuple[uuid.UUID, uuid.UUID], str]:
     """{(Guest id, Ceremony id): answer}. Never echoes what was sent."""
     if not isinstance(answers, list) or not 0 < len(answers) <= MAX_ANSWERS:
@@ -103,9 +124,7 @@ def answer_attendance(
     The caller has already decided this actor may act for this Household."""
     wanted = _parse(answers)
     now = now or datetime.now(UTC)
-    guests = Households.link_guest_ids(conn, household_id, actor.guest_id, now, lock=True)
-    if guests is None or (actor.kind != STAFF and not is_live_on(conn, actor.id)):
-        raise OutOfScope
+    guests = _guests_for_write(conn, actor, household_id, now)
     invited = invited_in_household(conn, household_id)
     if any(guest not in guests or ceremony not in invited.get(guest, ()) for guest, ceremony in wanted):
         raise OutOfScope
@@ -120,10 +139,19 @@ def answer_attendance(
         override_lock.check(conn, ATTENDANCE, f"{guest}:{ceremony}", actor)
     for (guest, ceremony), answer in changed.items():
         _write(conn, actor, household_id, guest, ceremony, current.get((guest, ceremony)), answer, now)
+    _sync_stay_requests(conn, {guest for guest, _ in changed}, invited, now)
     if changed:
         who = {"by": actor.id} if actor.kind == STAFF else {}
         logs.event("attendance answered", household=household_id, actor_kind=actor.kind, count=len(changed), **who)
     return len(changed)
+
+
+def _guests_for_write(conn, actor: Actor, household_id, now: datetime) -> set:
+    """The Guests this actor may answer for now, with the Household's row locked; else `OutOfScope`."""
+    guests = Households.link_guest_ids(conn, household_id, actor.guest_id, now, lock=True)
+    if guests is None or (actor.kind != STAFF and not is_live_on(conn, actor.id)):
+        raise OutOfScope
+    return guests
 
 
 def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | None, new: str, now: datetime) -> None:
@@ -152,12 +180,183 @@ def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | N
     )
 
 
+# ---- Stay Window and Stay Need (#200) -------------------------------------------------------------
+
+
+def _parse_stay(body: Any) -> tuple[tuple[date, date] | None, str | None]:
+    """(window, need), at least one. Never echoes what was sent."""
+    if not isinstance(body, dict) or not body or not set(body) <= {"window", "need"}:
+        raise Invalid("invalid_body")
+    window = need = None
+    if "window" in body:
+        given = body["window"]
+        if not isinstance(given, dict) or set(given) != {"arrival", "departure"}:
+            raise Invalid("invalid_body")
+        try:
+            window = (date.fromisoformat(given["arrival"]), date.fromisoformat(given["departure"]))
+        except (ValueError, TypeError):
+            raise Invalid("invalid_dates") from None
+        if not 0 <= (window[1] - window[0]).days <= MAX_STAY_DAYS:
+            raise Invalid("invalid_dates")
+    if "need" in body:
+        need = body["need"]
+        if need not in NEEDS:
+            raise Invalid("unknown_need")
+    return window, need
+
+
+def _attending(conn: sa.Connection, guests: set, invited: dict) -> dict[uuid.UUID, list[date]]:
+    """For each of these Guests attending a Ceremony they are still invited to: the dates of those
+    that have one (empty while every one is Date to be announced)."""
+    rows = conn.execute(
+        sa.text(
+            f"SELECT a.guest_id, a.ceremony_id, c.date FROM attendance a JOIN ({LISTED_SQL}) c ON c.id = a.ceremony_id"
+            " WHERE a.answer = 'attending' AND a.guest_id = ANY(:g)"
+        ),
+        {"g": list(guests)},
+    )
+    found: dict[uuid.UUID, list[date]] = {}
+    for r in rows:
+        if r.ceremony_id in invited.get(r.guest_id, ()):
+            dates = found.setdefault(r.guest_id, [])
+            if r.date is not None:
+                dates.append(r.date)
+    return found
+
+
+def _stay_rows(conn: sa.Connection, table: str, guests: set) -> dict:
+    """The Guests' rows of `stay_windows` or `stay_needs`, with their authors' names."""
+    rows = conn.execute(
+        sa.text(
+            f"SELECT s.*, u.name AS user_name, lg.name AS link_guest FROM {table} s LEFT JOIN users u ON u.id = s.user_id"
+            " LEFT JOIN magic_links ml ON ml.id = s.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
+            " WHERE s.guest_id = ANY(:g)"
+        ),
+        {"g": list(guests)},
+    )
+    return {r.guest_id: r for r in rows}
+
+
+def _sync_stay_requests(conn: sa.Connection, guests: set, invited: dict, now: datetime) -> None:
+    if not guests:
+        return
+    attending = _attending(conn, guests, invited)
+    for guest, row in _stay_rows(conn, "stay_needs", guests).items():
+        wanted = row.need == "host_arranged" and bool(attending.get(guest))
+        assistance.sync(conn, STAY, guest, wanted, row._mapping, now)
+
+
+def answer_stay(
+    conn: sa.Connection, actor: Actor, household_id: uuid.UUID, guest_id: str, body: Any, now: datetime | None = None
+) -> None:
+    """Write a Guest's Stay Window, Stay Need or both, in the caller's transaction. The caller has
+    already decided this actor may act for this Household."""
+    window, need = _parse_stay(body)
+    now = now or datetime.now(UTC)
+    guests = _guests_for_write(conn, actor, household_id, now)
+    try:
+        guest = uuid.UUID(str(guest_id))
+    except ValueError:
+        raise OutOfScope from None
+    if guest not in guests:
+        raise OutOfScope
+    invited = invited_in_household(conn, household_id)
+    dates = _attending(conn, {guest}, invited).get(guest)
+    if not dates:
+        raise NotOpen
+    if window and not (window[0] <= min(dates) and window[1] >= max(dates)):
+        raise MissesCeremony
+    changes: dict = {}
+    if window:
+        before = _stay_rows(conn, "stay_windows", {guest}).get(guest)
+        old = (before.arrival_date, before.departure_date) if before else (None, None)
+        if old != window:
+            _put_stay(conn, "stay_windows", actor, guest, {"arrival_date": window[0], "departure_date": window[1]}, now)
+            changes["arrival"] = [old[0] and old[0].isoformat(), window[0].isoformat()]
+            changes["departure"] = [old[1] and old[1].isoformat(), window[1].isoformat()]
+    if need:
+        before = _stay_rows(conn, "stay_needs", {guest}).get(guest)
+        old_need = before.need if before else None
+        if old_need != need:
+            _put_stay(conn, "stay_needs", actor, guest, {"need": need}, now)
+            changes["stay_need"] = [old_need, need]
+    _sync_stay_requests(conn, {guest}, invited, now)
+    if changes:
+        name = conn.execute(sa.text("SELECT name FROM guests WHERE id = :g"), {"g": guest}).scalar_one()
+        user_id, link_id = (actor.id, None) if actor.kind == STAFF else (None, actor.id)
+        Households._record(
+            conn, household_id, user_id, actor.how, "stay_answered", {"guest": [None, name], **changes},
+            now, guest_id=guest, link_id=link_id,
+        )
+        who = {"by": actor.id} if actor.kind == STAFF else {}
+        logs.event("stay answered", household=household_id, actor_kind=actor.kind, **who)
+
+
+def _put_stay(conn, table: str, actor: Actor, guest_id, values: dict, now: datetime) -> None:
+    staff = actor.kind == STAFF
+    row = {
+        "guest_id": guest_id, **values, "actor_kind": actor.kind, "link_id": None if staff else actor.id,
+        "user_id": actor.id if staff else None, "how": actor.how, "on_behalf": staff, "at": now,
+    }
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in row if c != "guest_id")
+    conn.execute(
+        sa.text(
+            f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join(':' + c for c in row)})"
+            f" ON CONFLICT (guest_id) DO UPDATE SET {updates}"
+        ),
+        row,
+    )
+
+
+def _given(row, staff: bool) -> dict:
+    """Who gave a stay answer and when, in the shape of an attendance answer's."""
+    by = {"kind": row.actor_kind}
+    name = row.user_name if row.actor_kind == STAFF else row.link_guest
+    if name:
+        by["name"] = name
+    out = {"by": by, "at": row.at.astimezone(UTC).isoformat(), "on_behalf": row.on_behalf}
+    if staff:
+        out["how"] = row.how
+    return out
+
+
+def stays_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = False) -> list[dict]:
+    """The stay questions of these Guests, by name. A link gets the attending ones; `staff` also gets a
+    Guest no longer attending who has an answer or a request, and how each answer was heard."""
+    attending = _attending(conn, guests, invited)
+    windows = _stay_rows(conn, "stay_windows", guests)
+    needs = _stay_rows(conn, "stay_needs", guests)
+    requests = assistance.states(conn, STAY, guests)
+    shown = set(attending)
+    if staff:
+        shown |= set(windows) | set(needs) | {guest for guest, _ in requests}
+    ordered = conn.execute(
+        sa.text("SELECT id FROM guests WHERE id = ANY(:g) ORDER BY lower(name), id"), {"g": list(shown)}
+    ).scalars()
+    out = []
+    for guest in ordered:
+        dates = attending.get(guest) or []
+        window, need = windows.get(guest), needs.get(guest)
+        out.append({
+            "guest_id": str(guest),
+            "open": bool(dates),
+            "first_date": min(dates).isoformat() if dates else None,
+            "last_date": max(dates).isoformat() if dates else None,
+            "window": {"arrival": window.arrival_date.isoformat(), "departure": window.departure_date.isoformat(),
+                       **_given(window, staff)} if window else None,
+            "need": {"value": need.need, **_given(need, staff)} if need else None,
+            "request": requests.get((guest, "")),
+        })
+    return out
+
+
 def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
     """The answers this link may see, in Guest then programme order; None when there is nothing left to show."""
     guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id, now)
     if guests is None:
         return None
-    return {"answers": answers_of(conn, guests, invited_in_household(conn, scope.household_id))}
+    invited = invited_in_household(conn, scope.household_id)
+    return {"answers": answers_of(conn, guests, invited), "stays": stays_of(conn, guests, invited)}
 
 
 def answers_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = False) -> list[dict]:
@@ -216,6 +415,21 @@ def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
             raise LinkNotFound from None
         except override_lock.Overridden:
             return JSONResponse(override_lock.OVERRIDDEN_BODY, status_code=409)
+
+    @router.put("/api/link/rsvp/guests/{guest_id}/stay")
+    def answer_one_stay(guest_id: str, body: Any = Body(None), scope: LinkScope = Depends(answer_scope)):
+        try:
+            with engine.begin() as conn:
+                answer_stay(conn, Actor.of_link(scope), scope.household_id, guest_id, body, clock())
+                return read(conn, scope, clock())
+        except Invalid as error:
+            return JSONResponse({"error": error.code}, status_code=422)
+        except MissesCeremony:
+            return JSONResponse({"error": "stay_window_misses_ceremony"}, status_code=422)
+        except NotOpen:
+            return JSONResponse({"error": "stay_not_open"}, status_code=409)
+        except OutOfScope:
+            raise LinkNotFound from None
 
     return router
 

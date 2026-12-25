@@ -4,9 +4,10 @@
     PUT /api/households/{household_id}/rsvp/attendance  {"how": "phone"|"in_person"|"message", "answers": [...]}
     GET /api/rsvp/summary                               counts per Ceremony and each Household's status, in reach
 
-All three need Record Attendance or Enter RSVPs (both Household-scoped), so a Household outside the
-caller's reach is `404 not_found` like a missing one. Only attendance is here: no needs, Assistance
-Requests, bookings or costs. Writing goes through the one RSVP module (`rsvp.answer_attendance`), as
+All need Record Attendance or Enter RSVPs (both Household-scoped; the panel also opens to Request
+Assistance), so a Household outside the caller's reach is `404 not_found` like a missing one. A
+panel carries `stays` (Stay Window, Stay Need, Assistance Request state; #200) only for holders of
+Request Assistance or Enter RSVPs. Never bookings or costs. Writing goes through the one RSVP module (`rsvp.answer_attendance`), as
 entered on behalf; its rules (the invited pairs, the override lock, one history entry a change) apply.
 """
 
@@ -28,6 +29,7 @@ from .invitations import invited_in_household, invited_pairs_sql
 from .route_policy import NOT_FOUND_BODY, parse_uuid, require_any, require_household
 
 NEEDS = ("record_attendance", "enter_rsvps")
+SEES_NEEDS = ("request_assistance", "enter_rsvps")  # who sees stay answers and request states
 
 
 def _not_found() -> JSONResponse:
@@ -49,14 +51,16 @@ def _listed(conn: sa.Connection, ids: set) -> list[dict]:
     ]
 
 
-def household_rsvp(conn: sa.Connection, households: Households, household_id: uuid.UUID) -> dict | None:
+def household_rsvp(conn: sa.Connection, households: Households, household_id: uuid.UUID, needs: bool) -> dict | None:
     """One Household's RSVP as staff see it; None unless it is accepted and not removed."""
     found = households.for_link(conn, household_id)  # names and Age Groups only, nothing staff wrote
     if found is None:
         return None
     invited = invited_in_household(conn, household_id)
     guests = {g["id"] for g in found["guests"]}
+    stays = {"stays": rsvp.stays_of(conn, guests, invited, staff=True)} if needs else {}
     return {
+        **stays,
         "household": {"id": str(household_id), "name": found["name"]},
         "guests": [
             {"id": str(g["id"]), "name": g["name"], "age_group": g["age_group"],
@@ -113,15 +117,18 @@ def rsvp_staff_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
     router = APIRouter()
     households = Households(engine, clock)
 
+    def sees_needs(request: Request, actor, household_id: uuid.UUID) -> bool:
+        return any(request.app.state.access.may(actor, name, household=household_id) for name in SEES_NEEDS)
+
     @router.get("/api/households/{household_id}/rsvp")
-    def panel(household_id: str, actor=require_household(*NEEDS)):
+    def panel(household_id: str, request: Request, actor=require_household(*NEEDS, "request_assistance")):
         hid = parse_uuid(household_id)
         with engine.connect() as conn:
-            found = household_rsvp(conn, households, hid) if hid else None
+            found = household_rsvp(conn, households, hid, sees_needs(request, actor, hid)) if hid else None
         return found if found else _not_found()
 
     @router.put("/api/households/{household_id}/rsvp/attendance")
-    def record(household_id: str, body: Any = Body(None), actor=require_household(*NEEDS)):
+    def record(household_id: str, request: Request, body: Any = Body(None), actor=require_household(*NEEDS)):
         hid = parse_uuid(household_id)
         if hid is None:
             return _not_found()
@@ -135,7 +142,7 @@ def rsvp_staff_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRo
         try:
             with engine.begin() as conn:
                 rsvp.answer_attendance(conn, staff, hid, body.get("answers"), clock())
-                return household_rsvp(conn, households, hid)
+                return household_rsvp(conn, households, hid, sees_needs(request, actor, hid))
         except rsvp.Invalid as error:
             return _invalid("answers", error.code)
         except rsvp.OutOfScope:

@@ -311,7 +311,7 @@ Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Dis
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
 
 **Assistance Request**:
-A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved or Declined; only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
+A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved, Declined or **Withdrawn** (the Guest no longer asks: the answer changed, or they are no longer attending); only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
 
 **Transfer Need**:
 Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place and a time (arrival or departure time, or when to be picked up).

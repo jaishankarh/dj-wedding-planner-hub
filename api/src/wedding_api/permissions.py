@@ -108,6 +108,12 @@ register(
     default_roles=("admin", "inviter"), household_scoped=True,
 )
 
+register(
+    "request_assistance", "RSVPs",
+    "Enter travel, stay and transfer answers, and so Assistance Requests, on a Guest's behalf (those within your reach).",
+    default_roles=("admin",), household_scoped=True,
+)
+
 # Role-default abilities (stories 40-42); each later slice registers the ones it introduces.
 register("view_staff_directory", "People", "See the staff directory (name, Role, who reports to whom).", default_roles=("admin",))
 register(

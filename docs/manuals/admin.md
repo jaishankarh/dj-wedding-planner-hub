@@ -536,6 +536,22 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 **If something goes wrong:** *there is no RSVP section*: you hold neither Permission; ask the Super Admin. *"Nobody here is invited to a Ceremony yet"*: the Household has no Invitation, so there is nothing to answer.
 
+## Seeing stay answers and requests
+
+**What it's for:** knowing when each Guest arrives and leaves, who wants a stay arranged, and where that request stands.
+
+**Who can do it:** anyone holding **Request Assistance** (Admins have it from the start) or **Enter RSVPs**, for a Household you can see.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Travel and stay** below the Ceremonies.
+2. Each Guest shows their **Stay Window**, their **Stay Need** (Host-arranged, Self-arranged or Not needed, or not answered yet) and who answered.
+3. A badge shows the Assistance Request: **Requested** (asked, waiting for a decision) or **Withdrawn** (no longer asked: they changed the answer, or are no longer coming). A request is not a booking; say so if the family asks.
+
+The family gives these answers on their link; you can't enter or change them here yet.
+
+**If something goes wrong:** *no Travel and stay section*: nobody has answered or is coming yet, or you don't hold the Permission. *The dates no longer fit a Ceremony* (attendance or a date changed after they answered): ask the family to update them on their link.
+
 ## Recording attendance from a phone call
 
 **What it's for:** a family tells you who is coming, by phone, face to face or in a message, and you enter it for them.

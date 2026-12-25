@@ -101,7 +101,7 @@ def test_the_panel_shows_who_is_invited_to_what_and_who_has_not_answered(make_cl
     last = next(g for g in body["guests"] if g["id"] == str(SEVENTH.guests[-1].id))
     assert last["name"] == SEVENTH.guests[-1].name and last["ceremonies"] == [RECEPTION]  # Excluded from the Muhurtham
     assert body["answers"] == []  # nobody has answered
-    assert set(body) == {"household", "guests", "ceremonies", "answers"}
+    assert set(body) == {"household", "guests", "ceremonies", "answers", "stays"} and body["stays"] == []
     assert all(set(g) == {"id", "name", "age_group", "ceremonies"} for g in body["guests"])
 
 

@@ -65,3 +65,27 @@ test("a Household says who is coming, and it is still there after a reload", asy
   await expect(card.getByRole("button", { name: "Attending", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
   await expect(card).not.toContainText("Not answered yet");
 });
+
+test("a Guest who is coming says when, and asks for a stay the families will confirm", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-015")}`);
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  const answers = page.getByRole("button", { name: "Save answers" });
+  if (await answers.isEnabled()) await answers.click(); // an earlier run may have saved them already
+
+  const form = page.getByRole("region", { name: "Travel and stay" }).getByRole("group").first();
+  await form.getByLabel("Arrival date").fill("2027-02-13");
+  await form.getByLabel("Departure date").fill("2027-02-17");
+  // Whatever an earlier run saved, choose the other first, so the test runs again against the same database.
+  await form.getByRole("button", { name: "Please arrange it for us" }).click();
+  if (await form.getByRole("button", { name: "Save travel and stay" }).isDisabled()) {
+    await form.getByRole("button", { name: "Not needed" }).click();
+    await form.getByRole("button", { name: "Save travel and stay" }).click();
+    await expect(form.getByRole("button", { name: "Save travel and stay" })).toBeDisabled();
+    await form.getByRole("button", { name: "Please arrange it for us" }).click();
+  }
+  await form.getByRole("button", { name: "Save travel and stay" }).click();
+  await expect(form).toContainText("Requested. The families will confirm.");
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Travel and stay" }).getByRole("group").first()).toContainText("Requested. The families will confirm.");
+});

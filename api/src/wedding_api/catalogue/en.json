@@ -207,6 +207,74 @@
     "en": "Entered for you by {name}, {when}",
     "note": "Under an answer someone from the hosting families recorded for the Household, e.g. after a phone call; {name} is that person, {when} the date and time"
   },
+  "stay.title": {
+    "en": "Travel and stay",
+    "note": "Heading of the section of the Household Link about the days a family member is there and where they sleep"
+  },
+  "stay.note": {
+    "en": "These are requests the families will confirm, not bookings.",
+    "note": "Under the travel and stay heading: asking for something does not book it"
+  },
+  "stay.nobody": {
+    "en": "Travel and stay questions are for those who are coming. Say who is attending and save first.",
+    "note": "Shown when nobody in the family has said they are attending yet"
+  },
+  "stay.tba": {
+    "en": "{name}: travel and stay questions open once the date is announced.",
+    "note": "For a family member whose wedding events have no date yet; {name} is that person"
+  },
+  "stay.for": {
+    "en": "Travel and stay for {name}",
+    "note": "Name read out for one family member's travel and stay questions; {name} is that person"
+  },
+  "stay.arrival": {
+    "en": "Arrival date",
+    "note": "Label of the date a family member arrives in the wedding city"
+  },
+  "stay.departure": {
+    "en": "Departure date",
+    "note": "Label of the date a family member leaves"
+  },
+  "stay.day": {
+    "en": "Date",
+    "note": "Label of the one date when a family member arrives and leaves the same day"
+  },
+  "stay.same_day": {
+    "en": "Arriving and leaving the same day",
+    "note": "Tick box: no overnight stay between arriving and leaving"
+  },
+  "stay.need": {
+    "en": "Do you need a place to stay?",
+    "note": "Question above the three choices about a place to sleep"
+  },
+  "stay.need.host_arranged": {
+    "en": "Please arrange it for us",
+    "note": "Choice: the family hosting the wedding is asked to arrange a place to stay"
+  },
+  "stay.need.self_arranged": {
+    "en": "We'll arrange our own",
+    "note": "Choice: the Guest will find their own place to stay"
+  },
+  "stay.need.not_needed": {
+    "en": "Not needed",
+    "note": "Choice: no place to stay is needed, e.g. staying at home or with relatives"
+  },
+  "stay.requested": {
+    "en": "Requested. The families will confirm.",
+    "note": "Shown after asking for a place to stay; it is not booked yet"
+  },
+  "stay.covers": {
+    "en": "Your dates must include {days}, the days of the events you are coming to.",
+    "note": "Shown when the dates entered leave out a wedding event day; {days} is one date or a range"
+  },
+  "stay.dates": {
+    "en": "Please check the dates.",
+    "note": "Shown when a date is missing or the departure is before the arrival"
+  },
+  "stay.save": {
+    "en": "Save travel and stay",
+    "note": "Button that saves one family member's dates and place to stay"
+  },
   "message.invitation.subject": {
     "en": "Our wedding invitation",
     "note": "Subject of the Invitation Message a family receives, sent by a person they know."

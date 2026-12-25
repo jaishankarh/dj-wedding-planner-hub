@@ -201,6 +201,7 @@ export const routes: Record<string, Route> = {
   "link-household": { path: "/h?lang=en", link: { household: "household-007" } },
   "link-household-kn": { path: "/h?lang=kn", link: { household: "household-007" } },
   "link-household-answered": { path: "/h?lang=en", link: { household: "household-013" } }, // seeded attendance answers (#196)
+  "link-stay-kn": { path: "/h?lang=kn", link: { household: "household-013" } }, // seeded stay answers and a request (#200)
   "link-guest": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   // #206: the Muhurtham's card, clip, photo album and live stream on its card.
   "link-assets": { path: "/h?lang=en", link: { household: "household-005" } },

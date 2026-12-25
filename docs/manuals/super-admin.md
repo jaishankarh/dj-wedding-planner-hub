@@ -361,6 +361,16 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 
 **If something goes wrong:** *someone has no RSVP section*: check what they can do under **My access** with them, or their Role on **People**.
 
+## Request Assistance
+
+**What it's for:** seeing a Household's stay answers and Assistance Request states; later releases also let its holder enter travel, stay and transfer answers on a Guest's behalf. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
+
+**Who can do it:** Admins have it from the start. Holders of **Enter RSVPs** see the same stay answers. Only you can grant or revoke it.
+
+**Steps:** use **Granting and revoking Permissions**, choosing **Request Assistance**.
+
+**If something goes wrong:** *someone who only records attendance sees no stay answers*: that is intended; give them Request Assistance or Enter RSVPs if they need it.
+
 ## Enter RSVPs: rules and requests
 
 **What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). Admins and Inviters hold it from the start. You can take it away from a whole Role; they may then ask for it with a short reason, and you approve or decline. You can also give it to a whole Role again.

@@ -38,6 +38,24 @@ const access = (role: string, ...permissions: string[]) => ({ "/api/my-access": 
 const inviter = access("inviter", "record_attendance");
 
 describe("The RSVP panel on a Household", () => {
+  it("shows stay answers and request states where the API sends them", async () => {
+    const given = { by: { kind: "guest_link", name: "Priya Testwani" }, how: "app", at: "2027-01-04T09:00:00+00:00", on_behalf: false };
+    const stays = [{
+      guest_id: "g1", open: true, first_date: "2027-02-16", last_date: "2027-02-16",
+      window: { arrival: "2027-02-15", departure: "2027-02-17", ...given }, need: { value: "host_arranged", ...given }, request: "requested",
+    }];
+    serve({ ...access("admin", "request_assistance"), "/api/households/h1/rsvp": { body: { ...PANEL, stays } } });
+    render(<RsvpPanel householdId="h1" />);
+
+    const section = await screen.findByTestId("rsvp-stays");
+    expect(section).toHaveTextContent("Priya Testwani");
+    expect(section).toHaveTextContent("15 Feb 2027 to 17 Feb 2027");
+    expect(section).toHaveTextContent("Host-arranged");
+    expect(section).toHaveTextContent("Requested");
+    expect(section).toHaveTextContent("Priya Testwani's Guest Link");
+    expect(screen.queryByRole("button", { name: "Record attendance" })).toBeNull();
+  });
+
   it("shows who is coming to what, who hasn't answered, and who recorded each answer", async () => {
     serve({ ...inviter, "/api/households/h1/rsvp": { body: PANEL } });
     render(<RsvpPanel householdId="h1" />);

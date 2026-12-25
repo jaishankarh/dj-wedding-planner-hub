@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { dateOf } from "./HealthNoteActions";
-import { HEARD_LABELS } from "./householdLabels";
+import { HEARD_LABELS, STAY_NEED_LABELS } from "./householdLabels";
 import { card, input, label, primary, secondary, Select } from "./householdUi";
 import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
 import { useMyAccess } from "./useMyAccess";
@@ -10,7 +10,9 @@ import { useMyAccess } from "./useMyAccess";
 // who is coming to which Ceremony, who hasn't answered and who recorded each answer. Holders of Record
 // Attendance or Enter RSVPs record attendance on the Household's behalf, saying how they heard it; only
 // what changed is sent. An answer the Super Admin overrode is read only to everyone else; the Super
-// Admin overrides and lifts here. Attendance only: nothing about needs, bookings or costs. English only.
+// Admin overrides and lifts here. Stay Window, Stay Need and request states (#200) show, read only,
+// where the API sends `stays` (Request Assistance or Enter RSVPs). Nothing about bookings or costs.
+// English only.
 
 type Answer = "attending" | "not_attending";
 type Given = {
@@ -23,7 +25,15 @@ type Given = {
   overridden: boolean;
   override: OverrideMark;
 };
+type Heard = Pick<Given, "by" | "how" | "at">;
+type StayShown = {
+  guest_id: string;
+  window: (Heard & { arrival: string; departure: string }) | null;
+  need: (Heard & { value: string }) | null;
+  request: "requested" | "withdrawn" | null;
+};
 type Rsvp = {
+  stays?: StayShown[];
   guests: { id: string; name: string; ceremonies: string[] }[];
   ceremonies: { id: string; name: string; date: string | null }[];
   answers: Given[];
@@ -33,7 +43,7 @@ const ANSWER_LABELS: Record<Answer, string> = { attending: "Attending", not_atte
 const ANSWER_STYLES: Record<Answer, string> = { attending: "bg-emerald-50 text-emerald-800", not_attending: "bg-stone-100 text-stone-700" };
 const pairKey = (guest: string, ceremony: string) => `${guest}:${ceremony}`;
 
-function who(given: Given): string {
+function who(given: Heard): string {
   if (given.by.kind === "household_link") return `Household Link · ${dateOf(given.at)}`;
   if (given.by.kind === "guest_link") return `${given.by.name ?? "A Guest"}'s Guest Link · ${dateOf(given.at)}`;
   return `${given.by.name ?? "Staff"} · ${HEARD_LABELS[given.how] ?? "Entered"} · ${dateOf(given.at)}`;
@@ -41,7 +51,8 @@ function who(given: Given): string {
 
 export function RsvpPanel({ householdId }: { householdId: string }) {
   const access = useMyAccess();
-  const may = !!access?.permissions.some((p) => p === "record_attendance" || p === "enter_rsvps");
+  const records = !!access?.permissions.some((p) => p === "record_attendance" || p === "enter_rsvps");
+  const may = records || !!access?.permissions.includes("request_assistance");
   const boss = access?.role === "super_admin";
   const [rsvp, setRsvp] = useState<Rsvp | null>(null);
   const [recording, setRecording] = useState(false);
@@ -133,7 +144,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
             Everyone is coming to everything
           </button>
         </div>
-      ) : (
+      ) : records && (
         <button type="button" onClick={() => setRecording(true)} className={secondary}>Record attendance</button>
       )}
       {rsvp.ceremonies.map((ceremony) => (
@@ -198,6 +209,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
           </ul>
         </div>
       ))}
+      {rsvp.stays && rsvp.stays.length > 0 && !recording && <Stays stays={rsvp.stays} guests={rsvp.guests} />}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
       {recording && (
         <div className="flex flex-col gap-2">
@@ -206,6 +218,34 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+function Stays({ stays, guests }: { stays: StayShown[]; guests: Rsvp["guests"] }) {
+  return (
+    <div data-testid="rsvp-stays" className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <h3 className="border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900">Travel and stay</h3>
+      <ul className="divide-y divide-stone-200">
+        {stays.map((stay) => {
+          const latest = [stay.window, stay.need].filter((g): g is NonNullable<typeof g> => !!g).sort((a, b) => b.at.localeCompare(a.at))[0];
+          return (
+            <li key={stay.guest_id} className="flex flex-col gap-1 px-4 py-3 text-sm text-stone-700">
+              <p className="flex items-center justify-between gap-3">
+                <span className="break-words text-base font-medium text-stone-900">{guests.find((g) => g.id === stay.guest_id)?.name}</span>
+                {stay.request && (
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${stay.request === "requested" ? "bg-amber-50 text-amber-800" : "bg-stone-100 text-stone-700"}`}>
+                    {stay.request === "requested" ? "Requested" : "Withdrawn"}
+                  </span>
+                )}
+              </p>
+              <p>Stay Window: {!stay.window ? "not answered yet" : stay.window.arrival === stay.window.departure ? `${dateOf(stay.window.arrival)}, same day` : `${dateOf(stay.window.arrival)} to ${dateOf(stay.window.departure)}`}</p>
+              <p>Stay Need: {stay.need ? STAY_NEED_LABELS[stay.need.value] : "not answered yet"}</p>
+              {latest && <p className="text-xs text-stone-500">{who(latest)}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

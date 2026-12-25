@@ -82,6 +82,13 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             lambda t: Probe(json={"answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
             ids_refusal=(404, NOT_FOUND_BODY),
         ),
+        # The probing Household hasn't said it is coming, so its own link gets 409 stay_not_open: past the
+        # check, about its own Guest (the probe is live).
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/stay",
+            lambda t: Probe({"guest_id": t.guest.id}, {"need": "host_arranged"}),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
     ]
 }
 
