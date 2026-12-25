@@ -1,17 +1,21 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
+import { HeadcountFinal, MOVED } from "./HeadcountFinal";
 import { DIET_LABELS, FOOD_NEED_LABELS, SIDE_LABELS } from "./householdLabels";
 import { NoPermission } from "./NoPermission";
+import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
 import { navigate } from "./router";
 import { card, Go, input, Page, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
 
 // A Ceremony's Vendors and Headcounts (Spec 6c.1, #300): its Headcount Items at
-// /ceremonies/<id>/headcounts and one Item's Proposed Headcount at /ceremonies/<id>/headcounts/<item>;
+// /ceremonies/<id>/headcounts and one Item's Proposed and Finalized Headcount (HeadcountFinal.tsx, #317)
+// at /ceremonies/<id>/headcounts/<item>;
 // the rates behind Expected at /settings/headcounts (#304).
 // Counts only, no names; every number comes from the API's Headcount module. Staff screen, English only.
 
 type Item = { id: string; ceremony_id: string; name: string; kind: string; include_infants: boolean };
+type Status = { finalized: boolean; number: number | null; moved_since_finalized: boolean; override: OverrideMark };
 type Cell = { confirmed: number; expected: number; maximum: number };
 type Group = { rule: string; households: number; guests: number; rate: number; blended_households: number; likely: number };
 type Explanation = { added: number; unanswered: number; groups: Group[] };
@@ -71,6 +75,7 @@ function InfantsChoice({ checked, onChange }: { checked: boolean; onChange: (on:
 export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
   const refused = useRefused();
   const [items, setItems] = useState<Item[] | null>(null);
+  const [states, setStates] = useState<Record<string, Status>>({});
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("meals");
@@ -82,7 +87,11 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
     apiFetch(`/ceremonies/${ceremonyId}/headcount-items`)
       .then(async (r) => {
         if (!live) return;
-        if (r.ok) return setItems((await r.json()).items);
+        if (r.ok) {
+          const body = await r.json();
+          setStates(body.status ?? {});
+          return setItems(body.items);
+        }
         if (r.status !== 403) setError(r.status === 404 ? "That Ceremony isn't there any more." : FAILED);
       })
       .catch(() => live && setError(FAILED));
@@ -120,6 +129,11 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
               <Go to={`/ceremonies/${ceremonyId}/headcounts/${item.id}`} className={`${card} gap-1`}>
                 <span className="text-base font-semibold text-stone-900">{item.name}</span>
                 <span className="text-sm text-stone-600">{kindText(item)}</span>
+                {states[item.id]?.finalized && <span className="text-sm font-medium text-stone-900">Finalized: {states[item.id].number}</span>}
+                {states[item.id]?.moved_since_finalized && (
+                  <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{MOVED}</span>
+                )}
+                <OverrideMarker mark={states[item.id]?.override} />
               </Go>
             </li>
           ))}
@@ -321,6 +335,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
   const [name, setName] = useState("");
   const [infants, setInfants] = useState(false);
   const [version, setVersion] = useState(0); // bumped after an edit, to count again
+  const [finalized, setFinalized] = useState(false); // a finalized Item can't be removed
   const back = { to: `/ceremonies/${ceremonyId}/headcounts`, label: "Vendors and Headcounts" };
 
   useEffect(() => {
@@ -375,6 +390,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
 
   async function remove() {
     const response = await apiFetch(`/headcount-items/${itemId}`, { method: "DELETE" });
+    if (response.status === 409) return setError("This Item has a finalized Headcount, so it can't be removed.");
     if (!response.ok && response.status !== 404) return setError(FAILED);
     navigate(back.to);
   }
@@ -392,6 +408,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
         {item.kind === "meals" ? " The numbers are plates: Infants get none." : item.include_infants ? "" : " Infants are left out."}
       </p>
       <Ai suggestion={ai} />
+      <HeadcountFinal itemId={itemId} proposal={proposal} onFinalized={setFinalized} key={`${itemId}-${version}`} />
       <Why explanation={proposal.explanation} />
       {plates && <Split title="Plates" rows={(["adult", "child", "infant"] as const).map((key) => [PLATE_LABELS[key], plates[key]])} />}
       <Split title="Diet" rows={rowsOf(proposal.by_diet, DIET_LABELS)} />
@@ -401,7 +418,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
       {mode === "view" && (
         <div className="flex gap-3">
           <button type="button" onClick={() => { setName(item.name); setInfants(item.include_infants); setMode("rename"); }} className={`${secondary} flex-1`}>Rename</button>
-          <button type="button" onClick={() => setMode("remove")} className={`${secondary} flex-1`}>Remove</button>
+          {!finalized && <button type="button" onClick={() => setMode("remove")} className={`${secondary} flex-1`}>Remove</button>}
         </div>
       )}
       {mode === "rename" && (

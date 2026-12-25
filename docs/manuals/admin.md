@@ -959,7 +959,7 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 
 ## Vendors and Headcounts
 
-**What it's for:** knowing how many plates, chairs or return gifts each Ceremony needs, without counting by hand from the answers. (Linking Vendors to a Ceremony and finalizing a number come later.)
+**What it's for:** knowing how many plates, chairs or return gifts each Ceremony needs, without counting by hand from the answers. (Linking Vendors to a Ceremony comes later.)
 
 **Who can:** anyone holding **Manage Headcounts**: every Admin and the Super Admin, and anyone the Super Admin grants it to. Inviters and Coordinators don't see it.
 
@@ -999,13 +999,27 @@ For each group you see the Households, the Guests, the rate and about how many a
 
 The rates apply to every Ceremony at once, and each change is kept in the Super Admin's settings history.
 
-**Rename or remove an Item:** open it and tap **Rename** (where you can also change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one.
+**Settle the number (revise and finalize):** the Vendor gets only a **finalized** number.
+
+1. Open the Item and, under **Headcount for the Vendor**, tap **Set the number**. The boxes are filled in from Expected: the number, Diet, Food Need and, for Meals, plates.
+2. Change what you like, for example to add a margin. The parts don't have to add up to the number (each is rounded up on its own). **Fill in from Expected** starts again.
+3. Tap **Save draft** to come back to it later, or **Finalize** to make it the Vendor's number.
+
+**Change it after finalizing:** tap **Change**, edit the boxes, say **Why it changed** (required, up to 200 characters) and tap **Save change**. Every change is kept under **History**: who, when, from, to and your note. Don't put anything private in a note.
+
+**Moved since finalized:** shows on the Item and in the list when Expected is now more than 5% or 5 people away from the finalized number. Read **Why this Expected number**, then change the Headcount or leave it.
+
+**Set by the Super Admin:** the Super Admin has overridden this Headcount, so only they can change it, until they lift it.
+
+**Rename or remove an Item:** open it and tap **Rename** (where you can also change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one. An Item with a finalized Headcount can't be removed.
 
 **If the numbers look wrong:**
 
 - *Expected is too high or too low*: read the groups. Fill in Households' home cities (a missing city counts as out of town), record answers you've heard, or change the rates.
 - *Maximum is too low*: check the Household is invited to this Ceremony (**Who is invited**), and that nobody is left out of its Invitation.
 - *Too many Veg*: ask the families to answer each Guest's Diet, or enter it on the Household.
+- *A finalized number is wrong*: use **Change** and say why; there is no way back to "not finalized".
+- *"The Super Admin set this. Only they can change it."* Ask the Super Admin to change or lift it.
 - *Child or Infant plates look wrong*: check the Guests' ages (a Guest with no age counts as an Adult).
 - *"You don't have permission to do this."* You don't hold Manage Headcounts. Ask the Super Admin.
 

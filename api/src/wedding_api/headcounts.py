@@ -3,7 +3,11 @@
     items(conn, ceremony_id)                          a Ceremony's Items, oldest first
     add_item(conn, ceremony_id, body, by, now)        {name, kind, include_infants?}
     edit_item(conn, item_id, body)                    {name?, include_infants?}; the Kind never changes
-    remove_item(conn, item_id, by, now)               marked removed, never deleted
+    remove_item(conn, item_id, by, now)               marked removed; refused once finalized
+    save(conn, item_id, body, actor, now)             revise or finalize the Headcount (#317)
+    headcount(conn, item_id, today)                   the saved number, finalized or not, moved or not
+    history(conn, item_id)                            the changes since first finalizing, newest first
+    status(conn, today, ceremony_id=None)             every Item: finalized or not, moved (the Digest)
     proposal(conn, item_id, today)                    the Proposed Headcount of one Item
     proposal_and_question(conn, item_id, today)       the same, and what to ask the AI estimator
     ai_fallback(conn), change_ai_fallback(conn, on, by)  the Super Admin's fallback switch
@@ -32,25 +36,33 @@ case-insensitive (`local_silent`); else `out_of_town_silent`. Once TURNOUT_MIN H
 Side and in the Proposer's Circle have answered for this Ceremony (every invited Guest answered), the
 rate is averaged with the share of their Guests attending.
 
+A **Headcount** is the number and its Diet, Food Need and plate split that staff save for an Item:
+`proposed` while being revised, `finalized` once it is the number the Vendor gets. From the first
+finalizing, every change needs a note and goes into `headcount_changes` (append-only). It has
+**moved since finalized** when the Expected number differs from it by more than 5% or 5 people.
+The Super Admin may override it (kind `headcount`, registered at the foot of this module).
+
 Health Notes are never read here (ADR-023): this module doesn't import `health_notes`, and Spec 2.4's
 exposure guard walks its routes.
 
-Errors are `HeadcountError(code, status)`; an unknown or removed Item or Ceremony is `not_found`.
+Errors are `HeadcountError(code, status)`; an unknown or removed Item or Ceremony is `not_found`;
+`save` raises `override_lock.Overridden` for anyone but the Super Admin on an overridden Headcount.
 Nothing here logs: the routes log ids and counts only (ADR-021).
 """
 
 from __future__ import annotations
 
+import json
 import math
 import uuid
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, fields as dataclass_fields
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from fractions import Fraction
 
 import sqlalchemy as sa
 
-from . import ceremonies, planning_settings
+from . import ceremonies, override_lock, overrides, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .households import DIETS, FOOD_NEEDS
@@ -64,6 +76,13 @@ RULES = ("answered_elsewhere", "local_silent", "out_of_town_silent")  # in the o
 TURNOUT_MIN = 5  # answered Households before their turnout counts
 DEADLINE_BEFORE_C = 21  # days: the default RSVP Deadline
 EDITABLE = ("name", "include_infants")
+OVERRIDE = "headcount"  # the Super Admin Override kind; its target is the Item's id
+OVERRIDE_NOTE = "Super Admin Override"  # the change's note: the reason stays with the Super Admin
+PLATES = ("adult", "child", "infant")
+SPLITS = {"by_diet": DIETS, "by_food_need": FOOD_NEEDS}
+NUMBER_MAX = 100_000
+NOTE_MAX = 200
+SAVE_FIELDS = ("number", "split", "finalize", "note")
 
 
 class HeadcountError(Exception):
@@ -135,6 +154,9 @@ def edit_item(conn: sa.Connection, item_id, body) -> dict:
 
 def remove_item(conn: sa.Connection, item_id, by: uuid.UUID, now: datetime) -> dict:
     row = _item(conn, item_id, lock=True)
+    saved = _saved(conn, row.id)
+    if saved is not None and saved.state == "finalized":
+        raise HeadcountError("finalized", 409)
     conn.execute(
         sa.text("UPDATE headcount_items SET removed_at = :at, removed_by = :by WHERE id = :id"),
         {"at": now, "by": by, "id": row.id},
@@ -444,3 +466,269 @@ def change_ai_fallback(conn: sa.Connection, on: bool, by) -> bool:
     )
     planning_settings.record_text_change(conn, "ai_fallback", "off" if on else "on", "on" if on else "off", by)
     return True
+
+
+# ---- the Headcount: revise, finalize, history, status (#317) -----------------------------------------
+
+
+def moved_since_finalized(finalized: int, expected: int) -> bool:
+    """Whether Expected is now more than 5% or 5 people away from the Finalized number."""
+    away = abs(expected - finalized)
+    return away > 5 or away * 20 > finalized
+
+
+def _saved(conn: sa.Connection, item_id):
+    return conn.execute(
+        sa.text(
+            "SELECT h.state, h.number, h.split, h.finalized_at, u.name AS finalized_by FROM headcounts h"
+            " LEFT JOIN users u ON u.id = h.finalized_by WHERE h.item_id = :id"
+        ),
+        {"id": item_id},
+    ).one_or_none()
+
+
+def _count_or_none(value) -> int | None:
+    return value if type(value) is int and 0 <= value <= NUMBER_MAX else None
+
+
+def _split(value) -> dict | None:
+    """`{by_diet, by_food_need, plates}` with every key and only whole counts (plates may be null or
+    left out), in canonical form; None if it isn't one. The parts needn't add up to the number."""
+    if not isinstance(value, dict) or set(value) - {*SPLITS, "plates"}:
+        return None
+    wanted = dict(SPLITS)
+    if value.get("plates") is not None:
+        wanted["plates"] = PLATES
+    found: dict = {"plates": None}
+    for part, keys in wanted.items():
+        counts = value.get(part)
+        if not isinstance(counts, dict) or set(counts) != set(keys):
+            return None
+        if any(_count_or_none(n) is None for n in counts.values()):
+            return None
+        found[part] = {key: counts[key] for key in keys}
+    return found
+
+
+def _fits(split: dict | None, kind: str) -> bool:
+    """Meals split into plates; the other Kinds don't."""
+    return split is not None and (split["plates"] is not None) == (kind == "meals")
+
+
+def _checked_save(body, kind: str) -> tuple[int, dict, bool, str | None]:
+    body = body if isinstance(body, dict) else {}
+    number, split = _count_or_none(body.get("number")), _split(body.get("split"))
+    finalize, note = body.get("finalize", False), body.get("note")
+    fields = {key: "unknown" for key in body if key not in SAVE_FIELDS}
+    if number is None:
+        fields["number"] = "invalid"
+    if not _fits(split, kind):
+        fields["split"] = "invalid"
+    if not isinstance(finalize, bool):
+        fields["finalize"] = "invalid"
+    if note is not None and not (isinstance(note, str) and len(note.strip()) <= NOTE_MAX):
+        fields["note"] = "invalid"
+    if fields:
+        raise HeadcountError("invalid_request", 422, fields)
+    return number, split, finalize, (note or "").strip() or None
+
+
+def save(conn: sa.Connection, item_id, body, actor, now: datetime) -> tuple[str | None, str, int]:
+    """Revise or finalize `{number, split, finalize?, note?}`. Once finalized it stays so, and a change
+    needs a note and is logged. Returns (what happened: "revised", "finalized", "changed" or None for
+    nothing, the Ceremony's id, the number). The lock check comes before the body is read."""
+    row = _item(conn, item_id, lock=True)
+    override_lock.check(conn, OVERRIDE, str(row.id), actor)
+    number, split, finalize, note = _checked_save(body, row.kind)
+    return _write(conn, row, number, split, finalize, note, actor, now), str(row.ceremony_id), number
+
+
+def _write(conn, row, number: int, split: dict, finalize: bool, note: str | None, actor, now: datetime) -> str | None:
+    old = _saved(conn, row.id)
+    was_final = old is not None and old.state == "finalized"
+    if was_final:
+        if (old.number, old.split) == (number, split):
+            return None
+        if note is None:
+            raise HeadcountError("invalid_request", 422, {"note": "required"})
+    final = was_final or finalize
+    conn.execute(
+        sa.text(
+            "INSERT INTO headcounts (item_id, state, number, split, finalized_by, finalized_at)"
+            " VALUES (:id, :state, :number, CAST(:split AS jsonb), :by, :at)"
+            " ON CONFLICT (item_id) DO UPDATE SET state = excluded.state, number = excluded.number,"
+            " split = excluded.split, finalized_by = excluded.finalized_by, finalized_at = excluded.finalized_at"
+        ),
+        {
+            "id": row.id, "state": "finalized" if final else "proposed", "number": number, "split": json.dumps(split),
+            "by": actor.id if final else None, "at": now if final else None,
+        },
+    )
+    if not final:
+        return "revised"
+    conn.execute(
+        sa.text(
+            "INSERT INTO headcount_changes (item_id, actor_id, from_value, to_value, note, at)"
+            " VALUES (:id, :by, CAST(:old AS jsonb), CAST(:new AS jsonb), :note, :at)"
+        ),
+        {
+            "id": row.id, "by": actor.id, "at": now, "note": note,
+            "old": json.dumps({"number": old.number, "split": old.split}) if was_final else None,
+            "new": json.dumps({"number": number, "split": split}),
+        },
+    )
+    return "changed" if was_final else "finalized"
+
+
+def history(conn: sa.Connection, item_id) -> list[dict]:
+    """`[{at, by, from, to, note}]`, newest first; `from` is null for the first finalizing."""
+    row = _item(conn, item_id)
+    changes = conn.execute(
+        sa.text(
+            "SELECT c.at, u.name, c.from_value, c.to_value, c.note FROM headcount_changes c"
+            " JOIN users u ON u.id = c.actor_id WHERE c.item_id = :id ORDER BY c.id DESC"
+        ),
+        {"id": row.id},
+    )
+    return [
+        {"at": c.at.isoformat(), "by": c.name, "from": c.from_value, "to": c.to_value, "note": c.note}
+        for c in changes
+    ]
+
+
+def _moved(conn: sa.Connection, rows: list, saved: dict, today: date) -> set[uuid.UUID]:
+    """Which of these Items have moved since finalized; each Ceremony's Guests are read once."""
+    found, guests, set_rates = set(), {}, None
+    for row in rows:
+        kept = saved.get(row.id)
+        if kept is None or kept.state != "finalized":
+            continue
+        if row.ceremony_id not in guests:
+            guests[row.ceremony_id] = invitees(conn, row.ceremony_id, today)
+        set_rates = set_rates or rates(conn)
+        city = _ceremony(conn, row.ceremony_id)["city"]
+        expected = tally(guests[row.ceremony_id], row.kind, row.include_infants, city, set_rates)["expected"]
+        if moved_since_finalized(kept.number, expected):
+            found.add(row.id)
+    return found
+
+
+def headcount(conn: sa.Connection, item_id, today: date) -> dict:
+    """`{state, number, split, finalized_at, finalized_by, moved_since_finalized, override}`;
+    number and split are null until someone saves one. `override` is `{since}` or null."""
+    row = _item(conn, item_id)
+    kept = _saved(conn, row.id)
+    return {
+        "state": kept.state if kept else "proposed",
+        "number": kept.number if kept else None,
+        "split": kept.split if kept else None,
+        "finalized_at": kept.finalized_at.isoformat() if kept and kept.finalized_at else None,
+        "finalized_by": kept.finalized_by if kept else None,
+        "moved_since_finalized": row.id in _moved(conn, [row], {row.id: kept}, today),
+        "override": override_lock.status(conn, OVERRIDE, [row.id]).get(str(row.id)),
+    }
+
+
+def status(conn: sa.Connection, today: date, ceremony_id=None) -> list[dict]:
+    """`[{item_id, ceremony_id, finalized, number, moved_since_finalized}]` for every live Item of the
+    listed Ceremonies (or of one), in programme order then oldest first. `number` is the Finalized
+    number, null until finalized. Read by the Planning Digest (Spec 6b.1)."""
+    rows = conn.execute(
+        sa.text(
+            "SELECT i.id, i.ceremony_id, i.kind, i.include_infants FROM headcount_items i"
+            f" JOIN ({ceremonies.LISTED_SQL}) c ON c.id = i.ceremony_id"
+            " WHERE i.removed_at IS NULL AND (CAST(:c AS uuid) IS NULL OR i.ceremony_id = :c)"
+            f"{ceremonies.PROGRAMME_ORDER}, i.created_at, i.name, i.id"
+        ),
+        {"c": ceremony_id},
+    ).all()
+    saved = {
+        r.item_id: r
+        for r in conn.execute(
+            sa.text("SELECT item_id, state, number FROM headcounts WHERE item_id = ANY(:ids)"),
+            {"ids": [r.id for r in rows]},
+        )
+    }
+    moved = _moved(conn, rows, saved, today)
+    found = []
+    for r in rows:
+        final = r.id in saved and saved[r.id].state == "finalized"
+        found.append({
+            "item_id": str(r.id), "ceremony_id": str(r.ceremony_id), "finalized": final,
+            "number": saved[r.id].number if final else None, "moved_since_finalized": r.id in moved,
+        })
+    return found
+
+
+# ---- Super Admin Override (kind `headcount`, target the Item's id) -----------------------------------
+
+
+def _override_item(conn: sa.Connection, target: str, lock: bool = False):
+    try:
+        return _item(conn, uuid.UUID(target), lock=lock)
+    except (ValueError, HeadcountError):
+        return None
+
+
+def _describe(conn: sa.Connection, target: str) -> str | None:
+    row = _override_item(conn, target)
+    return f"{row.name} · {_ceremony(conn, row.ceremony_id)['name']}" if row else None
+
+
+def _read(conn: sa.Connection, target: str) -> dict:
+    """The Finalized number and split, or nulls while not finalized."""
+    row = _override_item(conn, target)
+    kept = _saved(conn, row.id) if row else None
+    if kept is None or kept.state != "finalized":
+        return {"number": None, "split": None}
+    return {"number": kept.number, "split": kept.split}
+
+
+def _validate(value) -> dict:
+    if not isinstance(value, dict) or set(value) != {"number", "split"}:
+        raise overrides.OverrideError("invalid_value")
+    number, split = _count_or_none(value["number"]), _split(value["split"])
+    if number is None or split is None:
+        raise overrides.OverrideError("invalid_value")
+    return {"number": number, "split": split}
+
+
+def _apply(conn: sa.Connection, target: str, value: dict, by) -> None:
+    """Setting it finalizes it, through the same write as everyone's (so it is in the history)."""
+    row = _override_item(conn, target, lock=True)
+    if not _fits(value["split"], row.kind):
+        raise overrides.OverrideError("invalid_value")
+    _write(conn, row, value["number"], value["split"], True, OVERRIDE_NOTE, by, datetime.now(UTC))
+
+
+def _show(value) -> str:
+    if not value or value.get("number") is None:
+        return "Not finalized"
+    diets = value["split"]["by_diet"]
+    return f"{value['number']} (Veg {diets['veg']}, Non-veg {diets['non_veg']}, Jain {diets['jain']})"
+
+
+def _contract_target(conn: sa.Connection) -> str:
+    from .seed_headcounts import item_id
+
+    return str(item_id("reception-chairs"))
+
+
+_CONTRACT_VALUE = {
+    "number": 10,
+    "split": {
+        "by_diet": {diet: 0 for diet in DIETS}, "by_food_need": {need: 0 for need in FOOD_NEEDS}, "plates": None,
+    },
+}
+
+overrides.register(overrides.Kind(
+    name=OVERRIDE, label="Headcount", target_label="Headcount Item",
+    describe=_describe, read=_read, validate=_validate, apply=_apply, show=_show,
+    contract_target=_contract_target,
+    write_routes=(
+        overrides.WriteRoute(
+            "PUT", "/api/headcount-items/{item_id}/headcount", _CONTRACT_VALUE,
+            lambda conn, target: (f"/api/headcount-items/{target}/headcount", {**_CONTRACT_VALUE, "number": 11, "note": "contract"}),
+        ),
+    ),
+))

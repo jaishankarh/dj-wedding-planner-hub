@@ -1,6 +1,6 @@
 # Headcounts
 
-Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), Expected from the rules baseline with its explanation and rates (#304), and the AI suggestion beside it (#310). Still to come: revise, finalize and history (#317), Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
+Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), Expected from the rules baseline with its explanation and rates (#304), the AI suggestion beside it (#310), and revise, finalize, history and the Super Admin's override (#317). Still to come: Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
 
 ## How it works
 
@@ -13,6 +13,7 @@ Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of 
 - `rates`, `change_rates`: the baseline's rates.
 - `proposal(conn, item_id, today)`: the Item plus the numbers. `proposal_and_question` also returns what to ask the estimator ([AI suggestion](#ai-suggestion-adr-018)).
 - `ai_fallback`, `change_ai_fallback`: the Super Admin's fallback switch.
+- `save`, `headcount`, `history`, `status`, `moved_since_finalized`: [the Headcount itself](#revise-finalize-history-and-override-317).
 
 Who is invited comes from the Invitation resolver ([invitations.md](invitations.md), `invited_guests`) and answers from the RSVP module ([rsvp.md](rsvp.md), `answers_for`). Ages use the Age Group bands on C (`age_groups.first_ceremony_date`; today while no Ceremony is dated).
 
@@ -81,11 +82,25 @@ Never sent: names, Contacts, addresses, home city text, Household, Guest, Ceremo
 
 **Configuration** (SSM, `/wedding/<env>/`, written by the stack as `unset`, filled in by a person, #312): `headcount-model-id`, `headcount-profile-id`, `headcount-fallback-profile-id`. A profile that isn't `in.<model id>`, or a fallback that isn't global, is `misconfigured`: nothing is called, the API still starts, and `headcount estimator misconfigured` is logged. Settings are read at cold start. IAM: [infrastructure.md](infrastructure.md).
 
+## Revise, finalize, history and override (#317)
+
+A Headcount is `{number, split}` where `split` is `{by_diet, by_food_need, plates}`: every Diet and Food Need key, and for Meals `plates {adult, child, infant}` (otherwise `null`). All are whole numbers 0 to 100000. The parts needn't add up to the number, because proposals round each up on its own. There is no Side split.
+
+- `save(conn, item_id, {number, split, finalize?, note?}, actor, now)`: locks the Item row, asks the override lock, then checks the body. While `proposed` it only saves; `finalize` makes it `finalized`, which is one-way. After that a change needs a note (`422 fields.note = "required"`); identical numbers change nothing. `finalized_by` and `finalized_at` are those of the last change to the final number.
+- **History** (`headcount_changes`, append-only by convention: no code updates or deletes it) starts with the first finalizing (`from` null); drafts aren't logged.
+- An Item with a finalized Headcount can't be removed (`409 finalized`).
+- **Moved since finalized:** `|Expected - Finalized| > 5` or `> 5%` of Finalized (integer arithmetic).
+- **`status(conn, today, ceremony_id=None)`** returns `[{item_id, ceremony_id, finalized, number, moved_since_finalized}]` for every live Item of listed Ceremonies (or one), for the Planning Digest (Spec 6b.1). It recounts each Ceremony with a finalized Item.
+- **Override** (kind `headcount`, see [super-admin-override.md](super-admin-override.md)): target the Item id, value `{number, split}`; applying it goes through the same write, finalizes, and records the change with the note `Super Admin Override` (the reason stays in the override record). While live, everyone else's `PUT` is `409 overridden`, after `401`/`403`/`404` and before body checks.
+- Logs: `headcount revised`, `headcount finalized`, `headcount changed` with `headcount_item`, `ceremony`, `count` and `by`. Never notes.
+
 ## Data
 
 `headcount_items` (migration `0049`): `ceremony_id`, `kind` (`meals`, `seats`, `return_gifts`, `other`), `name` (1 to 80 characters), `include_infants`, who made it and when, `removed_by`, `removed_at`. No Guest or Household data, so no eraser.
 
 `headcount_rates` (migration `0050`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)). Migration `0051` adds `ai_fallback` (default false); a change is a settings history row, `ai_fallback` `off`/`on`.
+
+`headcounts` and `headcount_changes` (migration `0052`, expand): one `headcounts` row per Item once saved (`state`, `number`, `split` jsonb, `finalized_by`, `finalized_at`); `headcount_changes` (`item_id`, `actor_id`, `from_value`, `to_value` jsonb, `note`, `at`). Counts, staff ids and staff notes only, so no eraser.
 
 ## Endpoints
 
@@ -93,11 +108,14 @@ All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admi
 
 | Method and path | Does |
 | :-- | :-- |
-| `GET /api/ceremonies/{ceremony_id}/headcount-items` | `{"items": [{id, ceremony_id, name, kind, include_infants}]}`, oldest first |
+| `GET /api/ceremonies/{ceremony_id}/headcount-items` | `{"items": [{id, ceremony_id, name, kind, include_infants}], "status": {item_id: {finalized, number, moved_since_finalized, override}}}`, oldest first |
 | `POST /api/ceremonies/{ceremony_id}/headcount-items` | `{name, kind, include_infants?}` → `201` the Item |
 | `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?}` → the Item |
-| `DELETE /api/headcount-items/{item_id}` | `204` (marked removed) |
+| `DELETE /api/headcount-items/{item_id}` | `204` (marked removed); `409 finalized` |
 | `GET /api/headcount-items/{item_id}/proposal` | `{item, confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation, ai}`; each split and plate value is `{confirmed, expected, maximum}`. `?ai=false` leaves `ai` null and calls no model |
+| `GET /api/headcount-items/{item_id}/headcount` | `{state, number, split, finalized_at, finalized_by, moved_since_finalized, override}`; `override` is `{since}` or null |
+| `PUT /api/headcount-items/{item_id}/headcount` | `{number, split, finalize?, note?}` → the same as `GET`. `409 overridden`, `422 invalid_request` |
+| `GET /api/headcount-items/{item_id}/history` | `{events: [{at, by, from, to, note}]}`, newest first |
 | `GET /api/settings/headcounts` | `{answered_elsewhere, local_silent, out_of_town_silent, ai_fallback}` |
 | `PUT /api/settings/headcounts` | any of the rates (whole numbers 0 to 100) and, Super Admin only, `ai_fallback` (boolean) → all four; `403` for anyone else sending `ai_fallback`, `422 invalid_request` changes nothing |
 
@@ -111,7 +129,7 @@ All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admi
 
 ## Screens
 
-`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, rename, remove; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
+`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, **Headcount for the Vendor** with its history and override controls in `HeadcountFinal.tsx`, rename, remove; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
 
 ## Seed data
 
@@ -122,7 +140,8 @@ All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admi
 - `api/tests/test_headcount_baseline.py`: the pure baseline, table-driven: each rule, the turnout threshold, rounding, the explanation.
 - `api/tests/test_headcounts.py`: a hand-counted Ceremony against every number and split; Infants; other Ceremonies, home city and turnout through the API; the rates; removed and Proposed Households; a Health Note; refusals; log lines.
 - `api/tests/test_headcount_aggregates.py` (buckets, ids, allow-list), `test_headcount_ai.py` (the API with the fake: what is sent, the switch, logs), `test_bedrock_headcount_estimator.py` (stubbed Bedrock: India profile, fallback, timeout, cache, bad answers, set-up states).
-- `api/tests/test_health_notes_exposure.py`, `web/src/Headcounts.test.tsx`, `web/e2e/headcounts.e2e.ts`.
+- `api/tests/test_headcount_finalize.py`: revise, finalize, notes, history, removal, the moved rule at its boundaries, `status`, the override, refusals and logs; the registry contract in `test_overrides.py`.
+- `api/tests/test_health_notes_exposure.py`, `web/src/Headcounts.test.tsx`, `web/src/HeadcountFinal.test.tsx`, `web/e2e/headcounts.e2e.ts`.
 
 ## Known issues
 

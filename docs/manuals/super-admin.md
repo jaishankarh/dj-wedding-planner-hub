@@ -893,7 +893,7 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 
 ## Overriding a value (Super Admin Override)
 
-**What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. Today you can override one thing: whether a person holds **View ID Proofs** (and for which hotels), the one thing Admins set. Later parts of the app add more (approvals, bookings, Bearing Sides, Headcounts...).
+**What it's for:** making your decision final where the families disagree. You override a value someone else set; from then on nobody else can change it, it shows **Set by the Super Admin** (with the date) wherever it appears, and its earlier value is kept in the history. It stays that way until you lift it. On these screens you can override whether a person holds **View ID Proofs** (and for which hotels), a Household Invitation, and a [Headcount](#overriding-a-headcount). Later parts of the app add more (approvals, bookings, Bearing Sides...).
 
 **Who can do it:** only you. Override is not a Permission: it can't be given to anyone, and nobody else sees the button.
 
@@ -1063,6 +1063,16 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 - *"The schedule has changed since this was proposed…"*: the Ceremony was changed after the proposal was made, so confirming it could undo a newer decision. Make the change yourself, or ask for a new proposal.
 - *"This change has already been decided."*: it was confirmed or replaced already.
 - *"Something went wrong while confirming, so nothing changed."*: nothing was applied. Try again; if it keeps happening, ask a Tech Deputy to read the logs.
+
+## Overriding a Headcount
+
+**What it's for:** making your number the Vendor's number, so that no Admin can change it. **Who can do it:** only you.
+
+1. Tap **Ceremonies**, the Ceremony, **Vendors and Headcounts**, then the Item.
+2. Under **Headcount for the Vendor**, tap **Override**. Set the number and its Diet, Food Need and plate split, add a reason if you like (only you see it), and tap **Save override**. The Headcount is now finalized, even if it wasn't before.
+3. It shows **Set by the Super Admin**. **Change override** corrects it; **Lift override** lets Admins change it again, keeping your number. The **Overrides** screen lists it too, with its history.
+
+The Item's own **History** records the change with the note *Super Admin Override*, never your reason. Finalizing and changing numbers otherwise works as in the [Admin manual](admin.md#vendors-and-headcounts). If it says *That didn't work*, reload the page and check the number before trying again.
 
 ## Headcounts: letting the AI run outside India
 
