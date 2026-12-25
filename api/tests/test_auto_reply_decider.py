@@ -10,6 +10,7 @@ NOW = datetime(2027, 1, 4, 9, 0, tzinfo=UTC)
 ORDINARY = dict(
     match="matched", sender="ravi@seed.invalid", headers={}, spam="pass", dmarc="pass",
     account="wedding_domain", last_sent_at=None, now=NOW, own_domain="wedding.invalid",
+    sent_today=0, unmatched_today=0,
 )
 
 
@@ -49,6 +50,14 @@ def answer(**changes):
         # our own addresses: two of our mailboxes would answer each other for ever
         ({"sender": "rsvp@wedding.invalid"}, "none"),
         ({"sender": "invites@wedding.invalid"}, "none"),
+        # the wedding's daily limit: 100 in all, of them 30 to senders who matched no Household
+        ({"sent_today": 99}, "link_and_help"),
+        ({"sent_today": 100}, "none"),
+        ({"match": "unmatched_none", "sent_today": 99, "unmatched_today": 29}, "help_only"),
+        ({"match": "unmatched_none", "sent_today": 100}, "none"),
+        ({"match": "unmatched_none", "sent_today": 30, "unmatched_today": 30}, "none"),
+        ({"match": "unmatched_several", "sent_today": 30, "unmatched_today": 30}, "none"),
+        ({"sent_today": 30, "unmatched_today": 30}, "link_and_help"),
     ],
 )
 def test_the_decider(changes, expected):

@@ -81,8 +81,9 @@ Whoever files mail builds `Triage(engine, clock, storage, AutoReplies(sending, o
 | Automatic | `Auto-Submitted` other than `no`; `Precedence: bulk`, `list` or `junk`; `List-Id`; `Return-Path: <>` |
 | Sender | empty; `mailer-daemon`, `postmaster`, `no-reply`, `noreply`, `do-not-reply`, `donotreply`; any address at our own domain (mail loops) |
 | Rate | an Auto-Reply to this address in the last 24 hours (`replies.auto_reply`, `received_at`) |
+| Wedding-wide limit | 100 Auto-Replies in the last 24 hours (`DAILY_CAP`); for an Unmatched sender, 30 Auto-Replies to Unmatched senders (`UNMATCHED_DAILY_CAP`) |
 
-`answer` also records `none` for an Unmatched sender when no Help Number is set (nothing to say). It decides, writes `replies.auto_reply` and `auto_reply_email_id`, and queues the email (`rsvp` Stream, reference `auto_reply` + Reply id, origin `auto_reply`) in one transaction under an advisory lock on the sender's address, then nudges the Email Queue. The recipient is the matched Contact's stored address, else the normalised From address; `Reply-To` and other headers are never read for it.
+`answer` also records `none` for an Unmatched sender when no Help Number is set (nothing to say). It decides, writes `replies.auto_reply` and `auto_reply_email_id`, and queues the email (`rsvp` Stream, reference `auto_reply` + Reply id, origin `auto_reply`) in one transaction under one advisory lock for the whole wedding (so Replies filed together can't both pass a limit), then nudges the Email Queue. The recipient is the matched Contact's stored address, else the normalised From address; `Reply-To` and other headers are never read for it.
 
 **At hand-over** the renderer builds the text from the Catalogue (`message.auto_reply.*`); no body or token is stored. It cancels the email if Gmail has been chosen since (`gmail_account`) or the address is now bouncing or complained. The link goes only if the address is still a Contact of exactly that one Household, else the help-only text. It takes the link with `sendable_link(..., keep_live=True)` ([magic-links](magic-links.md#sendable_link-for-sending-specs-44-45)), so no earlier link stops working. Matched: the Household's Preferred Language. Help only: English, plus the help line in Kannada, Tamil and Hindi (an untranslated one is left out).
 
@@ -120,7 +121,7 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 ## Tests
 
 - `api/tests/test_triage_inbox.py`: matching (the Known Seed Guest's email → matched; shared by two Households → `unmatched_several`; unknown and a Proposed Household's Contact → `unmatched_none`), refiling, reading marks Read, resolve and unresolve, filters, counts and order, summary, refusals (Inviter without Handle Replies `403`, signed out `401`), a Coordinator and a granted Inviter see the name but no id, 100 KB cut, HTML-only mail, no sender, the seed, and a log-scrub test that the sender, subject and text never reach a log line.
-- `api/tests/test_auto_reply_decider.py` (the decider table) and `api/tests/test_auto_reply.py` (through the dev inbound route and Dev Outbox: exact link, no link when Unmatched, `Reply-To` ignored, the 24 hours on the injected clock, two filed at once, Gmail, no body or token stored, nothing sensitive logged).
+- `api/tests/test_auto_reply_decider.py` (the decider table) and `api/tests/test_auto_reply.py` (through the dev inbound route and Dev Outbox: exact link, no link when Unmatched, `Reply-To` ignored, the 24 hours on the injected clock, the wedding-wide limit, Replies filed at once, Gmail, no body or token stored, nothing sensitive logged).
 - `api/tests/test_reply_attachments.py`: a JPEG and a PDF kept and served, an oversize image and a `.docx` listed only, at most 10 kept, links expire after 5 minutes (the fake storage's clock moved on), no link without Handle Replies, refiling stores nothing twice, file names never logged.
 - `api/tests/test_inbound_mail.py`: the job and `SesInbound` with a recorded SES receipt event (`tests/fixtures/ses_receipt_event.json`) and moto S3: matched Reply, retry, virus FAIL, attachments, staging allow-list, logs.
 - `api/tests/test_reply_to.py`: Reply-To per Stream and account, the Dev Outbox header.
@@ -130,6 +131,7 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 ## Known issues
 
+- A Reply over the wedding-wide limit is filed but never answered later, and the Inbox doesn't say so (`replies.auto_reply` is `none`). The limits are constants in `auto_reply.py`.
 - Auto-Replies carry no `Auto-Submitted` header of their own (the `EmailSender` interface has none). Our own addresses and the 24-hour limit guard against loops.
 - The limit is per address. Forged From addresses that pass DMARC (domains with no policy) could each get one help-only email a day; there is no wedding-wide cap.
 - Erasure (a Deletion Request, #213) and the Wind-down coverage test don't exist yet: when they land, they must remove `replies` and `reply_attachments` rows and the `reply-attachments/` objects of the Household. Unmatched Replies have no Household, so Wind-down (ADR-016) deletes all of them.

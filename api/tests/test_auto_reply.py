@@ -9,7 +9,7 @@ import pytest
 from conftest import query
 from staff_harness import client, clock, connect_gmail, dev_db, make_client, outbox, sign_in_as  # noqa: F401
 from test_triage_inbox import CAST, KNOWN, OTHER, UNKNOWN, inbox, raw_email, receive, who  # noqa: F401
-from wedding_api import logs, ops
+from wedding_api import auto_reply, logs, ops
 from wedding_api.seed_data import KNOWN_SEED_GUEST, SEED_HELP_NUMBER
 
 KNOWN_EMAIL = KNOWN_SEED_GUEST["email"]
@@ -122,6 +122,33 @@ def test_at_most_one_auto_reply_a_day_to_an_address(client, clock):
     assert len(replies_to(client, KNOWN_EMAIL)) == 2
 
 
+def test_the_wedding_sends_a_limited_number_a_day(client, clock, monkeypatch):
+    monkeypatch.setattr(auto_reply, "DAILY_CAP", 3)
+    monkeypatch.setattr(auto_reply, "UNMATCHED_DAILY_CAP", 2)
+
+    for n in range(4):  # forged or unknown addresses can't use up the room matched families need
+        receive(client, raw_email(f"stranger-{n}@elsewhere.invalid"), message_id=f"s{n}")
+    assert [len(replies_to(client, f"stranger-{n}@elsewhere.invalid")) for n in range(4)] == [1, 1, 0, 0]
+
+    receive(client, raw_email(KNOWN_EMAIL), message_id="known")
+    assert len(replies_to(client, KNOWN_EMAIL)) == 1
+    receive(client, raw_email("family.other@seed.invalid"), message_id="over")
+    assert replies_to(client, "family.other@seed.invalid") == []
+
+    clock.advance(hours=24)  # the limit is over any 24 hours
+    receive(client, raw_email("stranger-3@elsewhere.invalid"), message_id="next-day")
+    assert len(replies_to(client, "stranger-3@elsewhere.invalid")) == 1
+
+
+def test_replies_from_different_senders_filed_together_stay_within_the_limit(dev_db, clock, make_client, monkeypatch):
+    monkeypatch.setattr(auto_reply, "UNMATCHED_DAILY_CAP", 1)
+    before = query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply'")[0][0]
+
+    file_at_once(dev_db, clock, [f"together-{n}@seed.invalid" for n in range(4)])
+
+    assert query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply'")[0][0] == before + 1
+
+
 def test_refiling_a_message_sends_nothing_more(client, clock):
     receive(client, raw_email(KNOWN_EMAIL), message_id="one")
     clock.advance(days=2)
@@ -130,8 +157,8 @@ def test_refiling_a_message_sends_nothing_more(client, clock):
     assert len(replies_to(client, KNOWN_EMAIL)) == 1
 
 
-def test_two_replies_filed_at_the_same_moment_get_one_auto_reply(dev_db, clock, make_client):
-    """Two deliveries from one address filed concurrently (two job runs)."""
+def file_at_once(dev_db, clock, senders):
+    """One message from each sender, filed concurrently (as separate job runs)."""
     import threading
 
     from conftest import role_url
@@ -144,17 +171,21 @@ def test_two_replies_filed_at_the_same_moment_get_one_auto_reply(dev_db, clock, 
     engine = create_engine(role_url(dev_db, "wedding_app"))
     sending = SendingAccount(engine, {"wedding_domain": None, "gmail": None}, clock)
     triage = Triage(engine, clock, auto_replies=AutoReplies(sending, own_domain="dev.invalid", nudge=False))
-    barrier = threading.Barrier(4)
+    barrier = threading.Barrier(len(senders))
 
-    def deliver(n):
+    def deliver(n, sender):
         barrier.wait()
-        triage.file(ReceivedEmail(f"concurrent-{n}", raw_email("twice@seed.invalid").encode(), {}))
+        triage.file(ReceivedEmail(f"concurrent-{n}", raw_email(sender).encode(), {}))
 
-    threads = [threading.Thread(target=deliver, args=(n,)) for n in range(4)]
+    threads = [threading.Thread(target=deliver, args=given) for given in enumerate(senders)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
+
+
+def test_two_replies_filed_at_the_same_moment_get_one_auto_reply(dev_db, clock, make_client):
+    file_at_once(dev_db, clock, ["twice@seed.invalid"] * 4)
 
     assert query(dev_db, "SELECT count(*) FROM replies WHERE from_address = 'twice@seed.invalid'") == [(4,)]
     assert query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply'") == [(1,)]

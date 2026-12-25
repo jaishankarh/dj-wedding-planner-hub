@@ -623,7 +623,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 - A **matched** sender gets their Household Link and the Help Number, in the Household's language. Any link already sent keeps working.
 - An **Unmatched** sender gets only the Help Number (in English, with a line each in Kannada, Tamil and Hindi), never a link.
-- At most one a day per email address. None goes to automatic emails (out-of-office, mailing lists, "no-reply" and bounce senders), to spam, or to mail that fails the sender check (DMARC).
+- At most one a day per email address, and at most 100 a day for the whole wedding, of which 30 to Unmatched senders. A Reply over the limit is still filed here, but not answered: answer it yourself if it needs it. None goes to automatic emails (out-of-office, mailing lists, "no-reply" and bounce senders), to spam, or to mail that fails the sender check (DMARC).
 - It goes only to the address on file or the address the email came from, never to a "reply-to" address inside the message.
 - With no Help Number set, Unmatched senders get nothing: set one under **Setup** → **Help Number**.
 - With a **Gmail account** as the Sending Account there are none, and the Inbox says *Replies are going to <address>'s Gmail inbox; no Auto-Replies are sent*. Read and answer those in Gmail.

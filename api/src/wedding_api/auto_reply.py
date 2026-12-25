@@ -33,6 +33,11 @@ from .sending_account import (
 KIND = "auto_reply"
 STREAM = "rsvp"
 EVERY = timedelta(hours=24)  # at most one Auto-Reply to an address in this long
+# The whole wedding's limit in any `EVERY`, so a flood of forged From addresses can't hand the Help
+# Number to thousands or spend the domain's sending reputation. Senders who matched no Household stop
+# at the smaller one, so they can't use up the room the families on the list need.
+DAILY_CAP = 100
+UNMATCHED_DAILY_CAP = 30
 AUTOMATIC_PRECEDENCE = ("bulk", "list", "junk")
 ROBOT_MAILBOXES = ("mailer-daemon", "postmaster", "no-reply", "noreply", "do-not-reply", "donotreply")
 
@@ -57,14 +62,18 @@ def _automatic(sender: str, headers: Mapping[str, str], own_domain: str | None) 
 def decide(
     *, match: str, sender: str, headers: Mapping[str, str], spam: str, dmarc: str, account: str,
     last_sent_at: datetime | None, now: datetime, own_domain: str | None = None,
+    sent_today: int = 0, unmatched_today: int = 0,
 ) -> str:
-    """What goes back: `none`, `help_only` or `link_and_help`. `headers` has lower-case names."""
+    """What goes back: `none`, `help_only` or `link_and_help`. `headers` has lower-case names;
+    `sent_today` and `unmatched_today` count the Auto-Replies of the last `EVERY`, wedding-wide."""
     if (
         account != "wedding_domain"
         or spam == "fail"
         or dmarc == "fail"  # we can't trust who wrote it
         or _automatic(sender, headers, own_domain)
         or (last_sent_at is not None and now - last_sent_at < EVERY)
+        or sent_today >= DAILY_CAP
+        or (match != "matched" and unmatched_today >= UNMATCHED_DAILY_CAP)
     ):
         return "none"
     return "link_and_help" if match == "matched" else "help_only"
@@ -88,16 +97,24 @@ class AutoReplies:
                 {"id": reply_id},
             ).one()
             sender = reply.from_address
-            # One sender's Replies are decided one at a time, so two filed together can't both answer.
-            conn.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext('auto-reply:' || :s))"), {"s": sender})
+            # Decided one at a time, so Replies filed together can't both answer one sender or pass the limit.
+            conn.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext('auto-reply'))"))
             last = conn.execute(
                 sa.text("SELECT max(received_at) FROM replies WHERE from_address = :s AND auto_reply IN ('help_only', 'link_and_help')"),
                 {"s": sender},
             ).scalar()
             now = sending.now()
+            today = conn.execute(
+                sa.text(
+                    "SELECT count(*) AS sent, count(*) FILTER (WHERE match <> 'matched') AS unmatched FROM replies"
+                    " WHERE auto_reply IN ('help_only', 'link_and_help') AND received_at > :since"
+                ),
+                {"since": now - EVERY},
+            ).one()
             decision = decide(
                 match=reply.match, sender=sender, headers=headers, spam=reply.spam_verdict, dmarc=reply.dmarc_verdict,
                 account=account, last_sent_at=last, now=now, own_domain=self._own_domain,
+                sent_today=today.sent, unmatched_today=today.unmatched,
             )
             contact = None
             if decision == "link_and_help":

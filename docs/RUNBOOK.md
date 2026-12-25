@@ -291,6 +291,7 @@ Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), 
 5. **Job:** Read logs, preset `job`, job `triage-inbound`. `reply filed` is success; `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not. After a failure Lambda tries twice more and the ops error alarm fires. Fix the cause and ask the family to send the message again.
 6. Mail to `codes@` is refused on purpose.
 7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
+8. **Filed but no Auto-Reply?** Normal for a second message from an address within 24 hours, an automatic email, spam, and past the day's limit (100 in all, 30 to senders who matched no Household). A sudden run of Unmatched Replies means someone may be writing with forged addresses: tell the builder.
 
 ## Gmail grant refused
 

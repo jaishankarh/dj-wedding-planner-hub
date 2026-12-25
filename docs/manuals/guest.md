@@ -117,7 +117,7 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 
 **If something goes wrong**
 
-- *No automatic answer*: you get at most one a day however many times you write, and none if your email is itself automatic (an out-of-office reply) or landed as spam. Your message still reached the families.
+- *No automatic answer*: you get at most one a day however many times you write, on a very busy day there may be none, and none if your email is itself automatic (an out-of-office reply) or landed as spam. Your message still reached the families.
 - *The answer has no link*: call the Help Number, or write from the email address the families use for you.
 
 ## If your link doesn't work: the Help Number
