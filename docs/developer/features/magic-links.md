@@ -58,10 +58,11 @@ The handler must then reach only data inside `scope.household_id` (and, for a Gu
 
 | Route | Policy | Answer |
 | :-- | :-- | :-- |
-| `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}` and nothing else |
+| `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}`; a Household Link with an open Deletion Request adds `deletion_requested_at` |
 | `GET /api/link/home` | `MAGIC_LINK` | the Household home or Guest home ([rsvp.md](rsvp.md)) |
 | `GET /api/link/rsvp` | `MAGIC_LINK` | the Household's attendance answers ([rsvp.md](rsvp.md)) |
 | `PUT /api/link/rsvp/attendance` | `MAGIC_LINK`, answer route | answer who is coming |
+| `POST` / `DELETE /api/link/deletion-request` | `MAGIC_LINK`, answer route, Household Link only | Delete our details ([privacy-and-consent.md](privacy-and-consent.md)) |
 | `GET /api/link/privacy-notice`, `POST …/accept` | `MAGIC_LINK`, `PRE_ACCEPTANCE` | the Privacy Notice ([privacy-and-consent.md](privacy-and-consent.md)) |
 
 ## Staff link management (Spec 4.3, #205)

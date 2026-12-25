@@ -203,6 +203,9 @@ export const routes: Record<string, Route> = {
   "link-privacy-updated": { path: "/h?lang=en", link: { household: "household-009" } },
   "link-privacy-updated-kn": { path: "/h?lang=kn", link: { household: "household-009" } },
   "link-privacy-declined": { path: "/h?lang=en", link: { household: "household-008" }, click: ["I don't agree"] },
+  "link-delete-confirm": { path: "/h?lang=en", link: { household: "household-001" }, click: ["Delete our details"] },
+  "link-delete-waiting": { path: "/h?lang=en", link: { household: "household-006" } }, // the seeded open Deletion Request (#212)
+  "deletion-requests": { path: "/deletion-requests", signedIn: true },
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },

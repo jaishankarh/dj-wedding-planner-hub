@@ -155,6 +155,20 @@ When a new version of the app is out, a dark bar says **A new version of the app
 
 The Households list is for Admins and the Super Admin. You put families forward with **Propose a Household** (below), and the Households accepted under you are in **My Circle** (below), where you can fix their Contacts.
 
+## When a Household asks you to delete its details
+
+**What it's for:** so a family's request reaches the one person who can act on it, the Super Admin.
+
+**Who can do it:** anyone can pass it on. Only the Super Admin can record, close or carry out a request.
+
+**Steps**
+
+1. If they have their **Household Link**, ask them to open it and tap **Delete our details** at the bottom ([Guest manual](guest.md#asking-to-delete-your-details)). The Super Admin is emailed at once.
+2. Otherwise tell the Super Admin the same day, by phone or in person, which Household asked and when. The Super Admin logs it.
+3. Don't remove or edit the Household yourself as a way of doing it: **Remove Household** hides it and deletes nothing.
+
+**If they change their mind:** they tap **Cancel request** on their link, or you tell the Super Admin.
+
 ## Proposing a Household
 
 **What it's for:** to put a family you want invited in front of your reporting Admin. Nobody may invite on their own: your Admin accepts or rejects each proposal, and only an accepted Household can ever be sent anything.

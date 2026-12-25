@@ -62,6 +62,7 @@ class Entry:
     aim: Callable[[Target], Probe] = lambda target: Probe()
     ok_status: int = 200  # the caller's own link, aimed at its own data
     ids_refusal: tuple[int, dict] | None = None  # the caller's link aimed at another Household's ids
+    guest_refusal: tuple[int, dict] | None = None  # a Household Link only route: what a Guest Link gets
 
     @property
     def key(self) -> tuple[str, str]:
@@ -69,6 +70,7 @@ class Entry:
 
 
 LINK_REFUSAL = (404, NOT_FOUND_BODY)  # missing, unknown and revoked links, for every route
+HOUSEHOLD_LINK_ONLY = (403, {"error": "household_link_only"})
 
 CATALOGUE: dict[tuple[str, str], Entry] = {
     entry.key: entry
@@ -86,6 +88,9 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             lambda t: Probe(json={"answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
             ids_refusal=(404, NOT_FOUND_BODY),
         ),
+        # Delete our details (Spec 4.1, #212): no ids; a Guest Link is refused (`guest_refusal`).
+        Entry("POST", "/api/link/deletion-request", ok_status=201, guest_refusal=HOUSEHOLD_LINK_ONLY),
+        Entry("DELETE", "/api/link/deletion-request", ok_status=204, guest_refusal=HOUSEHOLD_LINK_ONLY),
     ]
 }
 

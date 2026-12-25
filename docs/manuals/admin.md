@@ -151,6 +151,20 @@ When a new version of the app is out, a dark bar says **A new version of the app
 - *There is no Enter RSVPs section*: you're not on the list of people who may ask. Ask the Super Admin.
 - *It was approved and later disappeared*: the Super Admin took it away. You may ask again, or ask them why.
 
+## When a Household asks you to delete its details
+
+**What it's for:** so a family's request reaches the one person who can act on it, the Super Admin.
+
+**Who can do it:** anyone can pass it on. Only the Super Admin can record, close or carry out a request.
+
+**Steps**
+
+1. If they have their **Household Link**, ask them to open it and tap **Delete our details** at the bottom ([Guest manual](guest.md#asking-to-delete-your-details)). The Super Admin is emailed at once.
+2. Otherwise tell the Super Admin the same day, by phone or in person, which Household asked and when. The Super Admin logs it.
+3. Don't remove or edit the Household yourself as a way of doing it: **Remove Household** hides it and deletes nothing.
+
+**If they change their mind:** they tap **Cancel request** on their link, or you tell the Super Admin.
+
 ## Staff directory and View ID Proofs
 
 **What it's for:** to see who is on the team and who reports to whom, to see who may view ID Proofs (and for which hotels), and to give or take away that one ability. ID Proofs are only shown when a booking needs one, so give it to as few people as the work needs.

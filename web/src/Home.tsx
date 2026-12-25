@@ -172,6 +172,11 @@ export function Home() {
             Enter RSVPs requests
           </a>
         )}
+        {access?.permissions.includes("handle_deletion_requests") && (
+          <a href="/deletion-requests" onClick={(e) => { e.preventDefault(); navigate("/deletion-requests"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Deletion Requests
+          </a>
+        )}
         {access?.permissions.includes("view_health_notes") && (
           <a href="/health-notes" onClick={(e) => { e.preventDefault(); navigate("/health-notes"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Health Notes
