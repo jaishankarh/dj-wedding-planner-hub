@@ -140,8 +140,8 @@ class LinkManagement:
         return SendableLink(link_address(self._origin, _kind(guest_id), token), replaced)
 
     def sendable_link(
-        self, household_id: uuid.UUID, guest_id: uuid.UUID | None = None, *, actor_id: uuid.UUID,
-        once: str | None = None, since: datetime | None = None,
+        self, household_id: uuid.UUID, guest_id: uuid.UUID | None = None, *, actor_id: uuid.UUID | None,
+        once: str | None = None, since: datetime | None = None, keep_live: bool = False,
     ) -> SendableLink:
         """A link to put in a message now: the Household Link, or `guest_id`'s Guest Link.
 
@@ -158,7 +158,21 @@ class LinkManagement:
         each later call answers another address of that same link (a new random token; nothing
         replaced), so a retried or second email never kills one already delivered. `LinkWithdrawn` if
         that link has since been revoked or replaced, or, before the first call, if another link was
-        issued or revoked after `since` (when the send was confirmed)."""
+        issued or revoked after `since` (when the send was confirmed).
+
+        With `keep_live` (the Auto-Reply, which nobody confirmed and anyone can provoke by writing in),
+        nothing is ever replaced: a live link gets another address (a new random token), and only where
+        none is live is one issued. `actor_id` is then None."""
+        if keep_live:
+            with self._engine.begin() as conn:
+                self._require_adult(self._target(conn, household_id, guest_id))
+                token = self._links.add_token_to_live_on(conn, household_id, guest_id)
+                if token is not None:
+                    return SendableLink(link_address(self._origin, _kind(guest_id), token), False)
+                token = self._links.issue_on(conn, household_id, guest_id, actor_id)
+                _record(conn, household_id, guest_id, actor_id, "link_issued", self._clock())
+            log_change("issued", household_id, guest_id, actor_id)
+            return SendableLink(link_address(self._origin, _kind(guest_id), token), False)
         if once is None:
             return self.reissue(household_id, guest_id, actor_id)
         label = f"{once}:{household_id}:{guest_id or ''}"

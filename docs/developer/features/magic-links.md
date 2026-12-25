@@ -89,6 +89,8 @@ sent = managing.sendable_link(household_id, guest_id=None, actor_id=user.id)   #
 managing.sendable_link(household_id, actor_id=user.id, once="bulk-run:<id>", since=confirmed_at)
 ```
 
+With `keep_live=True` (the [Auto-Reply](triage-inbox.md#auto-reply): anyone can provoke one by writing in, so it must never break a link already sent) nothing is replaced: a live link gets another token, and one is issued only where none is live; `actor_id` is `None` (the history entry names nobody).
+
 With `once`, the first call makes the link and later calls add a token to it; `LinkWithdrawn` (`link_revoked` or `link_replaced`) if it has since stopped, or if another link was issued or revoked after `since`.
 
 The only way a message gets a link. It **issues** where none is live and otherwise **reissues**, and `replaced=True` then means the link in earlier messages has just stopped working, which the sender must warn about. Call it once per message actually being made to send, never for a preview. It checks no access (the caller has), writes the history and log lines, and raises `households.NotFound`, `MinorNoGuestLink` or `LinkExists` (a race: try again). Never store or log the address.

@@ -103,6 +103,23 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 - *The message keeps coming back*: try again later or on another phone; anything the site already showed as saved is kept. Send the reference as above.
 - *Someone asks for your link to look into it*: you never need to share it; the reference is all the helpers need.
 
+## Replying to one of our emails
+
+**What it's for:** if you'd rather not open a link, press **Reply** on an email from the wedding and write in your own words ("We are 4, coming on 13th"). The families read it.
+
+**Who can do it:** anyone who received an email from us.
+
+**Steps**
+
+1. Press **Reply** in your email app, write, and send.
+2. Within a few minutes an automatic answer, **We got your message**, comes back. If you wrote from an email address the families have for your household, it holds your family's own link (in your language) and the Help Number to call. The link in earlier messages keeps working.
+3. If you wrote from another address (a work email, say), or one that two households share, the answer holds only the Help Number, in English with a line in Kannada, Tamil and Hindi. No link is sent, so that one family's details never reach another.
+
+**If something goes wrong**
+
+- *No automatic answer*: you get at most one a day however many times you write, and none if your email is itself automatic (an out-of-office reply) or landed as spam. Your message still reached the families.
+- *The answer has no link*: call the Help Number, or write from the email address the families use for you.
+
 ## If your link doesn't work: the Help Number
 
 **What it's for:** if you open your invitation link and see **This link doesn't work**, the link is old, was replaced with a new one, or was cut short when it was copied. The page tells you who to call: *Can't get in? Call <name> on <number>*. That person can send your family its link again.

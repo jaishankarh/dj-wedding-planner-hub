@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- The Auto-Reply (Spec 5.3, #290): a Reply is answered once a day per address while the Sending Account is the Wedding domain (Household Link and Help Number when matched, Help Number only otherwise), and the Triage Inbox says when Gmail is in use. Docs: Guest, Admin, Coordinator and Super Admin manuals, triage-inbox, magic-links, sending-account, Glossary
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.
 - Fixed before release (ADR-029 amendment): the bootstrap's staging role and boundary fit IAM's policy size limits again, with a size test for every bootstrap policy; a newer resubscribe now beats an older unsubscribe that arrives after it. Updated: troubleshooting, the sending account page.

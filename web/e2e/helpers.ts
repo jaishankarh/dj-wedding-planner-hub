@@ -101,7 +101,7 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
  * at once and the browser is sent back with the code), and for a refused grant choose Gmail, have Google
  * revoke the grant and let the next sign-in code find out.
  */
-export async function putGmailIn(page: Page, state: "not_connected" | "connected" | "grant_refused") {
+export async function putGmailIn(page: Page, state: "not_connected" | "connected" | "chosen" | "grant_refused") {
   const api = page.request;
   expect((await api.delete("/api/settings/sending-account/gmail")).ok()).toBeTruthy();
   if (state === "not_connected") return;
@@ -110,6 +110,7 @@ export async function putGmailIn(page: Page, state: "not_connected" | "connected
   await api.get(((await started.json()) as { authorization_url: string }).authorization_url); // consent, then the return
   if (state === "connected") return;
   expect((await api.put("/api/settings/sending-account", { data: { account: "gmail" } })).ok()).toBeTruthy();
+  if (state === "chosen") return;
   await api.post("/api/dev/google/revoke");
   await api.post("/api/auth/code", { data: { email: "admin-2@seed.invalid" } }); // Gmail refuses: the grant is marked
 }

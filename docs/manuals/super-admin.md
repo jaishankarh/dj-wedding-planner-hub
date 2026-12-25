@@ -317,6 +317,7 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 **Good to know**
 
 - Replies may hold health details ("Amma needs a wheelchair"). They never go into a log, to any AI or to a Vendor.
+- **Auto-Replies** (Admin manual) go only while the Sending Account is the Wedding domain; with Gmail the Triage Inbox says so.
 - The Triage Inbox works only when the Sending Account is the Wedding domain. Receiving on the wedding domain comes in a later update; in the dev app, the Dev Outbox page has a **Receive an email** form to try it.
 
 **If something goes wrong**
