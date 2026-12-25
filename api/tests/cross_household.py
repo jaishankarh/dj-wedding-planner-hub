@@ -195,6 +195,16 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             ok_status=201, ids_refusal=OUTSIDE_REACH,
         ),
         Entry("GET", "/api/households/{household_id}/dispatches", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        # Invitation Message wording (#219): no Household in the path; the list of Households to preview joins reach.
+        Entry("GET", "/api/invitation-message"),
+        Entry(
+            "PUT", "/api/invitation-message",
+            lambda t: Probe({}, {"wording": {
+                "subject": "S", "greeting": "{household_name}", "intro": "{ceremonies}", "link": "{link}", "signoff": "{sender_name}",
+            }}),
+        ),
+        # Invitation Message preview (#219): Manage Invitations; a Household outside reach is unknown.
+        Entry("GET", "/api/households/{household_id}/invitation-message/preview", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
         Entry(
             "POST", "/api/dispatches/{dispatch_id}/not-sent",
             lambda t: Probe({"dispatch_id": str(dispatch_id(t.household.key))}), ids_refusal=OUTSIDE_REACH,
