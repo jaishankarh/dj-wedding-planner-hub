@@ -2,21 +2,21 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch, newRequestId } from "../api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
-import { mailtoLink } from "./mailto";
 import { didNotSend, onDelivered, tapSend, type Tap } from "./outbox";
+import { SendVia, type SendContact, type Sending } from "./SendVia";
 import { cancelledText, StatusBadge, type InvitationStatus } from "./status";
 
 // Sending an Invitation personally (Spec 4.4, #214), on a Household of the Circle view or the Admin
 // detail, for holders of Send to Circle: the Invitation status, "Send Invitation" (the message in the
-// Household's language, then one tap into the sender's own mail app, recorded on that tap) and the
-// Dispatch history. Making the message makes a new Household Link, so an earlier one stops working:
+// Household's language, then one tap into the sender's own app, recorded on that tap) and the
+// Dispatch history. The Channel, Contact and one-tap part is SendVia (#215). Making the message makes a new Household Link, so an earlier one stops working:
 // the sheet asks first when one is live, and switching language never makes another.
 
 type Sender = { id: string; name: string };
 type Message = {
   language: string; preferred_language: string; subject: string; text: string; message_version: string;
   ceremonies: { id: string; name: string }[]; household_link: string | null; link_live: boolean;
-  contacts: { id: string; value: string; mailto_address: string | null }[]; test_mode: boolean;
+  contacts: SendContact[]; preferred: Sending["preferred"]; test_mode: boolean;
   last_dispatch: { at: string; channel: string; mode: string; sender: Sender } | null;
 };
 type Dispatch = {
@@ -28,7 +28,7 @@ type History = { invitation_status: InvitationStatus; dispatches: Dispatch[] };
 
 const PROBLEMS: Record<string, string> = {
   no_invitations: "This Household isn't invited to any Ceremony yet.",
-  not_reachable: "There's no email address for this Household. Add one under Contacts, or use Hand Delivery or Post/Courier.",
+  not_reachable: "This Household can't be messaged: it has no email address and no phone marked WhatsApp, Signal or Telegram. Use Hand Delivery or Post/Courier, or add one under Contacts.",
   link_exists: "Someone else was making a link just then. Try again.",
 };
 const OFFLINE = "Couldn't get the message. Check your connection and try again.";
@@ -56,7 +56,6 @@ function undoneWords({ recorded, refused, waiting }: Sent): string {
 function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: string; onChanged: () => void; onClose: () => void; onLinkMade?: () => void }) {
   const [message, setMessage] = useState<Message | null>(null);
   const [link, setLink] = useState<string | null>(null);
-  const [contact, setContact] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -107,14 +106,13 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
       : s));
   }), []);
 
-  const chosen = message?.contacts.find((c) => c.id === contact) ?? message?.contacts[0];
   const text = message && link ? message.text.replace(LINK_PLACEHOLDER, link) : message?.text ?? "";
 
-  function tap() {
-    if (!message || !chosen) return;
-    if (sent && !sent.undone && !sent.refused) return; // opening the mail app again is the same send
+  function tap(channel: string, contactId: string | null) {
+    if (!message) return;
+    if (sent && !sent.undone && !sent.refused) return; // opening the app again is the same send
     const body: Tap = {
-      client_id: newRequestId(), channel: "email", contact_id: chosen.id, language: message.language,
+      client_id: newRequestId(), channel, contact_id: contactId, language: message.language,
       message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id),
     };
     setSent({ body, recorded: false, undone: false });
@@ -130,9 +128,6 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-      {message?.test_mode && chosen && !chosen.mailto_address && (
-        <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">TEST: the address is left out, so a test send can't reach a stranger. Type your own in the mail app.</p>
-      )}
       {message?.last_dispatch && !sent && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Already sent by {message.last_dispatch.sender.name} on {when(message.last_dispatch.at)} by {CHANNEL_LABELS[message.last_dispatch.channel]}. You can send again.
@@ -144,22 +139,13 @@ function Sheet({ householdId, onChanged, onClose, onLinkMade }: { householdId: s
           <button type="button" disabled={busy} onClick={() => load(message.language, true)} className={primary}>Write the message</button>
         </>
       )}
-      {message && chosen && link && (
-        <>
-          {message.contacts.length > 1 ? (
-            <Select text="Email address" value={chosen.id} onChange={(v) => { setContact(v); setSent(null); }}
-              options={Object.fromEntries(message.contacts.map((c) => [c.id, c.value]))} />
-          ) : (
-            <p className="break-words text-sm text-stone-600">To {chosen.value}</p>
-          )}
+      {message && link && (
+        <SendVia
+          contacts={message.contacts} preferred={message.preferred} subject={message.subject} text={text} link={link}
+          language={message.language} testMode={message.test_mode} onChoose={() => setSent(null)} onSend={tap}
+        >
           <Select text="Language of this message" value={message.language} onChange={(v) => { load(v, false); }} options={LANGUAGE_LABELS} />
-          <div data-testid="message" lang={message.language} className="whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-3 text-sm text-stone-800">
-            <p className="font-semibold">{message.subject}</p>
-            <p className="mt-2">{text}</p>
-          </div>
-          <a href={mailtoLink(chosen.mailto_address, message.subject, text)} onClick={tap} className={`${primary} text-center`}>Open in my email app</a>
-          <p className="text-sm text-stone-500">Press Send in your mail app. It is recorded here when you tap.</p>
-        </>
+        </SendVia>
       )}
       {sent && !sent.undone && (
         <>

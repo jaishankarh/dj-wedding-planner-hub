@@ -257,14 +257,20 @@ To change a note, record it again: the new one replaces the old one, with a fres
 People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Sending an Invitation
 
-**What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.
+**What it's for:** to send a Household its Invitation from your own email, WhatsApp, Signal or Telegram, with the message already written in its language.
 
-**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far.
+**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). A Household must be accepted and invited to at least one Ceremony, and have an email address or a phone number ticked for WhatsApp, Signal or Telegram.
 
 **Steps**
 1. Open **My Circle** and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
-2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like, and another email address if there is more than one.
-3. Tap **Open in my email app**, then press **Send** there. The send is recorded when you tap: the app can't know whether you pressed Send.
+2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like.
+3. Check **Channel**. Only the ways this Household can be reached are listed, with their Preferred Channel chosen first. If there is more than one number or email address, pick one.
+4. Tap the button for that Channel, then press **Send** in the app that opens. The send is recorded when you tap: the app can't know whether you pressed Send.
+    - **Email:** **Open in my email app**. The address, subject and message are filled in.
+    - **WhatsApp:** **Open in WhatsApp** opens their chat with the message typed in, on your phone or in WhatsApp Web on a computer.
+    - **Telegram:** **Open in Telegram** shows Telegram's share screen with the message. You pick their chat; their number is shown above the message. The Household Link appears twice, which is harmless.
+    - **Signal on a phone:** **Share to Signal** copies the message and opens your phone's share sheet. Pick Signal, then their chat. If only an empty chat opens, paste the message.
+    - **Signal on a computer:** **Copy the message and open Signal** copies the message and opens Signal on their number. Paste it into the chat.
 
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
@@ -272,8 +278,11 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 - *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
 - *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
 - *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
-- *"There's no email address":* add one under Contacts.
-- *No address in your mail app, with a TEST note:* this is the test copy of the app, which only fills in allow-listed addresses. Type your own.
+- *"This Household can't be messaged":* they have no email address and no number ticked for WhatsApp, Signal or Telegram. Add one (or tick the app on their number) under Contacts, or give the Invitation by Hand Delivery or Post/Courier.
+- *The app didn't open:* check it is installed (for Signal and Telegram) and that your browser didn't block a pop-up, then tap the button again: it is still the same send. Or tap **Copy the message** and paste it into the chat yourself.
+- *The chat opened but the message is missing:* tap **Copy the message** and paste it. On a computer, sign in to WhatsApp Web, Signal or Telegram first, then tap again.
+- *"Couldn't copy the message":* press and hold the message on the screen and copy it.
+- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link: type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
 
 ## Seeing who has been sent
 

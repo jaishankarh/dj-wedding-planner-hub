@@ -1,8 +1,8 @@
 # Invitation Dispatch
 
-**What it does:** records every sending of a Household's Invitation (the Dispatch log), works out each Household's Invitation status, and lets staff send one personally from their own mail app.
+**What it does:** records every sending of a Household's Invitation (the Dispatch log), works out each Household's Invitation status, and lets staff send one personally from their own mail app, WhatsApp, Signal or Telegram.
 
-Spec 4.4 (issue #25), ticket #214. Decisions: [ADR-011](../../adr/011-channel-agnostic-dispatch-email-first.md), [ADR-029](../../adr/029-email-sending-account-domain-or-gmail.md), [ADR-030](../../adr/030-magic-links-are-hash-links.md). Links come from [magic-links.md](magic-links.md), wording from [translations.md](translations.md), Ceremonies from [invitations.md](invitations.md).
+Spec 4.4 (issue #25), tickets #214, #215 and #218 (Sending progress). Decisions: [ADR-011](../../adr/011-channel-agnostic-dispatch-email-first.md), [ADR-029](../../adr/029-email-sending-account-domain-or-gmail.md), [ADR-030](../../adr/030-magic-links-are-hash-links.md). Links come from [magic-links.md](magic-links.md), wording from [translations.md](translations.md), Ceremonies from [invitations.md](invitations.md).
 
 ## How it works
 
@@ -44,7 +44,7 @@ log.invitation_status(household_id)    # {"status", "mode"}
 Dispatches.status_query(reach)         # (sql, params): household_id, status, mode
 ```
 
-- `record` takes only a live, accepted Household (`households.NotFound`), a Contact of that Household fitting the Channel and Ceremonies it is invited to (`Refused("invalid_ceremonies")`; a Personal record for a Household invited to none is `no_invitations`). It is idempotent on `client_id`; the same id for another Household or sender is `Refused("client_id_used")`. `record_on` joins the caller's transaction, so a Bulk Run can write the Dispatch and the queued email together.
+- `record` takes only a live, accepted Household (`households.NotFound`), a Contact of that Household fitting the Channel and Ceremonies it is invited to. A Signal or Telegram send may name no Contact (the sender picks the chat), but only if the Household has a phone ticked for that app (`Refused("invalid_channel")`). Ceremonies it isn't invited to are `Refused("invalid_ceremonies")` (a Personal record for a Household invited to none is `no_invitations`). It is idempotent on `client_id`; the same id for another Household or sender is `Refused("client_id_used")`. `record_on` joins the caller's transaction, so a Bulk Run can write the Dispatch and the queued email together.
 - Bulk needs `channel="email"`, a Contact, a `sending_account` (`wedding_domain`, `gmail`) and starts `queued` or `handed_over`.
 - `record_status` is for Bulk only. It returns `False` for a repeated `provider_event_id`. An older status is kept as history and doesn't move the current one. Pass `moves=False` for an event that only records (a transient bounce, a delay). `detail_code` is a short code, never provider free text.
 - Importing the module registers Spec 3.1's reach provider: Households with a counted Dispatch listing the Ceremony.
@@ -78,40 +78,69 @@ The screen is `/invitation-message` (`web/src/invitation-message/`). Logs: `invi
 | Route | Needs | |
 | :-- | :-- | :-- |
 | `GET /api/households/{id}/invitation/compose?language=` | Send to Circle | preview; no link is made, the text holds `{household_link}` |
-| `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `link_replaced`, `last_dispatch`, `test_mode` |
+| `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `preferred`, `link_replaced`, `last_dispatch`, `test_mode` |
 | `POST /api/households/{id}/dispatches` | Send to Circle | record a Personal send: `201`, or `200` for a repeated `client_id` |
 | `GET /api/households/{id}/dispatches` | Send to Circle | Invitation status and history |
 | `POST /api/dispatches/{id}/not-sent` | Send to Circle or Manage Invitations | the sender, or a Manage Invitations holder |
 
-`409`: `no_invitations`, `not_reachable` (no email Contact), `client_id_used`, `link_exists`. `422` names fields by code.
+`409`: `no_invitations`, `not_reachable` (no email Contact and no phone ticked for WhatsApp, Signal or Telegram), `client_id_used`, `link_exists`. `422` names fields by code.
 
 `GET /api/households` and `GET /api/circle` add `invitation_status` to each row for a holder of Send to Circle and take `invitation_status=` (`not_sent`, `queued`, `sent`, `delivered`, `bounced`). Without the Permission the filter is `403`.
 
+**Channels.** Both composes give `contacts` (emails, then phones ticked for an app: `id`, `kind`, `value`, `apps`, `mailto_address`, `link_number`) and `preferred` (`channel`, `contact_id`): the Household's Preferred Channel with its first Contact, else the first of Email, WhatsApp, Signal, Telegram that can be used. `mailto_address` and `link_number` are what may go into a link; `link_number` is `null` outside production.
+
 **The link.** Only a link's hash is stored, so each message needs a new one and it replaces the link in earlier messages. That is why the preview never issues one, and why the screen asks before writing when a link is already live. Whether a re-send should keep the old link working is an open question to the builder (#120); there is no way to recover an old token.
+
+### Sending progress (`sending_progress.py`, #218)
+
+| Route | Needs | |
+| :-- | :-- | :-- |
+| `GET /api/sending-progress` | Manage Invitations | `{total, proposers: [{proposer, …}]}`: a count per Invitation status plus `households`; `proposer` is `null` for Households with none |
+| `GET /api/sending-progress/households?status=&proposer_id=&limit=&offset=` | Manage Invitations | `{households, total}`: id, name, Proposer and Invitation status, by name. `proposer_id` is a User id or `none`; `limit` 1 to 200 (default 50); a bad value is `422` |
+
+Both take the reach of **Manage Invitations** and join `Dispatches.status_query` (the counts in one grouped query), so a count equals the list it opens and Bulk statuses count with no extra code. The list is its own, not the Households list, so it needs neither Manage Households nor Send to Circle and can never disagree with the count. Nothing is logged beyond the request line.
 
 ### Screens (`web/src/dispatch/`)
 
-`InvitationSending` (status, **Send Invitation** sheet, Dispatch history) is on the Circle Household view and the Admin Household screen. `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. If a flush has already recorded and dropped the tap, it is queued again: the API answers the same Dispatch for the same `client_id` (even if the Invitation has since ended), and that one is marked. A refusal ends the entry (`refused`), and `onDelivered` tells an open sheet how each tap ended. Switching language previews again and keeps the same link.
+`web/src/SendingProgress.tsx` has `/sending-progress` (the counts) and `/sending-progress/households` (the Households behind one; the filters are in the address; where #217's **Start a Send Run for these** button goes). The Households list filters by any Invitation status. `InvitationSending` (status, **Send Invitation** sheet, Dispatch history) is on the Circle Household view and the Admin Household screen. `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. If a flush has already recorded and dropped the tap, it is queued again: the API answers the same Dispatch for the same `client_id` (even if the Invitation has since ended), and that one is marked. A refusal ends the entry (`refused`), and `onDelivered` tells an open sheet how each tap ended. Switching language previews again and keeps the same link.
 
-Outside production `mailto_address` is `null` unless the email allow-list allows it ([staging-safety.md](staging-safety.md)).
+`SendVia` is the reusable part of the sheet (Channel, Contact, message preview, one tap into the app); Send Runs and Ceremony Assets build on it. It takes the composed `contacts`, `preferred`, `subject`, `text`, `link`, `language` and `testMode`, plus `children` (shown above the message), `onChoose` (another Channel or Contact picked) and `onSend(channel, contactId)`, called on the tap before the app opens. Key it by Household.
+
+### Deep links (`chatLinks.ts`, pure)
+
+| Channel | What a tap does | Contact on the Dispatch |
+| :-- | :-- | :-- |
+| Email | `mailto:` link | the chosen address |
+| WhatsApp | `https://wa.me/<E.164 digits>?text=` in a new window (`wa.me/?text=` with no number) | the chosen number |
+| Telegram | `https://t.me/share/url?url=<Household Link>&text=<message>` | none |
+| Signal, phone or tablet with a share sheet | copy, then `navigator.share({text})` | none |
+| Signal, elsewhere | copy, then `https://signal.me/#p/+<number>` (nothing opens with no number) | the chosen number |
+
+"A phone" is decided from the user agent, because computer browsers have `navigator.share` too. The copy and the opening both start inside the tap, or the browser blocks them.
+
+Outside production `mailto_address` is `null` unless the email allow-list allows it, and `link_number` is always `null` ([staging-safety.md](staging-safety.md)).
 
 ## Permissions and access checks
 
-**Send to Circle** (`send_to_circle`, Household-scoped, default Inviter and Admin). Outside reach, or a Household not accepted, is `404`; no Permission `403`; signed out `401`. The five routes are in `STAFF_CATALOGUE` (`api/tests/cross_household.py`). Log fields: `channel`, `mode`, `dispatch_status`, with ids.
+**Send to Circle** (`send_to_circle`, Household-scoped, default Inviter and Admin). Outside reach, or a Household not accepted, is `404`; no Permission `403`; signed out `401`. The five routes and the two Sending progress routes are in `STAFF_CATALOGUE` (`api/tests/cross_household.py`). Sending progress needs **Manage Invitations** (an Inviter or Coordinator gets `403`), and counts and lists only its reach. Log fields: `channel`, `mode`, `dispatch_status`, with ids.
 
 ## Tests
 
 - `api/tests/test_dispatch_contract.py`: the module, including a Bulk Dispatch with duplicate and out-of-order events as Spec 4.5 will record them.
 - `api/tests/test_dispatch_api.py`: composing, recording, history, filters, access, the log scrub, the reach provider.
 - `api/tests/test_invitation_wording.py` and `web/src/invitation-message/InvitationMessageSettings.test.tsx`: editing, placeholders, versions, preview, reach, length, logs. Screenshots `invitation-message`, `invitation-message-preview`.
-- `web/src/dispatch/*.test.ts(x)`, `web/e2e/invitation.e2e.ts` (network cut, recorded once, taken back). Screenshots: `send-invitation-warning`, `send-invitation`, `dispatch-history`, `my-circle`.
+- `api/tests/test_sending_progress.py`: counts against lists, Bulk statuses, reach, access, filters, the log scrub. `web/src/SendingProgress.test.tsx`, `web/e2e/sending-progress.e2e.ts`; screenshots `sending-progress`, `sending-progress-households`, `households-sent`.
+- `web/src/dispatch/*.test.ts(x)`, `web/e2e/invitation.e2e.ts` (network cut, recorded once, taken back; WhatsApp, Telegram and Signal with `window.open`, `navigator.share` and the clipboard stubbed). Screenshots: `send-invitation-warning`, `send-invitation` (Email), `send-invitation-whatsapp`, `send-invitation-signal`, `send-invitation-telegram`, `send-invitation-unreachable`, `dispatch-history`, `my-circle`.
 - Seed (`seed_dispatches.py`): Personal Dispatches, one marked Not sent; the other Households were never sent.
 
 ## Known issues
 
 - **Fixed (#214):** "I didn't send it" after the tap had been flushed or refused looped for ever and left the Dispatch counted as sent; a cancelled Bulk email was called "Already sent by"; and `record` accepted any existing Ceremony id.
 - A tap flushed only after its Ceremony's Invitation has ended is refused and not logged.
-- A Personal send can't be confirmed: the log records the tap.
+- A Personal send can't be confirmed: the log records the tap. A closed share sheet or a blocked window still counts until the sender says "I didn't send it".
+- Signal takes no pre-filled text, so the message is copied and pasted. Some Signal versions drop shared text; **Copy the message** covers it.
+- Telegram's share link needs a `url`, so the Household Link shows twice (once on its own, once in the message), and the sender picks the chat.
+- WhatsApp and Telegram links carry the message, Household Link included, to their web servers (`wa.me`, `t.me`): part of the Personal-mode exception (ADR-012).
 - Making a message stops the earlier link working even if the message is never sent.
 - A tap queued offline is sent only when the same person opens the app again on that phone.
 - The Dispatch tables still need to register an eraser when retention erasure (#213) is built.
