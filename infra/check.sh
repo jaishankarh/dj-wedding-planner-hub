@@ -35,5 +35,6 @@ python3 -m unittest discover -s "${here}/modules/alarms/tests" -t "${here}/modul
 python3 -m unittest discover -s "${here}/modules/backup/tests" -t "${here}/modules/backup/tests"
 python3 -m unittest discover -s "${here}/modules/email_events/tests" -t "${here}/modules/email_events/tests"
 python3 -m unittest discover -s "${here}/modules/email_queue/tests" -t "${here}/modules/email_queue/tests"
+python3 -m unittest discover -s "${here}/modules/inbound_mail/tests" -t "${here}/modules/inbound_mail/tests"
 python3 -m unittest discover -s "${here}/modules/stack/tests" -t "${here}/modules/stack/tests"
 node --test "${here}/modules/cdn/edge/app-routes.test.mjs"

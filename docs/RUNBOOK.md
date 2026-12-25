@@ -293,6 +293,16 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 
 Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), `cd infra/bootstrap && TF_VAR_dmarc_report_email=<family mailbox> bash cloudshell.sh` (details: [getting-started](developer/getting-started.md#bootstrap-the-aws-account)), then deploy. Check on staging before production: send a Bulk run to one allow-listed address, confirm the email ends with an unsubscribe link, use it, and confirm the address shows **Unsubscribed** and the next preview leaves it out. Staging and production share the contact list but use separate topics; on SES's page don't choose "unsubscribe from all" unless you mean to stop both. The open checks are under Known issues in [sending account](developer/features/sending-account.md#known-issues).
 
+## Replies aren't arriving in the Triage Inbox
+
+1. **Sending Account:** Settings → Email must be the Wedding domain. On Gmail, replies sit in the Gmail inbox.
+2. **MX:** `dig MX thedjwedding.com +short` (staging: `dig MX staging.thedjwedding.com +short`) shows `10 inbound-smtp.ap-south-1.amazonaws.com.` If not, re-apply the bootstrap ([getting started](developer/getting-started.md#bootstrap-the-aws-account)).
+3. **SES → Email receiving (Mumbai):** the rule set `wedding-inbound` is **Active** and holds `wedding-production-inbound` (and `wedding-staging-inbound`). A missing rule means the bootstrap was applied before that stack was deployed: apply it again.
+4. **Bucket:** `wedding-<env>-inbound-mail-<account>` holds an `inbound-mail/` object for the message (raw mail is kept 30 days; don't open or download it, it is personal data).
+5. **Job:** Read logs, preset `job`, job `triage-inbound`. `reply filed` is success; `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not. After a failure Lambda tries twice more and the ops error alarm fires. Fix the cause and ask the family to send the message again.
+6. Mail to `codes@` is refused on purpose.
+7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
+
 ## Gmail grant refused
 
 **You see:** Settings → Email says "Google refused the grant" on the Gmail account (and "the queue is held"), the Error Alarm "failed email sends" fired with `error_code=grant_refused` (at most once an hour), or Read logs shows `email send failed` with `account=gmail`.

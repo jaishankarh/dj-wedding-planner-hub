@@ -162,6 +162,8 @@ The Households screens are for Admins and the Super Admin. You'll see the Guests
 2. Tap a Reply to read it. It shows the family's Household name, Side and Inviter when the sender is known.
 3. You usually can't open the Household itself. Tell an Admin what the Reply says (or forward them the Reply), and mark it **Resolved** once it's handled.
 
+The sender may already have had an automatic answer with the Help Number (and, if known, their Household Link); it doesn't replace reading the Reply. A yellow note at the top of the Inbox means a Gmail account is in use: new replies go to that Gmail inbox and no automatic answer is sent.
+
 **If something goes wrong**
 
 - *"This Household isn't one you can open"*: that's expected for Coordinators; hand it to an Admin.

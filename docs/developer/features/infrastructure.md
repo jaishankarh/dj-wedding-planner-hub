@@ -21,6 +21,7 @@ infra/
     docs/           docs site: private bucket, CloudFront, Docs Pass edge function and key-value store ([docs site](docs-site.md#hosting))
     cdn/            CloudFront: web app from the public bucket, /ceremony-assets/*, /api/* to the API; edge/app-routes.js (SPA fallback)
     email/          SES configuration set
+    inbound_mail/   received mail's bucket, KMS key and SES invoke permission ([triage inbox](triage-inbox.md#receiving-on-the-wedding-domain-289))
     scheduler/      EventBridge Scheduler group and execution role (the API creates one schedule per Hot Period in it; modules/app grants that, see hot-periods.md)
     alerts/         SNS alerts topic, email subscriptions from ALERT_EMAILS ([backups](backups.md#the-alerts-topic-inframodulesalerts))
     backup/         backup bucket (Object Lock), backup function, its schedule and two alarms ([backups](backups.md))
@@ -65,6 +66,10 @@ Every resource carries the tag `wedding-env = <environment>` (provider `default_
 - **Empty strings mean "none".** No `domain`: exactly the stack of before (cloudfront.net only, `https://docs.invalid`, `email.invalid`). A domain but no `zone_id`: the certificate and aliases are made, no DNS records, and the apply waits until someone adds the `certificate_validation_records` by hand.
 - **IAM limits** (`guard_common` in `infra/bootstrap/guards.tf`, on every deploy and plan role and boundary): a deploy may change records only in the wedding zone, only A, AAAA and CNAME (CAA, MX, TXT, NS and SOA are refused), may never create or delete a hosted zone or touch DNSSEC, and may never touch `*._domainkey.<domain>`, `_dmarc.<domain>` or `mail.<domain>`. Staging may edit only `staging.*` names in that zone, and request or manage only certificates tagged `wedding-env=staging`. ACM stays Mumbai and `us-east-1` only.
 - **Tests:** `infra/bootstrap/tests/test_bootstrap.py` (`WeddingDomain`, `DomainPermissions`), `infra/modules/stack/tests/test_domain.py` and `domain.tftest.hcl` (`tofu test` with mock providers: no domain, null, domain without zone, staging with zone, production with zone), `api/tests/test_wedding_domain_workflows.py` (every deploy workflow and CI pass `TF_VAR_domain` and `TF_VAR_zone_id`). `infra/check.sh` runs them.
+
+## Receiving email (#289)
+
+SES allows one active receipt rule set per region per account, which both stacks share, so the set, both rules and the `MX` records are in the bootstrap (`infra/bootstrap/inbound.tf`) and each stack owns only its bucket, key and Lambda permission (`modules/inbound_mail`). The production deploy role is denied `ses:*Receipt*` (`ReceiptRulesAreTheBootstraps`); the staging role never had it, so no deploy role changes are needed to deploy. Apply order and checks: [triage inbox](triage-inbox.md#receiving-on-the-wedding-domain-289).
 
 ## Tests
 

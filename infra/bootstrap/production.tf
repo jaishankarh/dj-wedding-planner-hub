@@ -6,6 +6,15 @@
 data "aws_iam_policy_document" "guard_production" {
   source_policy_documents = [data.aws_iam_policy_document.guard_common.json]
 
+  # Receiving (inbound.tf): SES has one active receipt rule set for the whole account, which both
+  # environments share, so the set and its rules are the bootstrap's. Staging's role never had them.
+  statement {
+    sid       = "ReceiptRulesAreTheBootstraps"
+    effect    = "Deny"
+    actions   = ["ses:*Receipt*"]
+    resources = ["*"]
+  }
+
   statement {
     sid     = "OnlyTheProductionStateFile"
     effect  = "Deny"

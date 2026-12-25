@@ -61,6 +61,7 @@ from . import (
     check_storage_purpose,
     check_stream,
     check_translation,
+    reply_to_address,
 )
 from . import sealed_format
 
@@ -243,12 +244,13 @@ class FakeEmailSender:
 
     def __init__(
         self, root: Path, from_domain: str = "dev.invalid", now: Callable[[], float] = time.time,
-        provider: str = "fake", from_address: str | None = None,
+        provider: str = "fake", from_address: str | None = None, reply_to_domain: str | None = None,
     ):
         self.provider = provider
         self.outbox = Path(root) / "outbox"
         self._domain = from_domain
         self._from_address = from_address
+        self._reply_to_domain = reply_to_domain
         self._now = now
 
     def send(self, stream, to, subject, text, html=None, unsubscribe_line=None):
@@ -256,7 +258,9 @@ class FakeEmailSender:
         self.outbox.mkdir(parents=True, exist_ok=True)
         message_id = f"fake-{uuid.uuid4().hex}"
         seq = len(list(self.outbox.glob("*.json"))) + 1
+        reply_to = reply_to_address(stream, self._reply_to_domain)
         record = {
+            "headers": {"Reply-To": reply_to} if reply_to else {},
             "provider": self.provider,
             "provider_message_id": message_id,
             "sent_at": self._now(),
@@ -303,6 +307,15 @@ class FakeInbound:
         if not meta.is_file() or not raw.is_file():
             raise ObjectNotFound("no such received email")
         return ReceivedEmail(provider_message_id, raw.read_bytes(), json.loads(meta.read_text())["verdicts"])
+
+    def from_event(self, event: dict) -> list[ReceivedEmail]:
+        ids = (r.get("ses", {}).get("mail", {}).get("messageId") for r in event.get("Records") or [])
+        return [self.fetch(i) for i in ids if i]
+
+    def discard(self, provider_message_id: str) -> None:
+        name = hashlib.sha256(provider_message_id.encode()).hexdigest()[:32]
+        for suffix in ("eml", "json"):
+            (self.inbox / f"{name}.{suffix}").unlink(missing_ok=True)
 
 
 class FakeGmailSender(FakeEmailSender):

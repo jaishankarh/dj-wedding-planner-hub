@@ -102,7 +102,9 @@ def is_live_on(conn: sa.Connection, link_id: uuid.UUID) -> bool:
 def log_change(what: str, household: uuid.UUID, guest: uuid.UUID | None, by: uuid.UUID | None) -> None:
     """The one log line of a link `issued`, `reissued` or `revoked`: ids and the kind, never the token."""
     named = {} if guest is None else {"guest": guest}
-    logs.event(f"link {what}", household=household, by=by, kind=HOUSEHOLD if guest is None else GUEST, **named)
+    if by is not None:  # no User acted: the Auto-Reply issued it
+        named["by"] = by
+    logs.event(f"link {what}", household=household, kind=HOUSEHOLD if guest is None else GUEST, **named)
 
 
 class MagicLinks:
@@ -130,6 +132,12 @@ class MagicLinks:
             {"hash": self.hash(token), "link": link_id, "now": self._clock()},
         )
         return token
+
+    def add_token_to_live_on(self, conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None) -> str | None:
+        """Another address for the live link of this Household (or Guest); None where none is live."""
+        where, params = self._live(household, guest)
+        link_id = conn.execute(sa.text(f"SELECT id FROM magic_links WHERE {where} FOR UPDATE"), params).scalar()
+        return None if link_id is None else self.add_token_on(conn, link_id)
 
     @staticmethod
     def issued_for_on(conn: sa.Connection, household: uuid.UUID, guest: uuid.UUID | None, label: str) -> list[sa.Row]:

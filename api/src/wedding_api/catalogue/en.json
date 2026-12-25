@@ -503,6 +503,22 @@
     "en": "To stop getting invitation emails at this address: {unsubscribe_url}",
     "note": "The last line of an invitation emailed to many families; keep {unsubscribe_url} at the end."
   },
+  "message.auto_reply.subject": {
+    "en": "We got your message",
+    "note": "Subject of the automatic answer to an email someone sent back to the wedding."
+  },
+  "message.auto_reply.thanks": {
+    "en": "Thank you for writing. Someone from the family will read your message.",
+    "note": "First line of the automatic answer to an email."
+  },
+  "message.auto_reply.link": {
+    "en": "Your family's own page, to see the details and tell us who is coming:\n{link}",
+    "note": "In the automatic answer: introduces the family's private link; keep {link} on its own line."
+  },
+  "message.auto_reply.help": {
+    "en": "For help, call {name} on {phone}.",
+    "note": "In the automatic answer to an email; {name} is the helper's name as an Admin wrote it, {phone} their phone number."
+  },
   "public.home.eyebrow": {
     "en": "The wedding of",
     "note": "Public home page: small line above the couple's names"
