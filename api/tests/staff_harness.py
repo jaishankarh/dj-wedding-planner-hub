@@ -18,7 +18,7 @@ from wedding_api import ops
 from wedding_api.app import create_app
 from wedding_api.seed_data import seed_email
 
-from conftest import ADMIN_URL, TEMPLATE_FAKES, _admin, apply_roles, roles_env
+from conftest import ADMIN_URL, TEMPLATE_FAKES, _admin, apply_roles, query, roles_env
 
 
 class Clock:
@@ -68,6 +68,12 @@ def make_client(dev_db, clock):
 @pytest.fixture
 def client(make_client):
     return make_client()
+
+
+def no_enter_rsvps_by_default(db_url):
+    """Take Enter RSVPs out of every Role's default, as the Super Admin may (Admins and Inviters hold it
+    from the start, ADR-022): for tests of the gate itself and of granting or asking for it."""
+    query(db_url, "UPDATE enter_rsvps_rules SET default_roles = '{}'")
 
 
 def outbox(client, to):

@@ -116,8 +116,11 @@ The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on t
 **Edit Legal Translations**:
 The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A correction doesn't make a new wording version and asks nobody again.
 
+**Record Attendance**:
+The Permission to see who is coming and to record attendance on a Household's behalf, for Households within reach. Admins and Inviters hold it from the start; it covers attendance only, never needs, bookings or costs.
+
 **Enter RSVPs Request**:
-An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
+An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially Admins and Inviters), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
 _Avoid_: access request, permission request
 
 **Approve Travel & Stay**:
@@ -301,17 +304,21 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 **RSVP**:
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
+**Travel Leg**:
+One journey the RSVP asks a Guest about, derived from their home city and the dated Ceremonies they attend in date order, split at Gateways; its Travel Need is answered per leg, and a Host-arranged one becomes a Required Leg once its Assistance Request is Approved.
+_Avoid_: trip, journey segment
+
 **Travel Need**:
-Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
+Per Guest, **per Travel Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
 
 **Assistance Request**:
-A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved or Declined; only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
+A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved, Declined or **Withdrawn** (the Guest no longer asks: the answer changed, or they are no longer attending); only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
 
 **Transfer Need**:
-Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place and a time (arrival or departure time, or when to be picked up).
+Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Asked for each dated Ceremony they attend. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place (typed as text and a city until it is pinned) and a time (arrival or departure time, or when to be picked up).
 
 **Stay Window**:
 A Guest's arrival and departure dates, or "same day".

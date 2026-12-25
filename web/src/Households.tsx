@@ -1,3 +1,4 @@
+import { RsvpPanel } from "./RsvpPanel";
 import { useCallback, useEffect, useId, useState } from "react";
 import { apiFetch } from "./api";
 import { ChangeProposer } from "./CirclesAdmin";
@@ -641,6 +642,8 @@ export function HouseholdDetail({ id }: { id: string }) {
           <HouseholdContacts household={household} onChanged={setHousehold} />
 
           <HouseholdInvitations key={household.guests.length} householdId={household.id} />
+
+          <RsvpPanel key={JSON.stringify(household.guests)} householdId={household.id} />
 
           {maySend && <InvitationSending householdId={household.id} onLinkMade={linkMade} />}
           <HouseholdLinks key={`${links}:${JSON.stringify(household.guests)}`} householdId={household.id} />

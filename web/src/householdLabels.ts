@@ -16,6 +16,9 @@ export const HOW_LABELS: Record<string, string> = {
   in_person: "In person",
   family_list: "From the family's list",
 };
+/** How a family told a member of staff who is coming (attendance recorded on behalf, Spec 4.3). */
+export const HEARD_LABELS: Record<string, string> = { phone: HOW_LABELS.phone, in_person: HOW_LABELS.in_person, message: "By message" };
+export const STAY_NEED_LABELS: Record<string, string> = { host_arranged: "Host-arranged", self_arranged: "Self-arranged", not_needed: "Not needed" };
 export const DIET_LABELS: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain" };
 export const FOOD_NEED_LABELS: Record<string, string> = { no_sugar: "No sugar", low_salt: "Low salt", satvik: "Satvik", vegan: "Vegan" };
 export const ACCESS_NEED_LABELS: Record<string, string> = {
@@ -44,6 +47,9 @@ export const ACTION_LABELS: Record<string, string> = {
   guest_changed: "Guest changed",
   minor_details_erased: "Child's age, food and access needs deleted (guardian consent withdrawn)",
   attendance_answered: "Attendance answered",
+  stay_answered: "Travel and stay answered",
+  travel_answered: "Travel answered",
+  transfer_answered: "Local rides answered",
   guest_removed: "Guest removed",
   contact_added: "Contact added",
   contact_corrected: "Contact corrected",

@@ -99,6 +99,7 @@ def test_with_no_ceremony_or_only_date_to_be_announced_the_reference_date_is_tod
         query(dev_db, f"DELETE FROM {table}")
     query(dev_db, "DELETE FROM hot_periods WHERE ceremony_id IS NOT NULL")  # Ceremony days' Hot Periods (#193)
     query(dev_db, "DELETE FROM attendance")  # Spec 4.3's seeded answers
+    query(dev_db, "DELETE FROM transfer_needs")  # and seeded local rides (#202)
     query(dev_db, "DELETE FROM dispatch_ceremonies")  # Spec 4.4's seeded Dispatches
     query(dev_db, "DELETE FROM ceremonies")
     with engine.connect() as conn:

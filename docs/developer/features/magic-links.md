@@ -69,6 +69,9 @@ The handler must then reach only data inside `scope.household_id` (and, for a Gu
 | `POST /api/link/consents/{consent_id}/withdraw` | `MAGIC_LINK`, answer route | take an optional Consent back (#210) |
 | `POST /api/link/guests/{guest_id}/guardian-consent` | `MAGIC_LINK`, answer route | guardian consent for a minor (#211) |
 | `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | `MAGIC_LINK`, answer route | add, replace or withdraw a Health Note, write-only (#210) ([health-notes.md](health-notes.md)) |
+| `PUT /api/link/rsvp/guests/{guest_id}/stay` | `MAGIC_LINK`, answer route | Stay Window and Stay Need |
+| `PUT /api/link/rsvp/guests/{guest_id}/travel` | `MAGIC_LINK`, answer route | Travel Need per Travel Leg |
+| `PUT /api/link/rsvp/guests/{guest_id}/transfers` | `MAGIC_LINK`, answer route | Transfer Needs |
 
 ## Staff link management (Spec 4.3, #205)
 

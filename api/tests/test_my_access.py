@@ -76,7 +76,7 @@ def test_the_super_admin_sees_each_roles_default_bundle(client):
     bundles = {b["role"]: b for b in response.json()["roles"]}
     assert list(bundles) == ["super_admin", "admin", "inviter", "coordinator"]
     assert {p["name"] for p in bundles["super_admin"]["permissions"]} == set(permissions.REGISTRY)
-    assert {p["name"] for p in bundles["inviter"]["permissions"]} == {"propose_households", "send_to_circle", "fix_contacts", "edit_translations"}
+    assert {p["name"] for p in bundles["inviter"]["permissions"]} == {"propose_households", "send_to_circle", "fix_contacts", "edit_translations", "enter_rsvps", "record_attendance"}
     assert bundles["coordinator"]["label"] == "Coordinator"
     assert all(p["description"] for b in bundles.values() for p in b["permissions"])
 
@@ -86,7 +86,7 @@ def test_no_other_role_bundle_carries_a_cost_or_sensitive_permission(client):
     bundles = {b["role"]: {p["name"] for p in b["permissions"]} for b in client.get("/api/role-bundles").json()["roles"]}
 
     for role in ("admin", "inviter", "coordinator"):
-        assert not bundles[role] & (NEVER_BY_DEFAULT | {"manage_people", "enter_rsvps"}), role
+        assert not bundles[role] & (NEVER_BY_DEFAULT | {"manage_people"}), role
     # the list above is the whole sensitive set: every registered cost permission is in it
     assert {n for n, p in permissions.REGISTRY.items() if p.group == "Costs"} <= NEVER_BY_DEFAULT
 

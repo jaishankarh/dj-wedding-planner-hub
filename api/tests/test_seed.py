@@ -7,9 +7,11 @@ seeded people goes through the real HTTP flow (seam 1).
 import json
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from wedding_api import ops
+from wedding_api import ops, rsvp
+from wedding_api.invitations import invited_in_household
 from wedding_api.app import create_app
 from wedding_api.seed_data import (
     full_household_guests,
@@ -21,7 +23,7 @@ from wedding_api.seed_data import (
     staff_roster,
 )
 
-from conftest import query, role_url, roles_env
+from conftest import _sa_url, query, role_url, roles_env
 
 REFUSED = 2
 MAILBOX = "family.wedding@example.org"
@@ -530,3 +532,61 @@ def test_the_seed_has_households_that_accepted_the_notice_one_that_has_not_and_o
     assert versions(cast.households[0]) == [2, 2]
     assert versions(cast.households[7]) == []
     assert versions(cast.households[8]) == [1, 1]
+
+
+STAY_SQL = (
+    "SELECT w.guest_id::text, w.arrival_date, w.departure_date, n.need, r.state, r.how FROM stay_windows w"
+    " JOIN stay_needs n USING (guest_id) LEFT JOIN assistance_requests r ON r.guest_id = w.guest_id AND r.kind = 'stay' ORDER BY 1"
+)
+
+
+TRAVEL_SQL = (
+    "SELECT t.direction, t.from_place, t.to_place, t.need, r.state FROM travel_needs t LEFT JOIN assistance_requests r"
+    " ON r.guest_id = t.guest_id AND r.kind = 'leg' AND r.source LIKE '[\"' || t.direction || '\"%' ORDER BY 1"
+)
+
+
+def test_seed_gives_travel_answers_that_are_current_legs_of_the_guests_journey(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, TRAVEL_SQL)
+    assert [tuple(r) for r in first] == [
+        ("between", "Bengaluru", "Puducherry", "host_arranged", "requested"),
+        ("outbound", "Kochi", "Bengaluru", "self_arranged", None),
+    ]
+    engine = sa.create_engine(_sa_url(dev_db))
+    with engine.connect() as conn:
+        household = build_cast().households[12]
+        guest = household.guests[0].id
+        shown = rsvp.travel_of(conn, household.id, {guest}, invited_in_household(conn, household.id), staff=True)
+    engine.dispose()
+    assert shown[0]["stale"] == []
+
+    run(capsys, "seed")
+    assert query(dev_db, TRAVEL_SQL) == first
+
+
+def test_seed_gives_one_stay_with_a_request_and_one_without_and_a_second_run_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, STAY_SQL)
+    assert sorted((r[3], r[4]) for r in first) == [("host_arranged", "requested"), ("self_arranged", None)]
+
+    run(capsys, "seed")
+    assert query(dev_db, STAY_SQL) == first
+
+
+TRANSFER_SQL = (
+    "SELECT t.kind, t.need, t.place, t.city, t.pickup_time, r.state FROM transfer_needs t LEFT JOIN assistance_requests r"
+    " ON r.guest_id = t.guest_id AND r.kind = 'transfer' AND r.source = t.ceremony_id || ':' || t.kind ORDER BY 1"
+)
+
+
+def test_seed_gives_one_needed_ride_with_a_request_and_one_not_needed_and_a_second_run_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, TRANSFER_SQL)
+    assert [tuple(r) for r in first] == [
+        ("arrival", "needed", "Fakepur Junction, main gate", "Puducherry", "07:30", "requested"),
+        ("departure", "not_needed", None, None, None, None),
+    ]
+
+    run(capsys, "seed")
+    assert query(dev_db, TRANSFER_SQL) == first

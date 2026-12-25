@@ -172,6 +172,73 @@ The **Privacy Notice** can't be taken back on its own. To take everything back, 
 - *No **Take it back** button*: it has already been taken back, or it is the Privacy Notice.
 - *Something you don't recognise, "told to the family team"*: someone in your family told the families this by phone; ask them, or take it back.
 
+## Where you'll stay and when you arrive
+
+**What it's for:** telling the families when each of you will be there, and whether you'd like them to arrange a place to stay. **Asking is a request the families will confirm, not a booking.**
+
+**Who can do it:** anyone with your Household Link or a Guest Link, for anyone in your Household who is **Attending**.
+
+**Steps**
+
+1. Answer who is coming first, and tap **Save answers**.
+2. Scroll to **Travel and stay**. The questions appear for each person coming to a Ceremony that has a date. Until then it says they open once the date is announced.
+3. Give the **Arrival date** and **Departure date**. If you come and go the same day, tick **Arriving and leaving the same day** and give the one date. Your dates must include every day of the Ceremonies that person is coming to, and can be at most 60 days apart.
+4. Choose **Please arrange it for us**, **We'll arrange our own**, or **Not needed** (for example, you're staying with relatives).
+5. Tap **Save travel and stay**, once for each person.
+
+After **Please arrange it for us** you see **Requested. The families will confirm.** Choose one of the others to take the request back.
+
+**If something goes wrong**
+
+- *"Your dates must include …"*: move the arrival earlier or the departure later. It also appears under dates you saved earlier if who is coming, or a Ceremony date, has since changed.
+- *"Please check the dates"*: a date is missing, departure is before arrival, or the two are more than 60 days apart.
+- *A person isn't listed*: they aren't marked **Attending** yet. Save that answer first.
+- *Your plans change*: change the answers here at any time. If a Ceremony date changes, check your dates.
+
+## Help with travel, leg by leg
+
+**What it's for:** telling the families which parts of your journey you'd like them to arrange. Your journey is shown as separate **legs**, for example your home city to Bengaluru, Bengaluru to Puducherry, and Puducherry back home. **Asking is a request the families will confirm, not a booking.**
+
+**Who can do it:** anyone with your Household Link or a Guest Link, for anyone in your Household who is **Attending**.
+
+**Steps**
+
+1. Answer who is coming first, and tap **Save answers**.
+2. Scroll to **Travel and stay**. Under each person coming to a Ceremony with a date is **Journey for** their name.
+3. For each leg choose **Please arrange it for us**, **We'll arrange our own**, or **Not needed** (for example, you're driving with relatives). You can leave some for later.
+4. Tap **Save journey**, once for each person.
+
+After **Please arrange it for us** you see **Requested. The families will confirm.** Choose one of the others to take the request back.
+
+**If something goes wrong**
+
+- *"Your journey has changed. Check it and save again."*: a Ceremony's date or city, or who is coming to what, changed while the page was open. Check the legs now shown, choose again and save.
+- *"The families don't have your home city yet"*: tell the person who invited you where you'll travel from. Until then only the journeys between Ceremony cities are listed.
+- *A leg you answered has gone*: the plans changed, so that journey is no longer needed. Answer the legs now shown.
+- *"There is no journey to arrange."*: you live where your Ceremonies are.
+
+## Local rides
+
+**What it's for:** telling the families where you need a short ride within a city: when you arrive, to each Ceremony, from it, and when you leave. **Asking is a request the families will confirm, not a booking.**
+
+**Who can do it:** anyone with your Household Link or a Guest Link, for anyone in your Household who is **Attending**.
+
+**Steps**
+
+1. Open your Household Link or Guest Link and save who is coming.
+2. Scroll to **Travel and stay**. Under each person coming to a Ceremony with a date is **Local rides for** their name, with four questions for each of their Ceremonies: **When you arrive**, **To the Ceremony**, **From the Ceremony** and **When you leave**.
+3. Choose **Needed** or **Not needed**. You can leave some for later.
+4. For **Needed**, say where to pick you up or drop you (for example, the station and which gate), the **City** (the Ceremony's city is filled in; change it if you're elsewhere) and the time: your arrival time, your departure time, or when to pick you up.
+5. Tap **Save local rides**, once for each person.
+
+After **Needed** you see **Requested. The families will confirm.** Choose **Not needed** to take the request back; the place and time are then removed.
+
+**If something goes wrong**
+
+- *"Please give the place, city and time."*: a ride marked **Needed** is missing one of the three.
+- *"Your plans have changed. Check your rides and save again."*: who is coming to what, or a Ceremony's date, changed while the page was open. Check the rides now shown and save again.
+- *A Ceremony isn't listed*: that person isn't marked **Attending** for it, or its date isn't announced yet.
+
 ## Invitation cards and links
 
 **What it's for:** the invitation card for each Ceremony, sometimes a short video, and where to watch the live stream or find the photos, all on your family's page.

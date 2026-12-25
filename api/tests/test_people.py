@@ -126,7 +126,7 @@ from wedding_api.seed_data import KNOWN_SEED_STAFF, staff_id  # noqa: E402
 
 SENSITIVE = {
     "view_costs", "record_expenses", "set_bearing_side", "view_settlement", "bulk_send", "approve_travel_stay",
-    "view_id_proofs", "view_health_notes", "manage_setup", "view_developer_docs", "enter_rsvps", "manage_people",
+    "view_id_proofs", "view_health_notes", "manage_setup", "view_developer_docs", "manage_people",
 }
 
 
@@ -140,7 +140,7 @@ def test_the_super_admin_holds_every_registered_permission_and_no_override_exist
     held = set(my_access(client)["permissions"])
 
     assert held == set(permissions.REGISTRY)
-    assert SENSITIVE <= held
+    assert SENSITIVE | {"enter_rsvps"} <= held
     assert not [name for name in held if "override" in name]
 
 
@@ -165,7 +165,7 @@ def test_each_role_has_only_its_own_everyday_abilities(make_client):
 
     assert {"manage_households", "assign_coordinators"} <= held["admin-1"]
     # Every staff Role also corrects translations by default (Spec 4.2).
-    assert {"propose_households", "send_to_circle", "fix_contacts", "edit_translations"} == held["inviter-1"]
+    assert {"propose_households", "send_to_circle", "fix_contacts", "edit_translations", "enter_rsvps", "record_attendance"} == held["inviter-1"]
     # Coordinators read the Triage Inbox by default (Spec 5.3, #287).
     assert {"view_day", "record_ops_events", "view_driver_details", "edit_translations", "handle_replies"} == held["coordinator-1"]
 

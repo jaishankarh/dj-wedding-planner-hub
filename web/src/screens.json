@@ -6,6 +6,7 @@
   "/people": "people",
   "/my-access": "my-access",
   "/rsvp-access": "rsvp-access",
+  "/rsvp": "rsvp-summary",
   "/id-proofs": "id-proofs",
   "/settings": "settings",
   "/settings/email": "settings-email",

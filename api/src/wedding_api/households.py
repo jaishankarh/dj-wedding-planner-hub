@@ -57,7 +57,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import health_notes, magic_links, planning_settings
+from . import assistance, health_notes, magic_links, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
@@ -68,6 +68,8 @@ LANGUAGES = ("en", "kn", "ta", "hi")
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post")
 SOURCE_KEY = "history_source"  # `conn.info` key: the Import Batch whose Apply is writing
 HOWS = ("app", "phone", "in_person", "family_list")  # how details were given; "app" = typed in by staff
+# How a family told a member of staff they are coming (attendance entered on behalf, #199).
+HEARD_HOWS = ("phone", "in_person", "message")
 NAME_MAX = 200
 CITY_MAX = 100
 PAGE_MAX = 200
@@ -623,8 +625,8 @@ class Households:
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
-        history kept and readable; its Guests' Health Notes are deleted (Spec 2.4).
-        `Conflict("already_removed")` the second time."""
+        history kept and readable; its Guests' Health Notes are deleted (Spec 2.4) and their
+        Requested Assistance Requests Withdrawn. `Conflict("already_removed")` the second time."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -643,6 +645,7 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
             health_notes.delete_for_household(conn, household_id, actor_id, now)
+            assistance.withdraw_all(conn, household_id, now)
             for link in magic_links.MagicLinks.live_on(conn, household_id):
                 self._revoke_link(conn, household_id, link.guest_id, actor_id, how, now)
         return self.get(household_id)
@@ -650,7 +653,7 @@ class Households:
     def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Guest added by mistake: gone from the Household, its counts and searches,
         then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's; the
-        Guest's Health Note is deleted (Spec 2.4)."""
+        Guest's Health Note is deleted (Spec 2.4) and Requested Assistance Requests are Withdrawn."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -669,6 +672,7 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
             health_notes.delete_for_guest(conn, guest_id, actor_id, now)
+            assistance.withdraw_all(conn, household_id, now, guest_id=guest_id)
             self._revoke_link(conn, household_id, guest_id, actor_id, how, now)
             owned = conn.execute(
                 sa.text(
@@ -1217,6 +1221,11 @@ class Households:
             if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference, own.minor_age_erased) != "adult":
                 return None
         return set(guests)
+
+    @staticmethod
+    def home_city(conn: sa.Connection, household_id: uuid.UUID) -> str | None:
+        """Where the Household travels from (Travel Legs, Spec 4.3, #201)."""
+        return conn.execute(sa.text("SELECT home_city FROM households WHERE id = :id"), {"id": household_id}).scalar()
 
     def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
         """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and

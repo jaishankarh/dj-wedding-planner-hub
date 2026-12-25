@@ -65,3 +65,76 @@ test("a Household says who is coming, and it is still there after a reload", asy
   await expect(card.getByRole("button", { name: "Attending", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
   await expect(card).not.toContainText("Not answered yet");
 });
+
+test("a Guest who is coming says when, and asks for a stay the families will confirm", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-015")}`);
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  const answers = page.getByRole("button", { name: "Save answers" });
+  if (await answers.isEnabled()) await answers.click(); // an earlier run may have saved them already
+
+  const form = page.getByRole("region", { name: "Travel and stay" }).getByRole("group").first();
+  await form.getByLabel("Arrival date").fill("2027-02-13");
+  await form.getByLabel("Departure date").fill("2027-02-17");
+  // Whatever an earlier run saved, choose the other first, so the test runs again against the same database.
+  await form.getByRole("button", { name: "Please arrange it for us" }).click();
+  if (await form.getByRole("button", { name: "Save travel and stay" }).isDisabled()) {
+    await form.getByRole("button", { name: "Not needed" }).click();
+    await form.getByRole("button", { name: "Save travel and stay" }).click();
+    await expect(form.getByRole("button", { name: "Save travel and stay" })).toBeDisabled();
+    await form.getByRole("button", { name: "Please arrange it for us" }).click();
+  }
+  await form.getByRole("button", { name: "Save travel and stay" }).click();
+  await expect(form).toContainText("Requested. The families will confirm.");
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Travel and stay" }).getByRole("group").first()).toContainText("Requested. The families will confirm.");
+});
+
+test("a Guest asks for one leg of their journey to be arranged", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-015")}`);
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  const answers = page.getByRole("button", { name: "Save answers" });
+  if (await answers.isEnabled()) await answers.click(); // an earlier run may have saved them already
+
+  const leg = page.getByRole("group", { name: /^Journey for / }).first().getByRole("group").first();
+  const journey = page.getByRole("group", { name: /^Journey for / }).first();
+  const save = journey.getByRole("button", { name: "Save journey" });
+  // Whatever an earlier run saved, choose the other first, so the test runs again against the same database.
+  await leg.getByRole("button", { name: "Please arrange it for us" }).click();
+  if (await save.isDisabled()) {
+    await leg.getByRole("button", { name: "Not needed" }).click();
+    await save.click();
+    await expect(save).toBeDisabled();
+    await leg.getByRole("button", { name: "Please arrange it for us" }).click();
+  }
+  await save.click();
+  await expect(leg).toContainText("Requested. The families will confirm.");
+
+  await page.reload();
+  await expect(leg).toContainText("Requested. The families will confirm.");
+});
+
+test("a Guest asks for a local ride with a place and time", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-015")}`);
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  const answers = page.getByRole("button", { name: "Save answers" });
+  if (await answers.isEnabled()) await answers.click(); // an earlier run may have saved them already
+
+  const card = page.getByRole("group", { name: /^Local rides for / }).first();
+  const ride = card.getByRole("group", { name: /: When you arrive$/ }).first();
+  const save = card.getByRole("button", { name: "Save local rides" });
+  // Whatever an earlier run saved, choose the other first, so the test runs again against the same database.
+  if ((await ride.getByRole("button", { name: "Needed", exact: true }).getAttribute("aria-pressed")) === "true") {
+    await ride.getByRole("button", { name: "Not needed" }).click();
+    await save.click();
+    await expect(save).toBeDisabled();
+  }
+  await ride.getByRole("button", { name: "Needed", exact: true }).click();
+  await ride.getByLabel("Where to pick you up").fill("Fakepur Junction, main gate");
+  await ride.getByLabel("Arrival time").fill("06:45");
+  await save.click();
+  await expect(ride).toContainText("Requested. The families will confirm.");
+
+  await page.reload();
+  await expect(ride.getByLabel("Where to pick you up")).toHaveValue("Fakepur Junction, main gate");
+});

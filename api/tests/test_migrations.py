@@ -881,3 +881,69 @@ def test_the_withdrawing_guest_revision_is_an_expand_leaving_earlier_consents_un
     query(empty_db, f"UPDATE consents SET withdrawn_by_guest_id = '{guest}'")
     with pytest.raises(sa.exc.IntegrityError):
         query(empty_db, "UPDATE consents SET withdrawn_by_guest_id = gen_random_uuid()")
+
+
+def test_the_enter_rsvps_defaults_revision_is_an_expand_that_sets_only_an_empty_default_and_takes_message(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0054")
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+    history = "INSERT INTO household_history (id, household_id, how, action) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', '{how}', 'x')"
+    query(empty_db, history.format(how="phone"))
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, history.format(how="message"))
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT default_roles FROM enter_rsvps_rules") == [(["admin", "inviter"],)]
+    query(empty_db, history.format(how="message"))
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0055")
+    assert revision.down_revision == "0054" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+def test_the_enter_rsvps_defaults_revision_never_overwrites_the_super_admins_choice(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0054")
+    query(empty_db, "UPDATE enter_rsvps_rules SET default_roles = '{coordinator}'")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT default_roles FROM enter_rsvps_rules") == [(["coordinator"],)]
+    engine.dispose()
+
+
+def test_the_transfer_needs_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0057")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM transfer_needs") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0058")
+    assert revision.down_revision == "0057" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # a needed ride has a place, a city and a time
+        query(
+            empty_db,
+            "INSERT INTO transfer_needs (guest_id, ceremony_id, kind, need, actor_kind, link_id, how, on_behalf, at)"
+            " VALUES (gen_random_uuid(), gen_random_uuid(), 'arrival', 'needed', 'household_link', gen_random_uuid(), 'app', false, now())",
+        )
+    engine.dispose()

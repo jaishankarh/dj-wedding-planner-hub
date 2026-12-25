@@ -26,6 +26,7 @@ import { People } from "./People";
 import { QuotaUsage } from "./Quotas";
 import { MyProposals, ProposalDetail, ProposeHousehold } from "./Proposals";
 import { RsvpAccessAdmin } from "./RsvpAccess";
+import { RsvpSummary } from "./RsvpSummary";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { SendingAccountSettings } from "./SendingAccount";
 import { Settings } from "./Settings";
@@ -54,6 +55,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   people: () => <People />,
   "my-access": () => <MyAccess />,
   "rsvp-access": () => <RsvpAccessAdmin />,
+  "rsvp-summary": () => <RsvpSummary />, // `/rsvp`: who is coming (Spec 4.3, #199)
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   "settings-email": () => <SendingAccountSettings />,

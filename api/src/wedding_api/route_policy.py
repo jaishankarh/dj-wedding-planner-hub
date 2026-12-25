@@ -90,6 +90,9 @@ MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/link/guests/{guest_id}/guardian-consent"),
         ("PUT", "/api/link/guests/{guest_id}/health-note"),
         ("DELETE", "/api/link/guests/{guest_id}/health-note"),
+        ("PUT", "/api/link/rsvp/guests/{guest_id}/stay"),  # Stay Window and Stay Need (#200)
+        ("PUT", "/api/link/rsvp/guests/{guest_id}/travel"),  # Travel Need per Travel Leg (#201)
+        ("PUT", "/api/link/rsvp/guests/{guest_id}/transfers"),  # Transfer Needs (#202)
     }
 )
 # The only Magic Link routes that skip the privacy gate: what it takes to show and accept the notice.

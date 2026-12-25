@@ -351,9 +351,29 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
 
 
+## Record Attendance
+
+**What it's for:** seeing who is coming and recording attendance on a Household's behalf, and the **RSVP summary** screen. It is a Permission of its own, separate from Enter RSVPs.
+
+**Who can do it:** Admins and Inviters have it from the start, for the Households they can see (Inviters: their Circle). It is never part of the Coordinator Role. Holders of Enter RSVPs can do the same. So an Inviter keeps recording attendance even if you take Enter RSVPs away from Inviters.
+
+**Steps:** open a Household and use its **RSVP** section, or **RSVP summary** on the home screen; the Admin manual has the steps. You alone also see **Override** under each answer: it sets the answer so that nobody else can change it, the family included, until you tap **Override** again and **Lift override**.
+
+**If something goes wrong:** *someone has no RSVP section*: check what they can do under **My access** with them, or their Role on **People**.
+
+## Request Assistance
+
+**What it's for:** seeing a Household's stay answers, Travel Legs, Transfer Needs and Assistance Request states (on its own it shows no attendance answers); later releases also let its holder enter travel, stay and transfer answers on a Guest's behalf. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
+
+**Who can do it:** Admins have it from the start. Holders of **Enter RSVPs** see the same stay and travel answers (read them as in the Admin manual, *Reading Travel Needs and stale legs* and *Reading Transfer Needs*). Only you can grant or revoke it.
+
+**Steps:** use **Granting and revoking Permissions**, choosing **Request Assistance**.
+
+**If something goes wrong:** *someone who only records attendance sees no stay answers*: that is intended; give them Request Assistance or Enter RSVPs if they need it.
+
 ## Enter RSVPs: rules and requests
 
-**What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). By default nobody holds it; Admins and Inviters may ask, with a short reason, and you approve or decline. You can also make a whole Role hold it, and take it away again.
+**What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). Admins and Inviters hold it from the start. You can take it away from a whole Role; they may then ask for it with a short reason, and you approve or decline. You can also give it to a whole Role again.
 
 **Who can do it:** only you, the Super Admin.
 
@@ -405,7 +425,7 @@ Accepting a Household (yours, an Admin's or through the queue) also invites it s
 5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
 6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
 
-7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
+7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept, and any stay, travel or ride requests its Guests made are withdrawn. There is no undo in the app: ask the Super Admin if it was the wrong one.
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
@@ -455,7 +475,7 @@ Every change is kept in the Household's **Household history**: who changed what,
 
 **Steps**
 
-1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**.
+1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**. Any stay, travel or ride requests made for that Guest are withdrawn.
 2. The Guest disappears from the Household, its Guest count and searches. The Household history keeps the record (**Guest removed**).
 3. A phone or email that was that Guest's own becomes **The Household's**; nothing else changes.
 
@@ -471,7 +491,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **What it's for:** so that caterers' plates, rooms and seats later know who is an adult, a teenager, a child or an infant. You never type an Age Group: the app works it out from the Guest's **birth date** or **age in years**, and shows it beside every Guest (**Adult**, **Teen**, **Child** or **Infant**).
 
-**Who can do it:** you, like every Admin, can *see* ages and Age Groups with **Manage Households**. *Entering or changing* a birth date or an age needs **Enter RSVPs** as well, because an age is something the family tells us (or someone the family trusts enters for them), and ages of minors are personal. Without Enter RSVPs the **Birth date** and **or Age in years** fields are shown greyed out, and a minor's **Diet**, **Food Needs** and **Access Needs** are greyed out too (a minor's name, Side and Staff Note you can still change). You hold Enter RSVPs already; an Admin gets it by asking you (see Enter RSVPs access). Change the bands under Settings.
+**Who can do it:** you, like every Admin, can *see* ages and Age Groups with **Manage Households**. *Entering or changing* a birth date or an age needs **Enter RSVPs** as well, because an age is something the family tells us (or someone the family trusts enters for them), and ages of minors are personal. Without Enter RSVPs the **Birth date** and **or Age in years** fields are shown greyed out, and a minor's **Diet**, **Food Needs** and **Access Needs** are greyed out too (a minor's name, Side and Staff Note you can still change). You hold Enter RSVPs already, and so do Admins unless you have taken it away (see Enter RSVPs access). Change the bands under Settings.
 
 **Steps**
 

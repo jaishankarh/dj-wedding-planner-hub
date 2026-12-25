@@ -271,6 +271,190 @@
     "en": "Entered for you by {name}, {when}",
     "note": "Under an answer someone from the hosting families recorded for the Household, e.g. after a phone call; {name} is that person, {when} the date and time"
   },
+  "travel.for": {
+    "en": "Journey for {name}",
+    "note": "Heading of one family member's travel questions, one per journey between cities; {name} is that person"
+  },
+  "travel.leg": {
+    "en": "{from} to {to}",
+    "note": "One journey the family member must make; {from} and {to} are names of cities or stations, never translated"
+  },
+  "travel.need.host_arranged": {
+    "en": "Please arrange it for us",
+    "note": "Choice: the family hosting the wedding is asked to arrange this journey"
+  },
+  "travel.need.self_arranged": {
+    "en": "We'll arrange our own",
+    "note": "Choice: the Guest will arrange this journey themselves"
+  },
+  "travel.need.not_needed": {
+    "en": "Not needed",
+    "note": "Choice: nothing has to be arranged for this journey, e.g. driving with relatives"
+  },
+  "travel.requested": {
+    "en": "Requested. The families will confirm.",
+    "note": "Shown after asking for a journey to be arranged; it is not booked yet"
+  },
+  "travel.save": {
+    "en": "Save journey",
+    "note": "Button that saves one family member's travel choices"
+  },
+  "travel.changed": {
+    "en": "Your journey has changed. Check it and save again.",
+    "note": "A save was refused because the cities of the journey changed while the page was open"
+  },
+  "travel.no_home": {
+    "en": "The families don't have your home city yet, so journeys from and to home aren't listed. Please tell the person who invited you.",
+    "note": "Under one family member's travel questions when the household's home city is unknown"
+  },
+  "travel.none": {
+    "en": "There is no journey to arrange.",
+    "note": "A family member lives where the wedding events they attend are held"
+  },
+  "transfer.for": {
+    "en": "Local rides for {name}",
+    "note": "Heading of one family member's questions about short car rides within a city; {name} is the person's name"
+  },
+  "transfer.note": {
+    "en": "Tell us if you need a ride within the city. These are requests the families will confirm.",
+    "note": "Line under the local rides heading"
+  },
+  "transfer.ride": {
+    "en": "{ceremony}: {ride}",
+    "note": "Name of one ride's question for screen readers; {ceremony} is the ceremony's name, {ride} is which ride"
+  },
+  "transfer.kind.arrival": {
+    "en": "When you arrive",
+    "note": "Ride from the station or airport to where you stay"
+  },
+  "transfer.kind.to_ceremony": {
+    "en": "To the Ceremony",
+    "note": "Ride from where you stay to the ceremony venue"
+  },
+  "transfer.kind.from_ceremony": {
+    "en": "From the Ceremony",
+    "note": "Ride from the ceremony venue back"
+  },
+  "transfer.kind.departure": {
+    "en": "When you leave",
+    "note": "Ride from where you stay to the station or airport"
+  },
+  "transfer.need.needed": {
+    "en": "Needed",
+    "note": "Button: this person needs this ride"
+  },
+  "transfer.need.not_needed": {
+    "en": "Not needed",
+    "note": "Button: this person does not need this ride"
+  },
+  "transfer.place.pickup": {
+    "en": "Where to pick you up",
+    "note": "Label of a text box for the pickup place"
+  },
+  "transfer.place.drop": {
+    "en": "Where to drop you",
+    "note": "Label of a text box for the drop-off place"
+  },
+  "transfer.city": {
+    "en": "City",
+    "note": "Label of a text box for the city of a ride"
+  },
+  "transfer.time.arrival": {
+    "en": "Arrival time",
+    "note": "Label of a time box: when the person arrives"
+  },
+  "transfer.time.departure": {
+    "en": "Departure time",
+    "note": "Label of a time box: when the person's train or flight leaves"
+  },
+  "transfer.time.pickup": {
+    "en": "Pickup time",
+    "note": "Label of a time box: when to pick the person up"
+  },
+  "transfer.requested": {
+    "en": "Requested. The families will confirm.",
+    "note": "Shown after asking for a ride"
+  },
+  "transfer.details": {
+    "en": "Please give the place, city and time.",
+    "note": "Error when a needed ride is missing details"
+  },
+  "transfer.changed": {
+    "en": "Your plans have changed. Check your rides and save again.",
+    "note": "Error when a ceremony or attendance changed while the page was open"
+  },
+  "transfer.save": {
+    "en": "Save local rides",
+    "note": "Button that saves one family member's ride choices"
+  },
+  "stay.title": {
+    "en": "Travel and stay",
+    "note": "Heading of the section of the Household Link about the days a family member is there and where they sleep"
+  },
+  "stay.note": {
+    "en": "These are requests the families will confirm, not bookings.",
+    "note": "Under the travel and stay heading: asking for something does not book it"
+  },
+  "stay.nobody": {
+    "en": "Travel and stay questions are for those who are coming. Say who is attending and save first.",
+    "note": "Shown when nobody in the family has said they are attending yet"
+  },
+  "stay.tba": {
+    "en": "{name}: travel and stay questions open once the date is announced.",
+    "note": "For a family member whose wedding events have no date yet; {name} is that person"
+  },
+  "stay.for": {
+    "en": "Travel and stay for {name}",
+    "note": "Name read out for one family member's travel and stay questions; {name} is that person"
+  },
+  "stay.arrival": {
+    "en": "Arrival date",
+    "note": "Label of the date a family member arrives in the wedding city"
+  },
+  "stay.departure": {
+    "en": "Departure date",
+    "note": "Label of the date a family member leaves"
+  },
+  "stay.day": {
+    "en": "Date",
+    "note": "Label of the one date when a family member arrives and leaves the same day"
+  },
+  "stay.same_day": {
+    "en": "Arriving and leaving the same day",
+    "note": "Tick box: no overnight stay between arriving and leaving"
+  },
+  "stay.need": {
+    "en": "Do you need a place to stay?",
+    "note": "Question above the three choices about a place to sleep"
+  },
+  "stay.need.host_arranged": {
+    "en": "Please arrange it for us",
+    "note": "Choice: the family hosting the wedding is asked to arrange a place to stay"
+  },
+  "stay.need.self_arranged": {
+    "en": "We'll arrange our own",
+    "note": "Choice: the Guest will find their own place to stay"
+  },
+  "stay.need.not_needed": {
+    "en": "Not needed",
+    "note": "Choice: no place to stay is needed, e.g. staying at home or with relatives"
+  },
+  "stay.requested": {
+    "en": "Requested. The families will confirm.",
+    "note": "Shown after asking for a place to stay; it is not booked yet"
+  },
+  "stay.covers": {
+    "en": "Your dates must include {days}, the days of the events you are coming to.",
+    "note": "Shown when the dates entered leave out a wedding event day; {days} is one date or a range"
+  },
+  "stay.dates": {
+    "en": "Please check the dates.",
+    "note": "Shown when a date is missing or the departure is before the arrival"
+  },
+  "stay.save": {
+    "en": "Save travel and stay",
+    "note": "Button that saves one family member's dates and place to stay"
+  },
   "message.invitation.subject": {
     "en": "Our wedding invitation",
     "note": "Subject of the Invitation Message a family receives, sent by a person they know."

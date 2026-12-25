@@ -9,6 +9,7 @@ import { HouseholdContacts } from "./HouseholdContacts";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
 import { Link } from "./householdUi";
 import { NoPermission } from "./NoPermission";
+import { RsvpPanel } from "./RsvpPanel";
 import { useMyAccess } from "./useMyAccess";
 
 // My Circle (Spec 2.2, #130): /circle lists the Households an Inviter may help (those accepted under
@@ -160,6 +161,7 @@ export function CircleHousehold({ id }: { id: string }) {
           </section>
           <HouseholdContacts household={view} base={`/circle/${view.id}`} onChanged={(h) => setView(h)} />
           <HouseholdInvitations householdId={view.id} readOnly />
+          <RsvpPanel householdId={view.id} />
           {maySend && <InvitationSending householdId={view.id} />}
         </>
       )}
