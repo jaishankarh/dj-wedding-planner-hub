@@ -227,6 +227,10 @@ _Avoid_: send history, outbox, message log
 A Household's sending state worked out from its Dispatches: Not sent, Queued, Sent, Delivered or Bounced.
 _Avoid_: delivery status (that's one Dispatch's), invite state
 
+**Sending progress**:
+An Admin's counts of Invitation status, overall and per Inviter (Proposer), within the reach of Manage Invitations.
+_Avoid_: send report, sending dashboard
+
 **Invitation Message**:
 The one message every digital Invitation carries, in the Household's Preferred Language.
 _Avoid_: template, invite text
