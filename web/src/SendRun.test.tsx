@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SendRun } from "./SendRun";
@@ -85,7 +85,8 @@ describe("Send Run", () => {
 
     await click("Start the Send Run");
 
-    expect(posted("/api/send-runs").map((b) => JSON.parse(b))).toEqual([{ channel: "whatsapp", include_sent: true }]);
+    // A write is hashed before it is sent, so it lands a moment after the tap.
+    await waitFor(() => expect(posted("/api/send-runs").map((b) => JSON.parse(b))).toEqual([{ channel: "whatsapp", include_sent: true }]));
     expect(await screen.findByTestId("run-progress")).toHaveTextContent("1 of 3");
   });
 
@@ -95,7 +96,7 @@ describe("Send Run", () => {
 
     await click("Start the Send Run");
 
-    expect(JSON.parse(posted("/api/send-runs")[0])).toEqual({ status: "sent", proposer_id: "u1" });
+    await waitFor(() => expect(posted("/api/send-runs").map((b) => JSON.parse(b))).toEqual([{ status: "sent", proposer_id: "u1" }]));
   });
 
   it("records a tap against the run and shows the next Household on coming back", async () => {
