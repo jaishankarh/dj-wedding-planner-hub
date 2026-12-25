@@ -38,8 +38,9 @@ type Change = { language: Lang; action: string; old: string | null; new: string 
 const ORIGINS = [
   ["catalogue", "Guest page text"],
   ["ceremony", "Ceremony names"],
+  ["invitation_message", "Invitation Message"],
 ] as const;
-const ORIGIN_TAGS: Record<string, string> = { ceremony: "Ceremony name" };
+const ORIGIN_TAGS: Record<string, string> = { ceremony: "Ceremony name", invitation_message: "Invitation Message" };
 
 function initialOrigin(): string {
   const value = new URLSearchParams(window.location.search).get("origin") ?? "";
@@ -65,7 +66,7 @@ export function Translations() {
   const [denied, setDenied] = useState(false);
   const [language, setLanguage] = useState("");
   const [state, setState] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [origin, setOrigin] = useState(initialOrigin);
   const [open, setOpen] = useState<string | null>(null);
 

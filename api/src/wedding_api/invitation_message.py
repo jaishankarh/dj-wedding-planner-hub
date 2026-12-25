@@ -10,6 +10,7 @@ set), its Household Link and the sender's name: never Guest names, needs or answ
 word comes from the Catalogue (`message.invitation.*`, Spec 4.2) in the language asked for, falling
 back to English per string. Nothing is stored or logged. `message_version` names the English wording
 used, so each Dispatch can record which one it sent.
+Staff change the wording in `invitation_wording.py` (#219).
 
 **Cards** (#216): the Hero Asset (the first invited Ceremony's Shared-by-default asset, Spec 3.2) or,
 for a Household marked `send_each_ceremony_asset`, each invited Ceremony's. No choice is stored
@@ -18,7 +19,6 @@ here. `text` carries their addresses; `text_without_cards` is for sending the fi
 
 from __future__ import annotations
 
-import hashlib
 import os
 import uuid
 from collections.abc import Callable, Sequence
@@ -26,17 +26,11 @@ from dataclasses import dataclass
 
 import sqlalchemy as sa
 
-from . import ceremonies, ceremony_assets, translations
+from . import ceremonies, ceremony_assets, invitation_wording, translations
 from .invitations import household_invitations
 from .providers import UNSUBSCRIBE_URL_MARKER
 
 LINK_PLACEHOLDER = "{household_link}"
-_KEYS = tuple(
-    f"message.invitation.{name}"
-    for name in ("subject", "greeting", "intro", "ceremony", "ceremony_venue", "card", "ceremony_card", "link", "signoff")
-)
-
-
 @dataclass(frozen=True)
 class Card:
     """One Ceremony Asset going with the message. `ceremony` names it only when each goes separately."""
@@ -66,10 +60,9 @@ class InvitationMessage:
     text_without_cards: str = ""
 
 
-def message_version() -> str:
-    """A short hash of the English wording: it changes whenever any of it does."""
-    entries = translations.catalogue()
-    return hashlib.sha256("\n".join(entries[k].english for k in _KEYS).encode()).hexdigest()[:12]
+def message_version(conn: sa.Connection | None = None) -> str:
+    """The version of the wording in use; without a connection, the Catalogue's default."""
+    return invitation_wording.version(conn) if conn else invitation_wording.default_version()
 
 
 def unsubscribe_line(conn: sa.Connection, language: str) -> str:
@@ -117,8 +110,10 @@ def compose_message(
 ) -> InvitationMessage:
     name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
 
+    worded = invitation_wording.keys(conn)
+
     def say(key: str, **values) -> str:
-        return translations.render(conn, f"message.invitation.{key}", language, values)
+        return translations.render(conn, worded.get(key) or invitation_wording.catalogue_key(key), language, values)
 
     listed, lines = [], []
     for ceremony_id in invited_ceremony_ids(conn, household_id):
@@ -135,9 +130,9 @@ def compose_message(
         say("ceremony_card", ceremony=c.ceremony, address=c.address) if c.ceremony else say("card", address=c.address)
         for c in cards
     ]
-    opening = [say("greeting", household_name=name), say("intro") + "\n" + "\n".join(lines)]
+    opening = [say("greeting", household_name=name), say("intro", ceremonies="\n".join(lines))]
     ending = [say("link", link=link), say("signoff", sender_name=sender_name)]
     return InvitationMessage(
-        language, say("subject"), "\n\n".join(opening + card_lines + ending), tuple(listed), message_version(),
+        language, say("subject"), "\n\n".join(opening + card_lines + ending), tuple(listed), message_version(conn),
         "\n\n".join(opening + ending),
     )

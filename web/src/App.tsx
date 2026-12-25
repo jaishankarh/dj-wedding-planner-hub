@@ -41,6 +41,7 @@ import { Translations } from "./Translations";
 import { TriageInbox, TriageReply } from "./Triage";
 import { UpdateBanner } from "./UpdateBanner";
 import { usePath } from "./router";
+import { InvitationMessageSettings } from "./invitation-message/InvitationMessageSettings";
 
 // Screens by name; the route table (path -> name) is screens.json, which error reports name
 // screens by (#149). `/` is the signed-in home (the public page when signed out), `/status` the system status page; any other path shows home.
@@ -67,6 +68,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "help-number": () => <HelpNumberSetup />,
   "card-qr": () => <CardQrSetup />,
   "hot-periods": () => <HotPeriods />,
+  "invitation-message": () => <InvitationMessageSettings />,
   translations: () => <Translations />,
   "health-notes": () => <HealthNotes />,
   "health-note-views": () => <HealthNoteViews />,

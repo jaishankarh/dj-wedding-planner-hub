@@ -286,7 +286,7 @@ class BulkRuns:
                 {"id": run_id, "by": actor.id, "now": now, "filters": seen.filters, "households": len(recipients),
                  "emails": len(contact_ids), "no_email": len(chosen["no_email"]), "unusable": len(chosen["unusable"]), "account": account},
             )
-            version = message_version()
+            version = message_version(conn)
             for household, found in recipients:
                 ceremony_ids = invited_ceremony_ids(conn, household.id)
                 cards = invitation_cards(conn, household.id, household.preferred_language, self._address).cards
@@ -482,6 +482,11 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         conn.execute(
             sa.text("INSERT INTO dispatch_assets (dispatch_id, asset_id, how) VALUES (:d, :a, 'linked')"), {"d": row.id, "a": card.id}
         )
+    # The wording may have changed since Confirm.
+    conn.execute(
+        sa.text("UPDATE invitation_dispatches SET message_version = :v WHERE id = :d"),
+        {"v": message.message_version, "d": row.id},
+    )
     footer = unsubscribe_line(conn, row.language)
     conn.commit()
     return PlainMessage(message.subject, message.text, unsubscribe_line=footer)

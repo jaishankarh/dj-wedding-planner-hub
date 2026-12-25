@@ -52,7 +52,26 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### The message (`invitation_message.py`)
 
-`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name, plus a link to each card ([Ceremony Assets](#ceremony-assets-216)), for Personal sends and [Bulk Runs](sending-account.md#bulk-runs-spec-45-191) alike. No Guest names, needs or answers. `message_version` is a hash of the English wording.
+`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name, plus a link to each card ([Ceremony Assets](#ceremony-assets-216)), for Personal sends and [Bulk Runs](sending-account.md#bulk-runs-spec-45-191) alike. No Guest names, needs or answers. `message_version` is the version of the wording (below).
+
+### Wording and versions (`invitation_wording.py`, #219; migration `0049`, expand)
+
+Staff with Manage Invitations edit five lines: `subject` (no placeholders), `greeting` (`{household_name}`), `intro` (`{ceremonies}`), `link` (`{link}`) and `signoff` (`{sender_name}`). Each must hold exactly its placeholder and has a length limit (100, 150, 300, 300, 150). The Ceremony lines and the card line stay in the Catalogue.
+
+- A line left at its default is read from the Catalogue (`message.invitation.<line>`, with its translations and corrections). A changed one is [staff-written text](translations.md#translatable-text-fixed-text-staff-write-170) `invitation_message.<fixed id>.<line>`, translated after the save commits; put back to the default it is retired again.
+- `invitation_wording_versions` (`number`, `version`, `wording` = the changed lines' English, `saved_by`, `saved_at`): one row per change; saving the same wording adds none. `version` is a hash of the number and the wording. Before the first change the version is a hash of the Catalogue's wording (`default_version()`).
+- A Personal Dispatch records the version its message was composed with. A Bulk Run's queued email is composed when it is sent, so the Dispatch's version is updated then.
+- A Translation Correction made before the English changed is still served (Spec 4.2); the preview names those lines.
+
+| Route (`invitation_wording_routes.py`) | Needs | |
+| :-- | :-- | :-- |
+| `GET /api/invitation-message` | Manage Invitations | version, lines, Households in reach invited to a Ceremony |
+| `PUT /api/invitation-message` `{wording}` | Manage Invitations | all five lines; `422` codes `empty`, `too_long`, `one_line`, `stray_brace`, `missing_placeholder`, `unknown_placeholder` |
+| `GET /api/households/{id}/invitation-message/preview?language=` | Manage Invitations (Household-scoped) | `404` outside reach, `409 no_invitations`; the text holds `{household_link}`, no link is made |
+
+The screen is `/invitation-message` (`web/src/invitation-message/`). Logs: `invitation wording saved` and `invitation previewed` carry `message_version` and ids only.
+
+**Length.** The limits keep the longest message, translations half as long again, under 4096 characters (Telegram's limit, the smallest of the Channels) and its encoded `mailto:` under 32,000 (`test_invitation_wording.py`). A Translation Correction has no length limit of its own.
 
 ### Endpoints (`dispatch_routes.py`)
 
@@ -103,7 +122,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 
 ## Ceremony Assets (#216)
 
-- **Choice.** Nothing about which asset is stored by this spec: `invitation_message.invitation_cards(conn, household_id, language, address_of)` reads `ceremony_assets.hero_asset` (Spec 3.2's Shared-by-default asset: the language, else any-language, else English) for the first invited Ceremony, or for every invited one when the Household has `send_each_ceremony_asset` (migration `0049`, expand; `households.set_send_each_ceremony_asset` writes the history). It returns the cards and the names of Ceremonies with none. Bulk Runs use it too.
+- **Choice.** Nothing about which asset is stored by this spec: `invitation_message.invitation_cards(conn, household_id, language, address_of)` reads `ceremony_assets.hero_asset` (Spec 3.2's Shared-by-default asset: the language, else any-language, else English) for the first invited Ceremony, or for every invited one when the Household has `send_each_ceremony_asset` (migration `0050`, expand; `households.set_send_each_ceremony_asset` writes the history). It returns the cards and the names of Ceremonies with none. Bulk Runs use it too.
 - **Message.** `compose_message(..., cards=)` adds one line per card (`message.invitation.card`, or `ceremony_card` with the Ceremony's name) and also returns `text_without_cards`.
 - **API.** Compose adds `assets` (`id`, `ceremony_id`, `ceremony`, `content_type`, `address`, `file_name`), `text_without_cards`, `missing_cards` and `send_each_ceremony_asset`. `PUT /api/households/{id}/invitation/cards` `{send_each_ceremony_asset}` (Send to Circle) sets the switch. A Dispatch's tap takes `assets: [{id, how}]`, `how` `attached` or `linked`; an asset must belong to a Ceremony the Household is invited to (`422`, `assets: invalid_assets`).
 - **Attach or link** (`SendVia.tsx`, `useCardFiles.ts`), so every screen that uses `SendVia` gets it. A phone with `navigator.canShare` for the files, on any Channel but email, shares the files with the text without links, and copies that text. The files are fetched from their public addresses (same origin, so the CSP's `connect-src 'self'` allows it) before the tap, because a share only opens during one. Anything else links: a computer, email, a phone that can't share files, a failed fetch, or "Send a link to the card instead".
@@ -118,6 +137,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 
 - `api/tests/test_dispatch_contract.py`: the module, including a Bulk Dispatch with duplicate and out-of-order events as Spec 4.5 will record them.
 - `api/tests/test_dispatch_api.py`: composing, recording, history, filters, access, the log scrub, the reach provider.
+- `api/tests/test_invitation_wording.py` and `web/src/invitation-message/InvitationMessageSettings.test.tsx`: editing, placeholders, versions, preview, reach, length, logs. Screenshots `invitation-message`, `invitation-message-preview`.
 - `api/tests/test_sending_progress.py`: counts against lists, Bulk statuses, reach, access, filters, the log scrub. `web/src/SendingProgress.test.tsx`, `web/e2e/sending-progress.e2e.ts`; screenshots `sending-progress`, `sending-progress-households`, `households-sent`.
 - `web/src/dispatch/*.test.ts(x)`, `web/e2e/invitation.e2e.ts` (network cut, recorded once, taken back; WhatsApp, Telegram and Signal with `window.open`, `navigator.share` and the clipboard stubbed). Screenshots: `send-invitation-warning`, `send-invitation` (Email), `send-invitation-whatsapp`, `send-invitation-signal`, `send-invitation-telegram`, `send-invitation-unreachable`, `dispatch-history`, `my-circle`.
 - Seed (`seed_dispatches.py`): Personal Dispatches, one marked Not sent; the other Households were never sent.

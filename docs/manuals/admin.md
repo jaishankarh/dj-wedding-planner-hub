@@ -522,6 +522,46 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
 
+## The Invitation Message: card and wording
+
+**What it's for:** every family gets the same message in its own language. You write it once, in English, so it sounds like your family. The app translates it into Kannada, Tamil and Hindi. The **card** that goes with every Invitation is the Ceremony Asset marked **Shared by default** (see [The card](#the-card-hero-asset) below); it isn't chosen on this screen, and the preview here doesn't show it.
+
+**Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin). Correcting a translation also needs **Edit Translations**.
+
+**Change the wording**
+1. On the home screen, tap **Invitation Message**.
+2. Edit any of **Email subject**, **Greeting**, **How the Ceremonies are introduced**, **Before the Household Link** and **Closing line**. The words in curly brackets must stay where they are shown: `{household_name}` (the family's name), `{ceremonies}` (their list of Ceremonies), `{link}` (their Household Link) and `{sender_name}` (who is sending).
+3. Tap **Save wording**. Messages made from now on use it, including Bulk emails still waiting to go. Messages already sent don't change, and the app records which version each send used.
+4. **Use the original …** puts a line back to the app's own wording; save to keep it.
+
+**Preview it**
+1. Under **Preview**, choose a Household. Only Households in your reach that are invited to a Ceremony are listed.
+2. It opens in the family's language; tap **English**, **Kannada**, **Tamil** or **Hindi** to see the others. `{household_link}` stands for the family's own link: a preview never makes one, so no earlier link stops working.
+
+**Correct a translation:** in the preview, choose the language and tap **Correct the greeting** (or another line). This opens that line on **Translations** (see *Correcting a translation*). Come back and preview again.
+
+**If it goes wrong**
+- *"Keep {…} in this line."* or *"Only … can be used in this line."*: put the placeholder back, or remove the one that doesn't belong. Nothing was saved.
+- *"The English changed after these translations were corrected"*: families still read the old correction. Open that line and correct it again, or put it back to the machine translation.
+- A line shows in English in another language: it isn't translated yet. Open it on **Translations** and tap **Translate again**.
+
+### The card (Hero Asset)
+
+**What it's for:** the wedding card goes with every Invitation. There is no separate setting: the **Hero Asset** is the Ceremony Asset marked **Shared by default** on the Ceremony's **Assets & links** ([Ceremony Assets](#ceremony-assets-and-links)).
+
+**Who can do it:** marking an asset needs **Manage Invitations**. Anyone who can send an Invitation can choose whether a Household gets each Ceremony's card separately.
+
+**Which card goes**
+- Normally: the Shared-by-default asset of the **first Ceremony the Household is invited to**, in the message's language (else *Any language*, else English).
+- For a Household with **Send each Ceremony's card separately** ticked: the Shared-by-default asset of every Ceremony it is invited to.
+
+**Steps**
+1. Open **Ceremonies**, the Ceremony, **Assets & links**, and tap **Make Shared by default** on its card (one for each language you have).
+2. Do this for every Ceremony, so that each has a card of its own to send.
+
+**If it goes wrong**
+- *"No card is set for …" on the send sheet:* that Ceremony has no Shared-by-default asset in the message's language, *Any language* or English. The message and link still send. Mark one and open the sheet again.
+
 ## Sending an Invitation
 
 **What it's for:** to send a Household its Invitation from your own email, WhatsApp, Signal or Telegram, with the message already written in its language.
@@ -569,25 +609,6 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
-
-## The Invitation Message: card and wording
-
-### The card (Hero Asset)
-
-**What it's for:** the wedding card goes with every Invitation. There is no separate setting: the **Hero Asset** is the Ceremony Asset marked **Shared by default** on the Ceremony's **Assets & links** ([Ceremony Assets](#ceremony-assets-and-links)).
-
-**Who can do it:** marking an asset needs **Manage Invitations**. Anyone who can send an Invitation can choose whether a Household gets each Ceremony's card separately.
-
-**Which card goes**
-- Normally: the Shared-by-default asset of the **first Ceremony the Household is invited to**, in the message's language (else *Any language*, else English).
-- For a Household with **Send each Ceremony's card separately** ticked: the Shared-by-default asset of every Ceremony it is invited to.
-
-**Steps**
-1. Open **Ceremonies**, the Ceremony, **Assets & links**, and tap **Make Shared by default** on its card (one for each language you have).
-2. Do this for every Ceremony, so that each has a card of its own to send.
-
-**If it goes wrong**
-- *"No card is set for …" on the send sheet:* that Ceremony has no Shared-by-default asset in the message's language, *Any language* or English. The message and link still send. Mark one and open the sheet again.
 
 ## Sending progress
 
