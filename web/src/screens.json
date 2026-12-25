@@ -25,6 +25,7 @@
   "/ceremonies": "ceremonies",
   "/schedule-changes": "schedule-changes",
   "/hot-periods": "hot-periods",
+  "/invitation-message": "invitation-message",
   "/translations": "translations",
   "/dev/guest-text": "guest-text",
   "/proposals": "proposals",
@@ -35,5 +36,8 @@
   "/health-notes/views": "health-note-views",
   "/triage": "triage",
   "/this-phone": "this-phone",
-  "/bulk-send": "bulk-send"
+  "/bulk-send": "bulk-send",
+  "/send-run": "send-run",
+  "/sending-progress": "sending-progress",
+  "/sending-progress/households": "sending-progress-households"
 }

@@ -14,9 +14,11 @@ Invitation Dispatches, for every mode and Channel.
     log.history(household_id)                                       newest first, with status events
     log.invitation_status(household_id)                             -> {"status", "mode"}
     log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
+    log.households_by_status(reach, status=, proposer=)             -> (FROM, WHERE, params): `st` and `h`
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
-belongs to it and fits the Channel, and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
+belongs to it and fits the Channel (a Signal or Telegram share may name none, if the Household has a
+phone with that app), and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
@@ -46,6 +48,7 @@ PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
 NEEDS_CONTACT = ("email", "whatsapp")  # a Signal or Telegram share may let the sender pick the chat
 PHONE_APPS = ("whatsapp", "signal", "telegram")
 LANGUAGES = ("en", "kn", "ta", "hi")
+NO_PROPOSER = "none"  # the Households with no Proposer
 SENDING_ACCOUNTS = ("wedding_domain", "gmail")
 SOURCES = ("tap", "sender", "provider")
 FIRST_BULK_STATUSES = ("queued", "handed_over")
@@ -158,6 +161,8 @@ class Dispatches:
             raise Refused("no_invitations")
         if not invited.issuperset(ceremonies):
             raise Refused("invalid_ceremonies")
+        assets = list(dict(assets).items())
+        self._check_assets(conn, assets, invited)
         now, dispatch_id = self._clock(), uuid.uuid4()
         made = conn.execute(
             sa.text(
@@ -313,6 +318,22 @@ class Dispatches:
             params,
         )
 
+    @staticmethod
+    def households_by_status(reach: Reach, *, status: str | None = None, proposer: str | None = None) -> tuple[str, str, dict]:
+        """(FROM, WHERE, params): `status_query` as `st` joined to `households h`, narrowed to one
+        Invitation status and to a Proposer (a User id, or "none" for no Proposer). None means any."""
+        status_sql, params = Dispatches.status_query(reach)
+        where = ["TRUE"]
+        if status is not None:
+            where.append("st.status = :status")
+            params["status"] = status
+        if proposer == NO_PROPOSER:
+            where.append("h.proposer_id IS NULL")
+        elif proposer is not None:
+            where.append("h.proposer_id = :proposer")
+            params["proposer"] = uuid.UUID(proposer)
+        return f"FROM ({status_sql}) st JOIN households h ON h.id = st.household_id", " AND ".join(where), params
+
     # --- private --------------------------------------------------------------------------------
 
     @staticmethod
@@ -331,6 +352,17 @@ class Dispatches:
         if contact_id is None:
             if channel in NEEDS_CONTACT or mode == "bulk":
                 raise Refused("invalid_contact")
+            # A share where the sender picks the chat: the Household must still be reachable on that app.
+            reachable = conn.execute(
+                sa.text(
+                    "SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                    " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND c.kind = 'phone' AND :app = ANY(c.apps)"
+                    " LIMIT 1"
+                ),
+                {"h": household_id, "app": channel},
+            ).first()
+            if reachable is None:
+                raise Refused("invalid_channel")
             return
         row = conn.execute(
             sa.text(
@@ -344,6 +376,18 @@ class Dispatches:
         fits = row.kind == "email" if channel == "email" else row.kind == "phone" and channel in row.apps
         if not fits:
             raise Refused("invalid_contact")
+
+    @staticmethod
+    def _check_assets(conn, assets: list, invited: set) -> None:
+        """Each is a Ceremony Asset of a Ceremony the Household is invited to, `attached` or `linked`."""
+        if not assets:
+            return
+        found = conn.execute(
+            sa.text("SELECT count(*) FROM ceremony_assets WHERE id = ANY(:ids) AND ceremony_id = ANY(:invited)"),
+            {"ids": [a for a, _ in assets], "invited": list(invited)},
+        ).scalar_one()
+        if found != len(assets) or any(how not in ("attached", "linked") for _, how in assets):
+            raise Refused("invalid_assets")
 
     @staticmethod
     def _locked(conn, dispatch_id):

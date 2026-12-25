@@ -129,9 +129,19 @@ export function Home() {
             Setup
           </a>
         )}
+        {access?.permissions.includes("manage_invitations") && (
+          <a href="/sending-progress" onClick={(e) => { e.preventDefault(); navigate("/sending-progress"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Sending progress
+          </a>
+        )}
         {access?.permissions.includes("bulk_send") && (
           <a href="/bulk-send" onClick={(e) => { e.preventDefault(); navigate("/bulk-send"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
             Bulk send
+          </a>
+        )}
+        {access?.permissions.includes("manage_invitations") && (
+          <a href="/invitation-message" onClick={(e) => { e.preventDefault(); navigate("/invitation-message"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+            Invitation Message
           </a>
         )}
         {access?.permissions.includes("manage_hot_periods") && (

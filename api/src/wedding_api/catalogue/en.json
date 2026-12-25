@@ -216,8 +216,8 @@
     "note": "First line of the Invitation Message. {household_name} is the family's name as staff typed it."
   },
   "message.invitation.intro": {
-    "en": "With joy, we invite you to:",
-    "note": "Introduces the list of Ceremonies the family is invited to."
+    "en": "With joy, we invite you to:\n{ceremonies}",
+    "note": "Introduces the list of Ceremonies the family is invited to; keep {ceremonies} on its own line, where the list goes."
   },
   "message.invitation.ceremony": {
     "en": "- {ceremony}: {date}, {city}",
@@ -230,6 +230,10 @@
   "message.invitation.card": {
     "en": "Your invitation card:\n{address}",
     "note": "Introduces the address of the wedding invitation card; keep {address} on its own line."
+  },
+  "message.invitation.ceremony_card": {
+    "en": "{ceremony} card:\n{address}",
+    "note": "Introduces the address of one Ceremony's invitation card, when each is sent separately; {ceremony} is its name. Keep {address} on its own line."
   },
   "message.invitation.link": {
     "en": "Your family's own page, to see the details and tell us who is coming:\n{link}",

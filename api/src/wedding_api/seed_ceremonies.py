@@ -113,6 +113,7 @@ def assets_step(conn: sa.Connection, ctx) -> None:
             conn, ctx.storage, asset_id=uuid.uuid5(SEED_NAMESPACE, f"ceremony-asset:{key}"), ceremony_id=ceremony_id(ceremony),
             kind=kind, label=label, file_name=file_name, content_type=content_type,
             data=SAMPLE_VIDEO_MP4 if content_type == "video/mp4" else SAMPLE_CARD_PNG, by=staff_id("admin-1"),
+            shared=kind == "card",  # the Hero Asset of its Ceremony (Spec 4.4, #216)
         )
 
 
