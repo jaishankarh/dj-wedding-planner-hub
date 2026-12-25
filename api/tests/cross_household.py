@@ -37,7 +37,7 @@ from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_ro
 from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
 from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_dispatches import dispatch_id
-from wedding_api.seed_data import SeedContact, SeedGuest, SeedHousehold
+from wedding_api.seed_data import SEED_NAMESPACE, SeedContact, SeedGuest, SeedHousehold
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,7 @@ class Target:
 class Probe:
     path_params: dict = field(default_factory=dict)
     json: dict | None = None
+    query: str = ""
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,31 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             "PUT", "/api/link/rsvp/attendance",
             lambda t: Probe(json={"answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
             ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # Consent at the point of use (Spec 4.1, #210). A Guest or Consent id outside the link's scope is
+        # exactly like an unknown link.
+        Entry(
+            "GET", "/api/link/consent-wording/{kind}",
+            lambda t: Probe({"kind": "health_note"}, query=f"?guest={t.guest.id}"), ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        Entry("GET", "/api/link/consents"),
+        # The seeded acceptance of the Household's first Guest: in scope of both kinds of link, never withdrawable.
+        Entry(
+            "POST", "/api/link/consents/{consent_id}/withdraw",
+            lambda t: Probe({"consent_id": uuid.uuid5(SEED_NAMESPACE, f"consent:privacy:{t.household.key}:guest_link")}),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        Entry(
+            "PUT", "/api/link/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}, {
+                "conditions": ["diabetic"], "note": "",
+                "consent": {"wording_version": current_version("health_note"), "language": "en"},
+            }),
+            ok_status=204, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        Entry(
+            "DELETE", "/api/link/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}), ok_status=204, ids_refusal=(404, NOT_FOUND_BODY),
         ),
     ]
 }

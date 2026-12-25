@@ -37,6 +37,7 @@ function serve(notice: Record<string, unknown> = NOTICE, bundles: Record<string,
       if (url.startsWith("/api/link/home"))
         return server.accepted ? reply(HOME) : reply({ error: "privacy_notice_required", version: 2 }, 409);
       if (url === "/api/link/rsvp") return reply({ answers: [] });
+      if (url === "/api/link/consents") return reply({ consents: [] });
       if (url.startsWith("/api/link/privacy-notice/accept")) {
         server.posts.push(JSON.parse(String(init?.body)));
         if (server.refuse === 409) {

@@ -28,7 +28,9 @@ def issue(links, target: Target, kind: str) -> str:
 def call(client, entry: Entry, target: Target, token: str | None, query: str = ""):
     probe: Probe = entry.aim(target)
     headers = {"X-Link-Token": token} if token is not None else {}
-    path = entry.path.format(**probe.path_params) + query
+    path = entry.path.format(**probe.path_params) + probe.query
+    if query:
+        path += ("&" + query.lstrip("?")) if probe.query else query
     return client.request(entry.method, path, headers=headers, json=probe.json)
 
 

@@ -82,6 +82,11 @@ MAGIC_LINK: frozenset[tuple[str, str]] = frozenset(
         ("PUT", "/api/link/rsvp/attendance"),
         ("GET", "/api/link/privacy-notice"),  # the Privacy Notice (Spec 4.1, #207)
         ("POST", "/api/link/privacy-notice/accept"),
+        ("GET", "/api/link/consent-wording/{kind}"),  # consent at the point of use (Spec 4.1, #210)
+        ("GET", "/api/link/consents"),
+        ("POST", "/api/link/consents/{consent_id}/withdraw"),
+        ("PUT", "/api/link/guests/{guest_id}/health-note"),
+        ("DELETE", "/api/link/guests/{guest_id}/health-note"),
     }
 )
 # The only Magic Link routes that skip the privacy gate: what it takes to show and accept the notice.

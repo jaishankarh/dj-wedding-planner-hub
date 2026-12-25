@@ -68,8 +68,24 @@ _NOTICE_2 = Wording(
 )
 
 PRIVACY_NOTICE = "privacy_notice"
+HEALTH_NOTE = "health_note"
+ID_PROOF = "id_proof"
 
-WORDINGS: dict[str, dict[int, Wording]] = {PRIVACY_NOTICE: {1: _NOTICE_1, 2: _NOTICE_2}}
+# The Health Note consent (Spec 2.4; version 2, Spec 4.1 #210, names the Guest, caterers, vendors and
+# AI). Version 1 is the text staff read aloud before #210; old Consents keep it.
+_HEALTH_1 = Wording(summary=("consent.health_note.v1.text",))
+_HEALTH_2 = Wording(
+    summary=tuple(f"consent.health_note.v2.{name}" for name in ("what", "who", "india", "never", "keep", "child")),
+)
+# The ID Proof consent (ADR-005): the step and wording; Spec 9.1 builds the upload. `{purpose}` and
+# `{viewers}` name the Hotel or ticket and who sees it.
+_ID_PROOF_1 = Wording(summary=tuple(f"consent.id_proof.v1.{name}" for name in ("what", "who", "keep")))
+
+WORDINGS: dict[str, dict[int, Wording]] = {
+    PRIVACY_NOTICE: {1: _NOTICE_1, 2: _NOTICE_2},
+    HEALTH_NOTE: {1: _HEALTH_1, 2: _HEALTH_2},
+    ID_PROOF: {1: _ID_PROOF_1},
+}
 
 
 def current_version(kind: str) -> int:

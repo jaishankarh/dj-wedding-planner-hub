@@ -226,7 +226,7 @@ A **Health Note** tells the few people looking after a Guest on the wedding days
 
 ### Recording a Health Note on a Guest's behalf
 
-**What it's for:** a relative phones and tells you about a condition. Until Guests can add their own on their link (later this year), you record it for them.
+**What it's for:** a relative phones and tells you about a condition. Guests can add their own on their link (see the Guest manual); this is for those who don't use it.
 
 **Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see (Inviters: the Households in your Circle only).
 
@@ -246,7 +246,7 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 ### Withdrawing a Health Note when a Guest asks
 
-**What it's for:** a Guest can take their Health Note back at any time; until they can do it on their link, they ask you.
+**What it's for:** a Guest can take their Health Note back at any time on their link, or they can ask you.
 
 **Who can do it:** anyone holding **Enter RSVPs**, for a Household they can see.
 
@@ -254,7 +254,7 @@ To change a note, record it again: the new one replaces the old one, with a fres
 
 ### What holders of View Health Notes see
 
-People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
+People the Super Admin has given **View Health Notes** see a **Show Health Note** button on each Guest, and a **Health Notes** list on the home screen: the conditions, the note, who agreed and when, and who entered it on the Guest's behalf. A note a family added on its own link shows **Added on a Household or Guest Link** instead. Links never show what a note says, only that one is saved. As an Inviter you see only the Guests of your Circle. Every look is recorded, and the Super Admin reads the record. Everyone else sees no sign, icon or count anywhere that a Guest has a note.
 ## Sending an Invitation
 
 **What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.

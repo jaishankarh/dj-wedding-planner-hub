@@ -727,5 +727,270 @@
   "privacy_notice.declined.back": {
     "en": "Read the notice again",
     "note": "Privacy Notice screen on a link: button after I don't agree"
+  },
+  "consent.health_note.v1.text": {
+    "en": "Before you tell us about a health condition: we will keep a short Health Note (Diabetic, High BP or Other, with a few words) so that the few people looking after you on the wedding days, such as the Coordinator at your pickup or the hotel desk lead, know about it in case a pickup runs late or a meal is delayed. Only the people the families trust with it can see it, and every look is recorded. It is stored in India, kept apart from everything else, never given to caterers, hotels or anyone outside the family team, and deleted after the wedding. You can take it back at any time and it is deleted at once. Do you agree? For a child, a parent or another adult of the Household agrees for them.",
+    "note": "Health Note consent (version 1 wording, kept for old Consents; never edit it)",
+    "legal": true
+  },
+  "consent.health_note.v2.what": {
+    "en": "Health Note for {name}: Diabetic, High BP or Other, with a few words. It helps the few people looking after you on the wedding days, such as the Coordinator at your pickup or the hotel desk lead, in case a pickup runs late or a meal is delayed.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version): {name} is the Guest's name",
+    "legal": true
+  },
+  "consent.health_note.v2.who": {
+    "en": "Only the people the families trust with it can see it, and every look is recorded.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.india": {
+    "en": "It is stored in India and kept apart from everything else.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.never": {
+    "en": "It is never shown to caterers, vendors, hotels, any AI service or anyone outside the family team.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.keep": {
+    "en": "It is deleted after the wedding. You can take it back at any time and it is deleted at once.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.health_note.v2.child": {
+    "en": "For a child, a parent or another adult of the Household agrees for them.",
+    "note": "Health Note consent (version 2 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.id_proof.v1.what": {
+    "en": "Identity document for {name}, only because {purpose} needs it. Use a masked Aadhaar: we never store Aadhaar numbers.",
+    "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version): {name} is the Guest's name, {purpose} the hotel or ticket",
+    "legal": true
+  },
+  "consent.id_proof.v1.who": {
+    "en": "It is stored in India and seen only by {viewers}.",
+    "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version): {viewers} is who sees it",
+    "legal": true
+  },
+  "consent.id_proof.v1.keep": {
+    "en": "It is deleted after the wedding, or at once if you take it back.",
+    "note": "ID Proof consent (version 1 wording; never edit a released string, add a new version)",
+    "legal": true
+  },
+  "consent.id_proof.default.purpose": {
+    "en": "a hotel or ticket booking",
+    "note": "Fills {purpose} in the ID Proof consent until the booking is named",
+    "legal": true
+  },
+  "consent.id_proof.default.viewers": {
+    "en": "the family members arranging that booking",
+    "note": "Fills {viewers} in the ID Proof consent until they are named",
+    "legal": true
+  },
+  "consent.name.default": {
+    "en": "you",
+    "note": "Fills {name} in the Health Note consent staff read aloud to the Guest",
+    "legal": true
+  },
+  "consent_step.title": {
+    "en": "Before you go on",
+    "note": "Heading above the consent wording shown before a Health Note or ID Proof form opens"
+  },
+  "consent_step.agree": {
+    "en": "I agree",
+    "note": "Consent step on a link: button that opens the form"
+  },
+  "consent_step.cancel": {
+    "en": "Cancel",
+    "note": "Consent step and Health Note form on a link: button that closes it, saving nothing"
+  },
+  "consent_step.changed": {
+    "en": "This has just changed. Please read it again.",
+    "note": "Consent step on a link: shown when the wording changed after you agreed"
+  },
+  "consent_step.loading": {
+    "en": "Loading…",
+    "note": "Consent step on a link: shown while the wording is fetched"
+  },
+  "health.title": {
+    "en": "Health Notes",
+    "note": "Heading of the Health Notes section on a Household or Guest Link"
+  },
+  "health.intro": {
+    "en": "Only if you want to: tell us about a health condition so we can look out for you on the wedding days.",
+    "note": "Line under the Health Notes heading on a link"
+  },
+  "health.add": {
+    "en": "Add a Health Note",
+    "note": "Button on a link that starts adding a Health Note for one person"
+  },
+  "health.add_for": {
+    "en": "Add a Health Note for {name}",
+    "note": "Screen-reader name of the add button: {name} is the person"
+  },
+  "health.replace": {
+    "en": "Replace",
+    "note": "Button on a link: replace a saved Health Note"
+  },
+  "health.replace_for": {
+    "en": "Replace the Health Note for {name}",
+    "note": "Screen-reader name of the replace button: {name} is the person"
+  },
+  "health.withdraw": {
+    "en": "Withdraw",
+    "note": "Button on a link: take a saved Health Note back and delete it"
+  },
+  "health.withdraw_for": {
+    "en": "Withdraw the Health Note for {name}",
+    "note": "Screen-reader name of the withdraw button: {name} is the person"
+  },
+  "health.saved": {
+    "en": "A Health Note is saved for {name}.",
+    "note": "Shown on a link when a note exists; {name} is the person. The note itself is never shown"
+  },
+  "health.write_only": {
+    "en": "For your privacy, a saved note is never shown again on this link.",
+    "note": "Line under the saved message on a link"
+  },
+  "health.minor": {
+    "en": "For a child, please ask the person who invited you to add a Health Note.",
+    "note": "Shown on a link instead of the add button for a child"
+  },
+  "health.form_title": {
+    "en": "Health Note for {name}",
+    "note": "Heading of the Health Note form on a link: {name} is the person"
+  },
+  "health.conditions": {
+    "en": "Conditions",
+    "note": "Health Note form on a link: heading over the tick boxes"
+  },
+  "health.diabetic": {
+    "en": "Diabetic",
+    "note": "Health Note form on a link: tick box"
+  },
+  "health.high_bp": {
+    "en": "High BP",
+    "note": "Health Note form on a link: tick box (high blood pressure)"
+  },
+  "health.other": {
+    "en": "Other",
+    "note": "Health Note form on a link: tick box; a few words are then needed"
+  },
+  "health.note": {
+    "en": "Anything we should know (needed with Other)",
+    "note": "Health Note form on a link: label of the text box"
+  },
+  "health.save": {
+    "en": "Save Health Note",
+    "note": "Health Note form on a link: save button"
+  },
+  "health.need_condition": {
+    "en": "Choose at least one condition.",
+    "note": "Health Note form on a link: error"
+  },
+  "health.need_note": {
+    "en": "Please write a few words when you choose Other.",
+    "note": "Health Note form on a link: error"
+  },
+  "health.failed": {
+    "en": "That didn't work. Please try again.",
+    "note": "Health Note or consents on a link: error when saving or deleting"
+  },
+  "health.confirm_withdraw": {
+    "en": "Delete the Health Note for {name}? This can't be undone.",
+    "note": "Question before deleting a saved Health Note on a link: {name} is the person"
+  },
+  "health.confirm_yes": {
+    "en": "Yes, delete it",
+    "note": "Button confirming the Health Note deletion"
+  },
+  "health.confirm_no": {
+    "en": "Keep it",
+    "note": "Button keeping the Health Note"
+  },
+  "consents.title": {
+    "en": "Your consents",
+    "note": "Heading of the section on a link listing what you agreed to"
+  },
+  "consents.kind.privacy_notice": {
+    "en": "Privacy Notice",
+    "note": "Your consents on a link: what was agreed to"
+  },
+  "consents.kind.health_note": {
+    "en": "Health Note",
+    "note": "Your consents on a link: what was agreed to"
+  },
+  "consents.kind.guardian": {
+    "en": "Consent for a child",
+    "note": "Your consents on a link: a parent or other adult agreed for a child"
+  },
+  "consents.kind.id_proof": {
+    "en": "Identity document",
+    "note": "Your consents on a link: what was agreed to"
+  },
+  "consents.for": {
+    "en": "For {name}",
+    "note": "Your consents on a link: whom it covers"
+  },
+  "consents.household": {
+    "en": "For your Household",
+    "note": "Your consents on a link: it covers the whole family"
+  },
+  "consents.by": {
+    "en": "Agreed by {name}",
+    "note": "Your consents on a link: who agreed"
+  },
+  "consents.by_guardian": {
+    "en": "Agreed by {name}, as guardian",
+    "note": "Your consents on a link: who agreed for a child"
+  },
+  "consents.given": {
+    "en": "{when}, {how}",
+    "note": "Your consents on a link: {when} is the date, {how} one of the lines about where"
+  },
+  "consents.via.household_link": {
+    "en": "on your Household Link",
+    "note": "Your consents: where it was agreed"
+  },
+  "consents.via.guest_link": {
+    "en": "on a Guest Link",
+    "note": "Your consents: where it was agreed"
+  },
+  "consents.via.staff": {
+    "en": "told to the family team",
+    "note": "Your consents: it was agreed by phone or in person with the family team"
+  },
+  "consents.via.card_qr": {
+    "en": "from the printed card",
+    "note": "Your consents: agreed after scanning the code on the printed card"
+  },
+  "consents.taken_back": {
+    "en": "Taken back on {when}",
+    "note": "Your consents on a link: shown once it has been withdrawn; {when} is the date"
+  },
+  "consents.withdraw": {
+    "en": "Take it back",
+    "note": "Your consents on a link: button to withdraw"
+  },
+  "consents.withdraw_for": {
+    "en": "Take back {kind} for {name}",
+    "note": "Screen-reader name of the withdraw button"
+  },
+  "consents.confirm": {
+    "en": "Take this back? What it covers is deleted at once.",
+    "note": "Your consents on a link: question before withdrawing"
+  },
+  "consents.confirm_yes": {
+    "en": "Yes, take it back",
+    "note": "Your consents on a link: confirm button"
+  },
+  "consents.confirm_no": {
+    "en": "Keep it",
+    "note": "Your consents on a link: cancel button"
+  },
+  "consents.notice_fixed": {
+    "en": "This can't be taken back on its own. To take everything back, use Delete our details or ask the family member who invited you.",
+    "note": "Your consents on a link: under the Privacy Notice entry"
   }
 }

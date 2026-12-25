@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Consent at the point of use and Your consents on the links (Spec 4.1, #210): the consent step, Health Notes added, replaced and withdrawn on a Household or Guest Link (write-only), a **Your consents** list with withdrawal through per-kind handlers, the `id_proof` wording, and version 2 of the Health Note consent (staff read it too); migration `0050`. Docs: Guest, Admin and Inviter manuals, [privacy-and-consent](developer/features/privacy-and-consent.md), [health-notes](developer/features/health-notes.md), glossary.
 - The Privacy Notice comes first on every link, with versioned Consents (Spec 4.1, #207): every other link route refuses until it is accepted (`GET /api/link/privacy-notice`, `POST …/accept`, migration `0049`, the privacy gate). Docs: Guest, Admin and Super Admin manuals, new [privacy-and-consent](developer/features/privacy-and-consent.md) page, magic-links, health-notes, rsvp, translations, seed-data, getting-started, glossary **Consent wording**.
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.

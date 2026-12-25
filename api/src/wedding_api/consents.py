@@ -6,11 +6,19 @@ One row per Consent given, kept after withdrawal.
     has_current(conn, kind, subject) / has_earlier(...)             a live one on the current / an older version
     require(conn, kind, subject)                                    raises ConsentRequired
     record(conn, kind, ...)                                         the low-level write (Health Notes, seed)
-    withdraw(conn, consent_ids, by=, how=, now=)
+    withdraw(conn, consent_ids, by=, how=, now=, via=)              mark them withdrawn
+    listed(conn, household_id, guest_id)                            what a link's Your consents shows
+    withdraw_listed(conn, consent, via=, now=)                      run the kind's handler, then mark it
+    register_withdrawal_handler(kind, handler) / withdrawable(kind)
+
+Withdrawing an optional Consent from a link runs the **withdrawal handler** its kind registered
+(`handler(conn, consent, now)`, which deletes the data the Consent covers) and marks the Consent in
+the same transaction. A kind with no handler can't be withdrawn; the Privacy Notice never can.
 
 A Consent's subject is a Guest or a Household (`Subject`). The kinds are `health_note` (Spec 2.4,
-given by a Guest as themself or a guardian) and `privacy_notice` (Spec 4.1: given on a link, to the
-versions in `consent_wordings.py`). Callers pass their own connection so the Consent and what rests
+given by a Guest as themself or a guardian), `privacy_notice` (Spec 4.1: given on a link) and
+`id_proof` (Spec 4.1, #210: the wording and step; Spec 9.1 builds the upload and its withdrawal
+handler). Their versions are in `consent_wordings.py`. Callers pass their own connection so the Consent and what rests
 on it are written together or not at all. Whether a Health Note Consent is acceptable (current
 wording, who may give it) is that caller's rule; the database refuses unknown kinds and ways, a
 staff-relayed Consent without its relayer and a Privacy Notice Consent without its language.
@@ -20,19 +28,36 @@ Nothing here logs: callers log ids, kinds, versions and languages only.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
 import sqlalchemy as sa
 
 from . import consent_wordings, translations
-from .consent_wordings import PRIVACY_NOTICE, current_version
+from .consent_wordings import HEALTH_NOTE, ID_PROOF, PRIVACY_NOTICE, current_version
 from .magic_links import GUEST, LinkScope
 
-KINDS = ("health_note", PRIVACY_NOTICE)
+KINDS = (HEALTH_NOTE, PRIVACY_NOTICE, ID_PROOF)
 GIVEN_AS = ("self", "guardian")
 GIVEN_VIA = ("staff_on_behalf", "link", "household_link", "guest_link", "card_qr")
 WITHDRAWN_HOW = ("withdrawn", "replaced", "guest_removed", "purged")
+WITHDRAWN_VIA = ("household_link", "guest_link", "card_qr", "staff")
+
+Handler = Callable[[sa.Connection, dict, datetime], None]
+_HANDLERS: dict[str, Handler] = {}
+
+
+def register_withdrawal_handler(kind: str, handler: Handler) -> None:
+    """How a Consent of this kind is taken back: `handler(conn, consent, now)` deletes what it covers,
+    in the caller's transaction (`consent` as `read` gives it). One handler per kind (the last wins)."""
+    if kind not in KINDS or kind == PRIVACY_NOTICE:
+        raise ValueError(f"the consent kind {kind!r} can't be withdrawn")
+    _HANDLERS[kind] = handler
+
+
+def withdrawable(kind: str) -> bool:
+    return kind in _HANDLERS
 
 
 class StaleWording(Exception):
@@ -182,18 +207,22 @@ def record(
     return consent_id
 
 
-def withdraw(conn: sa.Connection, consent_ids: list[uuid.UUID], *, by: uuid.UUID | None, how: str, now: datetime) -> None:
-    """Mark these Consents withdrawn (who, when, how). Already withdrawn ones keep their first mark."""
-    if how not in WITHDRAWN_HOW:
-        raise ValueError(f"unknown withdrawal {how!r}")
+def withdraw(
+    conn: sa.Connection, consent_ids: list[uuid.UUID], *, by: uuid.UUID | None, how: str, now: datetime,
+    via: str | None = None,
+) -> None:
+    """Mark these Consents withdrawn (who, when, how, on which link or by staff). Already withdrawn
+    ones keep their first mark."""
+    if how not in WITHDRAWN_HOW or (via is not None and via not in WITHDRAWN_VIA):
+        raise ValueError(f"unknown withdrawal {how!r} via {via!r}")
     if not consent_ids:
         return
     conn.execute(
         sa.text(
-            "UPDATE consents SET withdrawn_at = :now, withdrawn_by = :by, withdrawn_how = :how"
+            "UPDATE consents SET withdrawn_at = :now, withdrawn_by = :by, withdrawn_how = :how, withdrawn_via = :via"
             " WHERE id = ANY(:ids) AND withdrawn_at IS NULL"
         ),
-        {"ids": list(consent_ids), "now": now, "by": by, "how": how},
+        {"ids": list(consent_ids), "now": now, "by": by, "how": how, "via": via},
     )
 
 
@@ -201,7 +230,8 @@ def read(conn: sa.Connection, consent_id: uuid.UUID) -> dict | None:
     row = conn.execute(
         sa.text(
             "SELECT id, kind, subject_guest_id, subject_household_id, given_by_guest_id, given_as, relayed_by,"
-            " given_via, wording_key, wording_version, language, given_at, withdrawn_at, withdrawn_by, withdrawn_how"
+            " given_via, wording_key, wording_version, language, given_at, withdrawn_at, withdrawn_by, withdrawn_how,"
+            " withdrawn_via"
             " FROM consents WHERE id = :id"
         ),
         {"id": consent_id},
@@ -214,3 +244,61 @@ def read(conn: sa.Connection, consent_id: uuid.UUID) -> dict | None:
     for key in ("given_at", "withdrawn_at"):
         out[key] = out[key].isoformat() if out[key] is not None else None
     return out
+
+
+def listed(conn: sa.Connection, household_id: uuid.UUID, guest_id: uuid.UUID | None) -> list[dict]:
+    """What a link may see of its Consents, newest first: a Household Link (`guest_id` None) the
+    Household's and its live Guests'; a Guest Link only that Guest's. Live ones and those taken back
+    (`withdrawn`); replaced, purged and removed ones are left out. Never a staff User's name."""
+    rows = conn.execute(
+        sa.text(
+            "SELECT c.id, c.kind, c.subject_guest_id, s.name AS subject_name, c.given_by_guest_id,"
+            " g.name AS giver_name, c.given_as, c.given_via, c.wording_version, c.language, c.given_at, c.withdrawn_at"
+            " FROM consents c"
+            " LEFT JOIN guests s ON s.id = c.subject_guest_id"
+            " LEFT JOIN guests g ON g.id = c.given_by_guest_id"
+            " WHERE (c.subject_household_id = :household OR (s.household_id = :household AND s.removed_at IS NULL))"
+            " AND (CAST(:guest AS uuid) IS NULL OR c.subject_guest_id = :guest)"
+            " AND (c.withdrawn_at IS NULL OR c.withdrawn_how = 'withdrawn')"
+            " ORDER BY c.given_at DESC, c.kind, c.id"
+        ),
+        {"household": household_id, "guest": guest_id},
+    ).all()
+
+    def person(pid, name):
+        return None if pid is None else {"id": str(pid), "name": name}
+
+    return [
+        {
+            "id": str(r.id),
+            "kind": r.kind,
+            "guest": person(r.subject_guest_id, r.subject_name),
+            "given_by": person(r.given_by_guest_id, r.giver_name),
+            "given_as": r.given_as,
+            "via": r.given_via,
+            "version": r.wording_version,
+            "language": r.language,
+            "given_at": r.given_at.isoformat(),
+            "withdrawn_at": r.withdrawn_at.isoformat() if r.withdrawn_at else None,
+            "withdrawable": r.withdrawn_at is None and withdrawable(r.kind),
+        }
+        for r in rows
+    ]
+
+
+class NotWithdrawable(Exception):
+    pass
+
+
+def withdraw_listed(conn: sa.Connection, consent_id: uuid.UUID, *, via: str, now: datetime) -> str:
+    """Take back a Consent the caller has found in `listed` (so it is in the link's scope): run its
+    kind's handler and mark it `withdrawn`, in this transaction. Already withdrawn: nothing happens.
+    `NotWithdrawable` for a kind without a handler. Returns the kind."""
+    consent = read(conn, consent_id)
+    handler = _HANDLERS.get(consent["kind"])
+    if handler is None:
+        raise NotWithdrawable
+    if consent["withdrawn_at"] is None:
+        handler(conn, consent, now)
+        withdraw(conn, [consent_id], by=None, how="withdrawn", via=via, now=now)
+    return consent["kind"]

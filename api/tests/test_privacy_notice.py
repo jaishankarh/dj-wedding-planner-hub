@@ -204,7 +204,10 @@ def test_every_version_that_was_accepted_can_still_be_shown(client):
 
 
 # The English of a released version never changes: a change of meaning is a new version (its own entry here).
-RELEASED = {("privacy_notice", 1): "5c4374563760b9bb", ("privacy_notice", 2): "89b6a14b46855c60"}
+RELEASED = {
+    ("privacy_notice", 1): "5c4374563760b9bb", ("privacy_notice", 2): "89b6a14b46855c60",
+    ("health_note", 1): "d107a21d463ff7cb", ("health_note", 2): "97f479403429aac2", ("id_proof", 1): "4d640fc317c2053d",
+}
 
 
 @pytest.mark.parametrize("kind, version", sorted(RELEASED))

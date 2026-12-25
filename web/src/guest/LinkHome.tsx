@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Attendance, CeremonyAttendance, EveryoneComing } from "./Attendance";
 import { CeremonyMedia } from "./CeremonyMedia";
 import { AGE_GROUP_KEYS, KIND_KEYS, type LinkCeremony, type LinkGuest, type LinkHomeData } from "./linkTypes";
+import { PrivacyChoices } from "./PrivacyChoices";
 import { useT } from "./useT";
 
 // The Household home and the Guest home (Spec 4.3, #195): who is in the Household and the Ceremonies
@@ -41,7 +42,13 @@ export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () =>
       )}
     </>
   );
-  return <Attendance home={home} onStale={onStale}>{page}</Attendance>;
+  // Health Notes and Your consents come after the Save answers bar, so it never covers their forms.
+  return (
+    <>
+      <Attendance home={home} onStale={onStale}>{page}</Attendance>
+      <PrivacyChoices home={home} onStale={onStale} />
+    </>
+  );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
