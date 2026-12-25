@@ -9,6 +9,7 @@ export type Tap = {
   assets?: { id: string; how: "attached" | "linked" }[];
   /** The Send Run this tap was made in (#217). */
   send_run_id?: string;
+  guest_id?: string; // one Guest's Guest Link
 };
 export type Entry = { owner: string; householdId: string; body: Tap; id?: string; notSent?: boolean };
 

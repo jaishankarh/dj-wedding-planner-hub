@@ -718,7 +718,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps**
 1. Open the Bulk Run, or the **Households** list and look for **Email skipped** (it marks all three kinds).
 2. Open the Household. Under **Contacts** the address carries the badge.
-3. Send their Invitation personally ([Sending an Invitation](#sending-an-invitation)). Only Email is offered so far, so if it is their only address, call them.
+3. Send their Invitation personally ([Sending an Invitation](#sending-an-invitation)), by WhatsApp, Signal or Telegram if the Household has a number ticked for one; if that address is the only way to reach them, call them.
 4. For a bouncing address, ask the family for the right one and tap **Correct**: the mark clears, and a Bulk Run with **Send again** includes it.
 
 **If it goes wrong:** *a mark that seems wrong* can't be cleared by hand; correct the address to a working one. *Every email stays **Handed over** for hours on the Wedding domain:* delivery reports aren't arriving; tell a Tech Deputy (RUNBOOK, *Email isn't going out*).

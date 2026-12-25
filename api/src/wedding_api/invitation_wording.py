@@ -1,7 +1,7 @@
 """The Invitation Message wording (Spec 4.4, #219): the English an Admin may change, one version per
 change, translated through Spec 4.2's translatable text.
 
-    version(conn)        the wording's version, recorded on every Dispatch
+    version(conn, personal)  the wording's version, recorded on every Dispatch
     keys(conn)           {field: translation key} each line is read from
     in_use(conn)         (version, keys) for the composer, holding off a save until it is done
     fields(conn)         each field's English, default, required placeholders and length limit
@@ -45,6 +45,9 @@ FIELDS = {
 }
 # The lines the composer writes itself (Ceremonies and card), part of the default version's hash.
 FIXED = ("ceremony", "ceremony_venue", "card", "ceremony_card")
+# The lines one Guest's own message words differently (spec #383): the Catalogue's `<name>_guest`, which
+# staff don't change.
+GUEST_LINES = ("greeting", "link")
 
 OWNER_KIND = "invitation_message"
 OWNER_ID = uuid.uuid5(uuid.NAMESPACE_URL, "wedding:invitation-message")
@@ -70,14 +73,24 @@ def default_version() -> str:
     return hashlib.sha256(english.encode()).hexdigest()[:12]
 
 
+def _personal_version(changed) -> str:
+    """A short hash of every English line one Guest's own message uses."""
+    english = [changed.get(name, default_english(name)) for name in FIELDS if name not in GUEST_LINES]
+    english += [default_english(name) for name in (*FIXED, *(f"{name}_guest" for name in GUEST_LINES))]
+    return hashlib.sha256("\n".join(english).encode()).hexdigest()[:12]
+
+
 def _latest(conn: sa.Connection):
     return conn.execute(
         sa.text("SELECT number, version, wording FROM invitation_wording_versions ORDER BY number DESC LIMIT 1")
     ).one_or_none()
 
 
-def version(conn: sa.Connection) -> str:
+def version(conn: sa.Connection, personal: bool = False) -> str:
+    """The version of the Household's message, or of one Guest's `personal` one."""
     latest = _latest(conn)
+    if personal:
+        return _personal_version(latest.wording if latest else {})
     return latest.version if latest else default_version()
 
 
@@ -98,12 +111,11 @@ def keys(conn: sa.Connection) -> dict[str, str]:
     return _keys(_changed(conn))
 
 
-def in_use(conn: sa.Connection) -> tuple[str, dict[str, str]]:
+def in_use(conn: sa.Connection, personal: bool = False) -> tuple[str, dict[str, str]]:
     """(version, keys) for composing a message, read once. A save waits until the caller's
     transaction ends, so the text rendered from the keys is the text that version names."""
     conn.execute(sa.text("SELECT pg_advisory_xact_lock_shared(:k)"), {"k": _LOCK})
-    latest = _latest(conn)
-    return (latest.version, _keys(latest.wording)) if latest else (default_version(), _keys({}))
+    return version(conn, personal), keys(conn)
 
 
 def fields(conn: sa.Connection) -> list[dict]:

@@ -41,12 +41,12 @@ export const BOUNCE_ADVICE: Record<Exclude<BounceState, "none">, string> = {
 };
 
 /** Why a Bulk email was cancelled when the app, not a person, withdrew it. */
-const CANCEL_REASONS: Record<string, string> = {
-  link_replaced: "a newer Household Link had been made",
-  link_revoked: "the Household Link had been revoked",
+const CANCEL_REASONS: Record<string, (link: string) => string> = {
+  link_replaced: (link) => `a newer ${link} had been made`,
+  link_revoked: (link) => `the ${link} had been revoked`,
 };
 
-export function cancelledText(reason: string | null | undefined): string {
-  const why = reason ? CANCEL_REASONS[reason] : undefined;
+export function cancelledText(reason: string | null | undefined, personal = false): string {
+  const why = reason ? CANCEL_REASONS[reason]?.(personal ? "Guest Link" : "Household Link") : undefined;
   return why ? `Cancelled: ${why}` : "Cancelled";
 }

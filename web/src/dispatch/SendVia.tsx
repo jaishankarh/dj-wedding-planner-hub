@@ -39,7 +39,9 @@ function canShareOnPhone(): boolean {
   return phone && typeof navigator.share === "function";
 }
 
-export function SendVia({ contacts, preferred, subject, text, link, language, testMode, cards, bareText, missingCards, children, onSend }: Sending & {
+export function SendVia({ contacts, preferred, subject, text, link, language, testMode, cards, bareText, missingCards, ownContact, children, onSend }: Sending & {
+  /** One Guest's own send (spec #383): the Contact is always chosen and recorded, on every Channel. */
+  ownContact?: boolean;
   children?: ReactNode; // shown between the choice and the message, e.g. its language
   onSend: (channel: string, contactId: string | null, assets: SentAsset[]) => void | (() => void);
 }) {
@@ -61,7 +63,7 @@ export function SendVia({ contacts, preferred, subject, text, link, language, te
   const loading = !asLink && files === "loading";
   const message = attach || loading ? bareText : text;
   const shareSheet = channel === "signal" && canShareOnPhone();
-  const senderPicksChat = channel === "telegram" || shareSheet;
+  const senderPicksChat = !ownContact && (channel === "telegram" || shareSheet);
   const app = CHANNEL_LABELS[channel];
   // Signal has no link that only picks a chat: with no number to use there is nothing to open.
   const signal = channel === "signal" && !shareSheet ? signalLink(contact.link_number) : null;
@@ -115,12 +117,12 @@ export function SendVia({ contacts, preferred, subject, text, link, language, te
 
   function open() {
     record();
-    if (channel === "whatsapp") window.open(whatsappLink(contact.link_number, text), "_blank", "noopener");
-    else if (channel === "telegram") window.open(telegramLink(link, text), "_blank", "noopener");
+    if (channel === "whatsapp") window.open(whatsappLink(contact.link_number, text), "_blank", "noopener,noreferrer");
+    else if (channel === "telegram") window.open(telegramLink(link, text), "_blank", "noopener,noreferrer");
     else {
       copy();
       if (shareSheet) navigator.share({ text }).catch(() => undefined); // closing the sheet is not an error
-      else if (signal) window.open(signal, "_blank", "noopener");
+      else if (signal) window.open(signal, "_blank", "noopener,noreferrer");
     }
   }
 

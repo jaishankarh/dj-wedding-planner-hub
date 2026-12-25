@@ -367,7 +367,7 @@ The place and time are personal details: use them only to arrange the ride. They
 
 **What it's for:** to send a Household its Invitation from your own email, WhatsApp, Signal or Telegram, with the message already written in its language.
 
-**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). A Household must be accepted and invited to at least one Ceremony, and have an email address or a phone number ticked for WhatsApp, Signal or Telegram.
+**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). A Household must be accepted and invited to at least one Ceremony, and have an email address or a phone number ticked for WhatsApp, Signal or Telegram. One adult can also be sent [their own link](#sending-one-guest-their-own-link).
 
 **Steps**
 1. Open **My Circle** and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
@@ -430,6 +430,26 @@ The place and time are personal details: use them only to arrange the ride. They
 - *"No Household matches":* nothing fits your choices; everyone may have been sent already.
 - *"Not recorded yet" / "Couldn't reach the run":* you are offline. The send is kept on your phone and recorded when you're back online; then the run moves on.
 
+## Sending one Guest their own link
+
+**What it's for:** to send one adult in a Household their own Invitation, for example someone who has only a phone, or whose Bulk email bounced. It greets them by name, lists only their Ceremonies and carries their own **Guest Link**. The introduction, subject and closing line are the ones staff wrote under **Invitation Message**; the greeting and link lines are the personal ones.
+
+**Who can do it:** anyone with **Send to Circle** (Inviters by default, for the Households in your Circle). The person must be an adult, invited to at least one Ceremony, with an email address or a phone marked for WhatsApp, Signal or Telegram that is **their own** (**Whose is it?** under Contacts). A child has no link of their own.
+
+**Steps**
+1. Open the Household, scroll to **Invitation** and tap **Send to** *their name*. (No button for someone means they aren't invited yet or have no Contact of their own.)
+2. If they already have a working Guest Link, the app warns that a new message stops it. Tap **Write the message** only if you mean to send it.
+3. The sheet is the same as for [the whole Household](#sending-an-invitation): choose the **Channel** (Email, WhatsApp, Signal or Telegram, whichever their own Contacts allow), the number or address if they have more than one, and the language. The card goes the same way too, for their Ceremonies only.
+4. Tap the button for that Channel and press **Send** in the app that opens.
+
+The send is recorded when you tap, and the **Dispatch history** says who it was for. Their Guest Link is separate: the Household Link and other people's links keep working.
+
+**If it goes wrong**
+- *You didn't press Send:* tap **I didn't send it**.
+- *"Not recorded yet":* you were offline; it is recorded once when you're back online.
+- *The message didn't appear in the app:* tap **Copy the message** (or press and hold it) and paste it into the chat.
+- *No number or address filled in, with a TEST note:* this is the test copy of the app. Pick your own chat or type your own address.
+
 ## Seeing who has been sent
 
 **What it's for:** so nobody is missed or sent twice by accident.
@@ -437,8 +457,8 @@ The place and time are personal details: use them only to arrange the ride. They
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). Delivered and Bounced come only when the wedding domain sends; from a Gmail account a Bulk email stays **Sent**, so you won't know if it arrived. Tick **Only those not sent the Invitation** to see who is left.
-2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies. A **Bulk** entry is an email sent from the wedding's Sending Account: **Queued**, **Handed over**, **Failed** or **Cancelled**. A Bulk email gives the Household a new link, so a link you sent them earlier stops working. If you send yours after the Admin's **Send** and before their email has gone, theirs is **Cancelled: a newer Household Link had been made** and yours keeps working.
+1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent; one person's bounced email doesn't show the Household as bounced if another of its Invitations got through). Delivered and Bounced come only when the wedding domain sends; from a Gmail account a Bulk email stays **Sent**, so you won't know if it arrived. Tick **Only those not sent the Invitation** to see who is left.
+2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies, and which Guest it was for. A **Bulk** entry is an email sent from the wedding's Sending Account: **Queued**, **Handed over**, **Failed** or **Cancelled**. **Who gets which link:** an adult Guest's own email address (**Whose is it?** under Contacts) gets a personal Invitation with their own Guest Link and only their Ceremonies; any other address of the Household gets the Household Link. So it is worth recording whose each address is. A Bulk email makes a new link of the kind it carries, so an earlier Household Link (or that Guest's earlier Guest Link) stops working. If you send yours after the Admin's **Send** and before their email has gone, theirs is **Cancelled: a newer Household Link had been made** and yours keeps working.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
 

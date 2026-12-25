@@ -74,7 +74,7 @@ export async function openRoute(page: Page, browser: Browser, route: Route) {
   for (const [field, text] of fillFirst) await page.getByLabel(field).first().fill(text);
   for (const text of click) {
     // A checkbox of that exact label (Health Note consent and conditions) is ticked; anything else named is pressed.
-    const target = page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).or(page.getByRole("checkbox", { name: text, exact: true })).first();
+    const target = page.getByRole("button", { name: text }).or(page.getByRole("tab", { name: text })).or(page.getByRole("checkbox", { name: text, exact: true })).or(page.locator("summary", { hasText: text })).first();
     await target.waitFor();
     if ((await target.getAttribute("type")) === "checkbox") await target.check();
     else await target.click();

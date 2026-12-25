@@ -163,7 +163,7 @@ export function CircleHousehold({ id }: { id: string }) {
           <HouseholdContacts household={view} base={`/circle/${view.id}`} onChanged={(h) => setView(h)} />
           <HouseholdInvitations householdId={view.id} readOnly />
           <RsvpPanel householdId={view.id} />
-          {maySend && <InvitationSending householdId={view.id} />}
+          {maySend && <InvitationSending householdId={view.id} refreshOn={JSON.stringify(view.contacts)} />}
         </>
       )}
     </main>

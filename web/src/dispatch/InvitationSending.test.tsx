@@ -124,6 +124,13 @@ describe("Sending an Invitation", () => {
     expect(screen.queryByRole("button", { name: "I didn't send it" })).not.toBeInTheDocument();
   });
 
+  it("says in the history which Guest an Invitation was for", async () => {
+    history = { ...sentOne, dispatches: [{ ...sentOne.dispatches[0], mode: "bulk", guest: { id: "g1", name: "Priya Testwani" } }] };
+    render(<InvitationSending householdId="h1" />);
+
+    expect(await screen.findByTestId("dispatch")).toHaveTextContent("to Priya Testwani's email address (their Guest Link)");
+  });
+
   it("warns before replacing a link already sent, and writes only when asked", async () => {
     preview = { ...message, link_live: true, last_dispatch: { at: "2027-01-04T09:00:00+00:00", channel: "email", mode: "personal", sender: { id: "u", name: "Anil Seedwell" } } };
     render(<InvitationSending householdId="h1" />);
@@ -255,7 +262,7 @@ describe("Choosing the Channel and Contact", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Open in WhatsApp" }));
 
-    expect(openWindow).toHaveBeenCalledWith(`https://wa.me/919845099999?text=${encodeURIComponent(composed.text)}`, "_blank", "noopener");
+    expect(openWindow).toHaveBeenCalledWith(`https://wa.me/919845099999?text=${encodeURIComponent(composed.text)}`, "_blank", "noopener,noreferrer");
     await screen.findByText("Recorded as sent (Personal, not confirmable).");
     expect(dispatched()).toMatchObject([{ channel: "whatsapp", contact_id: "p2", language: "en", ceremony_ids: ["r"] }]);
   });
@@ -391,5 +398,92 @@ describe("A send already made from this sheet", () => {
     await waitFor(() => expect(posts()).toContain("/api/dispatches/d1/not-sent"));
     expect(await screen.findByText("Marked as not sent.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open in WhatsApp" })).toBeInTheDocument();
+  });
+});
+
+describe("Sending one Guest their Guest Link", () => {
+  const link = "https://app.example.org/g#BBBBBBBBBBBBBBBBBBBBBB";
+  const theirs = {
+    ...message, text: "Dear Priya,\n{household_link}\nAnil",
+    contacts: [
+      { id: "e1", kind: "email", value: "priya@example.org", apps: [], mailto_address: "priya@example.org", link_number: null },
+      { id: "p1", kind: "phone", value: "+919845012345", apps: ["whatsapp", "signal", "telegram"], link_number: "+919845012345" },
+    ],
+  };
+  const written = `Dear Priya,\n${link}\nAnil`;
+
+  beforeEach(() => {
+    history = { ...none, guests: [{ id: "g1", name: "Priya Testwani" }] };
+    preview = theirs;
+    // A computer: the earlier phone tests leave their user agent on `navigator`.
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (X11; Linux x86_64)" });
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await real(input, init);
+      if (!String(input).includes("/invitation/compose") || init?.method !== "POST") return response;
+      return new Response(JSON.stringify({ ...(preview as typeof theirs), household_link: link, text: written }));
+    }));
+  });
+
+  async function start() {
+    render(<InvitationSending householdId="h1" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Send to Priya Testwani" }));
+  }
+  const recorded = () => JSON.parse(calls.find((c) => c.method === "POST" && c.url.endsWith("/dispatches"))!.body);
+
+  it("asks for that Guest's message and records the email send for them", async () => {
+    await start();
+
+    const open = await screen.findByRole("link", { name: "Open in my email app" });
+    expect(open.getAttribute("href")).toMatch(/^mailto:priya@example\.org\?/);
+    expect(calls.map((c) => c.url)).toContain("/api/households/h1/invitation/compose?guest_id=g1");
+    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body)).toEqual({ guest_id: "g1", language: "en" });
+
+    await userEvent.click(open);
+    await screen.findByText("Recorded as sent (Personal, not confirmable).");
+    expect(recorded()).toMatchObject({ guest_id: "g1", channel: "email", contact_id: "e1" });
+  });
+
+  it.each([
+    ["WhatsApp", "whatsapp", `https://wa.me/919845012345?text=${encodeURIComponent(written)}`],
+    ["Telegram", "telegram", `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(written)}`],
+  ])("opens %s with the message and records it", async (label, channel, href) => {
+    await start();
+    await userEvent.selectOptions(await screen.findByLabelText("Channel"), channel);
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+
+    await userEvent.click(screen.getByRole("button", { name: `Open in ${label}` }));
+
+    expect(opened).toHaveBeenCalledWith(href, "_blank", "noopener,noreferrer");
+
+    await screen.findByText("Recorded as sent (Personal, not confirmable).");
+    expect(recorded()).toMatchObject({ guest_id: "g1", channel, contact_id: "p1" });
+  });
+
+  it("copies the message for Signal and opens the number's chat where there is no share sheet", async () => {
+    const user = userEvent.setup();
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    await start();
+    await user.selectOptions(await screen.findByLabelText("Channel"), "signal");
+
+    await user.click(screen.getByRole("button", { name: "Copy the message and open Signal" }));
+
+    await screen.findByText("Recorded as sent (Personal, not confirmable).");
+    expect(await navigator.clipboard.readText()).toBe(written);
+    expect(opened).toHaveBeenCalledWith("https://signal.me/#p/+919845012345", "_blank", "noopener,noreferrer");
+    expect(recorded()).toMatchObject({ channel: "signal", contact_id: "p1" });
+  });
+
+  it("warns that their earlier Guest Link will stop, and leaves out a number outside production", async () => {
+    preview = { ...theirs, link_live: true, test_mode: true, contacts: [{ ...theirs.contacts[1], link_number: null }] };
+    await start();
+
+    expect(await screen.findByText(/A new message carries a new Guest Link for Priya Testwani/)).toBeInTheDocument();
+    expect(posts()).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Write the message" }));
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    await userEvent.click(await screen.findByRole("button", { name: "Open in WhatsApp" }));
+    expect(opened).toHaveBeenCalledWith(`https://wa.me/?text=${encodeURIComponent(written)}`, "_blank", "noopener,noreferrer");
+    expect(screen.getByText(/TEST: the number is left out/)).toBeInTheDocument();
   });
 });

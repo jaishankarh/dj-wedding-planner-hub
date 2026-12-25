@@ -1,7 +1,7 @@
 """The Invitation Message composer (Spec 4.4, #214; Spec 4.5's Bulk Email sends the same one).
 
-    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, cards=())
-    invitation_cards(conn, household_id, language, address_of) -> Cards
+    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, cards=(), guest_id=None)
+    invitation_cards(conn, household_id, language, address_of, ceremony_ids=None) -> Cards
     invited_ceremony_ids(conn, household_id) -> [UUID]     Spec 3.3's resolver, at Household level
 
 The message carries the Household's name, its own Ceremonies (every one any of its Guests is
@@ -27,10 +27,12 @@ from dataclasses import dataclass
 import sqlalchemy as sa
 
 from . import ceremonies, ceremony_assets, invitation_wording, translations
-from .invitations import household_invitations
+from .invitations import household_invitations, invited_in_household
 from .providers import UNSUBSCRIBE_URL_MARKER
 
 LINK_PLACEHOLDER = "{household_link}"
+
+
 @dataclass(frozen=True)
 class Card:
     """One Ceremony Asset going with the message. `ceremony` names it only when each goes separately."""
@@ -60,9 +62,10 @@ class InvitationMessage:
     text_without_cards: str = ""
 
 
-def message_version(conn: sa.Connection | None = None) -> str:
-    """The version of the wording in use; without a connection, the Catalogue's default."""
-    return invitation_wording.version(conn) if conn else invitation_wording.default_version()
+def message_version(conn: sa.Connection | None = None, personal: bool = False) -> str:
+    """The version of the wording in use, of the Household message or one Guest's `personal` one; without
+    a connection, the Household message's Catalogue default."""
+    return invitation_wording.version(conn, personal) if conn else invitation_wording.default_version()
 
 
 def unsubscribe_line(conn: sa.Connection, language: str) -> str:
@@ -79,14 +82,16 @@ def invited_ceremony_ids(conn: sa.Connection, household_id: uuid.UUID) -> list[u
 
 
 def invitation_cards(
-    conn: sa.Connection, household_id: uuid.UUID, language: str, address_of: Callable[[str], str]
+    conn: sa.Connection, household_id: uuid.UUID, language: str, address_of: Callable[[str], str],
+    ceremony_ids: Sequence[uuid.UUID] | None = None,
 ) -> Cards:
     """What goes with this Household's Invitation in `language` (English if that has none).
-    `address_of` turns a public storage key into its address."""
+    `address_of` turns a public storage key into its address. `ceremony_ids`, in programme order,
+    keeps to one Guest's own Ceremonies (spec #383), under the Household's card rule."""
     each = conn.execute(
         sa.text("SELECT send_each_ceremony_asset FROM households WHERE id = :id"), {"id": household_id}
     ).scalar_one()
-    invited = invited_ceremony_ids(conn, household_id)
+    invited = invited_ceremony_ids(conn, household_id) if ceremony_ids is None else list(ceremony_ids)
     cards, missing = [], []
     for ceremony_id in invited if each else invited[:1]:
         name = ceremonies.for_guest(conn, ceremony_id, language)["name"]
@@ -106,17 +111,26 @@ def invitation_cards(
 
 def compose_message(
     conn: sa.Connection, household_id: uuid.UUID, language: str, sender_name: str, link: str = LINK_PLACEHOLDER,
-    cards: Sequence[Card] = (),
+    cards: Sequence[Card] = (), guest_id: uuid.UUID | None = None,
 ) -> InvitationMessage:
-    name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
+    """The Household's message, or with `guest_id` that Guest's own (spec #383): their name, only their
+    Ceremonies, and `link` is their Guest Link. It names no other Guest."""
+    if guest_id is None:
+        name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
+        ceremony_ids = invited_ceremony_ids(conn, household_id)
+    else:
+        name = conn.execute(
+            sa.text("SELECT name FROM guests WHERE id = :g AND household_id = :h"), {"g": guest_id, "h": household_id}
+        ).scalar_one()
+        ceremony_ids = invited_in_household(conn, household_id).get(guest_id, [])
 
-    version, worded = invitation_wording.in_use(conn)
+    version, worded = invitation_wording.in_use(conn, personal=guest_id is not None)
 
     def say(key: str, **values) -> str:
         return translations.render(conn, worded.get(key) or invitation_wording.catalogue_key(key), language, values)
 
     listed, lines = [], []
-    for ceremony_id in invited_ceremony_ids(conn, household_id):
+    for ceremony_id in ceremony_ids:
         found = ceremonies.for_guest(conn, ceremony_id, language)
         date = f"{found['date']}, {found['start_time']}" if found["start_time"] else found["date"]
         values = {"ceremony": found["name"], "date": date, "city": found["city"]}
@@ -129,8 +143,9 @@ def compose_message(
         say("ceremony_card", ceremony=c.ceremony, address=c.address) if c.ceremony else say("card", address=c.address)
         for c in cards
     ]
-    opening = [say("greeting", household_name=name), say("intro", ceremonies="\n".join(lines))]
-    ending = [say("link", link=link), say("signoff", sender_name=sender_name)]
+    greeting = say("greeting", household_name=name) if guest_id is None else say("greeting_guest", guest_name=name)
+    opening = [greeting, say("intro", ceremonies="\n".join(lines))]
+    ending = [say("link" if guest_id is None else "link_guest", link=link), say("signoff", sender_name=sender_name)]
     return InvitationMessage(
         language, say("subject"), "\n\n".join(opening + card_lines + ending), tuple(listed), version,
         "\n\n".join(opening + ending),

@@ -18,7 +18,9 @@ Invitation Dispatches, for every mode and Channel.
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
 belongs to it and fits the Channel (a Signal or Telegram share may name none, if the Household has a
-phone with that app), and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
+phone with that app), and Ceremonies the Household is invited to. A Personal record with `guest_id`
+(one Guest's Guest Link) needs an adult, that Guest's own Contact (always named) and their own
+Ceremonies. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
@@ -42,6 +44,8 @@ from . import schedule_changes
 from .access import Reach
 from .households import Households, NotFound
 from .invitation_message import invited_ceremony_ids
+from .invitation_recipients import takes_guest_link
+from .invitations import invited_in_household
 
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post_courier")
 PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
@@ -79,16 +83,26 @@ class Recorded:
 
 
 def _status_sql(alias: str = "h") -> str:
-    """The latest counted Dispatch of the `households` row `alias`: its Invitation status and mode.
-    Within one Bulk Run (one email per address) a Household counts as bounced only if none of its
-    addresses got it."""
+    """The Invitation status and mode of the `households` row `alias`. Bounced means the latest bounce
+    stands: no Dispatch after it got through, and none is the latest to another address the Household
+    still has (so one Guest's bounce doesn't hide the others' Invitations). An older Dispatch with no
+    address, or to one since removed, never hides a bounce. A Dispatch is as old as its Bulk Run."""
+    newest = "coalesce(br.started_at, i.created_at) DESC, i.created_at DESC, i.seq DESC"
     return (
         "SELECT CASE d.status WHEN 'queued' THEN 'queued' WHEN 'opened' THEN 'sent'"
         " WHEN 'handed_over' THEN 'sent' WHEN 'delivered' THEN 'delivered' ELSE 'bounced' END AS status, d.mode"
-        f" FROM invitation_dispatches d LEFT JOIN bulk_runs br ON br.id = d.bulk_run_id"
-        f" WHERE d.household_id = {alias}.id AND d.status NOT IN ({_NOT_COUNTED_SQL})"
-        " ORDER BY coalesce(br.started_at, d.created_at) DESC, d.bulk_run_id, (d.status IN ('bounced', 'complained')),"
-        " d.created_at DESC, d.seq DESC LIMIT 1"
+        # `age` 1 is the newest; `bounce_age` is the newest bounce's.
+        " FROM (SELECT a.*, min(a.age) FILTER (WHERE a.bounced) OVER () AS bounce_age FROM ("
+        " SELECT i.status, i.mode, i.status IN ('bounced', 'complained') AS bounced,"
+        f" row_number() OVER (ORDER BY {newest}) AS age,"
+        f" row_number() OVER (PARTITION BY i.contact_id ORDER BY {newest}) = 1 AND EXISTS (SELECT 1"
+        " FROM household_contacts hc WHERE hc.household_id = i.household_id AND hc.contact_id = i.contact_id"
+        " AND hc.removed_at IS NULL) AS latest_to_address"
+        " FROM invitation_dispatches i LEFT JOIN bulk_runs br ON br.id = i.bulk_run_id"
+        f" WHERE i.household_id = {alias}.id AND i.status NOT IN ({_NOT_COUNTED_SQL})) a) d"
+        # What got through and still counts, else the bounce.
+        " ORDER BY CASE WHEN d.bounced THEN 1"
+        " WHEN d.latest_to_address OR d.bounce_age IS NULL OR d.age < d.bounce_age THEN 0 ELSE 2 END, d.age LIMIT 1"
     )
 
 
@@ -128,6 +142,7 @@ class Dispatches:
         sending_account: str | None = None, email_stream: str | None = None, provider: str | None = None,
         provider_message_id: str | None = None, status: str | None = None,
         bulk_run_id: uuid.UUID | None = None, email_id: uuid.UUID | None = None,
+        guest_id: uuid.UUID | None = None,
     ) -> Recorded:
         """One Dispatch and its first status event. `assets` are (asset_id, "attached"|"linked")."""
         found = self._by_client_id(conn, client_id, household_id, sender_id)
@@ -154,9 +169,15 @@ class Dispatches:
             raise Refused("invalid_language")
         if not isinstance(message_version, str) or not 0 < len(message_version) <= 64:
             raise Refused("invalid_message_version")
-        self._check_contact(conn, household_id, channel, mode, contact_id)
+        if guest_id is not None:
+            self._check_guest(conn, household_id, mode, guest_id)
+        own = guest_id if mode == "personal" else None
+        self._check_contact(conn, household_id, channel, mode, contact_id, owner=own)
         ceremonies = list(dict.fromkeys(ceremonies))
-        invited = set(invited_ceremony_ids(conn, household_id))
+        if own is None:
+            invited = set(invited_ceremony_ids(conn, household_id))
+        else:
+            invited = set(invited_in_household(conn, household_id).get(guest_id, []))
         if not invited and mode == "personal":
             raise Refused("no_invitations")
         if not invited.issuperset(ceremonies):
@@ -168,16 +189,16 @@ class Dispatches:
             sa.text(
                 "INSERT INTO invitation_dispatches (id, household_id, channel, mode, sender_id, contact_id, language,"
                 " message_version, send_run_id, client_id, sending_account, email_stream, provider,"
-                " provider_message_id, status, status_at, created_at, bulk_run_id, email_id)"
+                " provider_message_id, status, status_at, created_at, bulk_run_id, email_id, guest_id)"
                 " VALUES (:id, :household, :channel, :mode, :sender, :contact, :language, :version, :run, :client,"
-                " :account, :stream, :provider, :message, :status, :now, :now, :bulk_run, :email)"
+                " :account, :stream, :provider, :message, :status, :now, :now, :bulk_run, :email, :guest)"
                 " ON CONFLICT (client_id) DO NOTHING RETURNING id"
             ),
             {
                 "id": dispatch_id, "household": household_id, "channel": channel, "mode": mode, "sender": sender_id,
                 "contact": contact_id, "language": language, "version": message_version, "run": send_run_id,
                 "client": client_id, "account": sending_account, "stream": email_stream, "provider": provider,
-                "message": provider_message_id, "status": status, "now": now, "bulk_run": bulk_run_id, "email": email_id,
+                "message": provider_message_id, "status": status, "now": now, "bulk_run": bulk_run_id, "email": email_id, "guest": guest_id,
             },
         ).first()
         if made is None:  # the same client id, recorded at the same moment
@@ -252,9 +273,11 @@ class Dispatches:
             rows = conn.execute(
                 sa.text(
                     "SELECT d.id, d.channel, d.mode, d.sender_id, u.name AS sender_name, c.kind AS contact_kind,"
-                    " d.language, d.status, d.created_at, d.sending_account"
+                    " d.language, d.status, d.created_at, d.sending_account, g.id AS guest_id, g.name AS guest_name"
                     " FROM invitation_dispatches d JOIN users u ON u.id = d.sender_id"
                     " LEFT JOIN contacts c ON c.id = d.contact_id"
+                    # Named only while still this Household's Guest.
+                    " LEFT JOIN guests g ON g.id = d.guest_id AND g.household_id = d.household_id"
                     " WHERE d.household_id = :h ORDER BY d.created_at DESC, d.seq DESC"
                 ),
                 {"h": household_id},
@@ -289,6 +312,7 @@ class Dispatches:
             {
                 "id": str(r.id), "channel": r.channel, "mode": r.mode,
                 "sender": {"id": str(r.sender_id), "name": r.sender_name},
+                "guest": {"id": str(r.guest_id), "name": r.guest_name} if r.guest_id else None,
                 "contact_kind": r.contact_kind, "language": r.language, "status": r.status,
                 "sending_account": r.sending_account, "at": r.created_at.isoformat(),
                 "ceremonies": listed.get(r.id, []), "assets": assets.get(r.id, []), "events": events.get(r.id, []),
@@ -347,10 +371,20 @@ class Dispatches:
             raise Refused("client_id_used")
         return Recorded(row.id, False)
 
+    def _check_guest(self, conn, household_id, mode: str, guest_id) -> None:
+        """A live Guest of the Household; for a Personal send (a new Guest Link) also an adult."""
+        household = self._households.for_link(conn, household_id)
+        guest = next((g for g in household["guests"] if g["id"] == guest_id), None)
+        if guest is None:
+            raise Refused("invalid_guest")
+        if mode == "personal" and not takes_guest_link(guest):
+            raise Refused("minor_no_guest_link")
+
     @staticmethod
-    def _check_contact(conn, household_id, channel: str, mode: str, contact_id) -> None:
+    def _check_contact(conn, household_id, channel: str, mode: str, contact_id, *, owner=None) -> None:
+        """With `owner` (a Personal send to one Guest) the Contact must be that Guest's own."""
         if contact_id is None:
-            if channel in NEEDS_CONTACT or mode == "bulk":
+            if channel in NEEDS_CONTACT or mode == "bulk" or owner is not None:
                 raise Refused("invalid_contact")
             # A share where the sender picks the chat: the Household must still be reachable on that app.
             reachable = conn.execute(
@@ -366,12 +400,12 @@ class Dispatches:
             return
         row = conn.execute(
             sa.text(
-                "SELECT c.kind, c.apps FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                "SELECT c.kind, c.apps, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
                 " WHERE hc.household_id = :h AND hc.contact_id = :c AND hc.removed_at IS NULL"
             ),
             {"h": household_id, "c": contact_id},
         ).one_or_none()
-        if row is None:
+        if row is None or (owner is not None and row.owner_guest_id != owner):
             raise Refused("invalid_contact")
         fits = row.kind == "email" if channel == "email" else row.kind == "phone" and channel in row.apps
         if not fits:

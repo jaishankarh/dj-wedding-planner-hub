@@ -27,7 +27,7 @@ export type Route =
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
-// `click` presses each button (or tab) whose name contains the given text (or ticks a checkbox of that label), in order, before the screenshot.
+// `click` presses each button (or tab, or opens each disclosure) whose name contains the given text (or ticks a checkbox of that label), in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `gmail` first puts Settings → Email's Gmail account in that state through the real Connect flow against the fake Google (signedIn only).
@@ -137,6 +137,14 @@ export const routes: Record<string, Route> = {
   "send-run-start": { path: "/send-run", signedIn: true, as: "inviter-1", click: ["Also resend to those already sent"] },
   "send-run-item": { path: "/send-run", signedIn: true, as: "inviter-2", click: ["Start the Send Run"] },
   "send-run-end": { path: "/send-run", signedIn: true, as: "admin-1", click: ["Start the Send Run", "Finish"] },
+  // Spec #383 (#386): one Guest sent their own Guest Link. Its live link makes the sheet ask first;
+  // the second picks WhatsApp among their own Contacts.
+  "member-send-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" }, click: ["Send to Priya Testwani"] },
+  "member-send": {
+    path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" },
+    click: ["Send to Priya Testwani", "Write the message"], select: [["Channel", "whatsapp"]],
+  },
+  "member-send-household": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
   "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
@@ -262,6 +270,9 @@ export const routes: Record<string, Route> = {
   "sending-progress-households": { path: "/sending-progress/households?status=sent", signedIn: true, as: "admin-1" },
   "households-sent": { path: "/households", signedIn: true, as: "admin-1", select: [["Invitation status", "sent"]] },
   "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
+  // Spec #383 (#385): who gets which link, and the seeded Household whose Guests have their own email.
+  "bulk-send-recipients": { path: "/bulk-send", signedIn: true, click: ["Preview", "Who gets it"] },
+  "household-member-dispatch": { path: "/households/d4a24af0-0875-56ee-a621-516462e7743b", signedIn: true },
   "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },
   "bulk-runs": { path: "/bulk-send/runs", signedIn: true },
   "bulk-run-detail": { path: "/bulk-send/runs/4068d9c3-2b24-549a-988b-219a32935e02", signedIn: true },

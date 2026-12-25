@@ -463,6 +463,10 @@
     "en": "Dear {household_name},",
     "note": "First line of the Invitation Message. {household_name} is the family's name as staff typed it."
   },
+  "message.invitation.greeting_guest": {
+    "en": "Dear {guest_name},",
+    "note": "First line of the Invitation Message sent to one person. {guest_name} is their own name as staff typed it."
+  },
   "message.invitation.intro": {
     "en": "With joy, we invite you to:\n{ceremonies}",
     "note": "Introduces the list of Ceremonies the family is invited to; keep {ceremonies} on its own line, where the list goes."
@@ -486,6 +490,10 @@
   "message.invitation.link": {
     "en": "Your family's own page, to see the details and tell us who is coming:\n{link}",
     "note": "Introduces the family's private link; keep {link} on its own line."
+  },
+  "message.invitation.link_guest": {
+    "en": "Your own page, to see the details and tell us who is coming:\n{link}",
+    "note": "Introduces one person's private link; keep {link} on its own line."
   },
   "message.invitation.signoff": {
     "en": "With love,\n{sender_name}",
