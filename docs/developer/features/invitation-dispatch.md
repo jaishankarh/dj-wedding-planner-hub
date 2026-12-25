@@ -54,7 +54,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 `compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name, plus a link to each card ([Ceremony Assets](#ceremony-assets-216)), for Personal sends and [Bulk Runs](sending-account.md#bulk-runs-spec-45-191) alike. No Guest names, needs or answers. `message_version` is the version of the wording (below).
 
-### Wording and versions (`invitation_wording.py`, #219; migration `0050`, expand)
+### Wording and versions (`invitation_wording.py`, #219; migration `0049`, expand)
 
 Staff with Manage Invitations edit five lines: `subject` (no placeholders), `greeting` (`{household_name}`), `intro` (`{ceremonies}`), `link` (`{link}`) and `signoff` (`{sender_name}`). Each must hold exactly its placeholder and has a length limit (100, 150, 300, 300, 150). The Ceremony lines and the card line stay in the Catalogue.
 
