@@ -8,7 +8,7 @@ import uuid
 import pytest
 
 from conftest import query
-from staff_harness import client, clock, connect_gmail, dev_db, make_client, outbox, sign_in_as  # noqa: F401
+from staff_harness import accept_notice, client, clock, connect_gmail, dev_db, make_client, outbox, sign_in_as  # noqa: F401
 from test_bulk_runs import BASE, boss, confirm, on_gmail, preview, send  # noqa: F401
 from wedding_api import logs, ops
 from wedding_api.seed_ceremonies import ceremony_id
@@ -69,6 +69,9 @@ def one(client, address):
 
 
 def home(client, token):
+    notice = client.get("/api/link/privacy-notice", headers={"X-Link-Token": token})
+    if notice.status_code == 200:  # a working link: the Privacy Notice comes first (#207)
+        accept_notice(client, token)
     response = client.get("/api/link/home", headers={"X-Link-Token": token})
     return response.json() if response.status_code == 200 else None
 

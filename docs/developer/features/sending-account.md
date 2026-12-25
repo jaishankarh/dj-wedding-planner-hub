@@ -83,7 +83,7 @@ Anyone but the Super Admin gets `403` with the fixed body; nobody signed in gets
 
 ### Bulk Runs (Spec 4.5, #191)
 
-Code: `api/src/wedding_api/bulk_runs.py` (the module), `bulk_runs_routes.py`, `web/src/BulkSend.tsx` (`/bulk-send`, `/bulk-send/runs`, `/bulk-send/runs/<id>`), `invitation_recipients.py`, `seed_bulk.py`, migrations `0045_bulk_runs.py` and `0049_dispatch_guest.py` (both phase `expand`).
+Code: `api/src/wedding_api/bulk_runs.py` (the module), `bulk_runs_routes.py`, `web/src/BulkSend.tsx` (`/bulk-send`, `/bulk-send/runs`, `/bulk-send/runs/<id>`), `invitation_recipients.py`, `seed_bulk.py`, migrations `0045_bulk_runs.py` and `0055_dispatch_guest.py` (both phase `expand`).
 
 - **Data.** `bulk_runs` (who, when, filters as ids and enums, counts, Sending Account, Hot Period id, cancelled at/by), `bulk_previews` (the email Contacts a preview chose, and in `recipients` each with the Guest it was for), `invitation_dispatches.bulk_run_id`, `.email_id` and `.guest_id`, and the Dispatch status `cancelled`.
 - **Who gets which link (#385).** `invitation_recipients` holds the one rule; `guests_written_to(conn, households, household_id)` applies it for preview, Confirm and hand-over: an email whose owner is a live adult Guest invited to a Ceremony is that Guest's (Guest Link); every other email, including one whose owner is now a minor or invited to nothing, gets the Household Link.
