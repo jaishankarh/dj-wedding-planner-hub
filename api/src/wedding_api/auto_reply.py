@@ -25,6 +25,7 @@ from . import logs, translations
 from .help_number import help_number
 from .households import Households, NotFound
 from .link_management import LinkManagement
+from .providers import TRANSLATION_TARGETS
 from .sending_account import (
     MessageRef, PlainMessage, RenderContext, RenderNotReady, SendingAccount, Withdrawn, register_renderer,
 )
@@ -34,7 +35,6 @@ STREAM = "rsvp"
 EVERY = timedelta(hours=24)  # at most one Auto-Reply to an address in this long
 AUTOMATIC_PRECEDENCE = ("bulk", "list", "junk")
 ROBOT_MAILBOXES = ("mailer-daemon", "postmaster", "no-reply", "noreply", "do-not-reply", "donotreply")
-HELP_LANGUAGES = ("kn", "ta", "hi")  # an unmatched sender's language isn't known: a line in each
 
 logs.register_field("auto_reply", "enum")
 
@@ -143,7 +143,7 @@ def _message(conn: sa.Connection, language: str, number: dict | None, link: str 
     if number:
         lines = [_say(conn, "help", language, **number)]
         if not link:
-            lines += [_say(conn, "help", other, **number) for other in HELP_LANGUAGES]
+            lines += [_say(conn, "help", other, **number) for other in TRANSLATION_TARGETS]  # their language isn't known
         parts.append("\n".join(dict.fromkeys(lines)))  # an untranslated line isn't repeated in English
     return PlainMessage(_say(conn, "subject", language), "\n\n".join(parts))
 

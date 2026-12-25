@@ -70,7 +70,7 @@ A per-Stream setting, `providers.STREAM_REPLY_TO`: on for `invites`, `rsvp` and 
 
 ### Auto-Reply
 
-Whoever files mail builds `Triage(engine, clock, storage, AutoReplies(sending, own_domain))`; without it nothing is answered. The dev inbound route does; the `triage-inbound` job (#289) must too. `own_domain` is the wedding's mail domain (`EMAIL_FROM_DOMAIN`, `dev.invalid` in dev).
+Whoever files mail builds `Triage(engine, clock, storage, AutoReplies(sending, own_domain))`; without it nothing is answered. The dev inbound route does; so does the `triage-inbound` job. `own_domain` is the wedding's mail domain (`EMAIL_FROM_DOMAIN`, `dev.invalid` in dev).
 
 **The decider** (`decide`, pure) answers `none` when any of these holds, else `link_and_help` (matched) or `help_only` (Unmatched):
 

@@ -51,8 +51,9 @@ data "aws_iam_policy_document" "key" {
   }
 
   statement {
-    sid       = "SesEncryptsWhatItStores"
-    actions   = ["kms:GenerateDataKey*"]
+    sid = "SesEncryptsWhatItStores"
+    # Decrypt too: S3 needs it from the writer of a multipart upload, which large mail (photos) may use.
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
     resources = ["*"]
     principals {
       type        = "Service"

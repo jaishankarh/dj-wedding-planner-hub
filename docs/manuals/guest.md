@@ -18,10 +18,6 @@ _Features are added here as they ship (see the Docs rule in AGENTS.md)._
 
 - *No address under Contact*: ask the family member who invited you.
 
-## Replying to our emails
-
-You can press **Reply** on an invitation or update email and write in your own words ("we are 4, coming on the 13th"). The families read it and record it for you. You can attach a photo or PDF, such as a train ticket. Sign-in code emails can't be replied to.
-
 ## Opening your Household Link or Guest Link
 
 **What it's for:** your family's own page for the wedding: who in your family is invited, to which Ceremonies, and when and where each one is. There is no account and no password; the link in your message opens it.
@@ -111,11 +107,11 @@ You can change an answer at any time, even while a Ceremony's date is to be anno
 
 **What it's for:** if you'd rather not open a link, press **Reply** on an email from the wedding and write in your own words ("We are 4, coming on 13th"). The families read it.
 
-**Who can do it:** anyone who received an email from us.
+**Who can do it:** anyone who received an email from us, except a sign-in code email, which can't be replied to.
 
 **Steps**
 
-1. Press **Reply** in your email app, write, and send.
+1. Press **Reply** in your email app, write, and send. You can attach a photo or PDF, such as a train ticket.
 2. Within a few minutes an automatic answer, **We got your message**, comes back. If you wrote from an email address the families have for your household, it holds your family's own link (in your language) and the Help Number to call. The link in earlier messages keeps working.
 3. If you wrote from another address (a work email, say), or one that two households share, the answer holds only the Help Number, in English with a line in Kannada, Tamil and Hindi. No link is sent, so that one family's details never reach another.
 

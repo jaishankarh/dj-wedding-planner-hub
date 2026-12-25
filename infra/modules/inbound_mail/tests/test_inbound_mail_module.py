@@ -96,7 +96,7 @@ class Bucket(unittest.TestCase):
 class KeyAndInvoke(unittest.TestCase):
     def test_ses_may_only_make_data_keys_and_only_for_this_rule(self):
         ses = statements("key")["SesEncryptsWhatItStores"]
-        self.assertEqual(ses["actions"], ["kms:GenerateDataKey*"])
+        self.assertEqual(ses["actions"], ["kms:Decrypt", "kms:GenerateDataKey*"])
         self.assertEqual(conditions(ses)["aws:SourceAccount"], ("StringEquals", ["${var.account_id}"]))
         self.assertEqual(conditions(ses)["aws:SourceArn"], ("ArnLike", ["${local.rule_arn}"]))
 

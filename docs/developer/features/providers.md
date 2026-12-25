@@ -176,7 +176,7 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `TRANSLATION_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
 | `GOOGLE_TRANSLATION_KEY` | the service account's JSON key (SecureString) | required once `GOOGLE_PROJECT_ID` is a real project |
-| `INBOUND_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere (not set up until #289) |
+| `INBOUND_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
 | `SCHEDULER_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
 | `SCHEDULE_GROUP` | the stack's EventBridge Scheduler group; the stack writes `/wedding/<env>/schedule-group` | required when `SCHEDULER_PROVIDER=aws` |
 | `SCHEDULER_ROLE_ARN` | the role Scheduler assumes to invoke the API; the stack writes `scheduler-role-arn` | required when `SCHEDULER_PROVIDER=aws` |

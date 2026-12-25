@@ -290,6 +290,7 @@ Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), 
 4. **Bucket:** `wedding-<env>-inbound-mail-<account>` holds an `inbound-mail/` object for the message (raw mail is kept 30 days; don't open or download it, it is personal data).
 5. **Job:** Read logs, preset `job`, job `triage-inbound`. `reply filed` is success; `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not. After a failure Lambda tries twice more and the ops error alarm fires. Fix the cause and ask the family to send the message again.
 6. Mail to `codes@` is refused on purpose.
+7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
 
 ## Gmail grant refused
 
