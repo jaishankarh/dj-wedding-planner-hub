@@ -68,6 +68,8 @@ LANGUAGES = ("en", "kn", "ta", "hi")
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post")
 SOURCE_KEY = "history_source"  # `conn.info` key: the Import Batch whose Apply is writing
 HOWS = ("app", "phone", "in_person", "family_list")  # how details were given; "app" = typed in by staff
+# How a family told a member of staff they are coming (attendance entered on behalf, #199).
+HEARD_HOWS = ("phone", "in_person", "message")
 NAME_MAX = 200
 CITY_MAX = 100
 PAGE_MAX = 200

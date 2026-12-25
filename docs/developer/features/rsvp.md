@@ -28,9 +28,9 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 
 ## Attendance and the RSVP module (#196)
 
-`api/src/wedding_api/rsvp.py` is the **only writer of RSVP answers** (seed steps aside). `read(conn, scope, now)` gives what a link may see; `answer_attendance(conn, actor, household_id, answers, now=None)` writes in the caller's transaction and returns how many answers changed. An `Actor` is `household_link`, `guest_link` or `staff`, with the link's or User's id, `how` (`app`, `phone`, `in_person`, `family_list`), a Guest Link's own Guest, and a staff User's Role (for the override lock). Staff recording (#199) calls the same function, after its own Permission and reach checks.
+`api/src/wedding_api/rsvp.py` is the **only writer of RSVP answers** (seed steps aside). `read(conn, scope, now)` gives what a link may see; `answer_attendance(conn, actor, household_id, answers, now=None)` writes in the caller's transaction and returns how many answers changed. An `Actor` is `household_link`, `guest_link` or `staff`, with the link's or User's id, `how` (`app`, `phone`, `in_person`, `family_list`), a Guest Link's own Guest, and a staff User's Role (for the override lock). Staff recording calls the same function, after its own Permission and reach checks ([below](#staff-routes-199)).
 
-**Data** (migration `0043`, expand): `attendance` (`guest_id`, `ceremony_id` as the key; `answer` `attending` or `not_attending`; `actor_kind`, `link_id` or `user_id`, `how`, `on_behalf` (true for staff), `at`). No row means not yet answered. The same migration adds `household_history.link_id`.
+**Data** (migration `0043`, expand): `attendance` (`guest_id`, `ceremony_id` as the key; `answer` `attending` or `not_attending`; `actor_kind`, `link_id` or `user_id`, `how`, `on_behalf` (true for staff), `at`). No row means not yet answered. The same migration adds `household_history.link_id`. Migration `0049` (expand) lets `how` also be `message`, here and on `household_history`, and sets the Enter RSVPs default Roles to Admin and Inviter while they are still empty.
 
 | Route | Notes |
 | :-- | :-- |
@@ -43,6 +43,20 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 - **Super Admin Override:** kind `attendance`, target `<guest id>:<ceremony id>`, value `{"answer": …}` ([super-admin-override.md](super-admin-override.md)). A batch that changes an overridden answer is `409 overridden`; sending it unchanged is fine.
 - A Date to be announced Ceremony takes answers, and there is no deadline check. Answers for a Ceremony a Guest is no longer invited to are kept, not shown.
 - Logs: `attendance answered` with `household`, `actor_kind`, `count`.
+
+## Staff routes (#199)
+
+`api/src/wedding_api/rsvp_staff.py`. All three need **Record Attendance** or **Enter RSVPs** (`require_household` and `require_any`), so Coordinators get `403`, signed-out callers `401`, and a Household outside the caller's reach `404`.
+
+| Route | Notes |
+| :-- | :-- |
+| `GET /api/households/{household_id}/rsvp` | `{household: {id, name}, guests: [{id, name, age_group, ceremonies}], ceremonies: [{id, name, date, date_tba, …}], answers}`. Answers are the link's shape (`rsvp.answers_of`) plus `how` and `override` (`{since}` or `null`), which links are not given. |
+| `PUT /api/households/{household_id}/rsvp/attendance` | `{how: "phone" \| "in_person" \| "message", answers: [{guest_id, ceremony_id, answer}]}`. Returns the same body as the read. `422` `invalid_request` with `fields.how` (`required` or `invalid_how`) or `unknown_answer` for the answers; `404` for a pair not invited or outside the Household; `409` for an overridden answer. Writes through `answer_attendance` with a `staff` Actor: provenance, history and the override lock are the same as for links. |
+| `GET /api/rsvp/summary` | `{ceremonies: [{id, name, date, date_tba, attending, not_attending, unanswered}], households: [{id, name, invited, answered, status}]}` over `access.household_reach`, sorted by name, not paged. `status` is `not_invited`, `not_answered`, `partly` or `answered`. Counts are of invited Guest and Ceremony pairs (`invitations.invited_pairs_sql`), not Headcounts. |
+
+The routes return attendance only: no needs, Assistance Requests, bookings or costs.
+
+**Web**: `web/src/RsvpPanel.tsx` on the Household screen and the Circle Household view (renders nothing without either Permission), with the Super Admin's Override and Lift; `web/src/RsvpSummary.tsx` at `/rsvp`, linked from Home. Staff screens are English only.
 
 ## Answer routes and the gate slot: the two hooks for Spec 4.1
 
@@ -64,12 +78,14 @@ A Household Link (`/h#<token>`) opens the **Household home**; a Guest Link (`/g#
 - `api/tests/test_rsvp.py`: answering through both links, what's refused, provenance and history, override, logs; `cross_household.py` has both routes; `test_seed.py` and `test_migrations.py` cover the seed and `0043`.
 - `web/src/guest/Attendance.test.tsx`, `web/src/HouseholdHistory.test.tsx`, `web/e2e/link.e2e.ts`; screenshot `link-household-answered`.
 
+- `api/tests/test_rsvp_staff.py` (the staff routes, Permission defaults, summary agreeing with the panels, logs); `cross_household.py` `STAFF_CATALOGUE`; `test_migrations.py` covers `0049`.
+- `web/src/Rsvp.test.tsx`, `web/e2e/rsvp-staff.e2e.ts`; screenshots `household-rsvp`, `household-rsvp-record`, `household-rsvp-override`, `circle-rsvp`, `circle-rsvp-record`, `rsvp-summary`, `rsvp-summary-inviter`.
+
 **Seed** (`seed_rsvps.py`): four Households answered by `admin-1` by phone or in person (the 11th all attending, the 10th partly, the 13th mixed, the 5th not attending); the rest, the Known Seed Guest's included, unanswered.
 
 ## Known issues
 
 - Erasure (#213) must register an eraser for `attendance` (the history entries hold Guest names too).
-- There is no staff screen that shows attendance or overrides it yet (#199); an `attendance` override is set through the Overrides API.
-
+- The RSVP summary is not paged; it is one query per reach, fine for one wedding's Households.
 - The language picked on the page isn't saved for the Household yet (#168).
 - Playwright's Chromium may not decode MP4, so the e2e test checks only that the clip is fetched; playing it is checked by hand on a phone.

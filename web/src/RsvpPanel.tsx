@@ -1,0 +1,236 @@
+import { useEffect, useState } from "react";
+import { apiFetch } from "./api";
+import { dateOf } from "./HealthNoteActions";
+import { HEARD_LABELS } from "./householdLabels";
+import { card, input, label, primary, secondary, Select } from "./householdUi";
+import { type OverrideMark, OverrideMarker } from "./OverrideMarker";
+import { useMyAccess } from "./useMyAccess";
+
+// A Household's RSVP for staff (Spec 4.3, #199), on the Household screen and the Circle Household view:
+// who is coming to which Ceremony, who hasn't answered and who recorded each answer. Holders of Record
+// Attendance or Enter RSVPs record attendance on the Household's behalf, saying how they heard it; only
+// what changed is sent. An answer the Super Admin overrode is read only to everyone else; the Super
+// Admin overrides and lifts here. Attendance only: nothing about needs, bookings or costs. English only.
+
+type Answer = "attending" | "not_attending";
+type Given = {
+  guest_id: string;
+  ceremony_id: string;
+  answer: Answer;
+  by: { kind: "household_link" | "guest_link" | "staff"; name?: string };
+  how: string;
+  at: string;
+  overridden: boolean;
+  override: OverrideMark;
+};
+type Rsvp = {
+  guests: { id: string; name: string; ceremonies: string[] }[];
+  ceremonies: { id: string; name: string; date: string | null }[];
+  answers: Given[];
+};
+
+const ANSWER_LABELS: Record<Answer, string> = { attending: "Attending", not_attending: "Not attending" };
+const ANSWER_STYLES: Record<Answer, string> = { attending: "bg-emerald-50 text-emerald-800", not_attending: "bg-stone-100 text-stone-700" };
+const pairKey = (guest: string, ceremony: string) => `${guest}:${ceremony}`;
+
+function who(given: Given): string {
+  if (given.by.kind === "household_link") return `Household Link · ${dateOf(given.at)}`;
+  if (given.by.kind === "guest_link") return `${given.by.name ?? "A Guest"}'s Guest Link · ${dateOf(given.at)}`;
+  return `${given.by.name ?? "Staff"} · ${HEARD_LABELS[given.how] ?? "Entered"} · ${dateOf(given.at)}`;
+}
+
+export function RsvpPanel({ householdId }: { householdId: string }) {
+  const access = useMyAccess();
+  const may = !!access?.permissions.some((p) => p === "record_attendance" || p === "enter_rsvps");
+  const boss = access?.role === "super_admin";
+  const [rsvp, setRsvp] = useState<Rsvp | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [how, setHow] = useState("");
+  const [draft, setDraft] = useState<Map<string, Answer>>(new Map());
+  const [overriding, setOverriding] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reloads, setReloads] = useState(0);
+
+  useEffect(() => {
+    if (!may) return;
+    let live = true;
+    (async () => {
+      const response = await apiFetch(`/households/${householdId}/rsvp`);
+      if (live && response.ok) setRsvp(await response.json());
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [householdId, may, reloads]);
+
+  if (!may || !rsvp) return null;
+  const answers = new Map(rsvp.answers.map((a) => [pairKey(a.guest_id, a.ceremony_id), a]));
+  const pairs = rsvp.guests.flatMap((g) => g.ceremonies.map((c) => pairKey(g.id, c)));
+  const open = (key: string) => boss || !answers.get(key)?.overridden;
+  const changed = [...draft].filter(([key, answer]) => pairs.includes(key) && answers.get(key)?.answer !== answer);
+
+  function stop() {
+    setRecording(false);
+    setDraft(new Map());
+    setHow("");
+    setProblem("");
+  }
+
+  async function send(path: string, init: { method: string; body: string }): Promise<Response | null> {
+    setProblem("");
+    setBusy(true);
+    try {
+      const response = await apiFetch(path, init);
+      if (response.ok) return response;
+      setProblem(
+        response.status === 409 ? "The Super Admin set one of these, so it can't be changed."
+          : response.status === 404 ? "Who is invited has changed. Check the answers and try again."
+            : "That didn't work. Try again.",
+      );
+      if (response.status === 409 || response.status === 404) setReloads((n) => n + 1);
+    } catch {
+      setProblem("That didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+    return null;
+  }
+
+  async function save() {
+    if (!how) return setProblem("Choose how you heard it.");
+    const body = {
+      how,
+      answers: changed.map(([key, answer]) => {
+        const [guest_id, ceremony_id] = key.split(":");
+        return { guest_id, ceremony_id, answer };
+      }),
+    };
+    const response = await send(`/households/${householdId}/rsvp/attendance`, { method: "PUT", body: JSON.stringify(body) });
+    if (!response) return;
+    setRsvp(await response.json());
+    stop();
+  }
+
+  async function override(path: string, body: unknown) {
+    if (!(await send(path, { method: "POST", body: JSON.stringify(body) }))) return;
+    setOverriding(null);
+    setReloads((n) => n + 1);
+  }
+
+  return (
+    <section aria-label="RSVP" className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold text-stone-900">
+        RSVP
+        {pairs.length > 0 && <span className="ml-2 text-sm font-normal text-stone-500">{pairs.filter((k) => answers.has(k)).length} of {pairs.length} answered</span>}
+      </h2>
+      {pairs.length === 0 ? (
+        <p className="text-base text-stone-600">Nobody here is invited to a Ceremony yet.</p>
+      ) : recording ? (
+        <div className={card}>
+          <Select text="How did you hear?" value={how} onChange={setHow} options={HEARD_LABELS} blank="Choose…" />
+          <button type="button" onClick={() => setDraft(new Map(pairs.filter(open).map((k) => [k, "attending" as const])))} className={secondary}>
+            Everyone is coming to everything
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setRecording(true)} className={secondary}>Record attendance</button>
+      )}
+      {rsvp.ceremonies.map((ceremony) => (
+        <div key={ceremony.id} data-testid={`rsvp-${ceremony.id}`} className="rounded-xl border border-stone-200 bg-white shadow-sm">
+          <h3 className="border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900">
+            {ceremony.name}
+            <span className="block text-sm font-normal text-stone-500">{ceremony.date ? dateOf(ceremony.date) : "Date to be announced"}</span>
+          </h3>
+          <ul className="divide-y divide-stone-200">
+            {rsvp.guests.filter((g) => g.ceremonies.includes(ceremony.id)).map((guest) => {
+              const key = pairKey(guest.id, ceremony.id);
+              const given = answers.get(key);
+              const name = `${guest.name}, ${ceremony.name}`;
+              const chosen = draft.get(key) ?? given?.answer;
+              return (
+                <li key={guest.id} role="group" aria-label={name} className="flex flex-col gap-2 px-4 py-3">
+                  <p className="flex items-center justify-between gap-3">
+                    <span className="break-words text-base font-medium text-stone-900">{guest.name}</span>
+                    {!recording && (
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${given ? ANSWER_STYLES[given.answer] : "bg-amber-50 text-amber-800"}`}>
+                        {given ? ANSWER_LABELS[given.answer] : "Not answered yet"}
+                      </span>
+                    )}
+                  </p>
+                  {recording && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {(Object.keys(ANSWER_LABELS) as Answer[]).map((answer) => (
+                        <button
+                          key={answer}
+                          type="button"
+                          aria-pressed={chosen === answer}
+                          disabled={!open(key)}
+                          onClick={() => setDraft((before) => new Map(before).set(key, answer))}
+                          className="min-h-11 rounded-lg border border-stone-300 bg-white px-2 text-base text-stone-800 aria-pressed:border-rose-700 aria-pressed:bg-rose-700 aria-pressed:font-semibold aria-pressed:text-white disabled:opacity-60"
+                        >
+                          {ANSWER_LABELS[answer]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {given && <p className="text-xs text-stone-500">{who(given)}</p>}
+                  <OverrideMarker mark={given?.override} />
+                  {boss && !recording && (overriding === key ? (
+                    <Override
+                      busy={busy}
+                      overridden={!!given?.overridden}
+                      onSet={(answer, reason) => {
+                        const value = { value: { answer }, ...(reason ? { reason } : {}) };
+                        override("/overrides", { kind: "attendance", target: key, ...value });
+                      }}
+                      onLift={() => override(`/overrides/attendance/${key}/lift`, {})}
+                      onCancel={() => setOverriding(null)}
+                    />
+                  ) : (
+                    <button type="button" aria-label={`Override ${name}`} onClick={() => setOverriding(key)} className="self-start text-sm font-medium text-amber-800">
+                      Override
+                    </button>
+                  ))}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
+      {recording && (
+        <div className="flex flex-col gap-2">
+          <button type="button" onClick={save} disabled={busy || changed.length === 0} className={primary}>Save attendance</button>
+          <button type="button" onClick={stop} className={secondary}>Cancel</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Override({ busy, overridden, onSet, onLift, onCancel }: {
+  busy: boolean; overridden: boolean; onSet: (answer: Answer, reason: string) => void; onLift: () => void; onCancel: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+      {overridden ? (
+        <button type="button" disabled={busy} onClick={onLift} className={secondary}>Lift override</button>
+      ) : (
+        <>
+          <label className={label}>
+            Reason (only you see it)
+            <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          {(Object.keys(ANSWER_LABELS) as Answer[]).map((answer) => (
+            <button key={answer} type="button" disabled={busy} onClick={() => onSet(answer, reason.trim())} className={secondary}>
+              Set as {ANSWER_LABELS[answer]}
+            </button>
+          ))}
+        </>
+      )}
+      <button type="button" onClick={onCancel} className="text-sm font-medium text-stone-600">Cancel</button>
+    </div>
+  );
+}

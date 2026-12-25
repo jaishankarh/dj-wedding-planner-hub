@@ -116,8 +116,11 @@ The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on t
 **Edit Legal Translations**:
 The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A change is a new wording version.
 
+**Record Attendance**:
+The Permission to see who is coming and to record attendance on a Household's behalf, for Households within reach. Admins and Inviters hold it from the start; it covers attendance only, never needs, bookings or costs.
+
 **Enter RSVPs Request**:
-An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
+An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially Admins and Inviters), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
 _Avoid_: access request, permission request
 
 **Approve Travel & Stay**:

@@ -131,6 +131,11 @@ FLAGS_SQL = (
 ANY_INVITED_SQL = f"SELECT hl.household_id FROM ({HOUSEHOLD_LEVEL_SQL}) hl UNION SELECT i.household_id FROM ({INVITED_SQL}) i"
 
 
+def invited_pairs_sql() -> str:
+    """The resolver as a query of (guest_id, household_id, ceremony_id), to join (the RSVP summary, #199)."""
+    return f"SELECT i.guest_id, i.household_id, i.ceremony_id FROM ({INVITED_SQL}) i"
+
+
 def not_invited_anywhere_sql(alias: str = "h") -> str:
     """A condition on the `households` row `alias`: invited to no Ceremony (the Household list filter, #173)."""
     return f"NOT EXISTS (SELECT 1 FROM ({ANY_INVITED_SQL}) ai WHERE ai.household_id = {alias}.id)"

@@ -134,7 +134,7 @@ When a new version of the app is out, a dark bar says **A new version of the app
 
 ## Asking for Enter RSVPs
 
-**What it's for:** Enter RSVPs lets you fill in a whole RSVP on a Household's behalf, for example for an elderly relative on the phone. You don't have it automatically; you ask the Super Admin, with a short reason.
+**What it's for:** Enter RSVPs lets you fill in a whole RSVP on a Household's behalf, for example for an elderly relative on the phone. You have it from the start. If the Super Admin has taken it away from the Admin Role, you can ask for it with a short reason.
 
 **Who can do it:** an Admin, unless the Super Admin has changed who may ask. If you don't see the section below on My access, you can't ask.
 
@@ -521,6 +521,54 @@ It is off for every Ceremony until someone turns it on.
 An Invitation, an Exclusion or someone invited alone can show **Set by the Super Admin** with a date. The Super Admin decided it: the control is read-only for you ("Only the Super Admin can change this"), ending the Household's Invitation is refused while one of its Exclusions is set by them, and a bulk change skips that Household and lists it as overridden. Ask the Super Admin if it should change.
 
 **If it goes wrong:** every invite and ending is in **Household history** ("Invited to a Ceremony", "Invitation ended", with the Ceremony, who and when). A Household you can't open is outside your reach or not accepted yet. *"This Household isn't invited to that Ceremony any more"* means someone ended it first: refresh the screen. *"That would leave everyone in the Household out"*: end the Household's Invitation instead.
+
+## Seeing who's coming
+
+**What it's for:** knowing who is coming to which Ceremony, who hasn't answered, and who told us.
+
+**Who can do it:** anyone holding **Record Attendance** (Admins have it from the start) or **Enter RSVPs**, for a Household you can see.
+
+**Steps**
+
+1. Tap **Households** on the home screen and open the Household.
+2. Scroll to **RSVP**. Each Ceremony lists the Guests invited to it, each marked **Attending**, **Not attending** or **Not answered yet**. Someone left out of a Ceremony isn't listed under it.
+3. Under each answer you see where it came from: the **Household Link**, a Guest's **Guest Link**, or the member of staff who recorded it, how they heard it and the date.
+
+**If something goes wrong:** *there is no RSVP section*: you hold neither Permission; ask the Super Admin. *"Nobody here is invited to a Ceremony yet"*: the Household has no Invitation, so there is nothing to answer.
+
+## Recording attendance from a phone call
+
+**What it's for:** a family tells you who is coming, by phone, face to face or in a message, and you enter it for them.
+
+**Who can do it:** anyone holding **Record Attendance** or **Enter RSVPs**, for a Household you can see. This records attendance only: it shows and changes nothing about travel, stays, bookings or costs.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**. Tap **Record attendance**.
+2. Pick **How did you hear?**: **By phone**, **In person** or **By message**.
+3. Tap **Attending** or **Not attending** for each Guest and Ceremony they told you about. Leave the rest. **Everyone is coming to everything** fills every row, ready to change the exceptions.
+4. Tap **Save attendance**. The answers show your name and how you heard. The family sees your name against them on their link page, and may change them.
+
+**If something goes wrong**
+
+- *"Choose how you heard it"*: pick one at the top of the RSVP section, then save again.
+- *An answer is greyed out and marked as set by the Super Admin*: only the Super Admin can change it. Ask them.
+- *"Who is invited has changed"*: the Invitation changed while you were typing. Check the rows and save again.
+- *You recorded the wrong answer*: record it again with the right one. The Household history keeps both.
+
+## The RSVP summary
+
+**What it's for:** how many to expect at each Ceremony, and which Households still need a call.
+
+**Who can do it:** anyone holding **Record Attendance** or **Enter RSVPs**, over the Households they can see.
+
+**Steps**
+
+1. Tap **RSVP summary** on the home screen.
+2. Each Ceremony shows **Attending**, **Not attending** and **Not answered yet**, counting each invited Guest once.
+3. Below, each Household shows **All answered**, **Partly answered**, **Not answered** or **Not invited**, with how many answers are in. Tap one to open it and record what you hear.
+
+**If something goes wrong:** *a Household or a count is missing*: the summary covers only the Households you can see; ask the Super Admin about your reach. These are counts of answers, not a Headcount for caterers.
 
 ## Sending an Invitation
 

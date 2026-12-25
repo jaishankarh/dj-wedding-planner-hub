@@ -43,6 +43,7 @@ from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp import rsvp_router
+from .rsvp_staff import rsvp_staff_router
 from .rsvp_access import rsvp_access_router
 from .overrides import overrides_router
 from .people import people_router
@@ -152,6 +153,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(directory_router(engine))
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
+        api.include_router(rsvp_staff_router(engine, clock))
         api.include_router(households_router(engine, clock))
         api.include_router(health_notes_router(engine, providers.sealed_data, clock))
         api.include_router(circle_router(engine, clock))

@@ -57,7 +57,7 @@ class Actor:
 
     kind: str  # HOUSEHOLD_LINK | GUEST_LINK | STAFF
     id: uuid.UUID
-    how: str = "app"  # how the answer was heard: app, phone, in_person, family_list
+    how: str = "app"  # how the answer was heard: app; phone, in_person, message (staff, `households.HEARD_HOWS`)
     guest_id: uuid.UUID | None = None  # a Guest Link's own Guest
     role: str | None = None  # a staff User's Role (the override lock lets the Super Admin through)
 
@@ -121,7 +121,8 @@ def answer_attendance(
     for (guest, ceremony), answer in changed.items():
         _write(conn, actor, household_id, guest, ceremony, current.get((guest, ceremony)), answer, now)
     if changed:
-        logs.event("attendance answered", household=household_id, actor_kind=actor.kind, count=len(changed))
+        who = {"by": actor.id} if actor.kind == STAFF else {}
+        logs.event("attendance answered", household=household_id, actor_kind=actor.kind, count=len(changed), **who)
     return len(changed)
 
 
@@ -156,10 +157,15 @@ def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
     guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id, now)
     if guests is None:
         return None
-    invited = invited_in_household(conn, scope.household_id)
+    return {"answers": answers_of(conn, guests, invited_in_household(conn, scope.household_id))}
+
+
+def answers_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = False) -> list[dict]:
+    """The answers of these Guests to the Ceremonies `invited` still gives them. `staff` adds how each
+    was heard and, where the Super Admin has overridden it, since when."""
     rows = conn.execute(
         sa.text(
-            "SELECT a.guest_id, a.ceremony_id, a.answer, a.actor_kind, a.on_behalf, a.at, u.name AS user_name, lg.name AS link_guest"
+            "SELECT a.guest_id, a.ceremony_id, a.answer, a.actor_kind, a.on_behalf, a.how, a.at, u.name AS user_name, lg.name AS link_guest"
             f" FROM attendance a JOIN ({LISTED_SQL}) c ON c.id = a.ceremony_id JOIN guests g ON g.id = a.guest_id"
             " LEFT JOIN users u ON u.id = a.user_id"
             " LEFT JOIN magic_links ml ON ml.id = a.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
@@ -180,7 +186,10 @@ def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
             "at": r.at.astimezone(UTC).isoformat(), "on_behalf": r.on_behalf,
             "overridden": f"{r.guest_id}:{r.ceremony_id}" in locked,
         })
-    return {"answers": out}
+        if staff:
+            out[-1]["how"] = r.how
+            out[-1]["override"] = locked.get(f"{r.guest_id}:{r.ceremony_id}")
+    return out
 
 
 def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:

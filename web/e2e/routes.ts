@@ -41,6 +41,8 @@ export type Route =
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 // The 2nd seed Household (uuid5 of "household:household-002"); its first Guest has a seed Health Note (dev only).
 export const SECOND_SEED_HOUSEHOLD_ID = "de628070-bbd6-582f-b48e-1b0761e05905";
+// The 13th seed Household (uuid5 of "household:household-013"): seeded attendance, a mix (seed_rsvps.py).
+export const ANSWERED_SEED_HOUSEHOLD_ID = "19850eee-b2e5-5362-afde-b3888d26661c";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
@@ -143,8 +145,6 @@ export const routes: Record<string, Route> = {
   "household-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Remove Household"] },
   "household-guest-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani"] },
   "household-guest-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani", "Remove Guest"] },
-  // #140: the age fields read-only for an Admin without Enter RSVPs (the Super Admin's `household-guest-edit` shows them open).
-  "household-guest-age-readonly": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Edit Priya Testwani"] },
   "household-full": {
     path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
   },
@@ -165,6 +165,15 @@ export const routes: Record<string, Route> = {
   "household-link-shown": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, link: { household: "household-001" }, click: ["New link: Household Link", "Yes, make a new link"],
   },
+  // Spec 4.3 (#199): the RSVP panel (the 13th seed Household, partly Attending), recording on its behalf from the
+  // Household and from the Circle view, the Super Admin's override, and the RSVP summary.
+  "household-rsvp": { path: `/households/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "household-rsvp-record": { path: `/households/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Record attendance"] },
+  "household-rsvp-override": { path: `/households/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Override Indu Bhat (seed 13-1), Reception"] },
+  "circle-rsvp": { path: `/circle/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
+  "circle-rsvp-record": { path: `/circle/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3", click: ["Record attendance"] },
+  "rsvp-summary": { path: "/rsvp", signedIn: true, as: "admin-1" },
+  "rsvp-summary-inviter": { path: "/rsvp", signedIn: true, as: "inviter-3" },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],

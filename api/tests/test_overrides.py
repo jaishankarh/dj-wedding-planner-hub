@@ -214,7 +214,7 @@ def test_nobody_but_the_super_admin_may_override_change_or_lift(make_client, bos
 
 def test_a_person_granted_every_grantable_permission_still_cannot_override(make_client, boss):
     for name, entry in permissions.REGISTRY.items():
-        if entry.grantable_by and "admin" not in entry.default_roles:
+        if entry.grantable_by and "admin" not in entry.default_roles and name != "enter_rsvps":  # an Admin default by the stored rule
             assert boss.post(f"/api/access/people/{pid('admin-2')}/grants", json={"permission": name}).status_code == 201, name
     person = signed_in(make_client, "admin-2")
 

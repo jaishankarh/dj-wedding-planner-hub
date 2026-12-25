@@ -62,7 +62,7 @@ Dev only: `seed_health_notes.py` writes three invented notes (first Guest of the
 
 ## Permissions and access checks
 
-- **Enter RSVPs** (`enter_rsvps`) for entering and withdrawing; **View Health Notes** (`view_health_notes`, granted only by the Super Admin, no Role default) for showing and the list; **Manage Permissions** (only the Super Admin) for the view log. Entering never grants seeing. All through the one staff access check, read on every request, so a revocation applies on the next request.
+- **Enter RSVPs** (`enter_rsvps`) for entering and withdrawing; **View Health Notes** (`view_health_notes`, granted only by the Super Admin, no Role default) for showing and the list; **Manage Permissions** (only the Super Admin) for the view log. Entering never grants seeing. All through the one staff access check, read on every request, so a revocation applies on the next request. `enter_rsvps` is Household-scoped in the registry (#199), so every route here that takes it is in the staff cross-Household catalogue.
 - **Household reach.** Neither Permission is registered Household-scoped, but neither may widen what a person sees: the routes use `access.household_reach(user)` (every accepted Household with **Reach every Household**, else the person's Circle) and `Households.within(reach).guest_household(guest_id)`. A Guest outside it is answered exactly like a Guest that isn't there (`404 not_found`) and logged as `guest refused` (user, route, guest id). So an Inviter holding either Permission acts only on their Circle, and a Coordinator granted View Health Notes also needs Reach every Household to see any note (scoping Coordinators to their Posts waits for Spec 8.1).
 - The module itself checks nothing, so it must only be called from code that has.
 

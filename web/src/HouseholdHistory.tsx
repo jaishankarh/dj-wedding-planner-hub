@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { countryName } from "./countries";
-import { ACCESS_NEED_LABELS, ACTION_LABELS, APP_LABELS, CHANNEL_LABELS, CONTACT_KIND_LABELS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, formatPhone, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
+import { ACCESS_NEED_LABELS, ACTION_LABELS, APP_LABELS, CHANNEL_LABELS, CONTACT_KIND_LABELS, DIET_LABELS, FOOD_NEED_LABELS, formatLocation, formatPhone, HEARD_LABELS, HOW_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
 import { Link, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 
@@ -103,7 +103,7 @@ export function HouseholdHistory({ id }: { id: string }) {
                   {new Date(e.at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                 </time>
               </p>
-              <p className="text-sm text-stone-600">{e.actor?.link ? e.actor.name : `${e.actor?.name ?? "Seed data"} · ${HOW_LABELS[e.how] ?? e.how}`}</p>
+              <p className="text-sm text-stone-600">{e.actor?.link ? e.actor.name : `${e.actor?.name ?? "Seed data"} · ${HOW_LABELS[e.how] ?? HEARD_LABELS[e.how] ?? e.how}`}</p>
               <ul className="text-sm text-stone-700">
                 {Object.entries(e.changes)
                   .filter(([field]) => !HIDDEN.has(field))
