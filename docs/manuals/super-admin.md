@@ -833,6 +833,22 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
 
+## Naming the families in the Privacy Notice
+
+**What it's for:** the **Privacy Notice** every Household sees first on its link says who is responsible for their details: *Jaishankar Hebballi, on behalf of …*. This setting fills in the families, for example *the Sharma and Iyer families*. **Set it before the first links go out** (before Slice 4 goes live).
+
+**Who can do it:** only you (the `manage_settings` Permission, which can't be granted).
+
+**Steps**
+
+1. On the home screen tap **Settings**. While the families aren't named, **Privacy Notice details** shows *Privacy Notice not ready: name the families*.
+2. Type the names into **Families' names** exactly as they should read after "on behalf of" (up to 120 characters). The same words are shown in all four languages; they aren't translated.
+3. Tap **Save families' names**. The warning goes, and every link shows the names from its next visit. The change is in the **Settings history** (old, new, who and when).
+
+Until you save them, the notice says *the families of the bride and the groom*, so links keep working. Changing the names asks nobody to agree to the notice again.
+
+**If something goes wrong:** *"The families' names must be 120 characters or fewer."*: shorten them. *A spelling is wrong*: type it again and save. *You want the general wording back*: empty the field and save (the warning returns).
+
 ## Settings: Email (the Sending Account)
 
 **What it's for:** the **Sending Account** is where every email the app sends goes out from: sign-in codes, welcome emails and, as later specs arrive, invitations and RSVP emails. There are two: the **Wedding domain** (the wedding's own address through Amazon SES in Mumbai: one address for each kind of email, and later delivery and bounce status) and a **Gmail account** (one Gmail address for every kind of email; no delivery or bounce status, and replies land in that Gmail inbox). A new wedding starts on the Wedding domain.

@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- The Super Admin names the families in the Privacy Notice (Spec 4.1, #208): **Settings** → **Privacy Notice details**, with a not-ready warning while empty; shown on every link with no new wording version (`families_names` on `GET`/`PUT /api/settings`, migration `0050`). Docs: Super Admin manual, [privacy-and-consent](developer/features/privacy-and-consent.md), super-admin-settings, BUILD-PLAN.
 - The Privacy Notice comes first on every link, with versioned Consents (Spec 4.1, #207): every other link route refuses until it is accepted (`GET /api/link/privacy-notice`, `POST …/accept`, migration `0049`, the privacy gate). Docs: Guest, Admin and Super Admin manuals, new [privacy-and-consent](developer/features/privacy-and-consent.md) page, magic-links, health-notes, rsvp, translations, seed-data, getting-started, glossary **Consent wording**.
 - Production reserves no Lambda concurrency until AWS raises the account's quota (#377, ADR-013 amendment). Docs: infrastructure, backups
 - Fixed: the bootstrap apply failed with `MalformedPolicyDocument` because the staging guard's production IAM ARN did not name a kind of resource; role and policy are listed separately again, with a test. Docs: troubleshooting.

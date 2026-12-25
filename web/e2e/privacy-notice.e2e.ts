@@ -47,3 +47,20 @@ test("a Household that accepted an older notice is told it was updated", async (
   await expect(page.getByRole("heading", { name: "We've updated our Privacy Notice" })).toBeVisible();
   await expect(page.getByText("We have added that bills")).toBeVisible();
 });
+
+test("the families the Super Admin names are named in the notice on a link", async ({ page, browser }) => {
+  await signIn(page, "/settings");
+  const names = page.getByLabel("Families' names");
+  await names.fill("the Testwani and Placeholder families");
+  await page.getByRole("button", { name: "Save families' names" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await expect(page.getByText("Privacy Notice not ready: name the families")).not.toBeVisible();
+
+  const guest = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await guest.goto(`/h?lang=en#${issueLink("household-008")}`);
+  await expect(guest.getByText("on behalf of the Testwani and Placeholder families.")).toBeVisible();
+
+  await names.fill(""); // back to unnamed, so every run starts the same
+  await page.getByRole("button", { name: "Save families' names" }).click();
+  await expect(page.getByText("Privacy Notice not ready: name the families")).toBeVisible();
+});

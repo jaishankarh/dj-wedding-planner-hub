@@ -11,7 +11,7 @@
 Household Link needs the Household's current Consent, a Guest Link that Guest's own.
 
 The notice is in `?lang=`, else the Household's Preferred Language. Its words are versioned
-(`consent_wordings.py`); the families' names and contact address are filled in here. Logs carry
+(`consent_wordings.py`); the families' names (the Super Admin's setting) and contact address are filled in here. Logs carry
 ids, the link kind, the version and the language only, never wording text (ADR-021).
 """
 
@@ -30,6 +30,7 @@ from .consent_wordings import PRIVACY_NOTICE, current_version
 from .consents import Subject
 from .households import Households
 from .magic_links import GUEST, LinkNotFound, LinkScope, is_live_on, link_scope
+from .planning_settings import families_names
 from .public_contact import contact_address
 from .settings import Settings
 
@@ -53,9 +54,10 @@ class PrivacyGate:
 
 
 def values(conn: sa.Connection, language: str, contact: str | None) -> dict:
-    """The notice's parameters. The families' names become a Super Admin setting in #208."""
+    """The notice's parameters. The families' names are the Super Admin's setting, shown as typed in
+    every language; until set, the translated default."""
     return {
-        "families": translations.text(conn, "consent.families.default", language),
+        "families": families_names(conn) or translations.text(conn, "consent.families.default", language),
         "contact": contact or translations.text(conn, "consent.contact.default", language),
     }
 

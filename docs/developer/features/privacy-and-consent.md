@@ -2,7 +2,7 @@
 
 **What it does:** the **Privacy Notice** comes first on every link: nothing else on a Household Link or Guest Link loads or can be answered until it is accepted, and every acceptance is a **Consent** with its wording version and the language it was shown in.
 
-Spec 4.1 (issue #22), ticket #207. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md). Related: [magic-links.md](magic-links.md), [health-notes.md](health-notes.md), [translations.md](translations.md), [rsvp.md](rsvp.md).
+Spec 4.1 (issue #22), tickets #207 and #208. Decisions: [ADR-024](../../adr/024-privacy-notice-recorded-consent-and-security-baseline.md). Related: [magic-links.md](magic-links.md), [health-notes.md](health-notes.md), [translations.md](translations.md), [rsvp.md](rsvp.md).
 
 ## How it works
 
@@ -38,7 +38,16 @@ The text is in the Catalogue (`consent.<kind>.v<n>.<part>`, all `legal: true`); 
 - **A released version is never edited.** A change of meaning in the English is a new version: add the changed strings as `…v<n>.…` keys, reuse the unchanged keys (their translations and corrections carry on), give it a one-line `change`, and add its pin to `RELEASED` in `test_privacy_notice.py`. The next visit then asks again.
 - **A translation edit or a machine re-translation changes no version** and re-asks nobody.
 - Version 1 is the draft before Bill Reading was added to the notice; version 2 is current.
-- Parameters are filled at display time: `{families}` (for now "the families of the bride and the groom"; #208 makes it a setting, in `privacy_notice.values`) and `{contact}` (the `FAMILY_MAILBOX` setting, else "the family member who invited you").
+- Parameters are filled at display time, in `privacy_notice.values`: `{families}` (the Privacy Notice details setting below, else the translated `consent.families.default`, "the families of the bride and the groom") and `{contact}` (the `FAMILY_MAILBOX` setting, else "the family member who invited you").
+
+### Privacy Notice details: the families' names (#208)
+
+`planning_settings.families_names` (migration `0050`, expand; nullable, 1–120 characters), read by `planning_settings.families_names(conn)` on every notice request. It is part of [Super Admin settings](super-admin-settings.md): `GET`/`PUT /api/settings` (`families_names`), one `settings_history` text row per change, the **Privacy Notice details** form on `Settings.tsx` with the warning *Privacy Notice not ready: name the families* while it is unset.
+
+- On `PUT`, spaces are trimmed and collapsed; left out (or `null`) means unchanged, `""` clears; `422 families_names_too_long` over 120.
+- It is a parameter, not wording: no version bump, nobody is re-asked, and it is shown as typed in every language (never sent to the translator).
+- `consents` doesn't store it, so showing an old Consent's wording fills in today's names.
+- Never logged.
 
 ### The privacy gate
 
@@ -70,11 +79,11 @@ A removed or not accepted Household, or a Guest Link whose Guest is removed or n
 
 ## Permissions and access checks
 
-Link routes only, scoped by the one Magic Link check; no staff route yet (#209 shows the status). Correcting the notice's translations needs Edit Legal Translations.
+Link routes are scoped by the one Magic Link check. The families' names are read and set with `manage_settings` (Super Admin only). No staff route for Consents yet (#209 shows the status). Correcting the notice's translations needs Edit Legal Translations.
 
 ## Tests
 
-`api/tests/test_privacy_notice.py`; `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`. Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
+`api/tests/test_privacy_notice.py`; `test_privacy_notice_details.py` (the families' names: the notice, history, who may set them, logs); `test_cross_household.py` (both routes, every gated route before acceptance, the inventory); `test_migrations.py` (`0049`, `0050`); `test_seed.py`; `web/src/guest/PrivacyNotice.test.tsx`; `web/src/Settings.test.tsx`; `web/e2e/privacy-notice.e2e.ts`; screenshots `link-privacy-notice`, `-read-more`, `-updated` (each with `-kn`) and `link-privacy-declined`; `settings` (the warning) and `settings-families-named` (which saves names in the dev database). Tests that use a link the seed hasn't accepted call `staff_harness.accept_notice`.
 
 ## Known issues
 

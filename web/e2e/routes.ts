@@ -206,6 +206,8 @@ export const routes: Record<string, Route> = {
   "link-broken": `/h#${"A".repeat(22)}`, // token-shaped, never issued; shows the seed Help Number (#273)
   "link-broken-kn": `/h?lang=kn#${"A".repeat(22)}`, // the same in Kannada (fake translations in dev)
   settings: { path: "/settings", signedIn: true },
+  // Spec 4.1 (#208): naming the families saves it in the dev database; `settings` shows the warning only before this.
+  "settings-families-named": { path: "/settings", signedIn: true, fill: [["Families' names", "the Testwani and Placeholder families"]], thenClick: ["Save families' names"] },
   // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
   "bulk-send": { path: "/bulk-send", signedIn: true },
   "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },

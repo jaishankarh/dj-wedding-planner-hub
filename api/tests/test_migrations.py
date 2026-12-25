@@ -791,3 +791,13 @@ def test_the_privacy_notice_revision_is_an_expand_that_keeps_the_consents_alread
         with pytest.raises(sa.exc.IntegrityError):
             query(empty_db, bad)
     engine.dispose()
+
+
+def test_0050_adds_the_families_names_empty_beside_the_planning_rules(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT families_names FROM planning_settings") == [(None,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0050")
+    assert revision.down_revision == "0049" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
