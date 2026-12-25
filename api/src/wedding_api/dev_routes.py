@@ -32,6 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import logs
+from .auto_reply import AutoReplies
 from .triage import Triage
 from .providers import ObjectNotFound, ProviderError, check_public_asset
 from .providers.registry import Providers
@@ -72,6 +73,7 @@ def dev_router(
     engine: sa.Engine | None = None,
     clock: Callable[[], datetime] | None = None,
     sending: SendingAccount | None = None,
+    own_domain: str | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/dev")
     storage, email = providers.storage, providers.email
@@ -165,7 +167,8 @@ def dev_router(
             )
 
     if inbound is not None and hasattr(inbound, "receive") and engine is not None and clock is not None:
-        triage = Triage(engine, clock, storage)
+        replies = AutoReplies(sending, own_domain) if sending is not None else None
+        triage = Triage(engine, clock, storage, replies)
 
         @router.post("/inbound")
         async def receive_email(request: Request):

@@ -619,6 +619,15 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 4. Tap **Open Household** and record what the Reply says (attendance, travel, stay) on the Household, as if the family had told you on the phone.
 5. Back on the Reply, tap **Mark Resolved**. If you resolved it by mistake, tap **Mark Unread**.
 
+**Auto-Replies:** while the Sending Account is the Wedding domain, the app answers a new Reply by itself, so the relative knows it arrived. Nobody presses anything.
+
+- A **matched** sender gets their Household Link and the Help Number, in the Household's language. Any link already sent keeps working.
+- An **Unmatched** sender gets only the Help Number (in English, with a line each in Kannada, Tamil and Hindi), never a link.
+- At most one a day per email address. None goes to automatic emails (out-of-office, mailing lists, "no-reply" and bounce senders), to spam, or to mail that fails the sender check (DMARC).
+- It goes only to the address on file or the address the email came from, never to a "reply-to" address inside the message.
+- With no Help Number set, Unmatched senders get nothing: set one under **Setup** → **Help Number**.
+- With a **Gmail account** as the Sending Account there are none, and the Inbox says *Replies are going to <address>'s Gmail inbox; no Auto-Replies are sent*. Read and answer those in Gmail.
+
 **Attachments:** photos and PDFs a relative attached (a train ticket, an itinerary) are listed under **Attachments**. Tap one to open it in a new tab. The link works for 5 minutes; if it has stopped working, go back and open the Reply again. Other files (Word documents, zip files) and files over 10 MB are only named, not kept: ask the family to send a photo or a PDF instead. At most 10 attachments per Reply are kept.
 
 **If something goes wrong**

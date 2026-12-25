@@ -217,3 +217,15 @@ def test_a_staging_stack_without_an_allow_list_files_nothing(dev_db, staging):
     stored(staging, raw_email("family@seed.invalid"))
 
     assert ops_lambda.handler(EVENT)["filed"] == 0 and filed(dev_db) == before
+
+
+def test_real_inbound_mail_is_answered_with_an_auto_reply(ses, admin, dev_db):
+    stored(ses, raw_email(KNOWN_SEED_GUEST["email"], subject=SUBJECT, text=TEXT))
+
+    ops_lambda.handler(EVENT)
+
+    ((decision, recipient),) = query(
+        dev_db,
+        "SELECT r.auto_reply, e.recipient FROM replies r JOIN emails e ON e.id::text = r.auto_reply_email_id::text",
+    )
+    assert (decision, recipient) == ("link_and_help", KNOWN_SEED_GUEST["email"])

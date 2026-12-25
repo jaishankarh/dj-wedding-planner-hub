@@ -1,6 +1,6 @@
 """The Triage module (Spec 5.3, #287): the only writer of Replies.
 
-    triage = Triage(engine, clock, storage)
+    triage = Triage(engine, clock, storage, auto_replies)
     triage.file(received)                      -> {"reply_id", "filed"}  (idempotent on provider message id)
     triage.list(state=, match=)                -> {"replies": [...], "counts": {...}}
     triage.read(reply_id, viewer_reaches)      -> Reply (marks an Unread one Read) or None
@@ -13,7 +13,8 @@ part as text), drops a virus-positive message (counted in the log only), matches
 address through Spec 2.1's contact lookup (exactly one accepted Household: `matched`; several:
 `unmatched_several`; none, or no usable address: `unmatched_none`) and stores the Reply as Unread.
 A later Contact change never re-files an old Reply. Text longer than `TEXT_MAX_BYTES` is cut and
-flagged `truncated`. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
+flagged `truncated`. Each newly filed Reply then goes to the Auto-Reply (`auto_reply.py`, #290),
+whose failure never un-files it. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
 `ATTACHMENTS_KEPT` per Reply, are put in the private bucket under `reply-attachments/<reply>/<id>`
 (the key never holds the file name); others are listed by name and type only. A Reply's view gives
 each stored one a `LINK_SECONDS` (5-minute) signed link, opened as its own page (never an inline
@@ -174,7 +175,10 @@ def _iso(value: datetime | None) -> str | None:
 
 
 class Triage:
-    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], storage=None):
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], storage=None, auto_replies=None):
+        """`auto_replies` (`auto_reply.AutoReplies`) answers each newly filed Reply; whoever files
+        mail passes it."""
+        self._auto_replies = auto_replies
         self._engine = engine
         self._clock = clock
         self._storage = storage
@@ -229,7 +233,21 @@ class Triage:
         logs.event(
             "reply filed", reply=reply_id, match=match, household=household_id, count=len(households), stored=stored, listed=listed,
         )
+        self._auto_reply(reply_id, message)
         return {"reply_id": str(reply_id), "filed": True}
+
+    def _auto_reply(self, reply_id: uuid.UUID, message) -> None:
+        if self._auto_replies is None:
+            return
+        headers = {
+            name: _header(message, name)
+            for name in ("auto-submitted", "precedence", "list-id", "return-path")
+            if name in message
+        }
+        try:
+            self._auto_replies.answer(reply_id, headers)
+        except Exception as failure:  # noqa: BLE001 - the Reply is filed; refiling it would answer nobody
+            logs.event("auto reply failed", level="warning", exc=failure, reply=reply_id)
 
     # --- reading --------------------------------------------------------------------------------
 
@@ -266,7 +284,11 @@ class Triage:
                     " FROM replies WHERE state <> 'not_a_reply'"
                 )
             ).one()
-        return {"replies": [self._row(r) for r in rows], "counts": dict(counts._mapping)}
+            # With a Gmail Sending Account new replies land in that inbox and get no Auto-Reply.
+            gmail_inbox = conn.execute(
+                sa.text("SELECT gmail_address FROM sending_account_settings WHERE id = 1 AND chosen_account = 'gmail'")
+            ).scalar()
+        return {"replies": [self._row(r) for r in rows], "counts": dict(counts._mapping), "gmail_inbox": gmail_inbox}
 
     def read(self, reply_id: uuid.UUID, viewer_reaches: Callable[[uuid.UUID], bool], mark_read: bool = True) -> dict | None:
         """One Reply, whole. Opening an Unread one marks it Read."""

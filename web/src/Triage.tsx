@@ -90,6 +90,7 @@ export function TriageInbox() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [refused, setRefused] = useState(false);
+  const [gmail, setGmail] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -102,6 +103,7 @@ export function TriageInbox() {
         const body = await response.json();
         setRows(body.replies);
         setCounts(body.counts);
+        setGmail(body.gmail_inbox ?? null);
       }
     })().catch(() => undefined);
     return () => {
@@ -118,6 +120,11 @@ export function TriageInbox() {
       </header>
       {refused ? <NoPermission /> : (
         <>
+          {gmail && (
+            <p role="status" className="break-words rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Replies are going to {gmail}'s Gmail inbox; no Auto-Replies are sent
+            </p>
+          )}
           <div role="group" aria-label="Filter" className="flex flex-wrap gap-2">
             {FILTERS.map((f) => (
               <button

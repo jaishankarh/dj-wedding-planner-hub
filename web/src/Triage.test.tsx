@@ -62,6 +62,15 @@ describe("Triage Inbox", () => {
     await sent(calls, (c) => c.path === "/api/replies?match=unmatched");
   });
 
+  it("says where replies go while a Gmail account sends the email", async () => {
+    serve({ "/api/replies": { body: { replies: ROWS, counts: COUNTS, gmail_inbox: "family@gmail.invalid" } } });
+    render(<App />);
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Replies are going to family@gmail.invalid's Gmail inbox; no Auto-Replies are sent",
+    );
+  });
+
   it("shows the fixed refusal to someone without Handle Replies", async () => {
     serve({ "/api/replies": { status: 403, body: { error: "forbidden" } } });
     render(<App />);
