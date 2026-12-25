@@ -11,7 +11,8 @@ import { useMyAccess } from "./useMyAccess";
 // Attendance or Enter RSVPs record attendance on the Household's behalf, saying how they heard it; only
 // what changed is sent. An answer the Super Admin overrode is read only to everyone else; the Super
 // Admin overrides and lifts here. Stay Window, Stay Need and request states (#200) show, read only,
-// where the API sends `stays` (Request Assistance or Enter RSVPs). Nothing about bookings or costs.
+// where the API sends `stays` (Request Assistance or Enter RSVPs); so do Travel Legs (#201), with stale
+// answers flagged. Nothing about bookings or costs.
 // English only.
 
 type Answer = "attending" | "not_attending";
@@ -32,8 +33,18 @@ type StayShown = {
   need: (Heard & { value: string }) | null;
   request: "requested" | "withdrawn" | null;
 };
+type LegShown = {
+  from: string;
+  to: string;
+  direction: string;
+  need: (Heard & { value: string }) | null;
+  request: "requested" | "withdrawn" | null;
+  split_from?: { from: string; to: string } | null;
+};
+type TravelShown = { guest_id: string; home_known: boolean; legs: LegShown[]; stale: LegShown[] };
 type Rsvp = {
   stays?: StayShown[];
+  travel?: TravelShown[];
   guests: { id: string; name: string; ceremonies: string[] }[];
   ceremonies: { id: string; name: string; date: string | null }[];
   answers: Given[];
@@ -210,6 +221,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
         </div>
       ))}
       {rsvp.stays && rsvp.stays.length > 0 && !recording && <Stays stays={rsvp.stays} guests={rsvp.guests} />}
+      {rsvp.travel && rsvp.travel.length > 0 && !recording && <Travel travel={rsvp.travel} guests={rsvp.guests} />}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
       {recording && (
         <div className="flex flex-col gap-2">
@@ -232,11 +244,7 @@ function Stays({ stays, guests }: { stays: StayShown[]; guests: Rsvp["guests"] }
             <li key={stay.guest_id} className="flex flex-col gap-1 px-4 py-3 text-sm text-stone-700">
               <p className="flex items-center justify-between gap-3">
                 <span className="break-words text-base font-medium text-stone-900">{guests.find((g) => g.id === stay.guest_id)?.name}</span>
-                {stay.request && (
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${stay.request === "requested" ? "bg-amber-50 text-amber-800" : "bg-stone-100 text-stone-700"}`}>
-                    {stay.request === "requested" ? "Requested" : "Withdrawn"}
-                  </span>
-                )}
+                <RequestBadge request={stay.request} />
               </p>
               <p>Stay Window: {!stay.window ? "not answered yet" : stay.window.arrival === stay.window.departure ? `${dateOf(stay.window.arrival)}, same day` : `${dateOf(stay.window.arrival)} to ${dateOf(stay.window.departure)}`}</p>
               <p>Stay Need: {stay.need ? STAY_NEED_LABELS[stay.need.value] : "not answered yet"}</p>
@@ -244,6 +252,46 @@ function Stays({ stays, guests }: { stays: StayShown[]; guests: Rsvp["guests"] }
             </li>
           );
         })}
+      </ul>
+    </div>
+  );
+}
+
+function RequestBadge({ request }: { request: "requested" | "withdrawn" | null }) {
+  if (!request) return null;
+  return (
+    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${request === "requested" ? "bg-amber-50 text-amber-800" : "bg-stone-100 text-stone-700"}`}>
+      {request === "requested" ? "Requested" : "Withdrawn"}
+    </span>
+  );
+}
+
+function Travel({ travel, guests }: { travel: TravelShown[]; guests: Rsvp["guests"] }) {
+  const leg = (shown: LegShown, stale: boolean) => (
+    <li key={`${shown.direction}|${shown.from}|${shown.to}`} className={stale ? "rounded-lg bg-amber-50 p-2" : ""}>
+      <p className="flex items-start justify-between gap-3">
+        <span className="break-words">{shown.from} to {shown.to}: {shown.need ? STAY_NEED_LABELS[shown.need.value] : "not answered yet"}</span>
+        <RequestBadge request={shown.request} />
+      </p>
+      {stale && <p className="text-xs font-medium text-amber-900">No longer part of their journey</p>}
+      {shown.split_from && <p className="text-xs text-stone-500">Answered as {shown.split_from.from} to {shown.split_from.to}, before it was split</p>}
+      {shown.need && <p className="text-xs text-stone-500">{who(shown.need)}</p>}
+    </li>
+  );
+  return (
+    <div data-testid="rsvp-travel" className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <h3 className="border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900">Travel Legs</h3>
+      <ul className="divide-y divide-stone-200">
+        {travel.map((journey) => (
+          <li key={journey.guest_id} className="flex flex-col gap-2 px-4 py-3 text-sm text-stone-700">
+            <p className="break-words text-base font-medium text-stone-900">{guests.find((g) => g.id === journey.guest_id)?.name}</p>
+            <ul className="flex flex-col gap-2">
+              {journey.legs.map((shown) => leg(shown, false))}
+              {journey.stale.map((shown) => leg(shown, true))}
+            </ul>
+            {!journey.home_known && <p className="text-xs text-stone-500">No home city, so journeys from and to home aren't listed.</p>}
+          </li>
+        ))}
       </ul>
     </div>
   );

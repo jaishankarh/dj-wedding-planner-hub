@@ -6,8 +6,9 @@
 
 All need Record Attendance or Enter RSVPs (both Household-scoped; the panel also opens to Request
 Assistance), so a Household outside the caller's reach is `404 not_found` like a missing one. A
-panel carries `stays` (Stay Window, Stay Need, Assistance Request state; #200) only for holders of
-Request Assistance or Enter RSVPs. Never bookings or costs. Writing goes through the one RSVP module (`rsvp.answer_attendance`), as
+panel carries `stays` (Stay Window, Stay Need, Assistance Request state; #200) and `travel` (Travel
+Legs, their answers and request states, and stale answers; #201) only for holders of Request
+Assistance or Enter RSVPs. Never bookings or costs. Writing goes through the one RSVP module (`rsvp.answer_attendance`), as
 entered on behalf; its rules (the invited pairs, the override lock, one history entry a change) apply.
 """
 
@@ -29,7 +30,7 @@ from .invitations import invited_in_household, invited_pairs_sql
 from .route_policy import NOT_FOUND_BODY, parse_uuid, require_any, require_household
 
 NEEDS = ("record_attendance", "enter_rsvps")
-SEES_NEEDS = ("request_assistance", "enter_rsvps")  # who sees stay answers and request states
+SEES_NEEDS = ("request_assistance", "enter_rsvps")  # who sees stay and travel answers and request states
 
 
 def _not_found() -> JSONResponse:
@@ -58,9 +59,12 @@ def household_rsvp(conn: sa.Connection, households: Households, household_id: uu
         return None
     invited = invited_in_household(conn, household_id)
     guests = {g["id"] for g in found["guests"]}
-    stays = {"stays": rsvp.stays_of(conn, guests, invited, staff=True)} if needs else {}
+    asked = {
+        "stays": rsvp.stays_of(conn, guests, invited, staff=True),
+        "travel": rsvp.travel_of(conn, household_id, guests, invited, staff=True),
+    } if needs else {}
     return {
-        **stays,
+        **asked,
         "household": {"id": str(household_id), "name": found["name"]},
         "guests": [
             {"id": str(g["id"]), "name": g["name"], "age_group": g["age_group"],

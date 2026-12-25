@@ -285,6 +285,22 @@ The family gives these answers on their link; you can't enter or change them her
 
 **If something goes wrong:** *no Travel and stay section*: nobody has answered or is coming yet, or you don't hold the Permission. *The dates no longer fit a Ceremony* (attendance or a date changed after they answered): ask the family to update them on their link.
 
+## Reading Travel Needs and stale legs
+
+**What it's for:** seeing which parts of each Guest's journey the families are asked to arrange.
+
+**Who can do it:** anyone holding **Enter RSVPs** (Inviters have it from the start), for the Households in your Circle.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Travel Legs** below **Travel and stay**.
+2. Each Guest's journey is listed in order, leg by leg (from their **home city** through the Ceremony cities and back), with **Host-arranged**, **Self-arranged**, **Not needed** or **not answered yet**, and who answered.
+3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
+4. A leg marked **No longer part of their journey** (a *stale* leg) was answered before a Ceremony's date or city, or their attendance, changed. The family no longer sees it. Its request is withdrawn the next time something about that Guest's RSVP is saved; until then don't act on it, and ask the family to check the new legs on their link.
+5. **Answered as … before it was split** means a Gateway now divides a leg they had answered; both parts carry that answer until the family changes them.
+
+**If something goes wrong:** *a journey has no legs from or to home*: the Household has no **Home city**. Ask your Admin to add it (or add it under **Edit Household** if you can) and the legs appear; ask the family to answer them.
+
 ## Recording attendance from a phone call
 
 **What it's for:** a family tells you who is coming, by phone, face to face or in a message, and you enter it for them.

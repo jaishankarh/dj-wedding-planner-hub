@@ -89,6 +89,15 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             lambda t: Probe({"guest_id": t.guest.id}, {"need": "host_arranged"}),
             ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
         ),
+        # The same for a journey (#201): its own link gets 409 travel_not_open.
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/travel",
+            lambda t: Probe(
+                {"guest_id": t.guest.id},
+                {"legs": [{"direction": "return", "from": "Puducherry", "to": "Bengaluru", "need": "host_arranged"}]},
+            ),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
     ]
 }
 

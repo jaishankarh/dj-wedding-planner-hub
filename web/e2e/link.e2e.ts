@@ -89,3 +89,27 @@ test("a Guest who is coming says when, and asks for a stay the families will con
   await page.reload();
   await expect(page.getByRole("region", { name: "Travel and stay" }).getByRole("group").first()).toContainText("Requested. The families will confirm.");
 });
+
+test("a Guest asks for one leg of their journey to be arranged", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-015")}`);
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  const answers = page.getByRole("button", { name: "Save answers" });
+  if (await answers.isEnabled()) await answers.click(); // an earlier run may have saved them already
+
+  const leg = page.getByRole("group", { name: /^Journey for / }).first().getByRole("group").first();
+  const journey = page.getByRole("group", { name: /^Journey for / }).first();
+  const save = journey.getByRole("button", { name: "Save journey" });
+  // Whatever an earlier run saved, choose the other first, so the test runs again against the same database.
+  await leg.getByRole("button", { name: "Please arrange it for us" }).click();
+  if (await save.isDisabled()) {
+    await leg.getByRole("button", { name: "Not needed" }).click();
+    await save.click();
+    await expect(save).toBeDisabled();
+    await leg.getByRole("button", { name: "Please arrange it for us" }).click();
+  }
+  await save.click();
+  await expect(leg).toContainText("Requested. The families will confirm.");
+
+  await page.reload();
+  await expect(leg).toContainText("Requested. The families will confirm.");
+});

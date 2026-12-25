@@ -38,6 +38,26 @@ const access = (role: string, ...permissions: string[]) => ({ "/api/my-access": 
 const inviter = access("inviter", "record_attendance");
 
 describe("The RSVP panel on a Household", () => {
+  it("shows travel legs with their answers, and flags a stale one", async () => {
+    const given = { by: { kind: "household_link" }, how: "app", at: "2027-01-04T09:00:00+00:00", on_behalf: false };
+    const travel = [{
+      guest_id: "g1", open: true, home_known: true,
+      legs: [{ direction: "outbound", from: "Chennai", to: "Bengaluru", need: { value: "host_arranged", ...given }, request: "requested", split_from: null },
+        { direction: "return", from: "Bengaluru", to: "Chennai", need: null, request: null, split_from: null }],
+      stale: [{ direction: "between", from: "Bengaluru", to: "Puducherry", need: { value: "self_arranged", ...given }, request: "withdrawn" }],
+    }];
+    serve({ ...access("admin", "request_assistance"), "/api/households/h1/rsvp": { body: { ...PANEL, stays: [], travel } } });
+    render(<RsvpPanel householdId="h1" />);
+
+    const section = await screen.findByTestId("rsvp-travel");
+    expect(section).toHaveTextContent("Chennai to Bengaluru: Host-arranged");
+    expect(section).toHaveTextContent("Requested");
+    expect(section).toHaveTextContent("Bengaluru to Chennai: not answered yet");
+    expect(section).toHaveTextContent("Bengaluru to Puducherry: Self-arranged");
+    expect(section).toHaveTextContent("No longer part of their journey");
+    expect(section).toHaveTextContent("Household Link");
+  });
+
   it("shows stay answers and request states where the API sends them", async () => {
     const given = { by: { kind: "guest_link", name: "Priya Testwani" }, how: "app", at: "2027-01-04T09:00:00+00:00", on_behalf: false };
     const stays = [{

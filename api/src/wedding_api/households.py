@@ -1218,6 +1218,11 @@ class Households:
                 return None
         return set(guests)
 
+    @staticmethod
+    def home_city(conn: sa.Connection, household_id: uuid.UUID) -> str | None:
+        """Where the Household travels from (Travel Legs, Spec 4.3, #201)."""
+        return conn.execute(sa.text("SELECT home_city FROM households WHERE id = :id"), {"id": household_id}).scalar()
+
     def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
         """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and
         its Guests' names and Age Groups, nothing staff wrote. None unless it is accepted and not removed."""

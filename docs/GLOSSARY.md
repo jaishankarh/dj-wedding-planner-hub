@@ -304,8 +304,12 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 **RSVP**:
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
+**Travel Leg**:
+One journey the RSVP asks a Guest about, derived from their home city and the dated Ceremonies they attend in date order, split at Gateways; its Travel Need is answered per leg, and a Host-arranged one becomes a Required Leg once its Assistance Request is Approved.
+_Avoid_: trip, journey segment
+
 **Travel Need**:
-Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
+Per Guest, **per Travel Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.

@@ -7,9 +7,11 @@ seeded people goes through the real HTTP flow (seam 1).
 import json
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from wedding_api import ops
+from wedding_api import ops, rsvp
+from wedding_api.invitations import invited_in_household
 from wedding_api.app import create_app
 from wedding_api.seed_data import (
     full_household_guests,
@@ -21,7 +23,7 @@ from wedding_api.seed_data import (
     staff_roster,
 )
 
-from conftest import query, role_url, roles_env
+from conftest import _sa_url, query, role_url, roles_env
 
 REFUSED = 2
 MAILBOX = "family.wedding@example.org"
@@ -516,8 +518,33 @@ def test_seed_gives_answered_partly_answered_and_unanswered_households_and_a_sec
 
 STAY_SQL = (
     "SELECT w.guest_id::text, w.arrival_date, w.departure_date, n.need, r.state, r.how FROM stay_windows w"
-    " JOIN stay_needs n USING (guest_id) LEFT JOIN assistance_requests r ON r.guest_id = w.guest_id ORDER BY 1"
+    " JOIN stay_needs n USING (guest_id) LEFT JOIN assistance_requests r ON r.guest_id = w.guest_id AND r.kind = 'stay' ORDER BY 1"
 )
+
+
+TRAVEL_SQL = (
+    "SELECT t.direction, t.from_place, t.to_place, t.need, r.state FROM travel_needs t LEFT JOIN assistance_requests r"
+    " ON r.guest_id = t.guest_id AND r.kind = 'leg' AND r.source LIKE '[\"' || t.direction || '\"%' ORDER BY 1"
+)
+
+
+def test_seed_gives_travel_answers_that_are_current_legs_of_the_guests_journey(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, TRAVEL_SQL)
+    assert [tuple(r) for r in first] == [
+        ("between", "Bengaluru", "Puducherry", "host_arranged", "requested"),
+        ("outbound", "Kochi", "Bengaluru", "self_arranged", None),
+    ]
+    engine = sa.create_engine(_sa_url(dev_db))
+    with engine.connect() as conn:
+        household = build_cast().households[12]
+        guest = household.guests[0].id
+        shown = rsvp.travel_of(conn, household.id, {guest}, invited_in_household(conn, household.id), staff=True)
+    engine.dispose()
+    assert shown[0]["stale"] == []
+
+    run(capsys, "seed")
+    assert query(dev_db, TRAVEL_SQL) == first
 
 
 def test_seed_gives_one_stay_with_a_request_and_one_without_and_a_second_run_changes_nothing(dev_db, capsys):

@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { BY_KEYS, type Given, type Stay, useAnswers } from "./Attendance";
 import type { CatalogueKey } from "./catalogue";
 import type { LinkGuest } from "./linkTypes";
+import { GuestJourney } from "./Travel";
 import { useLanguage, useT } from "./useT";
 
 // Stay Window and Stay Need on the link pages (Spec 4.3, #200), for each Guest who is attending a
@@ -16,7 +17,7 @@ const NEED_KEYS: Record<Need, CatalogueKey> = {
 export function StayQuestions({ guests }: { guests: LinkGuest[] }) {
   const t = useT();
   const title = useId();
-  const { stays } = useAnswers();
+  const { stays, travel } = useAnswers();
   if (!stays) return null;
   const asked = guests.flatMap((guest) => {
     const stay = stays.find((s) => s.guest_id === guest.id);
@@ -27,13 +28,16 @@ export function StayQuestions({ guests }: { guests: LinkGuest[] }) {
       <h2 id={title} className="text-lg font-semibold">{t("stay.title")}</h2>
       <p className="text-base text-stone-700">{t("stay.note")}</p>
       {asked.length === 0 && <p className="text-base text-stone-600">{t("stay.nobody")}</p>}
-      {asked.map(({ guest, stay }) =>
-        stay.open ? (
-          <GuestStay key={guest.id} guest={guest} stay={stay} />
-        ) : (
-          <p key={guest.id} className="text-base text-stone-600">{t("stay.tba", { name: guest.name })}</p>
-        ),
-      )}
+      {asked.map(({ guest, stay }) => {
+        if (!stay.open) return <p key={guest.id} className="text-base text-stone-600">{t("stay.tba", { name: guest.name })}</p>;
+        const journey = travel?.find((j) => j.guest_id === guest.id);
+        return (
+          <Fragment key={guest.id}>
+            <GuestStay guest={guest} stay={stay} />
+            {journey && <GuestJourney guest={guest} journey={journey} />}
+          </Fragment>
+        );
+      })}
     </section>
   );
 }

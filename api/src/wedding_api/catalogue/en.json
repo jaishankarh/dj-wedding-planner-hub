@@ -207,6 +207,46 @@
     "en": "Entered for you by {name}, {when}",
     "note": "Under an answer someone from the hosting families recorded for the Household, e.g. after a phone call; {name} is that person, {when} the date and time"
   },
+  "travel.for": {
+    "en": "Journey for {name}",
+    "note": "Heading of one family member's travel questions, one per journey between cities; {name} is that person"
+  },
+  "travel.leg": {
+    "en": "{from} to {to}",
+    "note": "One journey the family member must make; {from} and {to} are names of cities or stations, never translated"
+  },
+  "travel.need.host_arranged": {
+    "en": "Please arrange it for us",
+    "note": "Choice: the family hosting the wedding is asked to arrange this journey"
+  },
+  "travel.need.self_arranged": {
+    "en": "We'll arrange our own",
+    "note": "Choice: the Guest will arrange this journey themselves"
+  },
+  "travel.need.not_needed": {
+    "en": "Not needed",
+    "note": "Choice: nothing has to be arranged for this journey, e.g. driving with relatives"
+  },
+  "travel.requested": {
+    "en": "Requested. The families will confirm.",
+    "note": "Shown after asking for a journey to be arranged; it is not booked yet"
+  },
+  "travel.save": {
+    "en": "Save journey",
+    "note": "Button that saves one family member's travel choices"
+  },
+  "travel.changed": {
+    "en": "Your journey has changed. Check it and save again.",
+    "note": "A save was refused because the cities of the journey changed while the page was open"
+  },
+  "travel.no_home": {
+    "en": "The families don't have your home city yet, so journeys from and to home aren't listed. Please tell the person who invited you.",
+    "note": "Under one family member's travel questions when the household's home city is unknown"
+  },
+  "travel.none": {
+    "en": "There is no journey to arrange.",
+    "note": "A family member lives where the wedding events they attend are held"
+  },
   "stay.title": {
     "en": "Travel and stay",
     "note": "Heading of the section of the Household Link about the days a family member is there and where they sleep"

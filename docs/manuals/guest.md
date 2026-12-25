@@ -91,6 +91,28 @@ After **Please arrange it for us** you see **Requested. The families will confir
 - *A person isn't listed*: they aren't marked **Attending** yet. Save that answer first.
 - *Your plans change*: change the answers here at any time. If a Ceremony date changes, check your dates.
 
+## Help with travel, leg by leg
+
+**What it's for:** telling the families which parts of your journey you'd like them to arrange. Your journey is shown as separate **legs**, for example your home city to Bengaluru, Bengaluru to Puducherry, and Puducherry back home. **Asking is a request the families will confirm, not a booking.**
+
+**Who can do it:** anyone with your Household Link or a Guest Link, for any of your family who is **Attending**.
+
+**Steps**
+
+1. Answer who is coming first, and tap **Save answers**.
+2. Scroll to **Travel and stay**. Under each person coming to a Ceremony with a date is **Journey for** their name.
+3. For each leg choose **Please arrange it for us**, **We'll arrange our own**, or **Not needed** (for example, you're driving with relatives). You can leave some for later.
+4. Tap **Save journey**, once for each person.
+
+After **Please arrange it for us** you see **Requested. The families will confirm.** Choose one of the others to take the request back.
+
+**If something goes wrong**
+
+- *"Your journey has changed. Check it and save again."*: a Ceremony's date or city, or who is coming to what, changed while the page was open. Check the legs now shown, choose again and save.
+- *"The families don't have your home city yet"*: tell the person who invited you where you'll travel from. Until then only the journeys between Ceremony cities are listed.
+- *A leg you answered has gone*: the plans changed, so that journey is no longer needed. Answer the legs now shown.
+- *"There is no journey to arrange."*: you live where your Ceremonies are.
+
 ## Invitation cards and links
 
 **What it's for:** the invitation card for each Ceremony, sometimes a short video, and where to watch the live stream or find the photos, all on your family's page.

@@ -67,6 +67,35 @@ Body: `{"window"?: {"arrival", "departure"}, "need"?: "host_arranged" | "self_ar
 - **Tests:** `api/tests/test_rsvp_stay.py`, `test_seed.py`, `cross_household.py`, `web/src/guest/Stay.test.tsx`, `web/e2e/link.e2e.ts`; screenshots `link-household-answered`, `link-stay-kn`, `household-rsvp`.
 - **Seed:** in the 13th Household one Guest asks for a stay and one arranges their own.
 
+## Travel Need per Travel Leg (#201)
+
+`rsvp.answer_travel(conn, actor, household_id, guest_id, body, now)` behind `PUT /api/link/rsvp/guests/{guest_id}/travel` (answer route). Either link answers for any Guest of its Household (ADR-022).
+
+Body: `{"legs": [{"direction", "from", "to", "need"}]}` (1 to 50), `need` as the Stay Need's. All or nothing; only changed answers are written. The answer is the `GET /api/link/rsvp` body.
+
+| Refusal | When |
+| :-- | :-- |
+| `404 link_not_found` | A Guest outside the Household, unknown or not an id; a dead link. |
+| `409 travel_not_open` | The Guest attends no Ceremony with a date. |
+| `409 travel_leg_changed` | A named leg isn't one of the Guest's now (something moved while the page was open). The page reloads the legs. |
+| `422 invalid_body`, `unknown_need`, `duplicate_answer` | A wrong body. Nothing sent is echoed. |
+
+**Derivation** (`travel_legs.derive(home_city, cities, gateways)`, pure, table-tested; derived on every read, never stored). `cities` are those of the dated Ceremonies the Guest attends and is still invited to, in programme order; visits in a row to one city count once, and cities are compared ignoring case and spacing.
+
+- `outbound` (home to the first city), `between` (consecutive cities that differ), `return` (last city to home). No leg whose two ends are the same place.
+- No home city (`households.home_city`): no `outbound` or `return` leg; `home_known` is false and the page says so.
+- **Gateways:** `travel_legs.gateways_for(conn, city)` is the "Gateways for a city" provider. It returns none until Spec 6.1 (#33) calls `set_gateway_provider`. The first Gateway of the destination city splits a leg; the `return` leg is split at the Gateway of the city it leaves, so it goes back the same way. A Gateway that is one end of the leg splits nothing.
+
+**Leg identity** is (direction, from, to), per Guest, matched by casefolded names (`Leg.key`). `travel_needs` (migration `0051`, expand) is keyed by it, with the names as shown and the same provenance as `stay_needs`. City names are never translated.
+
+- **Stale answers:** a row whose key is neither a derived leg nor the whole of a split one. Kept, not sent to links; the staff panel lists them under `stale`. Its request is Withdrawn on the next save of that Guest's attendance, stay or travel. If the leg is derived again, the answer (and, on the next save, the request) comes back.
+- **Split legs:** nothing is copied in the database. A part with no row of its own takes the whole leg's row on read, and carries `split_from: {from, to}`; that is what the check banner (#204) lists. Until the next save the whole leg's request state shows on both parts; the save withdraws it and opens one per Host-arranged part.
+- **Assistance Requests:** kind `leg`, `source` is the leg key as JSON. `requested` exactly while the leg is derived and its answer is Host-arranged, re-checked on every attendance, stay and travel write.
+- **Read shape:** `GET /api/link/rsvp` adds `travel: [{guest_id, open, home_known, legs: [{direction, from, to, need: {value, by, at, on_behalf} | null, request, split_from}]}]`, one entry per attending Guest. The staff panel (holders of Request Assistance or Enter RSVPs) adds `how`, `stale`, and Guests no longer attending who have an answer.
+- Each change appends a `travel_answered` history entry (`travel_leg` "A to B", `travel_need`). Logs: `travel answered` with `household`, `actor_kind`, `count`.
+- **Web:** `web/src/guest/Travel.tsx` (a "Journey for" card per Guest under their stay card, one Save button); `RsvpPanel.tsx` shows **Travel Legs** read only.
+- **Tests:** `api/tests/test_travel_legs.py`, `test_rsvp_travel.py`, `test_seed.py`, `cross_household.py`, `web/src/guest/Travel.test.tsx`, `web/src/Rsvp.test.tsx`, `web/e2e/link.e2e.ts`; screenshots `link-household-answered`, `link-stay-kn`, `household-rsvp`.
+
 ## Staff routes (#199)
 
 `api/src/wedding_api/rsvp_staff.py`. All three need **Record Attendance** or **Enter RSVPs** (`require_household` and `require_any`), so Coordinators get `403`, signed-out callers `401`, and a Household outside the caller's reach `404`.
@@ -77,7 +106,7 @@ Body: `{"window"?: {"arrival", "departure"}, "need"?: "host_arranged" | "self_ar
 | `PUT /api/households/{household_id}/rsvp/attendance` | `{how: "phone" \| "in_person" \| "message", answers: [{guest_id, ceremony_id, answer}]}`. Returns the same body as the read. `422` `invalid_request` with `fields.how` (`required` or `invalid_how`) or `unknown_answer` for the answers; `404` for a pair not invited or outside the Household; `409` for an overridden answer. Writes through `answer_attendance` with a `staff` Actor: provenance, history and the override lock are the same as for links. |
 | `GET /api/rsvp/summary` | `{ceremonies: [{id, name, date, date_tba, attending, not_attending, unanswered}], households: [{id, name, invited, answered, status}]}` over `access.household_reach`, sorted by name, not paged. `status` is `not_invited`, `not_answered`, `partly` or `answered`. Counts are of invited Guest and Ceremony pairs (`invitations.invited_pairs_sql`), not Headcounts. |
 
-Stay answers and request states are added for some Permissions ([above](#stay-window-stay-need-and-assistance-requests-200)); the routes never return bookings or costs.
+Stay answers, Travel Legs and request states are added for some Permissions ([above](#stay-window-stay-need-and-assistance-requests-200)); the routes never return bookings or costs.
 
 **Web**: `web/src/RsvpPanel.tsx` on the Household screen and the Circle Household view (renders nothing without either Permission), with the Super Admin's Override and Lift; `web/src/RsvpSummary.tsx` at `/rsvp`, linked from Home. Staff screens are English only.
 
@@ -108,7 +137,9 @@ Stay answers and request states are added for some Permissions ([above](#stay-wi
 
 ## Known issues
 
-- Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs` and `assistance_requests` (the history entries hold Guest names too).
+- Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs`, `travel_needs` and `assistance_requests` (the history entries hold Guest names too).
+- A Schedule Change, a changed home city, Invitation or Gateway doesn't touch requests until the Guest's next save, so a `leg` request can point at a leg that is gone: Spec 6.2's queue must derive the legs and skip those.
+- If a Gateway is removed after a split part was answered, the parts' answers go stale and the whole leg's older answer (if any) shows again.
 - Stay answers have no Super Admin Override kind yet.
 - A saved Stay Window isn't re-checked when attendance, an Invitation or a Ceremony date changes; it can stop covering a Ceremony until someone saves it again. A request is re-checked only on a stay or attendance write, so a removed Invitation or Ceremony leaves it `requested`: Spec 6.2's queue must check the Guest still attends.
 - The RSVP summary is not paged; it is one query per reach, fine for one wedding's Households.

@@ -1,15 +1,18 @@
-"""RSVP answers (Spec 4.3, #196, #200): attendance per Guest per Ceremony, and each attending Guest's
-Stay Window and Stay Need. The only writer of them.
+"""RSVP answers (Spec 4.3, #196, #200, #201): attendance per Guest per Ceremony, and each attending
+Guest's Stay Window, Stay Need and Travel Need per Travel Leg. The only writer of them.
 
     read(conn, scope, now) -> {"answers": [...]} | None                what a Magic Link may see
     answer_attendance(conn, actor, household_id, answers)              in the caller's transaction
     answer_stay(conn, actor, household_id, guest_id, body)             in the caller's transaction
+    answer_travel(conn, actor, household_id, guest_id, body)           in the caller's transaction
 
     GET /api/link/rsvp               the answers in the link's Household, with who last changed each
     PUT /api/link/rsvp/attendance    {"answers": [{"guest_id", "ceremony_id", "answer"}]} (answer route)
     PUT /api/link/rsvp/guests/{guest_id}/stay
         {"window"?: {"arrival", "departure"}, "need"?: "host_arranged"|"self_arranged"|"not_needed"}
         (answer route; equal dates mean they arrive and leave the same day)
+    PUT /api/link/rsvp/guests/{guest_id}/travel
+        {"legs": [{"direction", "from", "to", "need"}]}  (answer route)
 
 Rules:
 - `answer` is `attending` or `not_attending`; no row means not yet answered;
@@ -26,15 +29,22 @@ Rules:
 - stay questions are open for a Guest attending a Ceremony that has a date (ADR-019), else
   `NotOpen`; a Stay Window covers every such Ceremony, else `MissesCeremony`;
 - a Guest has a `requested` stay Assistance Request exactly while their Stay Need is Host-arranged
-  and they attend a dated Ceremony; this is re-checked when a stay or attendance answer is written;
+  and they attend a dated Ceremony;
+- Travel Legs are derived on read (`travel_legs.py`) from the Household's home city and the dated
+  Ceremonies the Guest attends. An answer whose leg is no longer derived is kept, hidden from a link
+  and shown to staff as stale. A part of a leg a Gateway has split takes the whole leg's answer until
+  it has its own. A leg has a `requested` Assistance Request exactly while it is derived and its
+  answer is Host-arranged;
+- both kinds of request are re-checked whenever a Guest's attendance, stay or travel is saved;
 - logs carry ids, the actor's kind and counts only.
 
-Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs` and
-`assistance_requests`.
+Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs`,
+`travel_needs` and `assistance_requests`.
 """
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -51,6 +61,7 @@ from .households import Households
 from .invitations import invited_in_household
 from .magic_links import GUEST, LinkNotFound, LinkScope, answer_scope, is_live_on, link_scope
 from .permissions import SUPER_ADMIN
+from .travel_legs import DIRECTIONS, Leg, derive, gateways_for
 
 
 ATTENDANCE = "attendance"  # the Override kind: target "<guest>:<ceremony>"
@@ -58,7 +69,9 @@ ANSWERS = ("attending", "not_attending")
 MAX_ANSWERS = 500  # far above a full Household times every Ceremony
 NEEDS = ("host_arranged", "self_arranged", "not_needed")
 MAX_STAY_DAYS = 60  # a longer window is a typed year or month gone wrong
-STAY = "stay"  # the Assistance Request kind
+STAY, LEG = "stay", "leg"  # Assistance Request kinds
+MAX_LEGS = 50  # far above the legs of every Ceremony
+MAX_PLACE = 120
 HOUSEHOLD_LINK, GUEST_LINK, STAFF = "household_link", "guest_link", "staff"
 
 logs.register_field("actor_kind", "enum")
@@ -91,6 +104,10 @@ class OutOfScope(Exception):
 
 class NotOpen(Exception):
     """This Guest attends no dated Ceremony yet."""
+
+
+class LegChanged(Exception):
+    """A travel answer names a leg that is not (or no longer) one of the Guest's."""
 
 
 class MissesCeremony(Exception):
@@ -139,7 +156,7 @@ def answer_attendance(
         override_lock.check(conn, ATTENDANCE, f"{guest}:{ceremony}", actor)
     for (guest, ceremony), answer in changed.items():
         _write(conn, actor, household_id, guest, ceremony, current.get((guest, ceremony)), answer, now)
-    _sync_stay_requests(conn, {guest for guest, _ in changed}, invited, now)
+    _sync_requests(conn, household_id, {guest for guest, _ in changed}, invited, now)
     if changed:
         who = {"by": actor.id} if actor.kind == STAFF else {}
         logs.event("attendance answered", household=household_id, actor_kind=actor.kind, count=len(changed), **who)
@@ -152,6 +169,18 @@ def _guests_for_write(conn, actor: Actor, household_id, now: datetime) -> set:
     if guests is None or (actor.kind != STAFF and not is_live_on(conn, actor.id)):
         raise OutOfScope
     return guests
+
+
+def _guest_for_write(conn, actor: Actor, household_id, guest_id: str, now: datetime) -> uuid.UUID:
+    """This Guest of the Household, for an actor who may answer for them now; else `OutOfScope`."""
+    guests = _guests_for_write(conn, actor, household_id, now)
+    try:
+        guest = uuid.UUID(str(guest_id))
+    except ValueError:
+        raise OutOfScope from None
+    if guest not in guests:
+        raise OutOfScope
+    return guest
 
 
 def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | None, new: str, now: datetime) -> None:
@@ -205,22 +234,22 @@ def _parse_stay(body: Any) -> tuple[tuple[date, date] | None, str | None]:
     return window, need
 
 
-def _attending(conn: sa.Connection, guests: set, invited: dict) -> dict[uuid.UUID, list[date]]:
-    """For each of these Guests attending a Ceremony they are still invited to: the dates of those
-    that have one (empty while every one is Date to be announced)."""
+def _attending(conn: sa.Connection, guests: set, invited: dict) -> dict[uuid.UUID, list[tuple[date, str]]]:
+    """For each of these Guests attending a Ceremony they are still invited to: (date, city) of those
+    that have a date, in programme order (empty while every one is Date to be announced)."""
     rows = conn.execute(
         sa.text(
-            f"SELECT a.guest_id, a.ceremony_id, c.date FROM attendance a JOIN ({LISTED_SQL}) c ON c.id = a.ceremony_id"
-            " WHERE a.answer = 'attending' AND a.guest_id = ANY(:g)"
+            f"SELECT a.guest_id, a.ceremony_id, c.date, c.city FROM attendance a JOIN ({LISTED_SQL}) c ON c.id = a.ceremony_id"
+            f" WHERE a.answer = 'attending' AND a.guest_id = ANY(:g){PROGRAMME_ORDER}"
         ),
         {"g": list(guests)},
     )
-    found: dict[uuid.UUID, list[date]] = {}
+    found: dict[uuid.UUID, list[tuple[date, str]]] = {}
     for r in rows:
         if r.ceremony_id in invited.get(r.guest_id, ()):
-            dates = found.setdefault(r.guest_id, [])
+            dated = found.setdefault(r.guest_id, [])
             if r.date is not None:
-                dates.append(r.date)
+                dated.append((r.date, r.city))
     return found
 
 
@@ -237,13 +266,26 @@ def _stay_rows(conn: sa.Connection, table: str, guests: set) -> dict:
     return {r.guest_id: r for r in rows}
 
 
-def _sync_stay_requests(conn: sa.Connection, guests: set, invited: dict, now: datetime) -> None:
+def _sync_requests(conn: sa.Connection, household_id: uuid.UUID, guests: set, invited: dict, now: datetime) -> None:
+    """Make these Guests' stay and leg Assistance Requests match their answers and where they now go."""
     if not guests:
         return
     attending = _attending(conn, guests, invited)
     for guest, row in _stay_rows(conn, "stay_needs", guests).items():
         wanted = row.need == "host_arranged" and bool(attending.get(guest))
         assistance.sync(conn, STAY, guest, wanted, row._mapping, now)
+    rows = _travel_rows(conn, guests)
+    states = assistance.states(conn, LEG, guests)
+    journeys = _journeys(conn, household_id, attending)
+    for guest in guests:
+        wanted = {}
+        for leg in journeys.get(guest, []):
+            row, _ = _answer_of(rows.get(guest, {}), leg)
+            if row is not None and row.need == "host_arranged":
+                wanted[_source(leg.key)] = row._mapping
+        asked = {source for (g, source), state in states.items() if g == guest and state == assistance.REQUESTED}
+        for source in sorted(asked | set(wanted)):
+            assistance.sync(conn, LEG, guest, source in wanted, wanted.get(source, {}), now, source)
 
 
 def answer_stay(
@@ -253,15 +295,9 @@ def answer_stay(
     already decided this actor may act for this Household."""
     window, need = _parse_stay(body)
     now = now or datetime.now(UTC)
-    guests = _guests_for_write(conn, actor, household_id, now)
-    try:
-        guest = uuid.UUID(str(guest_id))
-    except ValueError:
-        raise OutOfScope from None
-    if guest not in guests:
-        raise OutOfScope
+    guest = _guest_for_write(conn, actor, household_id, guest_id, now)
     invited = invited_in_household(conn, household_id)
-    dates = _attending(conn, {guest}, invited).get(guest)
+    dates = [day for day, _ in _attending(conn, {guest}, invited).get(guest, [])]
     if not dates:
         raise NotOpen
     if window and not (window[0] <= min(dates) and window[1] >= max(dates)):
@@ -280,7 +316,7 @@ def answer_stay(
         if old_need != need:
             _put_stay(conn, "stay_needs", actor, guest, {"need": need}, now)
             changes["stay_need"] = [old_need, need]
-    _sync_stay_requests(conn, {guest}, invited, now)
+    _sync_requests(conn, household_id, {guest}, invited, now)
     if changes:
         name = conn.execute(sa.text("SELECT name FROM guests WHERE id = :g"), {"g": guest}).scalar_one()
         user_id, link_id = (actor.id, None) if actor.kind == STAFF else (None, actor.id)
@@ -335,7 +371,7 @@ def stays_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = Fals
     ).scalars()
     out = []
     for guest in ordered:
-        dates = attending.get(guest) or []
+        dates = [day for day, _ in attending.get(guest, [])]
         window, need = windows.get(guest), needs.get(guest)
         out.append({
             "guest_id": str(guest),
@@ -350,13 +386,180 @@ def stays_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = Fals
     return out
 
 
+# ---- Travel Need per Travel Leg (#201) ------------------------------------------------------------
+
+
+def _parse_travel(body: Any) -> dict[tuple[str, str, str], str]:
+    """{leg key: need}. Never echoes what was sent."""
+    legs = body.get("legs") if isinstance(body, dict) and set(body) == {"legs"} else None
+    if not isinstance(legs, list) or not 0 < len(legs) <= MAX_LEGS:
+        raise Invalid("invalid_body")
+    out: dict[tuple[str, str, str], str] = {}
+    for item in legs:
+        if not isinstance(item, dict) or set(item) != {"direction", "from", "to", "need"}:
+            raise Invalid("invalid_body")
+        places = (item["from"], item["to"])
+        if item["direction"] not in DIRECTIONS or not all(isinstance(p, str) and 0 < len(p) <= MAX_PLACE for p in places):
+            raise Invalid("invalid_body")
+        if item["need"] not in NEEDS:
+            raise Invalid("unknown_need")
+        key = Leg(item["direction"], *places).key
+        if key in out:
+            raise Invalid("duplicate_answer")
+        out[key] = item["need"]
+    return out
+
+
+def _source(key: tuple[str, str, str]) -> str:
+    """A leg's identity as an Assistance Request's `source`."""
+    return json.dumps(key, ensure_ascii=False)
+
+
+def _journeys(conn: sa.Connection, household_id: uuid.UUID, attending: dict) -> dict[uuid.UUID, list[Leg]]:
+    home = Households.home_city(conn, household_id)
+    return {
+        guest: derive(home, [city for _, city in dated], lambda city: gateways_for(conn, city))
+        for guest, dated in attending.items()
+    }
+
+
+def _travel_rows(conn: sa.Connection, guests: set) -> dict[uuid.UUID, dict]:
+    """{Guest id: {leg key: row}} of `travel_needs`, with their authors' names."""
+    rows = conn.execute(
+        sa.text(
+            "SELECT s.*, u.name AS user_name, lg.name AS link_guest FROM travel_needs s LEFT JOIN users u ON u.id = s.user_id"
+            " LEFT JOIN magic_links ml ON ml.id = s.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
+            " WHERE s.guest_id = ANY(:g) ORDER BY s.at, s.direction, s.from_key, s.to_key"
+        ),
+        {"g": list(guests)},
+    )
+    found: dict[uuid.UUID, dict] = {}
+    for r in rows:
+        found.setdefault(r.guest_id, {})[(r.direction, r.from_key, r.to_key)] = r
+    return found
+
+
+def _answer_of(rows: dict, leg: Leg):
+    """(the row answering this leg or None, whether it is the whole leg's, taken by a part of it)."""
+    own = rows.get(leg.key)
+    if own is not None or leg.whole is None:
+        return own, False
+    whole = rows.get(leg.whole_key)
+    return whole, whole is not None
+
+
+def answer_travel(
+    conn: sa.Connection, actor: Actor, household_id: uuid.UUID, guest_id: str, body: Any, now: datetime | None = None
+) -> None:
+    """Write a Guest's Travel Need for some of their legs, all or nothing, in the caller's transaction.
+    The caller has already decided this actor may act for this Household."""
+    wanted = _parse_travel(body)
+    now = now or datetime.now(UTC)
+    guest = _guest_for_write(conn, actor, household_id, guest_id, now)
+    invited = invited_in_household(conn, household_id)
+    attending = _attending(conn, {guest}, invited)
+    if not attending.get(guest):
+        raise NotOpen
+    legs = {leg.key: leg for leg in _journeys(conn, household_id, attending)[guest]}
+    if not set(wanted) <= set(legs):
+        raise LegChanged
+    rows = _travel_rows(conn, {guest}).get(guest, {})
+    name = conn.execute(sa.text("SELECT name FROM guests WHERE id = :g"), {"g": guest}).scalar_one()
+    user_id, link_id = (actor.id, None) if actor.kind == STAFF else (None, actor.id)
+    changed = 0
+    for key, leg in legs.items():  # in journey order
+        if key not in wanted:
+            continue
+        before, _ = _answer_of(rows, leg)
+        old = before.need if before else None
+        if old == wanted[key]:
+            continue
+        _put_travel(conn, actor, guest, leg, wanted[key], now)
+        Households._record(
+            conn, household_id, user_id, actor.how, "travel_answered",
+            {"guest": [None, name], "travel_leg": [None, f"{leg.origin} to {leg.destination}"], "travel_need": [old, wanted[key]]},
+            now, guest_id=guest, link_id=link_id,
+        )
+        changed += 1
+    _sync_requests(conn, household_id, {guest}, invited, now)
+    if changed:
+        who = {"by": actor.id} if actor.kind == STAFF else {}
+        logs.event("travel answered", household=household_id, actor_kind=actor.kind, count=changed, **who)
+
+
+def _put_travel(conn, actor: Actor, guest_id, leg: Leg, need: str, now: datetime) -> None:
+    staff = actor.kind == STAFF
+    direction, from_key, to_key = leg.key
+    conn.execute(
+        sa.text(
+            "INSERT INTO travel_needs (guest_id, direction, from_key, to_key, from_place, to_place, need, actor_kind,"
+            " link_id, user_id, how, on_behalf, at) VALUES (:g, :direction, :from_key, :to_key, :origin, :destination,"
+            " :need, :kind, :link, :user, :how, :behalf, :at) ON CONFLICT (guest_id, direction, from_key, to_key)"
+            " DO UPDATE SET from_place = EXCLUDED.from_place, to_place = EXCLUDED.to_place, need = EXCLUDED.need,"
+            " actor_kind = EXCLUDED.actor_kind, link_id = EXCLUDED.link_id, user_id = EXCLUDED.user_id,"
+            " how = EXCLUDED.how, on_behalf = EXCLUDED.on_behalf, at = EXCLUDED.at"
+        ),
+        {"g": guest_id, "direction": direction, "from_key": from_key, "to_key": to_key, "origin": leg.origin,
+         "destination": leg.destination, "need": need, "kind": actor.kind, "link": None if staff else actor.id,
+         "user": actor.id if staff else None, "how": actor.how, "behalf": staff, "at": now},
+    )
+
+
+def _leg_shown(leg: Leg, rows: dict, states: dict, guest: uuid.UUID, staff: bool) -> dict:
+    row, inherited = _answer_of(rows, leg)
+    request = states.get((guest, _source(leg.key)))
+    if request is None and inherited:  # not saved since the split: the whole leg's request still stands
+        request = states.get((guest, _source(leg.whole_key)))
+    return {
+        "direction": leg.direction, "from": leg.origin, "to": leg.destination,
+        "need": {"value": row.need, **_given(row, staff)} if row else None,
+        "request": request,
+        "split_from": {"from": leg.whole[0], "to": leg.whole[1]} if inherited else None,
+    }
+
+
+def travel_of(conn: sa.Connection, household_id: uuid.UUID, guests: set, invited: dict, staff: bool = False) -> list[dict]:
+    """The travel questions of these Guests, by name. A link gets the attending ones and only the legs
+    now derived; `staff` also gets the `stale` answers, and so a Guest no longer attending who has one."""
+    attending = _attending(conn, guests, invited)
+    journeys = _journeys(conn, household_id, attending)
+    rows = _travel_rows(conn, guests)
+    states = assistance.states(conn, LEG, guests)
+    home_known = bool((Households.home_city(conn, household_id) or "").strip())
+    ordered = conn.execute(
+        sa.text("SELECT id FROM guests WHERE id = ANY(:g) ORDER BY lower(name), id"),
+        {"g": list(set(attending) | (set(rows) if staff else set()))},
+    ).scalars()
+    out = []
+    for guest in ordered:
+        legs = journeys.get(guest, [])
+        mine = rows.get(guest, {})
+        entry = {
+            "guest_id": str(guest), "open": bool(attending.get(guest)), "home_known": home_known,
+            "legs": [_leg_shown(leg, mine, states, guest, staff) for leg in legs],
+        }
+        if staff:
+            current = {leg.key for leg in legs} | {leg.whole_key for leg in legs}
+            entry["stale"] = [
+                {"direction": row.direction, "from": row.from_place, "to": row.to_place,
+                 "need": {"value": row.need, **_given(row, staff)}, "request": states.get((guest, _source(key)))}
+                for key, row in mine.items() if key not in current
+            ]
+        out.append(entry)
+    return out
+
+
 def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
     """The answers this link may see, in Guest then programme order; None when there is nothing left to show."""
     guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id, now)
     if guests is None:
         return None
     invited = invited_in_household(conn, scope.household_id)
-    return {"answers": answers_of(conn, guests, invited), "stays": stays_of(conn, guests, invited)}
+    return {
+        "answers": answers_of(conn, guests, invited),
+        "stays": stays_of(conn, guests, invited),
+        "travel": travel_of(conn, scope.household_id, guests, invited),
+    }
 
 
 def answers_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = False) -> list[dict]:
@@ -428,6 +631,21 @@ def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
             return JSONResponse({"error": "stay_window_misses_ceremony"}, status_code=422)
         except NotOpen:
             return JSONResponse({"error": "stay_not_open"}, status_code=409)
+        except OutOfScope:
+            raise LinkNotFound from None
+
+    @router.put("/api/link/rsvp/guests/{guest_id}/travel")
+    def answer_one_journey(guest_id: str, body: Any = Body(None), scope: LinkScope = Depends(answer_scope)):
+        try:
+            with engine.begin() as conn:
+                answer_travel(conn, Actor.of_link(scope), scope.household_id, guest_id, body, clock())
+                return read(conn, scope, clock())
+        except Invalid as error:
+            return JSONResponse({"error": error.code}, status_code=422)
+        except NotOpen:
+            return JSONResponse({"error": "travel_not_open"}, status_code=409)
+        except LegChanged:
+            return JSONResponse({"error": "travel_leg_changed"}, status_code=409)
         except OutOfScope:
             raise LinkNotFound from None
 

@@ -8,7 +8,7 @@ import { useLanguage, useT } from "./useT";
 // whole page (<EveryoneComing> sits above the cards): choices stay on the page until the one Save button sends them, and a failed save keeps
 // them. <CeremonyAttendance> is a Ceremony card's rows, one per invited Guest; until the answers have
 // loaded it shows `fallback`. An answer the Super Admin has overridden is read only. The same responses
-// carry the stay questions (#200), which <Stay.tsx> shows.
+// carry the stay questions (#200) and the Travel Legs (#201), which <Stay.tsx> and <Travel.tsx> show.
 
 type Answer = "attending" | "not_attending";
 type Saved = {
@@ -29,7 +29,16 @@ export type Stay = {
   need: (Given & { value: "host_arranged" | "self_arranged" | "not_needed" }) | null;
   request: "requested" | "withdrawn" | null;
 };
-type Body = { answers: Saved[]; stays?: Stay[] };
+export type TravelLeg = {
+  direction: "outbound" | "between" | "return";
+  from: string;
+  to: string;
+  need: (Given & { value: "host_arranged" | "self_arranged" | "not_needed" }) | null;
+  request: "requested" | "withdrawn" | null;
+  split_from: { from: string; to: string } | null; // answered before a Gateway split it: to be checked (#204)
+};
+export type Journey = { guest_id: string; open: boolean; home_known: boolean; legs: TravelLeg[] };
+type Body = { answers: Saved[]; stays?: Stay[]; travel?: Journey[] };
 type Status = "clean" | "saving" | "saved" | "failed" | "changed" | "refreshed";
 
 const ANSWER_KEYS: Record<Answer, CatalogueKey> = { attending: "rsvp.attending", not_attending: "rsvp.not_attending" };
@@ -49,9 +58,12 @@ type Page = {
   retry: () => void;
   stays: Stay[] | null;
   saveStay: (guest: string, body: object) => Promise<string | null>; // null once saved, else the refusal's code
+  travel: Journey[] | null;
+  saveTravel: (guest: string, body: object) => Promise<string | null>; // as saveStay
 };
 const Answers = createContext<Page>({
   saved: null, draft: new Map(), choose: () => {}, pairs: [], loadFailed: false, retry: () => {}, stays: null, saveStay: async () => null,
+  travel: null, saveTravel: async () => null,
 });
 export const useAnswers = () => useContext(Answers);
 
@@ -61,6 +73,7 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
   const [choices, setDraft] = useState<Map<string, Answer>>(new Map());
   const [status, setStatus] = useState<Status>("clean");
   const [stays, setStays] = useState<Stay[] | null>(null);
+  const [travel, setTravel] = useState<Journey[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const token = linkToken(window.location.hash) ?? "";
@@ -70,6 +83,7 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
   /** Take in what the API answers with: the stay questions follow the attendance that was saved. */
   function take(body: Body): Map<string, Saved> {
     setStays(body.stays ?? null);
+    setTravel(body.travel ?? null);
     return byPair(body.answers);
   }
 
@@ -79,9 +93,12 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
     return response.json();
   }
 
-  async function saveStay(guest: string, body: object): Promise<string | null> {
+  const saveStay = (guest: string, body: object) => saveGuest(guest, "stay", body);
+  const saveTravel = (guest: string, body: object) => saveGuest(guest, "travel", body);
+
+  async function saveGuest(guest: string, part: "stay" | "travel", body: object): Promise<string | null> {
     try {
-      const response = await linkFetch(`/link/rsvp/guests/${guest}/stay`, token, { method: "PUT", body: JSON.stringify(body) });
+      const response = await linkFetch(`/link/rsvp/guests/${guest}/${part}`, token, { method: "PUT", body: JSON.stringify(body) });
       if (response.ok) {
         setSaved(take(await response.json()));
         return null;
@@ -158,7 +175,7 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
   const note = status === "saving" ? t("rsvp.saving") : draft.size > 0 ? (problem ? "" : t("rsvp.unsaved")) : status === "saved" ? t("rsvp.saved") : "";
 
   return (
-    <Answers.Provider value={{ saved, draft, choose, pairs, loadFailed, retry: () => setAttempt((n) => n + 1), stays, saveStay }}>
+    <Answers.Provider value={{ saved, draft, choose, pairs, loadFailed, retry: () => setAttempt((n) => n + 1), stays, saveStay, travel, saveTravel }}>
       {children}
       {saved && pairs.length > 0 && (
         <div className="sticky bottom-0 -mx-5 flex flex-col gap-2 border-t border-stone-200 bg-white/95 px-5 py-3">
