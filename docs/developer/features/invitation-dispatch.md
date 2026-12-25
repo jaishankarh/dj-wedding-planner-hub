@@ -8,7 +8,7 @@ Spec 4.4 (issue #25), ticket #214. Decisions: [ADR-011](../../adr/011-channel-ag
 
 ### Data (migration `0044`, phase `expand`, no downgrade)
 
-- `invitation_dispatches`: Household, `channel`, `mode` (`personal`, `bulk`), sender, Contact id, `language`, `message_version`, `send_run_id`, `client_id` (unique), `sending_account`, `email_stream`, `provider`, `provider_message_id`, `status`, `status_at`, `created_at`, `seq`.
+- `invitation_dispatches`: Household, `guest_id` (migration `0049`: the member whose Guest Link it carried; null for a Household Link), `channel`, `mode` (`personal`, `bulk`), sender, Contact id, `language`, `message_version`, `send_run_id`, `client_id` (unique), `sending_account`, `email_stream`, `provider`, `provider_message_id`, `status`, `status_at`, `created_at`, `seq`.
 - `dispatch_ceremonies` (Ceremony id and listed `position`) and `dispatch_assets` (asset id, `attached` or `linked`).
 - `dispatch_status_events`: `status`, `at`, `source` (`tap`, `sender`, `provider`), `provider_event_id` (unique), `detail_code`.
 
@@ -21,7 +21,7 @@ It **never** holds message text, the Household Link or its token, or a Contact v
 | Personal | `opened` (logged on tap), `not_sent` |
 | Bulk | `queued`, `handed_over`, `failed`, `delivered`, `bounced`, `complained` (forward-only in that order); `cancelled` (only from `queued`, final) |
 
-**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced (shown as **Bounced or complained · send personally**); none is Not sent. Within one Bulk Run (one email per address) a Household is Bounced only if none of its addresses got it. Bulk statuses after `handed_over` come from SES events ([sending account](sending-account.md#delivery-events-192)).
+**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced (shown as **Bounced or complained · send personally**); none is Not sent. Each Contact's latest counted Dispatch is taken, and the newest of those that did not bounce or complain wins: a Household is Bounced only if every address's latest one did, so one member's bounce doesn't hide another's Invitation. Bulk statuses after `handed_over` come from SES events ([sending account](sending-account.md#delivery-events-192)).
 
 ### The Dispatch module (`dispatch.py`)
 
@@ -33,7 +33,7 @@ log.record(**dispatch) -> Recorded(id, created)
 log.record_on(conn, *, household_id, channel, mode, sender_id, language, message_version, client_id,
               contact_id=None, ceremonies=(), assets=(), send_run_id=None, sending_account=None,
               email_stream=None, provider=None, provider_message_id=None, status=None,
-              bulk_run_id=None, email_id=None) -> Recorded
+              bulk_run_id=None, email_id=None, guest_id=None) -> Recorded
 log.record_status(dispatch_id, status, *, at, source="provider", provider_event_id=None,
                   detail_code=None, provider=None, provider_message_id=None, moves=True) -> bool
 log.record_status_on(conn, ...)        # the same, in the caller's transaction
@@ -44,6 +44,7 @@ log.invitation_status(household_id)    # {"status", "mode"}
 Dispatches.status_query(reach)         # (sql, params): household_id, status, mode
 ```
 
+- `guest_id` must be a live Guest of the Household (`Refused("invalid_guest")`); `history` answers it as `member: {id, name}` while the Guest is still that Household's.
 - `record` takes only a live, accepted Household (`households.NotFound`), a Contact of that Household fitting the Channel and Ceremonies it is invited to (`Refused("invalid_ceremonies")`; a Personal record for a Household invited to none is `no_invitations`). It is idempotent on `client_id`; the same id for another Household or sender is `Refused("client_id_used")`. `record_on` joins the caller's transaction, so a Bulk Run can write the Dispatch and the queued email together.
 - Bulk needs `channel="email"`, a Contact, a `sending_account` (`wedding_domain`, `gmail`) and starts `queued` or `handed_over`.
 - `record_status` is for Bulk only. It returns `False` for a repeated `provider_event_id`. An older status is kept as history and doesn't move the current one. Pass `moves=False` for an event that only records (a transient bounce, a delay). `detail_code` is a short code, never provider free text.
@@ -52,7 +53,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### The message (`invitation_message.py`)
 
-`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name. A [Bulk Run](sending-account.md#bulk-runs-spec-45-191) also passes `card_address` (the Hero Asset: the first invited Ceremony's Shared-by-default asset), added as a link. No Guest names, needs or answers. `message_version` is a hash of the English wording.
+`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name. A [Bulk Run](sending-account.md#bulk-runs-spec-45-191) also passes `card_address` (the Hero Asset: the first invited Ceremony's Shared-by-default asset), added as a link. No Guest names, needs or answers. `message_version` is a hash of the English wording. With `guest_id` it writes the **personal** message (`greeting_guest`, `link_guest`): that Guest's name, only their Ceremonies, their Guest Link, and no other Guest.
 
 ### Endpoints (`dispatch_routes.py`)
 
@@ -89,6 +90,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 
 ## Known issues
 
+- A Household with no Dispatch to an email address, but sent another way (WhatsApp, say), is emailed by the next Bulk Run; a family address then gets a new Household Link, which stops the one sent before (the preview counts it).
 - **Fixed (#214):** "I didn't send it" after the tap had been flushed or refused looped for ever and left the Dispatch counted as sent; a cancelled Bulk email was called "Already sent by"; and `record` accepted any existing Ceremony id.
 - A tap flushed only after its Ceremony's Invitation has ended is refused and not logged.
 - A Personal send can't be confirmed: the log records the tap.

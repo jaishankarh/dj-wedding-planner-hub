@@ -549,24 +549,34 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **The Households list (and My Circle)** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced only if none of them got it; a **Bouncing email** label still marks the Household with the bad address. Tick **Only those not sent the Invitation** to see who is left.
-2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
+1. **The Households list (and My Circle)** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced only if none of them got it, even across different sends (one person's bounced email doesn't hide that the family was reached); a **Bouncing email** label still marks the Household with the bad address. Tick **Only those not sent the Invitation** to see who is left.
+2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies, and for a personal Bulk email, which member it was for.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
 
 ## Bulk send (emailing many Households at once)
 
-**What it's for:** emailing the Invitation to many Households in one go, from the Sending Account. Each Household gets it in its Preferred Language, listing its own Ceremonies, with the invitation card (as a link) and its own Household Link. One email goes to each of its email addresses. A set sent like this is a **Bulk Run**.
+**What it's for:** emailing the Invitation to many Households in one go, from the Sending Account. Everything is in the Household's Preferred Language, with the invitation card (as a link). One email goes to each of its email addresses. A set sent like this is a **Bulk Run**.
+
+**Who gets which link** depends on whose address it is (the **Whose is it?** choice under Contacts):
+
+| The address | What it gets |
+| :-- | :-- |
+| An adult member's own, who is invited to a Ceremony | A **personal** Invitation: greets them by name, lists only their Ceremonies and carries their own **Guest Link** |
+| The family's (**The Household's**) | The family Invitation: the Household's name, every Ceremony it is invited to and the **Household Link** |
+| Owned by someone who is now a minor, was removed or is invited to nothing | Treated as the family's |
+
+Members with no email of their own get nothing separate. If two members share an address, set it to **The Household's**.
 
 **Who can do it:** the Super Admin, and anyone the Super Admin grants **Bulk Send** (no Role has it by default; Admins ask for it). You see and email every accepted Household if you also have **Reach every Household** (Admins do); otherwise only your Circle.
 
 **Steps**
 1. On Home, tap **Bulk send**.
-2. Choose who: **Side**, **Inviter**, **Ceremony**, or **Only Households with an email address**. Households already sent the Invitation (any way) are left out unless you tick **Send again to Households already sent**. Proposed Households and Households invited to no Ceremony are never included. Tap **Preview**: nothing is sent and no link is made.
-3. Read the preview: how many emails go within 24 hours and how many wait; the Sending Account (on Gmail there is no delivery or bounce status, and replies land in the Gmail inbox, not the Triage Inbox); one Household's email as it will read; who has **No email address** and which addresses are **Bouncing, complained or unsubscribed** (none of these is emailed: hand them to their Inviter).
-4. **Links.** A Household Link is shown once and never stored, so every Bulk Run makes a new one. If a Household already had a link (from an earlier email, a copied link or a Personal send), **the earlier link stops working** once the new email goes. This matters most with **Send again**. The preview says how many Households this affects. Each email to a Household carries its own address of the same new link: all of them work, and revoking the Household Link stops them all. If someone makes or revokes that Household's link (a Personal send, or under **Links**) after you tap **Send** and before its email has gone, that email is **Cancelled** and says why, so the newer link keeps working.
+2. Choose who: **Side**, **Inviter**, **Ceremony**, or **Only Households with an email address**. An address already sent the Invitation (any way) is left out unless you tick **Send again to Households already sent**, so when you add a member's email later, the next run emails only that member. A Household already sent the Invitation another way (say WhatsApp) with an address that hasn't had it is included for that address. Proposed Households and Households invited to no Ceremony are never included. Tap **Preview**: nothing is sent and no link is made.
+3. Read the preview: how many are **personal** and how many carry the **Household Link**, with a sample of each and, under **Who gets it**, each address's link; how many are left out; how many emails go within 24 hours and how many wait; the Sending Account (on Gmail there is no delivery or bounce status, and replies land in the Gmail inbox, not the Triage Inbox); one Household's email as it will read; who has **No email address** and which addresses are **Bouncing, complained or unsubscribed** (none of these is emailed: hand them to their Inviter).
+4. **Links.** A link is shown once and never stored, so every Bulk Run makes new ones: a Household Link for the family addresses and a Guest Link for each personal email. If one was already working (from an earlier email, a copied link or a Personal send), **the earlier link stops working** once the new email goes. This matters most with **Send again**. The preview says how many Households and members this affects. Each email carries its own address of the same new link: all of them work, and revoking the link stops them all. If someone makes or revokes that link (a Personal send, or under **Links**) after you tap **Send** and before its email has gone, that email is **Cancelled** and says why, so the newer link keeps working. If an address changes hands while waiting (its owner is changed, or they are no longer invited), its email is cancelled and the next run picks it up.
 5. Tap **Continue to send**, leave **Keep the app ready for the next 6 hours** ticked for an evening send (it adds a [Hot Period](#hot-periods-keeping-the-app-ready)), and tap **Send**.
-6. The run's screen shows each address: **Waiting**, **Handed over** (**Handed over to Gmail** on Gmail), **Delivered**, **Bounced**, **Complained**, **Failed** or **Cancelled**. Delivered, Bounced and Complained come only from the Wedding domain, usually within minutes; a Gmail account reports nothing after the hand-over (see [Bounced and complained addresses](#bounced-and-complained-addresses)). **Past Bulk Runs** lists every run with who started it, when, the filters and the counts. Inviters see the same status on My Circle.
+6. The run's screen shows each address, and for a personal email who it was for: **Waiting**, **Handed over** (**Handed over to Gmail** on Gmail), **Delivered**, **Bounced**, **Complained**, **Failed** or **Cancelled**. Delivered, Bounced and Complained come only from the Wedding domain, usually within minutes; a Gmail account reports nothing after the hand-over (see [Bounced and complained addresses](#bounced-and-complained-addresses)). **Past Bulk Runs** lists every run with who started it, when, the filters and the counts. Inviters see the same status on My Circle.
 7. **Cancel the waiting emails** withdraws those not yet handed over. Emails already handed over can't be taken back.
 
 **A Bulk send evening checklist**
@@ -583,6 +593,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 - *"The Sending Account can't send at the moment":* nothing was written; ask the Super Admin.
 - *An email shows **Cancelled: a newer Household Link had been made** (or **the Household Link had been revoked**):* nobody withdrew it by hand; the app did, to respect the newer change. If the family still needs it, check they got the newer link, or run a Bulk send to them again with **Send again**.
 - *Sent by mistake:* cancel at once. For emails already gone, revoke the Household's link on its **Links** section if the link must not work.
+- *A personal email wasn't personal:* check the address's **Whose is it?** under Contacts, and that the person is an adult and invited.
 - *A Household is missing:* it may already be sent, have an email still waiting, have no email address, be invited to no Ceremony or be outside your reach.
 
 ### Bounced and complained addresses
