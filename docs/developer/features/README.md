@@ -37,6 +37,7 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [super-admin-override.md](super-admin-override.md): Super Admin Override: the Override registry, the lock check, `SUPER_ADMIN_ONLY` routes, lifting, the marker (Spec 1.2).
 - [setup-panel.md](setup-panel.md): the Setup Panel shell, its section registry and how to add a Setup section (Spec 3.1).
 - [invitations.md](invitations.md): Household Invitations and the Invitation resolver (`invited_ceremonies`, `household_invitations`, `invited_guests`, `invited_households`), how later specs call it (Spec 3.3).
+- [headcounts.md](headcounts.md): Headcounts (Spec 6c.1): Headcount Items, the counting rules behind Confirmed and Maximum, plates, routes and access.
 - [ceremonies.md](ceremonies.md): Ceremonies and Ceremony Kinds, programme order, C, the read interface later specs use (Spec 3.1).
 - [invitation-dispatch.md](invitation-dispatch.md): the Dispatch log and Personal sends (Spec 4.4): the Dispatch module later specs write through, Invitation status, the Invitation Message, the `mailto:` link and the on-device outbox.
 - [triage-inbox.md](triage-inbox.md): the Triage Inbox (Spec 5.3): the inbound email provider, the Triage module filing Replies and matching them to a Household, Handle Replies, the `/api/replies` routes, the dev Receive an email form.

@@ -203,6 +203,10 @@ Both are fixed queries that can only name `view_id_proofs`; a test puts notes on
 - **`manage_hot_periods`** (group Setup, #185): add, change, switch off and delete Hot Periods, and retry one whose schedule is not in place. Admin Role default (so Admins hold it with no grant); grantable by the Super Admin, who also holds it as always. Guards every `/api/hot-periods` route. See [Hot Periods](hot-periods.md).
 - **`require_any(*names)`** (`route_policy.py`, #184): a dependency that passes when the person holds **any one** of the named Permissions, else `401` / the fixed `403`, logging the refusal with the **first** name like `require` does. It sets `required_permission` (the first name) and `required_permissions`, so the route inventory counts it as declared. Used for "any Admin or anyone holding Manage Setup": `require_any("propose_schedule_change", "manage_setup")`.
 
+### Manage Headcounts (Spec 6c.1, #300)
+
+**`manage_headcounts`** (group Headcounts): add, rename and remove Headcount Items and see each one's Proposed Headcount (counts only). Admin Role default; grantable by the Super Admin, who also holds it as always. Guards every Headcount route. See [Headcounts](headcounts.md).
+
 ### Edit Translations and Edit Legal Translations (Spec 4.2, #167)
 
 Two Permissions in the group **Guests' languages**, registered in `permissions.py`:

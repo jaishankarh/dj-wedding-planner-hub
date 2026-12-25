@@ -957,6 +957,38 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 - *"Only people who can see costs may set a price."* Leave the price empty, or ask the Super Admin for View Costs.
 - *"You don't have permission to do this."* You don't hold Manage Setup. Ask the Super Admin.
 
+## Vendors and Headcounts
+
+**What it's for:** knowing how many plates, chairs or return gifts each Ceremony needs, without counting by hand from the answers. (Linking Vendors to a Ceremony and finalizing a number come later.)
+
+**Who can:** anyone holding **Manage Headcounts**: every Admin and the Super Admin, and anyone the Super Admin grants it to. Inviters and Coordinators don't see it.
+
+**Add an Item:**
+
+1. Tap **Ceremonies**, tap the Ceremony, then **Vendors and Headcounts**.
+2. Tap **Add an Item**, type a name (for example *Muhurtham lunch*) and choose its Kind: **Meals**, **Seats**, **Return gifts** or **Other**.
+3. For Seats, Return gifts and Other, Infants are left out; tick **Count Infants too** if each Infant needs one.
+4. Tap **Add**.
+
+**Read a number:** tap the Item.
+
+- **Confirmed**: the Guests who have answered *attending*.
+- **Maximum**: everyone invited, less those who answered *not attending*. Guests left out of the Invitation, and Households only proposed or removed, are not in it.
+- **Expected** (the likely number) says *baseline coming*: it is not worked out yet.
+- **Plates** (Meals): **Adult plates** are Adults and Teens, **Child plates** are Children. **Infants** get no plate: they are shown on their own line and are not in the other numbers.
+- **Diet**, **Food Need** and **Side**: the same Guests split three ways. A Diet nobody has answered counts as **Veg**. A Guest with two Food Needs appears on both lines.
+
+No names are shown, and Health Notes never change a number.
+
+**Rename or remove an Item:** open it and tap **Rename** (where you can also change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one.
+
+**If the numbers look wrong:**
+
+- *Maximum is too low*: check the Household is invited to this Ceremony (**Who is invited**), and that nobody is left out of its Invitation.
+- *Too many Veg*: ask the families to answer each Guest's Diet, or enter it on the Household.
+- *Child or Infant plates look wrong*: check the Guests' ages (a Guest with no age counts as an Adult).
+- *"You don't have permission to do this."* You don't hold Manage Headcounts. Ask the Super Admin.
+
 ## Correcting a translation
 
 **What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.

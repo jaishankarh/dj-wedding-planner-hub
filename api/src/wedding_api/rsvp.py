@@ -1,6 +1,7 @@
 """RSVP answers (Spec 4.3, #196): attendance per Guest per Ceremony. The only writer of them.
 
     read(conn, scope, now) -> {"answers": [...]} | None                what a Magic Link may see
+    answers_for(ceremony_id)                                           (SQL, params): guest_id, answer
     answer_attendance(conn, actor, household_id, answers)              in the caller's transaction
 
     GET /api/link/rsvp               the answers in the link's Household, with who last changed each
@@ -74,6 +75,12 @@ class Invalid(Exception):
 
 class OutOfScope(Exception):
     pass
+
+
+def answers_for(ceremony_id: uuid.UUID) -> tuple[str, dict]:
+    """The answers for this Ceremony, as a query to join: columns guest_id, answer (no row: not yet answered).
+    Join it to the Invitation resolver: an answer is kept after the Guest stops being invited."""
+    return "SELECT guest_id, answer FROM attendance WHERE ceremony_id = :att_ceremony", {"att_ceremony": ceremony_id}
 
 
 def _parse(answers: Any) -> dict[tuple[uuid.UUID, uuid.UUID], str]:

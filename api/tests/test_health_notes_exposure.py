@@ -15,6 +15,8 @@ from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa
 from wedding_api import logs
 from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.route_policy import _flat_routes
+from wedding_api.seed_ceremonies import ceremony_id
+from wedding_api.seed_headcounts import item_id
 from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, staff_id
 
 MARKER = "zz-exposure-marker-9d2e"
@@ -26,6 +28,8 @@ SAMPLE = {  # a value for each path parameter, aimed at the Known Seed Guest's d
     "household_id": str(KNOWN.id),
     "guest_id": str(GUEST.id),
     "person_id": str(staff_id("admin-1")),
+    "ceremony_id": str(ceremony_id("reception")),  # the Known Seed Guest is invited to it
+    "item_id": str(item_id("reception-dinner")),
     "language": "kn",
 }
 
@@ -64,6 +68,8 @@ def test_a_health_note_never_appears_outside_the_health_notes_routes_or_in_a_log
     assert MARKER in shown.text
     assert len(walked) > 40  # the inventory was really walked
     assert "/api/households/{household_id}" in walked
+    assert "/api/headcount-items/{item_id}/proposal" in walked  # Headcounts never read Health Notes (Spec 6c.1)
+    assert client.get(fill("/api/headcount-items/{item_id}/proposal")).status_code == 200
     assert leaks == []
     logged = json.dumps(lines)
     assert MARKER not in logged and "high_bp" not in logged

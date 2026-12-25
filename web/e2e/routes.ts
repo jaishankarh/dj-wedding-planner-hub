@@ -231,6 +231,11 @@ export const routes: Record<string, Route> = {
   "schedule-propose": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/propose", signedIn: true, as: "admin-1" },
   // Spec 3.3 (#173): the Muhurtham's Invited screen, and a bulk preview of the Bride's Side for the Haldi.
   "ceremony-invited": { path: "/ceremonies/ab1f4990-d8eb-53c1-a8af-6a29298c9926/invited", signedIn: true, as: "admin-1" },
+  // Spec 6c.1 (#300): the Reception's Headcount Items, adding one, and the dinner's and the chairs' Proposed Headcounts.
+  "headcount-items": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts", signedIn: true, as: "admin-1" },
+  "headcount-item-add": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts", signedIn: true, as: "admin-1", click: ["Add an Item"] },
+  "headcount-proposal": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts/f6053a56-4574-5285-b855-f62dbb492d7c", signedIn: true, as: "admin-1" },
+  "headcount-proposal-seats": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/headcounts/d6524f02-b8f1-5d48-9f50-c10b7446552c", signedIn: true, as: "admin-1" },
   "ceremony-invited-preview": {
     path: "/ceremonies/361d2875-59fc-539d-98a4-5d4fc923061f/invited", signedIn: true, as: "admin-1", select: [["Side", "bride"]], thenClick: ["Preview"],
   },
