@@ -20,7 +20,7 @@ export function Page({ eyebrow, title, back, children }: { eyebrow: string; titl
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8">
       <header>
-        {back && <Go to={back.to} className="text-sm font-medium text-rose-700">← {back.label}</Go>}
+        {back && <Go to={back.to} className="text-sm font-medium text-rose-700 print:hidden">← {back.label}</Go>}
         <p className="mt-2 text-xs font-medium uppercase tracking-widest text-rose-700">{eyebrow}</p>
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">{title}</h1>
       </header>

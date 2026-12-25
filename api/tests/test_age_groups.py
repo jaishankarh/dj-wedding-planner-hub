@@ -101,6 +101,7 @@ def test_with_no_ceremony_or_only_date_to_be_announced_the_reference_date_is_tod
     query(dev_db, "DELETE FROM attendance")  # Spec 4.3's seeded answers
     query(dev_db, "DELETE FROM dispatch_ceremonies")  # Spec 4.4's seeded Dispatches
     query(dev_db, "DELETE FROM headcount_items")  # Spec 6c.1's seeded Items
+    query(dev_db, "DELETE FROM vendor_ceremonies")  # Spec 6c.1's seeded Vendor links
     query(dev_db, "DELETE FROM ceremonies")
     with engine.connect() as conn:
         assert first_ceremony_date(conn, TODAY) == TODAY

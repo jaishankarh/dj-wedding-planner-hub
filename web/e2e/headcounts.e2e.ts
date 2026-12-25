@@ -21,7 +21,7 @@ test("an Admin adds a Headcount Item to a Ceremony, reads its proposal, renames 
   await expect(page.getByTestId("maximum")).toContainText(/\d/);
   await expect(page.getByRole("table", { name: "Plates" })).toContainText("Infants (no plate)");
 
-  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
   await page.getByLabel("Name").fill(`${name} renamed`);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: `${name} renamed` })).toBeVisible();

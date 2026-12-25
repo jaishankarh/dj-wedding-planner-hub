@@ -1,8 +1,9 @@
 """The Headcount module (Spec 6c.1; ADR-018, ADR-023): Headcount Items and their Proposed Headcount.
 
     items(conn, ceremony_id)                          a Ceremony's Items, oldest first
-    add_item(conn, ceremony_id, body, by, now)        {name, kind, include_infants?}
-    edit_item(conn, item_id, body)                    {name?, include_infants?}; the Kind never changes
+    add_item(conn, ceremony_id, body, by, now)        {name, kind, include_infants?, vendor_id?}
+    edit_item(conn, item_id, body)                    {name?, include_infants?, vendor_id?}; never the Kind
+    vendor_sheet(conn, vendor_id, ceremony_id)        what a Vendor is given: Finalized numbers only (#325)
     remove_item(conn, item_id, by, now)               marked removed; refused once finalized
     save(conn, item_id, body, actor, now)             revise or finalize the Headcount (#317)
     headcount(conn, item_id, today)                   the saved number, finalized or not, moved or not
@@ -62,7 +63,7 @@ from fractions import Fraction
 
 import sqlalchemy as sa
 
-from . import ceremonies, override_lock, overrides, planning_settings
+from . import ceremonies, override_lock, overrides, planning_settings, vendors
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
 from .households import DIETS, FOOD_NEEDS
@@ -75,7 +76,7 @@ SIDES = ("bride", "groom")
 RULES = ("answered_elsewhere", "local_silent", "out_of_town_silent")  # in the order they are tried
 TURNOUT_MIN = 5  # answered Households before their turnout counts
 DEADLINE_BEFORE_C = 21  # days: the default RSVP Deadline
-EDITABLE = ("name", "include_infants")
+EDITABLE = ("name", "include_infants", "vendor_id")
 OVERRIDE = "headcount"  # the Super Admin Override kind; its target is the Item's id
 OVERRIDE_NOTE = "Super Admin Override"  # the change's note: the reason stays with the Super Admin
 PLATES = ("adult", "child", "infant")
@@ -95,13 +96,13 @@ def _not_found() -> HeadcountError:
     return HeadcountError("not_found", 404)
 
 
-_COLUMNS = "id, ceremony_id, kind, name, include_infants"
+_COLUMNS = "id, ceremony_id, kind, name, include_infants, vendor_id"
 
 
 def _shape(row) -> dict:
     return {
         "id": str(row.id), "ceremony_id": str(row.ceremony_id), "name": row.name, "kind": row.kind,
-        "include_infants": row.include_infants,
+        "include_infants": row.include_infants, "vendor_id": str(row.vendor_id) if row.vendor_id else None,
     }
 
 
@@ -127,12 +128,14 @@ def add_item(conn: sa.Connection, ceremony_id, body, by: uuid.UUID, now: datetim
     _ceremony(conn, ceremony_id)
     body = body if isinstance(body, dict) else {}
     values = {"name": body.get("name"), "kind": body.get("kind"), "include_infants": body.get("include_infants", False)}
+    values = _checked(values, values["kind"])
+    vendor = _vendor_link(conn, body.get("vendor_id"), ceremony_id)
     row = conn.execute(
         sa.text(
-            "INSERT INTO headcount_items (id, ceremony_id, kind, name, include_infants, created_by, created_at)"
-            f" VALUES (:id, :c, :kind, :name, :include_infants, :by, :at) RETURNING {_COLUMNS}"
+            "INSERT INTO headcount_items (id, ceremony_id, kind, name, include_infants, vendor_id, created_by, created_at)"
+            f" VALUES (:id, :c, :kind, :name, :include_infants, :vendor_id, :by, :at) RETURNING {_COLUMNS}"
         ),
-        {"id": uuid.uuid4(), "c": ceremony_id, "by": by, "at": now, **_checked(values, values["kind"])},
+        {"id": uuid.uuid4(), "c": ceremony_id, "by": by, "at": now, "vendor_id": vendor, **values},
     ).one()
     return _shape(row)
 
@@ -145,6 +148,8 @@ def edit_item(conn: sa.Connection, item_id, body) -> dict:
     if unknown or not body:
         raise HeadcountError("invalid_request", 422, unknown or None)
     values = _checked(body, row.kind)
+    if "vendor_id" in values:
+        values["vendor_id"] = _vendor_link(conn, values["vendor_id"], row.ceremony_id)
     sets = ", ".join(f"{key} = :{key}" for key in values)
     changed = conn.execute(
         sa.text(f"UPDATE headcount_items SET {sets} WHERE id = :id RETURNING {_COLUMNS}"), {**values, "id": row.id}
@@ -158,10 +163,23 @@ def remove_item(conn: sa.Connection, item_id, by: uuid.UUID, now: datetime) -> d
     if saved is not None and saved.state == "finalized":
         raise HeadcountError("finalized", 409)
     conn.execute(
-        sa.text("UPDATE headcount_items SET removed_at = :at, removed_by = :by WHERE id = :id"),
+        sa.text("UPDATE headcount_items SET removed_at = :at, removed_by = :by, vendor_id = NULL WHERE id = :id"),
         {"at": now, "by": by, "id": row.id},
     )
     return _shape(row)
+
+
+def _vendor_link(conn: sa.Connection, value, ceremony_id) -> uuid.UUID | None:
+    """The Vendor id to link (null for none); only a Vendor that serves the Item's Ceremony."""
+    if value is None:
+        return None
+    try:
+        found = uuid.UUID(value)
+    except (TypeError, ValueError, AttributeError):
+        found = None
+    if found is None or not vendors.serves(conn, found, ceremony_id):
+        raise HeadcountError("invalid_request", 422, {"vendor_id": "not_serving"})
+    return found
 
 
 def _checked(values: dict, kind) -> dict:
@@ -658,6 +676,39 @@ def status(conn: sa.Connection, today: date, ceremony_id=None) -> list[dict]:
             "number": saved[r.id].number if final else None, "moved_since_finalized": r.id in moved,
         })
     return found
+
+
+# ---- the Vendor sheet (#325) -------------------------------------------------------------------------
+
+
+def vendor_sheet(conn: sa.Connection, vendor_id, ceremony_id) -> dict:
+    """What one Vendor is given for one Ceremony: each of its Items with the Finalized number and split,
+    or `finalized: false` and nulls. Counts only: no names of people, no Side split, no drafts."""
+    vendor = None if vendor_id is None else vendors.vendor_get(conn, vendor_id)
+    ceremony = _ceremony(conn, ceremony_id)
+    if vendor is None or not vendors.serves(conn, vendor_id, ceremony_id):
+        raise _not_found()
+    rows = conn.execute(
+        sa.text(
+            "SELECT i.id, i.name, i.kind, h.number, h.split, h.finalized_at FROM headcount_items i"
+            " LEFT JOIN headcounts h ON h.item_id = i.id AND h.state = 'finalized'"
+            " WHERE i.vendor_id = :v AND i.ceremony_id = :c AND i.removed_at IS NULL"
+            " ORDER BY i.created_at, i.name, i.id"
+        ),
+        {"v": vendor_id, "c": ceremony_id},
+    )
+    return {
+        "vendor": {key: vendor[key] for key in ("id", "name", "kind")},
+        "ceremony": {key: ceremony[key] for key in ("id", "name", "date", "start_time", "city")},
+        "items": [
+            {
+                "item_id": str(r.id), "name": r.name, "kind": r.kind, "finalized": r.finalized_at is not None,
+                "number": r.number, "split": r.split,
+                "finalized_at": r.finalized_at.isoformat() if r.finalized_at else None,
+            }
+            for r in rows
+        ],
+    }
 
 
 # ---- Super Admin Override (kind `headcount`, target the Item's id) -----------------------------------

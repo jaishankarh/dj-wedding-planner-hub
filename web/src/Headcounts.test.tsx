@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { HeadcountItems, HeadcountProposal, HeadcountRates } from "./Headcounts";
 import { type Call, sent } from "./test-calls";
 
-const lunch = { id: "i1", ceremony_id: "c1", name: "Muhurtham lunch", kind: "meals", include_infants: false };
-const chairs = { id: "i2", ceremony_id: "c1", name: "Chairs", kind: "seats", include_infants: true };
+const lunch = { id: "i1", ceremony_id: "c1", name: "Muhurtham lunch", kind: "meals", include_infants: false, vendor_id: null };
+const chairs = { id: "i2", ceremony_id: "c1", name: "Chairs", kind: "seats", include_infants: true, vendor_id: null };
 const cell = (confirmed: number, expected: number, maximum: number) => ({ confirmed, expected, maximum });
 const proposed = {
   item: lunch,
@@ -64,8 +64,28 @@ describe("A Ceremony's Vendors and Headcounts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     const call = await sent(calls, (c) => c.path.startsWith("POST"));
-    expect(JSON.parse(String(call.init?.body))).toEqual({ name: "Chairs", kind: "seats", include_infants: true });
+    expect(JSON.parse(String(call.init?.body))).toEqual({ name: "Chairs", kind: "seats", include_infants: true, vendor_id: null });
     expect(await screen.findByTestId("headcount-item")).toHaveTextContent("Chairs");
+  });
+
+  it("shows the Ceremony's Vendors with their sheets, and links a new Item to one", async () => {
+    const calls = serve({
+      "GET /ceremonies/c1/headcount-items": {
+        body: { items: [{ ...lunch, vendor_id: "v1" }], vendors: [{ id: "v1", name: "Seed Kitchen", kind: "caterer", active: true }] },
+      },
+      "POST /ceremonies/c1/headcount-items": { status: 201, body: { ...chairs, vendor_id: "v1" } },
+    });
+    render(<HeadcountItems ceremonyId="c1" />);
+
+    expect(await screen.findByTestId("headcount-item")).toHaveTextContent("Seed Kitchen");
+    expect(screen.getByRole("link", { name: "Vendor sheet for Seed Kitchen" })).toHaveAttribute("href", "/ceremonies/c1/vendor-sheet/v1");
+    fireEvent.click(screen.getByRole("button", { name: "Add an Item" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Chairs" } });
+    fireEvent.change(screen.getByLabelText("Vendor"), { target: { value: "v1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    const call = await sent(calls, (c) => c.path.startsWith("POST"));
+    expect(JSON.parse(String(call.init?.body))).toMatchObject({ name: "Chairs", vendor_id: "v1" });
   });
 
   it("says so without Manage Headcounts", async () => {
@@ -154,7 +174,7 @@ describe("A Headcount Item's proposal", () => {
     });
     render(<HeadcountProposal ceremonyId="c1" itemId="i1" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Lunch" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("heading", { name: "Lunch" })).toBeInTheDocument();

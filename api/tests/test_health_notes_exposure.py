@@ -17,6 +17,7 @@ from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.route_policy import _flat_routes
 from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_headcounts import item_id
+from wedding_api.seed_vendors import vendor_id
 from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, staff_id
 
 MARKER = "zz-exposure-marker-9d2e"
@@ -31,6 +32,7 @@ SAMPLE = {  # a value for each path parameter, aimed at the Known Seed Guest's d
     "ceremony_id": str(ceremony_id("reception")),  # the Known Seed Guest is invited to it
     "item_id": str(item_id("reception-dinner")),
     "language": "kn",
+    "vendor_id": str(vendor_id("tiffin-caterers")),
 }
 
 
@@ -41,6 +43,7 @@ def get_routes(app) -> list[str]:
 
 
 def fill(path: str) -> str:
+    path = path.replace("/sheet", f"/sheet?ceremony={ceremony_id('reception')}") if path.endswith("/sheet") else path
     return re.sub(r"\{(\w+)(?::path)?\}", lambda m: SAMPLE.get(m.group(1), "00000000-0000-0000-0000-000000000000"), path)
 
 
@@ -70,6 +73,7 @@ def test_a_health_note_never_appears_outside_the_health_notes_routes_or_in_a_log
     assert "/api/households/{household_id}" in walked
     assert "/api/headcount-items/{item_id}/proposal" in walked  # Headcounts never read Health Notes (Spec 6c.1)
     assert client.get(fill("/api/headcount-items/{item_id}/proposal")).status_code == 200
+    assert client.get(fill("/api/vendors/{vendor_id}/sheet")).json()["items"]  # the Vendor sheet was walked with rows
     assert leaks == []
     logged = json.dumps(lines)
     assert MARKER not in logged and "high_bp" not in logged

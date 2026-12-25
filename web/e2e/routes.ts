@@ -275,6 +275,9 @@ export const routes: Record<string, Route> = {
   "hotel-room-block": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Open Promenade Heritage Hotel", "Room Block for Deluxe Double"] },
   "hotel-room-type-costs": { path: "/hotels", signedIn: true, click: ["Open Promenade Heritage Hotel", "Edit Garden Suite"] },
   "hotel-add": { path: "/hotels", signedIn: true, as: "admin-2", click: ["Add a Hotel"] },
+  // Spec 6c.1 (#325): the Vendor sheet, and marking which Ceremonies a Vendor serves. The id is the seed's Seed Kitchen Caterers.
+  "vendor-sheet": { path: "/ceremonies/5385969d-f414-5baf-bea4-931117d0f5d9/vendor-sheet/b450295c-1bf2-5888-886f-b4e6c7476db1", signedIn: true, as: "admin-1" },
+  "vendor-ceremonies": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Ceremonies for Seed Kitchen Caterers"] },
   // Spec 6.1 (#306): Vendors and Vehicle Types (admin-2 holds Manage Setup but not View Costs; the Super Admin sees prices).
   vendors: { path: "/vendors", signedIn: true, as: "admin-2" },
   "vendor-add": { path: "/vendors", signedIn: true, as: "admin-2", click: ["Add a vendor"] },

@@ -8,13 +8,14 @@ import { navigate } from "./router";
 import { card, Go, input, Page, primary, secondary } from "./ui";
 import { useMyAccess } from "./useMyAccess";
 
-// A Ceremony's Vendors and Headcounts (Spec 6c.1, #300): its Headcount Items at
+// A Ceremony's Vendors and Headcounts (Spec 6c.1, #300): its Headcount Items and the Vendors serving it (#325) at
 // /ceremonies/<id>/headcounts and one Item's Proposed and Finalized Headcount (HeadcountFinal.tsx, #317)
 // at /ceremonies/<id>/headcounts/<item>;
 // the rates behind Expected at /settings/headcounts (#304).
 // Counts only, no names; every number comes from the API's Headcount module. Staff screen, English only.
 
-type Item = { id: string; ceremony_id: string; name: string; kind: string; include_infants: boolean };
+type Item = { id: string; ceremony_id: string; name: string; kind: string; include_infants: boolean; vendor_id: string | null };
+type Vendor = { id: string; name: string; kind: string; active: boolean };
 type Status = { finalized: boolean; number: number | null; moved_since_finalized: boolean; override: OverrideMark };
 type Cell = { confirmed: number; expected: number; maximum: number };
 type Group = { rule: string; households: number; guests: number; rate: number; blended_households: number; likely: number };
@@ -32,6 +33,9 @@ type Proposal = Cell & {
 type Suggestion = { number: number; explanation: string } | { unavailable: string };
 
 const KIND_LABELS: Record<string, string> = { meals: "Meals", seats: "Seats", return_gifts: "Return gifts", other: "Other" };
+const VENDOR_KIND_LABELS: Record<string, string> = {
+  caterer: "Caterer", event_organizer: "Event organizer", decorator: "Decorator", hotel: "Hotel", cab_agency: "Cab agency", other: "Other",
+};
 const PLATE_LABELS = { adult: "Adult plates", child: "Child plates", infant: "Infants (no plate)" };
 // The rules baseline's groups (and their rates), in the order the API tries them.
 const RULE_LABELS: Record<string, string> = {
@@ -52,6 +56,21 @@ const GONE = "That Headcount Item isn't there any more.";
 const FAILED = "That didn't work. Try again.";
 
 const kindText = (item: Item) => `${KIND_LABELS[item.kind] ?? item.kind}${item.include_infants ? " · Infants included" : ""}`;
+
+const vendorName = (vendors: Vendor[], id: string | null) => vendors.find((v) => v.id === id)?.name;
+
+/** Only the Vendors serving the Ceremony can be linked (marked on Setup → Vendors). */
+function VendorChoice({ vendors, value, onChange }: { vendors: Vendor[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
+      Vendor
+      <select className={input} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">No Vendor</option>
+        {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}{v.active ? "" : " (inactive)"}</option>)}
+      </select>
+    </label>
+  );
+}
 
 /** True once we know the caller lacks Manage Headcounts (the API decides every call). */
 function useRefused(): boolean {
@@ -80,6 +99,8 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("meals");
   const [infants, setInfants] = useState(false);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [vendor, setVendor] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -90,6 +111,7 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
         if (r.ok) {
           const body = await r.json();
           setStates(body.status ?? {});
+          setVendors(body.vendors ?? []);
           return setItems(body.items);
         }
         if (r.status !== 403) setError(r.status === 404 ? "That Ceremony isn't there any more." : FAILED);
@@ -106,7 +128,7 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
     e.preventDefault();
     const response = await apiFetch(`/ceremonies/${ceremonyId}/headcount-items`, {
       method: "POST",
-      body: JSON.stringify({ name, kind, include_infants: kind !== "meals" && infants }),
+      body: JSON.stringify({ name, kind, include_infants: kind !== "meals" && infants, vendor_id: vendor || null }),
     });
     if (response.status !== 201) return setError(response.status === 422 ? "A name must be 1 to 80 characters." : FAILED);
     const made: Item = await response.json();
@@ -114,6 +136,7 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
     setAdding(false);
     setName("");
     setInfants(false);
+    setVendor("");
     setError("");
   }
 
@@ -129,6 +152,7 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
               <Go to={`/ceremonies/${ceremonyId}/headcounts/${item.id}`} className={`${card} gap-1`}>
                 <span className="text-base font-semibold text-stone-900">{item.name}</span>
                 <span className="text-sm text-stone-600">{kindText(item)}</span>
+                {vendorName(vendors, item.vendor_id) && <span className="text-sm text-stone-600">{vendorName(vendors, item.vendor_id)}</span>}
                 {states[item.id]?.finalized && <span className="text-sm font-medium text-stone-900">Finalized: {states[item.id].number}</span>}
                 {states[item.id]?.moved_since_finalized && (
                   <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{MOVED}</span>
@@ -153,6 +177,7 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
               </select>
             </label>
             {kind !== "meals" && <InfantsChoice checked={infants} onChange={setInfants} />}
+            <VendorChoice vendors={vendors} value={vendor} onChange={setVendor} />
             <div className="flex gap-3">
               <button type="submit" className={`${primary} flex-1`}>Add</button>
               <button type="button" onClick={() => setAdding(false)} className={`${secondary} flex-1`}>Cancel</button>
@@ -160,6 +185,21 @@ export function HeadcountItems({ ceremonyId }: { ceremonyId: string }) {
           </form>
         )}
       </section>
+      {items && (
+        <section aria-labelledby="vendors-heading" className="flex flex-col gap-3">
+          <h2 id="vendors-heading" className="text-lg font-semibold text-stone-900">Vendors</h2>
+          {vendors.length === 0 && <p className="text-sm text-stone-500">No Vendor is marked as serving this Ceremony yet. Mark them on Setup → Vendors.</p>}
+          <ul className="flex flex-col gap-3">
+            {vendors.map((v) => (
+              <li key={v.id} data-testid="ceremony-vendor" className={`${card} gap-1`}>
+                <span className="text-base font-semibold text-stone-900">{v.name}</span>
+                <span className="text-sm text-stone-600">{VENDOR_KIND_LABELS[v.kind] ?? v.kind}{v.active ? "" : " · Inactive"}</span>
+                <Go to={`/ceremonies/${ceremonyId}/vendor-sheet/${v.id}`} label={`Vendor sheet for ${v.name}`} className="text-sm font-medium text-rose-700">Vendor sheet</Go>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Page>
   );
 }
@@ -336,6 +376,18 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
   const [infants, setInfants] = useState(false);
   const [version, setVersion] = useState(0); // bumped after an edit, to count again
   const [finalized, setFinalized] = useState(false); // a finalized Item can't be removed
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [vendor, setVendor] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    apiFetch(`/ceremonies/${ceremonyId}/headcount-items`)
+      .then(async (r) => (live && r.ok ? setVendors((await r.json()).vendors ?? []) : undefined))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ceremonyId]);
   const back = { to: `/ceremonies/${ceremonyId}/headcounts`, label: "Vendors and Headcounts" };
 
   useEffect(() => {
@@ -378,7 +430,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = item.kind === "meals" ? { name } : { name, include_infants: infants };
+    const body = { name, vendor_id: vendor || null, ...(item.kind === "meals" ? {} : { include_infants: infants }) };
     const response = await apiFetch(`/headcount-items/${itemId}`, { method: "PATCH", body: JSON.stringify(body) });
     if (!response.ok) return setError(response.status === 422 ? "A name must be 1 to 80 characters." : FAILED);
     const changed: Item = await response.json();
@@ -398,6 +450,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
   return (
     <Page eyebrow={kindText(item)} title={item.name} back={back}>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {vendorName(vendors, item.vendor_id) && <p className="-mb-3 text-sm text-stone-700">Vendor: {vendorName(vendors, item.vendor_id)}</p>}
       <dl data-testid="totals" className="flex divide-x divide-stone-200 rounded-xl border border-stone-200 bg-white shadow-sm">
         <Total id="confirmed" label="Confirmed" value={proposal.confirmed} />
         <Total id="expected" label="Expected" value={proposal.expected} />
@@ -417,7 +470,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
       <Split title="Side" rows={rowsOf(proposal.by_side, SIDE_LABELS)} />
       {mode === "view" && (
         <div className="flex gap-3">
-          <button type="button" onClick={() => { setName(item.name); setInfants(item.include_infants); setMode("rename"); }} className={`${secondary} flex-1`}>Rename</button>
+          <button type="button" onClick={() => { setName(item.name); setInfants(item.include_infants); setVendor(item.vendor_id ?? ""); setMode("rename"); }} className={`${secondary} flex-1`}>Edit</button>
           {!finalized && <button type="button" onClick={() => setMode("remove")} className={`${secondary} flex-1`}>Remove</button>}
         </div>
       )}
@@ -428,6 +481,7 @@ export function HeadcountProposal({ ceremonyId, itemId }: { ceremonyId: string; 
             <input className={input} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
           </label>
           {item.kind !== "meals" && <InfantsChoice checked={infants} onChange={setInfants} />}
+          <VendorChoice vendors={vendors} value={vendor} onChange={setVendor} />
           <div className="flex gap-3">
             <button type="submit" className={`${primary} flex-1`}>Save</button>
             <button type="button" onClick={() => setMode("view")} className={`${secondary} flex-1`}>Cancel</button>

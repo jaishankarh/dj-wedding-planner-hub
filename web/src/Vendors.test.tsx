@@ -23,7 +23,7 @@ function serve(routes: Record<string, Route | ((init?: RequestInit) => Route)>) 
 
 const config = { "/config.json": { body: { environment: "dev", release: "x", apiBase: "/api" } } };
 const access = (permissions: string[]) => ({ "/api/my-access": { body: { role: "admin", role_label: "Admin", permissions, held: [] } } });
-const caterer = { id: "v1", name: "Seed Kitchen Caterers", kind: "caterer", cities: ["Puducherry"], all_cities: false, contact_phone: "+91 90000 00001", contact_email: null, note: null, active: true };
+const caterer = { id: "v1", name: "Seed Kitchen Caterers", kind: "caterer", cities: ["Puducherry"], all_cities: false, contact_phone: "+91 90000 00001", contact_email: null, note: null, active: true, ceremony_ids: [] };
 const suv = { id: "t1", name: "SUV", seats: 6, usual_price_per_trip: 4000, step_free: false, wheelchair_ready: false, cities: [], all_cities: true, active: true };
 
 beforeEach(() => {
@@ -55,6 +55,24 @@ describe("Vendors", () => {
     await userEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     const patch = await sent(calls, (c) => c.init?.method === "PATCH");
     expect(JSON.parse(String(patch.init?.body))).toEqual({ active: false });
+  });
+
+  it("marks the Ceremonies a vendor serves", async () => {
+    const programme = { ceremonies: [{ id: "c1", name: "Muhurtham" }, { id: "c2", name: "Reception" }] };
+    const calls = serve({
+      ...config, ...access(["manage_setup"]), "/api/ceremonies": { body: programme },
+      "/api/vendors": { body: { vendors: [{ ...caterer, ceremony_ids: ["c1"] }] } },
+      "/api/vendors/v1/ceremonies": { body: caterer },
+    });
+    history.pushState({}, "", "/vendors");
+    render(<App />);
+    expect(await screen.findByText("Serves: Muhurtham")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ceremonies for Seed Kitchen Caterers" }));
+    expect(screen.getByRole("checkbox", { name: "Muhurtham" })).toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Reception" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save Ceremonies" }));
+    const put = await sent(calls, (c) => c.init?.method === "PUT");
+    expect(JSON.parse(String(put.init?.body))).toEqual({ ceremony_ids: ["c1", "c2"] });
   });
 
   it("says Manage Setup is needed for someone without it", async () => {

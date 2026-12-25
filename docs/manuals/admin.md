@@ -959,16 +959,24 @@ If the Super Admin grants you **Manage Setup**, you also look after two things G
 
 ## Vendors and Headcounts
 
-**What it's for:** knowing how many plates, chairs or return gifts each Ceremony needs, without counting by hand from the answers. (Linking Vendors to a Ceremony comes later.)
+**What it's for:** knowing how many plates, chairs or return gifts each Ceremony needs, without counting by hand from the answers, and giving each Vendor its finalized numbers.
 
 **Who can:** anyone holding **Manage Headcounts**: every Admin and the Super Admin, and anyone the Super Admin grants it to. Inviters and Coordinators don't see it.
+
+**Mark which Ceremonies a Vendor serves** (**Manage Setup**):
+
+1. Open **Setup**, then **Vendors**.
+2. On the Vendor, tap **Ceremonies served**, tick the Ceremonies and tap **Save Ceremonies**.
+
+The Ceremony's **Vendors and Headcounts** then lists the Vendor. A Ceremony can't be unticked while one of its Items is still linked to that Vendor: change the Item's Vendor first.
 
 **Add an Item:**
 
 1. Tap **Ceremonies**, tap the Ceremony, then **Vendors and Headcounts**.
 2. Tap **Add an Item**, type a name (for example *Muhurtham lunch*) and choose its Kind: **Meals**, **Seats**, **Return gifts** or **Other**.
 3. For Seats, Return gifts and Other, Infants are left out; tick **Count Infants too** if each Infant needs one.
-4. Tap **Add**.
+4. If a Vendor provides it, choose the **Vendor** (only those serving this Ceremony are offered).
+5. Tap **Add**.
 
 **Read a number:** tap the Item.
 
@@ -1011,7 +1019,21 @@ The rates apply to every Ceremony at once, and each change is kept in the Super 
 
 **Set by the Super Admin:** the Super Admin has overridden this Headcount, so only they can change it, until they lift it.
 
-**Rename or remove an Item:** open it and tap **Rename** (where you can also change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one. An Item with a finalized Headcount can't be removed.
+**Change or remove an Item:** open it and tap **Edit** (to rename it, link or unlink its **Vendor**, or change **Count Infants too**) or **Remove**, then **Yes, remove it**. To change an Item's Kind, remove it and add a new one. An Item with a finalized Headcount can't be removed.
+
+**Share the Vendor sheet:**
+
+1. On **Vendors and Headcounts**, under **Vendors**, tap **Vendor sheet**.
+2. The sheet shows each Item linked to that Vendor with its finalized number, Diet, Food Need and plate counts and when it was finalized. An Item you haven't finalized says **Not final yet** and shows no number.
+3. Tap **Print** (or save as PDF from the print screen) or **Download CSV**, and send it to the Vendor yourself. The app sends Vendors nothing.
+
+The sheet has counts only: no Guest or Household names, no Side split and no health information. If you change a number after sharing, share the sheet again.
+
+**If the Vendor sheet looks wrong:**
+
+- *An Item is missing*: open it, tap **Edit** and choose the Vendor.
+- *Not final yet*: finalize the Item's Headcount.
+- *That Vendor doesn't serve this Ceremony*: mark the Ceremony on **Setup → Vendors**.
 
 **If the numbers look wrong:**
 

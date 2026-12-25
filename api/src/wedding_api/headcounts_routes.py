@@ -5,6 +5,7 @@
     GET          /api/headcount-items/{item_id}/proposal   `?ai=false` leaves the AI suggestion out
     GET/PUT      /api/headcount-items/{item_id}/headcount  the saved number; PUT revises or finalizes
     GET          /api/headcount-items/{item_id}/history    the changes since first finalizing
+    GET          /api/vendors/{vendor_id}/sheet?ceremony=  the Vendor sheet (#325); `&format=csv`
     GET/PUT      /api/settings/headcounts     the rules baseline's rates, as whole percents, and
                                               `ai_fallback` (changed by the Super Admin only)
 
@@ -27,7 +28,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import headcounts, logs, override_lock
+from . import headcounts, logs, override_lock, vendor_sheet_csv, vendors
 from .households import WEDDING_TZ
 from .providers import HeadcountEstimator, HeadcountSuggestion, HeadcountUnavailable
 from .route_policy import SUPER_ADMIN, parse_uuid, refuse, require
@@ -36,6 +37,7 @@ from .setup_routes import read_json
 logs.register_field("code", "enum")
 logs.register_field("ceremony", "id")
 logs.register_field("headcount_item", "id")
+logs.register_field("vendor", "id")
 
 NEEDS = "manage_headcounts"
 
@@ -61,6 +63,7 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
                 marks = override_lock.status(conn, headcounts.OVERRIDE, [s["item_id"] for s in states])
                 return {
                     "items": found,
+                    "vendors": vendors.serving(conn, ceremony),
                     "status": {
                         s["item_id"]: {
                             **{key: s[key] for key in ("finalized", "number", "moved_since_finalized")},
@@ -153,6 +156,26 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
                 return {"events": headcounts.history(conn, parse_uuid(item_id))}
         except headcounts.HeadcountError as error:
             return refused(error, actor)
+
+    @router.get("/api/vendors/{vendor_id}/sheet")
+    def read_sheet(vendor_id: str, ceremony: str = "", format: str = "json", actor=require(NEEDS)):
+        if format not in ("json", "csv"):
+            return JSONResponse({"error": "invalid_request"}, status_code=422)
+        try:
+            with engine.connect() as conn:
+                sheet = headcounts.vendor_sheet(conn, parse_uuid(vendor_id), parse_uuid(ceremony))
+        except headcounts.HeadcountError as error:
+            return refused(error, actor)
+        logs.event(
+            "vendor sheet read", vendor=sheet["vendor"]["id"], ceremony=sheet["ceremony"]["id"],
+            count=len(sheet["items"]), by=actor.id,
+        )
+        if format == "json":
+            return sheet
+        return Response(
+            vendor_sheet_csv.render(sheet), media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="vendor-sheet.csv"'},
+        )
 
     def settings(conn) -> dict:
         return {**asdict(headcounts.rates(conn)), "ai_fallback": headcounts.ai_fallback(conn)}

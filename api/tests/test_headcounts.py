@@ -56,7 +56,7 @@ def test_an_admin_adds_items_to_a_ceremony_and_lists_them(admin, boss):
     lunch = add_item(admin, ceremony, name="  Muhurtham lunch ")
     gifts = add_item(admin, ceremony, name="Return gifts", kind="return_gifts", include_infants=True)
 
-    assert lunch == {"id": lunch["id"], "ceremony_id": ceremony, "name": "Muhurtham lunch", "kind": "meals", "include_infants": False}
+    assert lunch == {"id": lunch["id"], "ceremony_id": ceremony, "name": "Muhurtham lunch", "kind": "meals", "include_infants": False, "vendor_id": None}
     assert gifts["include_infants"] is True
     assert items(admin, ceremony) == [lunch, gifts]
 

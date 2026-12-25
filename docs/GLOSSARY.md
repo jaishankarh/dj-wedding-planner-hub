@@ -263,6 +263,9 @@ _Avoid_: Docs login, docs token
 **Vendor**:
 A business the families hire: a caterer, event organizer, decorator, hotel or cab agency. Each Ceremony can have its own Vendors. An Expense is a Vendor's bill.
 
+**Vendor sheet**:
+The page (printed or CSV) one Vendor is given for one Ceremony: each of its Headcount Items' Finalized number with Diet, Food Need and plate counts. Counts only: no names, no Side split, no Health Notes. Staff share it themselves; the app never sends it.
+
 **Headcount Item**:
 One thing counted per person that a Vendor provides, for a Ceremony (meals by Diet and Food Need, seats, return gifts) or for a journey (cab or bus seats on a Required Leg or Transfer).
 

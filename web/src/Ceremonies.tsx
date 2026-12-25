@@ -1,5 +1,6 @@
 import { CeremonyInvited } from "./CeremonyInvited";
 import { HeadcountItems, HeadcountProposal } from "./Headcounts";
+import { VendorSheet } from "./VendorSheet";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, firstCeremonyText, mayPropose, timeText, TBA_DATE, TBA_VENUE, undatedText, whenDone, whenText, whereText } from "./ceremonyText";
@@ -42,7 +43,7 @@ function useKinds(): Kind[] | null {
   return kinds;
 }
 
-/** `/ceremonies`, `/ceremonies/new`, `/ceremonies/<id>` and, under one, `propose`, `invited` and `headcounts[/<item>]`. */
+/** `/ceremonies`, `/ceremonies/new`, `/ceremonies/<id>` and, under one, `propose`, `invited`, `headcounts[/<item>]` and `vendor-sheet/<vendor>`. */
 export function Ceremonies({ path }: { path: string }) {
   const rest = path.replace(/^\/ceremonies\/?/, "");
   if (rest === "") return <CeremonyList />;
@@ -51,6 +52,7 @@ export function Ceremonies({ path }: { path: string }) {
   if (action === "propose") return <ProposeChange ceremonyId={id} />;
   if (action === "invited") return <CeremonyInvited ceremonyId={id} />;
   if (action === "headcounts") return item ? <HeadcountProposal ceremonyId={id} itemId={item} /> : <HeadcountItems ceremonyId={id} />;
+  if (action === "vendor-sheet" && item) return <VendorSheet ceremonyId={id} vendorId={item} />;
   return <CeremonyDetail id={id} />;
 }
 

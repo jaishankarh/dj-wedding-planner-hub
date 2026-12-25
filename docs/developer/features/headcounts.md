@@ -1,6 +1,6 @@
 # Headcounts
 
-Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), Expected from the rules baseline with its explanation and rates (#304), the AI suggestion beside it (#310), and revise, finalize, history and the Super Admin's override (#317). Still to come: Vendors per Ceremony and the Vendor sheet (#325), journey Items (#327).
+Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of each one's Proposed Headcount (#300), Expected from the rules baseline with its explanation and rates (#304), the AI suggestion beside it (#310), revise, finalize, history and the Super Admin's override (#317), and Vendors per Ceremony with the Vendor sheet (#325). Still to come: journey Items (#327).
 
 ## How it works
 
@@ -16,6 +16,14 @@ Spec 6c.1 (#44). Built so far: Headcount Items and the Confirmed and Maximum of 
 - `save`, `headcount`, `history`, `status`, `moved_since_finalized`: [the Headcount itself](#revise-finalize-history-and-override-317).
 
 Who is invited comes from the Invitation resolver ([invitations.md](invitations.md), `invited_guests`) and answers from the RSVP module ([rsvp.md](rsvp.md), `answers_for`). Ages use the Age Group bands on C (`age_groups.first_ceremony_date`; today while no Ceremony is dated).
+
+## Vendors and the Vendor sheet (#325)
+
+- The Vendor record is Spec 6.1's (`vendors.py`, [places-and-availability.md](places-and-availability.md)). `vendors.set_ceremonies` replaces which listed Ceremonies one serves; `vendors.serving(conn, ceremony_id)` lists them. A Vendor read carries `ceremony_ids`.
+- An Item's `vendor_id` must be a Vendor serving its Ceremony (`422 fields.vendor_id = "not_serving"`; also a composite foreign key). It may be changed after finalizing. Removing an Item clears its link. Taking a Ceremony away from a Vendor while a live Item is linked is `409 linked_items`.
+- `headcounts.vendor_sheet(conn, vendor_id, ceremony_id)`: the Vendor's live Items for that Ceremony, joined only to **finalized** `headcounts` rows: a draft shows as not final, with null number, split and time. It selects no Guest, Household, Side or staff name. An unknown Vendor or Ceremony, or a Vendor not serving it, is `not_found`.
+- `vendor_sheet_csv.render`: one row per Item, `not final yet` in **Number** when not final, UTF-8 with a byte-order mark, times in India time. A text cell starting with `=`, `+`, `-`, `@`, tab or return gets a leading `'`, so a spreadsheet never runs it as a formula (Item, Vendor and Ceremony names are typed by staff).
+- The app never sends the sheet to a Vendor.
 
 ## Counting rules
 
@@ -96,6 +104,8 @@ A Headcount is `{number, split}` where `split` is `{by_diet, by_food_need, plate
 
 ## Data
 
+`vendor_ceremonies` (`vendor_id`, `ceremony_id`, who and when) and `headcount_items.vendor_id` (migration `0053`, expand). Ids only, so no eraser.
+
 `headcount_items` (migration `0049`): `ceremony_id`, `kind` (`meals`, `seats`, `return_gifts`, `other`), `name` (1 to 80 characters), `include_infants`, who made it and when, `removed_by`, `removed_at`. No Guest or Household data, so no eraser.
 
 `headcount_rates` (migration `0050`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)). Migration `0051` adds `ai_fallback` (default false); a change is a settings history row, `ai_fallback` `off`/`on`.
@@ -104,18 +114,20 @@ A Headcount is `{number, split}` where `split` is `{by_diet, by_food_need, plate
 
 ## Endpoints
 
-All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admin.
+All need **Manage Headcounts** (except a Vendor's Ceremonies); changing `ai_fallback` also needs the Super Admin.
 
 | Method and path | Does |
 | :-- | :-- |
-| `GET /api/ceremonies/{ceremony_id}/headcount-items` | `{"items": [{id, ceremony_id, name, kind, include_infants}], "status": {item_id: {finalized, number, moved_since_finalized, override}}}`, oldest first |
-| `POST /api/ceremonies/{ceremony_id}/headcount-items` | `{name, kind, include_infants?}` → `201` the Item |
-| `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?}` → the Item |
+| `GET /api/ceremonies/{ceremony_id}/headcount-items` | `{"items": [{id, ceremony_id, name, kind, include_infants, vendor_id}], "vendors": [{id, name, kind, active}], "status": {item_id: {finalized, number, moved_since_finalized, override}}}`, oldest first |
+| `POST /api/ceremonies/{ceremony_id}/headcount-items` | `{name, kind, include_infants?, vendor_id?}` → `201` the Item |
+| `PATCH /api/headcount-items/{item_id}` | `{name?, include_infants?, vendor_id?}` → the Item |
 | `DELETE /api/headcount-items/{item_id}` | `204` (marked removed); `409 finalized` |
 | `GET /api/headcount-items/{item_id}/proposal` | `{item, confirmed, expected, maximum, by_diet, by_food_need, by_side, plates, explanation, ai}`; each split and plate value is `{confirmed, expected, maximum}`. `?ai=false` leaves `ai` null and calls no model |
 | `GET /api/headcount-items/{item_id}/headcount` | `{state, number, split, finalized_at, finalized_by, moved_since_finalized, override}`; `override` is `{since}` or null |
 | `PUT /api/headcount-items/{item_id}/headcount` | `{number, split, finalize?, note?}` → the same as `GET`. `409 overridden`, `422 invalid_request` |
 | `GET /api/headcount-items/{item_id}/history` | `{events: [{at, by, from, to, note}]}`, newest first |
+| `PUT /api/vendors/{vendor_id}/ceremonies` | **Manage Setup**: `{ceremony_ids}` → the Vendor. `409 linked_items`, `422 fields.ceremony_ids` |
+| `GET /api/vendors/{vendor_id}/sheet?ceremony=` | `{vendor: {id, name, kind}, ceremony: {id, name, date, start_time, city}, items: [{item_id, name, kind, finalized, number, split, finalized_at}]}`; `&format=csv` downloads it |
 | `GET /api/settings/headcounts` | `{answered_elsewhere, local_silent, out_of_town_silent, ai_fallback}` |
 | `PUT /api/settings/headcounts` | any of the rates (whole numbers 0 to 100) and, Super Admin only, `ai_fallback` (boolean) → all four; `403` for anyone else sending `ai_fallback`, `422 invalid_request` changes nothing |
 
@@ -125,15 +137,15 @@ All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admi
 
 - `manage_headcounts` (group Headcounts) is an Admin Role default, grantable by the Super Admin. It is not Household-scoped: the answers are counts over every invited Household, with no names.
 - Health Notes are never read: the module doesn't import `health_notes`, and Spec 2.4's exposure guard walks the proposal route ([health-notes.md](health-notes.md)).
-- Log lines (`headcount item added`, `edited`, `removed`, `headcount proposed`, `headcount refused`) carry ids, counts and codes, never an Item's name. `headcount estimate` carries the provider, outcome (`ok`, `unavailable`), `error_kind`, `cache_hit`, `outside_india` and the time taken: never the prompt, aggregates, number or explanation. `headcount ai fallback changed` carries `on`/`off`.
+- Log lines (`headcount item added`, `edited`, `removed`, `headcount proposed`, `headcount refused`, `vendor sheet read`, `vendor ceremonies changed`) carry ids, counts and codes, never an Item's name. `headcount estimate` carries the provider, outcome (`ok`, `unavailable`), `error_kind`, `cache_hit`, `outside_india` and the time taken: never the prompt, aggregates, number or explanation. `headcount ai fallback changed` carries `on`/`off`.
 
 ## Screens
 
-`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, **Headcount for the Vendor** with its history and override controls in `HeadcountFinal.tsx`, rename, remove; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
+`web/src/Headcounts.tsx`: `/ceremonies/<id>/headcounts` (Items, add) and `/ceremonies/<id>/headcounts/<item>` (the proposal with **AI suggestion** and **Why this Expected number**, **Headcount for the Vendor** with its history and override controls in `HeadcountFinal.tsx`, edit (name, Vendor, Infants), remove; the Vendors serving the Ceremony with their sheets; `VendorSheet.tsx` at `/ceremonies/<id>/vendor-sheet/<vendor>` (print and CSV); **Ceremonies served** on Setup → Vendors; the numbers load with `?ai=false` first, then the suggestion), reached from **Vendors and Headcounts** on a Ceremony; `/settings/headcounts` (the rates, and for the Super Admin the fallback switch), linked from both and from Settings.
 
 ## Seed data
 
-`seed_headcounts.py`: a Meals Item on the Muhurtham, and Meals, Seats and Return gifts Items on the Reception, with fixed ids (`item_id(key)`).
+`seed_headcounts.py`: a Meals Item on the Muhurtham, and Meals, Seats and Return gifts Items on the Reception, with fixed ids (`item_id(key)`). The caterer serves the Muhurtham and Reception and the decorator the Reception; the meals and chairs Items are linked to them.
 
 ## Tests
 
@@ -141,7 +153,8 @@ All need **Manage Headcounts**; changing `ai_fallback` also needs the Super Admi
 - `api/tests/test_headcounts.py`: a hand-counted Ceremony against every number and split; Infants; other Ceremonies, home city and turnout through the API; the rates; removed and Proposed Households; a Health Note; refusals; log lines.
 - `api/tests/test_headcount_aggregates.py` (buckets, ids, allow-list), `test_headcount_ai.py` (the API with the fake: what is sent, the switch, logs), `test_bedrock_headcount_estimator.py` (stubbed Bedrock: India profile, fallback, timeout, cache, bad answers, set-up states).
 - `api/tests/test_headcount_finalize.py`: revise, finalize, notes, history, removal, the moved rule at its boundaries, `status`, the override, refusals and logs; the registry contract in `test_overrides.py`.
-- `api/tests/test_health_notes_exposure.py`, `web/src/Headcounts.test.tsx`, `web/src/HeadcountFinal.test.tsx`, `web/e2e/headcounts.e2e.ts`.
+- `api/tests/test_vendor_sheet.py`: serving Ceremonies, the Item link, finalized-only sheet with no names, Sides or health data, CSV formula guard, refusals, logs.
+- `api/tests/test_health_notes_exposure.py`, `web/src/VendorSheet.test.tsx`, `web/src/Headcounts.test.tsx`, `web/src/HeadcountFinal.test.tsx`, `web/e2e/headcounts.e2e.ts`.
 
 ## Known issues
 
