@@ -2,6 +2,7 @@
 against a real PostgreSQL with the seed wedding and the fake translator."""
 
 import json
+import threading
 import uuid
 from urllib.parse import quote
 
@@ -13,8 +14,8 @@ from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa
 from test_dispatch_api import (  # noqa: F401
     FORBIDDEN, KNOWN, MINE, NOT_FOUND, PLACEHOLDER, compose, history, preview as sender_preview, sender, tap, who,
 )
-from wedding_api import logs, ops
-from wedding_api.invitation_message import compose_message
+from wedding_api import logs, ops, translations
+from wedding_api.invitation_message import compose_message, invitation_cards
 
 FIELDS = ["subject", "greeting", "intro", "link", "signoff"]
 NEW = {
@@ -251,6 +252,42 @@ def test_a_correction_shows_in_the_preview_and_one_older_than_the_english_is_fla
     assert [f["name"] for f in body["fields"] if f["english_changed"]] == ["greeting"]
 
 
+@pytest.mark.parametrize("each", [False, True])
+def test_the_preview_holds_the_same_card_lines_as_a_real_send(boss, each):
+    base = f"/api/households/{MINE.id}/invitation"
+    assert boss.put(f"{base}/cards", json={"send_each_ceremony_asset": each}).status_code == 200
+    real = boss.get(f"{base}/compose").json()
+
+    assert real["assets"]
+    assert look(boss).json()["text"] == real["text"]
+
+
+def test_a_save_cannot_change_the_wording_under_a_message_being_composed(boss, dev_db, monkeypatch):
+    """The message's version names the words in it, so a save waits for the composing transaction."""
+    save(boss, greeting="Old {household_name},")
+    version = settings(boss)["version"]
+    engine = sa.create_engine(dev_db)
+    render = translations.render
+    savers = []
+
+    def save_meanwhile(conn, key, language, values=None):
+        if not savers:
+            wording = {**current(boss), "greeting": "New {household_name},"}
+            savers.append(threading.Thread(target=boss.put, args=("/api/invitation-message",), kwargs={"json": {"wording": wording}}))
+            savers[0].start()
+            savers[0].join(timeout=2)
+        return render(conn, key, language, values)
+
+    monkeypatch.setattr(translations, "render", save_meanwhile)
+    with engine.connect() as conn:
+        message = compose_message(conn, MINE.id, "en", "A sender")
+        assert savers[0].is_alive()
+    savers[0].join(timeout=20)
+    engine.dispose()
+
+    assert message.text.startswith("Old ") and message.message_version == version
+
+
 def test_a_bad_language_is_refused(boss):
     assert look(boss, language="fr").status_code == 422
 
@@ -273,7 +310,7 @@ MESSAGE_LIMIT = 4096
 LINK_LIMIT = 32_000
 
 
-def test_the_longest_wording_in_tamil_still_fits_every_channel(boss, dev_db):
+def test_the_longest_wording_in_tamil_with_every_card_still_fits_every_channel(boss, dev_db):
     limits = {f["name"]: f["max_length"] for f in settings(boss)["fields"]}
     required = {f["name"]: "".join("{%s}" % p for p in f["required"]) for f in settings(boss)["fields"]}
     longest = {name: ("a " * size)[: size - len(required[name])] + required[name] for name, size in limits.items()}
@@ -284,17 +321,41 @@ def test_the_longest_wording_in_tamil_still_fits_every_channel(boss, dev_db):
         tamil = ("திருமணம் " * size)[: size - len(required[f["name"]])] + required[f["name"]]
         assert boss.put(f"/api/staff/translations/{f['key']}/ta", json={"text": tamil}).status_code == 200
 
+    # Every Ceremony gets a card, and every Household gets each one separately.
+    query(
+        dev_db,
+        "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes,"
+        " original_file_name, uploaded_by, language, shared_by_default)"
+        " SELECT gen_random_uuid(), c.id, a.kind, 'card', a.status, 'ceremony-assets/' || gen_random_uuid() || '/invitation-card.png',"
+        " a.content_type, a.size_bytes, 'card.png', a.uploaded_by, a.language, true"
+        " FROM ceremonies c CROSS JOIN LATERAL (SELECT * FROM ceremony_assets WHERE shared_by_default LIMIT 1) a"
+        " WHERE NOT EXISTS (SELECT 1 FROM ceremony_assets x WHERE x.ceremony_id = c.id AND x.shared_by_default) RETURNING 1",
+    )
+    query(dev_db, "UPDATE households SET send_each_ceremony_asset = true RETURNING 1")
+
     link = "https://wedding.example.invalid/h#" + "A" * 43
     engine = sa.create_engine(dev_db)
     with engine.connect() as conn:
         households = conn.execute(sa.text("SELECT id FROM households")).scalars().all()
-        messages = [compose_message(conn, h, "ta", "A sender with a fairly long name", link) for h in households]
+        messages = [
+            compose_message(
+                conn, h, "ta", "A sender with a fairly long name", link,
+                cards=invitation_cards(conn, h, "ta", lambda key: f"https://wedding.example.invalid/{key}").cards,
+            )
+            for h in households
+        ]
     engine.dispose()
 
     worst = max(messages, key=lambda m: len(m.text))
     assert len(worst.ceremonies) >= 2
+    assert worst.text.count("https://wedding.example.invalid/ceremony-assets/") == len(worst.ceremonies)
     assert len(worst.text) <= MESSAGE_LIMIT
-    assert len(f"mailto:someone@example.invalid?subject={quote(worst.subject)}&body={quote(worst.text)}") <= LINK_LIMIT
+    for opened in (
+        f"mailto:someone@example.invalid?subject={quote(worst.subject)}&body={quote(worst.text)}",
+        f"https://wa.me/919845012345?text={quote(worst.text, safe='')}",
+        f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(worst.text, safe='')}",
+    ):
+        assert len(opened) <= LINK_LIMIT
 
 
 # --- logs ---------------------------------------------------------------------------------------

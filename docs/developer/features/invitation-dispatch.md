@@ -2,7 +2,7 @@
 
 **What it does:** records every sending of a Household's Invitation (the Dispatch log), works out each Household's Invitation status, and lets staff send one personally from their own mail app, WhatsApp, Signal or Telegram.
 
-Spec 4.4 (issue #25), tickets #214, #215, #217 (Send Runs) and #218 (Sending progress). Decisions: [ADR-011](../../adr/011-channel-agnostic-dispatch-email-first.md), [ADR-029](../../adr/029-email-sending-account-domain-or-gmail.md), [ADR-030](../../adr/030-magic-links-are-hash-links.md). Links come from [magic-links.md](magic-links.md), wording from [translations.md](translations.md), Ceremonies from [invitations.md](invitations.md).
+Spec 4.4 (issue #25), tickets #214 (the log and Email), #215 (WhatsApp, Signal, Telegram), #216 (Ceremony Assets), #217 (Send Runs), #218 (Sending progress) and #219 (wording). Decisions: [ADR-011](../../adr/011-channel-agnostic-dispatch-email-first.md), [ADR-029](../../adr/029-email-sending-account-domain-or-gmail.md), [ADR-030](../../adr/030-magic-links-are-hash-links.md). Links come from [magic-links.md](magic-links.md), wording from [translations.md](translations.md), Ceremonies from [invitations.md](invitations.md).
 
 ## How it works
 
@@ -52,7 +52,7 @@ Dispatches.status_query(reach)         # (sql, params): household_id, status, mo
 
 ### The message (`invitation_message.py`)
 
-`compose_message(conn, household_id, language, sender_name, link)` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name, plus a link to each card ([Ceremony Assets](#ceremony-assets-216)), for Personal sends and [Bulk Runs](sending-account.md#bulk-runs-spec-45-191) alike. No Guest names, needs or answers. `message_version` is the version of the wording (below).
+`compose_message(conn, household_id, language, sender_name, link, cards=())` builds the Invitation Message from the `message.invitation.*` Catalogue keys: greeting with the Household name, one line per Ceremony the Invitation resolver gives the Household (*Date to be announced* when there is none), the link and the sender's name, plus a link to each card ([Ceremony Assets](#ceremony-assets-216)), for Personal sends and [Bulk Runs](sending-account.md#bulk-runs-spec-45-191) alike. No Guest names, needs or answers. `message_version` is the version of the wording (below).
 
 ### Wording and versions (`invitation_wording.py`, #219; migration `0049`, expand)
 
@@ -60,6 +60,7 @@ Staff with Manage Invitations edit five lines: `subject` (no placeholders), `gre
 
 - A line left at its default is read from the Catalogue (`message.invitation.<line>`, with its translations and corrections). A changed one is [staff-written text](translations.md#translatable-text-fixed-text-staff-write-170) `invitation_message.<fixed id>.<line>`, translated after the save commits; put back to the default it is retired again.
 - `invitation_wording_versions` (`number`, `version`, `wording` = the changed lines' English, `saved_by`, `saved_at`): one row per change; saving the same wording adds none. `version` is a hash of the number and the wording. Before the first change the version is a hash of the Catalogue's wording (`default_version()`).
+- The composer reads the version and the line keys once (`invitation_wording.in_use`), holding a shared advisory lock to the end of its transaction, so a save waits and `message_version` always names the text used.
 - A Personal Dispatch records the version its message was composed with. A Bulk Run's queued email is composed when it is sent, so the Dispatch's version is updated then.
 - A Translation Correction made before the English changed is still served (Spec 4.2); the preview names those lines.
 
@@ -67,11 +68,11 @@ Staff with Manage Invitations edit five lines: `subject` (no placeholders), `gre
 | :-- | :-- | :-- |
 | `GET /api/invitation-message` | Manage Invitations | version, lines, Households in reach invited to a Ceremony |
 | `PUT /api/invitation-message` `{wording}` | Manage Invitations | all five lines; `422` codes `empty`, `too_long`, `one_line`, `stray_brace`, `missing_placeholder`, `unknown_placeholder` |
-| `GET /api/households/{id}/invitation-message/preview?language=` | Manage Invitations (Household-scoped) | `404` outside reach, `409 no_invitations`; the text holds `{household_link}`, no link is made |
+| `GET /api/households/{id}/invitation-message/preview?language=` | Manage Invitations (Household-scoped) | `404` outside reach, `409 no_invitations`; the text holds `{household_link}`, no link is made; card lines as a real send (`invitation_cards`) |
 
 The screen is `/invitation-message` (`web/src/invitation-message/`). Logs: `invitation wording saved` and `invitation previewed` carry `message_version` and ids only.
 
-**Length.** The limits keep the longest message, translations half as long again, under 4096 characters (Telegram's limit, the smallest of the Channels) and its encoded `mailto:` under 32,000 (`test_invitation_wording.py`). A Translation Correction has no length limit of its own.
+**Length.** The limits keep the longest message, translations half as long again, under 4096 characters (Telegram's limit, the smallest of the Channels), with a card link for every Ceremony, and its encoded `mailto:`, `wa.me` and `t.me` links under 32,000 (`test_invitation_wording.py`). A Translation Correction has no length limit of its own.
 
 ### Endpoints (`dispatch_routes.py`)
 
@@ -80,8 +81,11 @@ The screen is `/invitation-message` (`web/src/invitation-message/`). Logs: `invi
 | `GET /api/households/{id}/invitation/compose?language=` | Send to Circle | preview; no link is made, the text holds `{household_link}` |
 | `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `preferred`, `link_replaced`, `last_dispatch`, `test_mode` |
 | `POST /api/households/{id}/dispatches` | Send to Circle | record a Personal send: `201`, or `200` for a repeated `client_id` |
+| `PUT /api/households/{id}/invitation/cards` | Send to Circle | the "each Ceremony's card separately" switch ([Ceremony Assets](#ceremony-assets-216)) |
 | `GET /api/households/{id}/dispatches` | Send to Circle | Invitation status and history |
 | `POST /api/dispatches/{id}/not-sent` | Send to Circle or Manage Invitations | the sender, or a Manage Invitations holder |
+
+The wording, Sending progress and Send Run routes are in their own sections.
 
 `409`: `no_invitations`, `not_reachable` (no email Contact and no phone ticked for WhatsApp, Signal or Telegram), `client_id_used`, `link_exists`. `422` names fields by code.
 
@@ -104,7 +108,9 @@ Both take the reach of **Manage Invitations** and join `Dispatches.status_query`
 
 `web/src/SendingProgress.tsx` has `/sending-progress` (the counts) and `/sending-progress/households` (the Households behind one; the filters are in the address; with **Start a Send Run for these** for holders of Send to Circle). The Households list filters by any Invitation status. `InvitationSending` (status, **Send Invitation** sheet `SendSheet`, Dispatch history) is on the Circle Household view and the Admin Household screen. `mailto.ts` is the pure `mailtoLink(address, subject, body)` (RFC 6068, UTF-8, CRLF). `outbox.ts` writes the tap to `localStorage` (ids and codes only, tagged with the signed-in person) before the request, sends it with `keepalive`, and retries on the next screen load or `online` with the same `client_id`; "I didn't send it" queues behind an unrecorded tap. If a flush has already recorded and dropped the tap, it is queued again: the API answers the same Dispatch for the same `client_id` (even if the Invitation has since ended), and that one is marked. A refusal ends the entry (`refused`), and `onDelivered` tells an open sheet how each tap ended. Switching language previews again and keeps the same link.
 
-`SendVia` is the reusable part of the sheet (Channel, Contact, message preview, one tap into the app); Send Runs and Ceremony Assets build on it. It takes the composed `contacts`, `preferred`, `subject`, `text`, `link`, `language` and `testMode`, plus `children` (shown above the message), `onChoose` (another Channel or Contact picked) and `onSend(channel, contactId)`, called on the tap before the app opens. Key it by Household.
+`SendVia` is the reusable part of the sheet (Channel, Contact, message preview, cards, one tap into the app); Send Runs use it through `SendSheet`. Its props are the composed `contacts`, `preferred`, `subject`, `text`, `bareText` (without card links), `cards`, `missingCards`, `link`, `language` and `testMode`, plus `children` (shown above the message) and `onSend(channel, contactId, assets)`, called on the tap before the app or share sheet opens. `assets` is `[{id, how}]`. `onSend` may return a function that takes the record back (used when a share fails). Key it by Household.
+
+`SendSheet` keeps the send it recorded while the language, card switch, Channel or number change. A tap that would send the same thing (Channel, Contact, language, wording version, Ceremonies, assets) records nothing more; a tap with changed content is a new Dispatch.
 
 ### Send Runs (`send_runs.py`, #217)
 
@@ -114,7 +120,7 @@ Table `send_runs` (migration `0050`, expand): `owner_id`, `source` (`invitation`
 | :-- | :-- |
 | `GET /api/send-runs/current` | the open run's state, or `{"run": null}` |
 | `POST /api/send-runs` | `{channel?, include_sent?, status?, proposer_id?}`; `201`, `409 run_open` / `nothing_to_send`, `422` by field |
-| `POST /api/send-runs/{id}/skip` | `{household_id}`: naming it makes a double tap skip one |
+| `POST /api/send-runs/{id}/skip` | `{household_id}`: naming it makes a double tap skip one (only a skip that skipped something is logged) |
 | `POST /api/send-runs/{id}/pause`, `resume`, `finish` | `409 run_finished` afterwards |
 
 The state is `run` (`number`, `total`, `sent`, `skipped`, `paused`, `finished`, `filter`), `item` (the next Household and its suggested `channel`), and the `skipped`, `unreachable` (`not_reachable` or `no_invitations`) and `just_sent` (`by`, `at`) lists. It is worked out on every read, joined to the caller's reach at that moment:
@@ -128,7 +134,7 @@ The state is `run` (`number`, `total`, `sent`, `skipped`, `paused`, `finished`, 
 
 **Item source (for Spec 5.4's Notice Run).** `SendRuns` takes an `ItemSource`: `kind` (stored in `source`), `snapshot(conn, reach, filter)` giving ids, `read(conn, reach, run)` giving an `Item` (`pending`, `sent`, `sent_elsewhere`, `unmessageable`) for each still in reach, and `describe(conn, filter)`. `InvitationItems` is the Invitation one. On the web, `dispatch/SendRunWalker.tsx` takes a `RunSource` (read, act, the card for one item, the end-list rows); `SendRun.tsx` (`/send-run`) is the Invitation source and start form.
 
-**The walker** shows `SendSheet` (the Invitation sheet) for the item. It moves on when the sender comes back (window focus or visibility) or taps **Next**, after the tap's record has been answered. A Household with a live link is never composed without **Write the message**, so **Skip** can't break a link.
+**The walker** shows `SendSheet` (the Invitation sheet) for the item. It moves on when the sender comes back (window focus or visibility) or taps **Next**, after the tap's record has been answered. A send taken back by the sheet (a failed share) is waited for, and the run read again. A run that answers `{"run": null}` or `409 run_finished` was finished elsewhere, and the walker says so. A Household with a live link is never composed without **Write the message**, so **Skip** can't break a link.
 
 ### Deep links (`chatLinks.ts`, pure)
 
@@ -150,21 +156,24 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - **Message.** `compose_message(..., cards=)` adds one line per card (`message.invitation.card`, or `ceremony_card` with the Ceremony's name) and also returns `text_without_cards`.
 - **API.** Compose adds `assets` (`id`, `ceremony_id`, `ceremony`, `content_type`, `address`, `file_name`), `text_without_cards`, `missing_cards` and `send_each_ceremony_asset`. `PUT /api/households/{id}/invitation/cards` `{send_each_ceremony_asset}` (Send to Circle) sets the switch. A Dispatch's tap takes `assets: [{id, how}]`, `how` `attached` or `linked`; an asset must belong to a Ceremony the Household is invited to (`422`, `assets: invalid_assets`).
 - **Attach or link** (`SendVia.tsx`, `useCardFiles.ts`), so every screen that uses `SendVia` gets it. A phone with `navigator.canShare` for the files, on any Channel but email, shares the files with the text without links, and copies that text. The files are fetched from their public addresses (same origin, so the CSP's `connect-src 'self'` allows it) before the tap, because a share only opens during one. Anything else links: a computer, email, a phone that can't share files, a failed fetch, or "Send a link to the card instead".
-- **Recording a share.** The attached send is recorded when `share` resolves, or is closed by the sender (`AbortError`). Any other failure records nothing and offers the links.
+- **Recording a share.** The attached send is written to the outbox on the tap, before `navigator.share` is called (nothing is awaited between the tap and the share, which needs the user activation). A sheet closed by the sender (`AbortError`) stays recorded, with **I didn't send it**. Any other failure marks that Dispatch Not sent (`didNotSend`) and offers the links.
+- **Test note.** Outside production the "number is left out" note shows on the share path too.
 - **Logs** hold ids only; an asset address is never logged.
 
 ## Permissions and access checks
 
-**Send to Circle** (`send_to_circle`, Household-scoped, default Inviter and Admin). Outside reach, or a Household not accepted, is `404`; no Permission `403`; signed out `401`. The five routes the two Sending progress routes and the Send Run routes are in `STAFF_CATALOGUE` (`api/tests/cross_household.py`). Sending progress needs **Manage Invitations** (an Inviter or Coordinator gets `403`), and counts and lists only its reach. Log fields: `channel`, `mode`, `dispatch_status`, with ids.
+**Send to Circle** (`send_to_circle`, Household-scoped, default Inviter and Admin). Outside reach, or a Household not accepted, is `404`; no Permission `403`; signed out `401`. The compose (`GET` and `POST`), record, history, not-sent and card switch routes, the three wording routes, the two Sending progress routes and the six Send Run routes are all in `STAFF_CATALOGUE` (`api/tests/cross_household.py`). Sending progress needs **Manage Invitations** (an Inviter or Coordinator gets `403`), and counts and lists only its reach. Log fields: `channel`, `mode`, `dispatch_status`, with ids.
 
 ## Tests
 
-- `api/tests/test_send_runs.py`: filters, walking, what drops out, access, the log scrub. `web/src/SendRun.test.tsx`, `web/e2e/send-run.e2e.ts`; screenshots `send-run-start`, `send-run-item`, `send-run-end`.
-- `api/tests/test_dispatch_contract.py`: the module, including a Bulk Dispatch with duplicate and out-of-order events as Spec 4.5 will record them.
+- `api/tests/test_dispatch_contract.py`: the module, including a Bulk Dispatch with duplicate and out-of-order events as Spec 4.5 records them.
 - `api/tests/test_dispatch_api.py`: composing, recording, history, filters, access, the log scrub, the reach provider.
+- `api/tests/test_invitation_cards.py`: which card goes, the switch, what a Dispatch records, access, logs.
 - `api/tests/test_invitation_wording.py` and `web/src/invitation-message/InvitationMessageSettings.test.tsx`: editing, placeholders, versions, preview, reach, length, logs. Screenshots `invitation-message`, `invitation-message-preview`.
+- `api/tests/test_send_runs.py`: filters, walking, what drops out, access, the log scrub. `web/src/SendRun.test.tsx`, `web/e2e/send-run.e2e.ts`; screenshots `send-run-start`, `send-run-item`, `send-run-end`.
 - `api/tests/test_sending_progress.py`: counts against lists, Bulk statuses, reach, access, filters, the log scrub. `web/src/SendingProgress.test.tsx`, `web/e2e/sending-progress.e2e.ts`; screenshots `sending-progress`, `sending-progress-households`, `households-sent`.
-- `web/src/dispatch/*.test.ts(x)`, `web/e2e/invitation.e2e.ts` (network cut, recorded once, taken back; WhatsApp, Telegram and Signal with `window.open`, `navigator.share` and the clipboard stubbed). Screenshots: `send-invitation-warning`, `send-invitation` (Email), `send-invitation-whatsapp`, `send-invitation-signal`, `send-invitation-telegram`, `send-invitation-unreachable`, `dispatch-history`, `my-circle`.
+- `api/tests/test_migrations.py`: the new migrations. `web/src/Households.test.tsx`: the Invitation status filter and Send Run link.
+- `web/src/dispatch/` (`InvitationSending`, `SendVia`, `chatLinks`, `mailto`, `outbox` tests) and `web/e2e/invitation.e2e.ts` (network cut, recorded once, taken back; WhatsApp, Telegram and Signal with `window.open`, `navigator.share` and the clipboard stubbed). Screenshots: `send-invitation-warning`, `send-invitation` (Email), `send-invitation-whatsapp`, `send-invitation-signal`, `send-invitation-telegram`, `send-invitation-unreachable`, `dispatch-history`, `my-circle`.
 - Seed (`seed_dispatches.py`): Personal Dispatches, one marked Not sent; the other Households were never sent.
 
 ## Known issues
@@ -178,6 +187,8 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - Making a message stops the earlier link working even if the message is never sent.
 - The walker can't tell that the sender actually pressed Send; coming back to the app is what moves it on. A tap made offline keeps the run on that Household until it is recorded.
 - A tap queued offline is sent only when the same person opens the app again on that phone.
-- A shared send is recorded when the share sheet closes, not on the tap: if the phone kills the app while the sheet is open, it is not logged.
+- A shared send is recorded on the tap, so a sheet closed without sending counts until the sender says "I didn't send it".
 - Whether the chat app keeps the message sent with a file is up to that app; hence the copy.
+- A run item revisited when its Household already has a live link (after **I didn't send it**, say) asks **Write the message** first. This is deliberate: a new link would break the earlier one.
+- **Fixed before release (#25 review):** the wording preview left out the card lines; a share was recorded only when the sheet closed; changing the card switch or language forgot the send; a run finished elsewhere said it couldn't be reached; a repeated or unknown skip was logged; and a save while a message was composed could leave its version naming other words.
 - The Dispatch tables still need to register an eraser when retention erasure (#213) is built.

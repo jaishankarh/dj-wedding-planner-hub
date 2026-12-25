@@ -65,7 +65,6 @@ _REFUSED_FIELD = {
 logs.register_field("channel", "enum")
 logs.register_field("mode", "enum")
 logs.register_field("dispatch_status", "enum")
-logs.register_field("run", "id")
 
 
 class _Invalid(Exception):

@@ -169,7 +169,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         )
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
-        api.include_router(invitation_wording_router(engine, clock))
+        api.include_router(invitation_wording_router(engine, clock, providers.storage))
         api.include_router(ceremonies_router(engine))
         api.include_router(external_links_router(engine))
         api.include_router(ceremony_assets_router(engine, providers))

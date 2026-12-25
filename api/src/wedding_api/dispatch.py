@@ -14,6 +14,7 @@ Invitation Dispatches, for every mode and Channel.
     log.history(household_id)                                       newest first, with status events
     log.invitation_status(household_id)                             -> {"status", "mode"}
     log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
+    log.households_by_status(reach, status=, proposer=)             -> (FROM, WHERE, params): `st` and `h`
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
 belongs to it and fits the Channel (a Signal or Telegram share may name none, if the Household has a
@@ -47,6 +48,7 @@ PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
 NEEDS_CONTACT = ("email", "whatsapp")  # a Signal or Telegram share may let the sender pick the chat
 PHONE_APPS = ("whatsapp", "signal", "telegram")
 LANGUAGES = ("en", "kn", "ta", "hi")
+NO_PROPOSER = "none"  # the Households with no Proposer
 SENDING_ACCOUNTS = ("wedding_domain", "gmail")
 SOURCES = ("tap", "sender", "provider")
 FIRST_BULK_STATUSES = ("queued", "handed_over")
@@ -315,6 +317,22 @@ class Dispatches:
             f" LEFT JOIN LATERAL ({_status_sql('sh')}) s ON true WHERE sh.removed_at IS NULL AND {clause}",
             params,
         )
+
+    @staticmethod
+    def households_by_status(reach: Reach, *, status: str | None = None, proposer: str | None = None) -> tuple[str, str, dict]:
+        """(FROM, WHERE, params): `status_query` as `st` joined to `households h`, narrowed to one
+        Invitation status and to a Proposer (a User id, or "none" for no Proposer). None means any."""
+        status_sql, params = Dispatches.status_query(reach)
+        where = ["TRUE"]
+        if status is not None:
+            where.append("st.status = :status")
+            params["status"] = status
+        if proposer == NO_PROPOSER:
+            where.append("h.proposer_id IS NULL")
+        elif proposer is not None:
+            where.append("h.proposer_id = :proposer")
+            params["proposer"] = uuid.UUID(proposer)
+        return f"FROM ({status_sql}) st JOIN households h ON h.id = st.household_id", " AND ".join(where), params
 
     # --- private --------------------------------------------------------------------------------
 

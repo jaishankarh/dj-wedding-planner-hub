@@ -55,6 +55,7 @@ beforeEach(() => {
         return new Response(JSON.stringify({ id: "d1" }), { status: 201 });
       }
       if (url === "/api/dispatches/d1/not-sent") return new Response("{}");
+      if (url === "/api/households/h1/invitation/cards") return new Response("{}");
       return new Response("{}", { status: 404 });
     }),
   );
@@ -326,5 +327,69 @@ describe("Choosing the Channel and Contact", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open in Telegram" }));
 
     await waitFor(() => expect(dispatched().map((d) => d.channel)).toEqual(["whatsapp", "telegram"]));
+  });
+});
+
+describe("A send already made from this sheet", () => {
+  const reopen = async () => userEvent.click(await screen.findByRole("link", { name: "Open in my email app" }));
+  const card = { id: "a1", ceremony: null, content_type: "image/png", address: "/ceremony-assets/x/card.png", file_name: "c.png" };
+
+  beforeEach(() => {
+    preview = message;
+  });
+
+  it("keeps \"I didn't send it\" and records nothing twice after the language or the card switch changes", async () => {
+    render(<InvitationSending householdId="h1" />);
+    await open();
+    await reopen();
+    await screen.findByText("Recorded as sent (Personal, not confirmable).");
+
+    preview = { ...message, language: "kn" };
+    await userEvent.selectOptions(screen.getByLabelText("Language of this message"), "kn");
+    await waitFor(() => expect(screen.getByTestId("message")).toHaveAttribute("lang", "kn"));
+    expect(screen.getByRole("button", { name: "I didn't send it" })).toBeInTheDocument();
+
+    preview = message;
+    await userEvent.selectOptions(screen.getByLabelText("Language of this message"), "en");
+    await waitFor(() => expect(screen.getByTestId("message")).toHaveAttribute("lang", "en"));
+    preview = { ...message, send_each_ceremony_asset: true };
+    await userEvent.click(screen.getByLabelText("Send each Ceremony's card separately"));
+    await waitFor(() => expect(screen.getByLabelText("Send each Ceremony's card separately")).toBeChecked());
+    expect(screen.getByRole("button", { name: "I didn't send it" })).toBeInTheDocument();
+    await reopen(); // the same content as was sent
+
+    expect(dispatched()).toHaveLength(1);
+  });
+
+  it("records another send when the content has changed", async () => {
+    render(<InvitationSending householdId="h1" />);
+    await open();
+    await reopen();
+    await screen.findByText("Recorded as sent (Personal, not confirmable).");
+
+    preview = { ...message, assets: [card], send_each_ceremony_asset: true };
+    await userEvent.click(screen.getByLabelText("Send each Ceremony's card separately"));
+    await screen.findByTestId("cards");
+    await reopen();
+
+    await waitFor(() => expect(dispatched()).toHaveLength(2));
+  });
+
+  it("is marked Not sent when the share sheet refuses the card", async () => {
+    preview = { ...onPhones, assets: [card] };
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Linux; Android 14) Mobile" });
+    Object.defineProperty(navigator, "share", { configurable: true, value: vi.fn().mockRejectedValue(new DOMException("no", "DataError")) });
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === card.address ? Promise.resolve(new Response("png")) : real(input, init)));
+    render(<InvitationSending householdId="h1" />);
+    await open();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Share the card and message" }));
+
+    await waitFor(() => expect(posts()).toContain("/api/dispatches/d1/not-sent"));
+    expect(await screen.findByText("Marked as not sent.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open in WhatsApp" })).toBeInTheDocument();
   });
 });

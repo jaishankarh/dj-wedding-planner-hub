@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release (Spec 4.4, #25 review): the wording preview shows the card links; a shared card is recorded on the tap and marked Not sent if sharing fails; the send is remembered across card and language changes; a Send Run finished elsewhere says so. Docs: Inviter, Admin and Super Admin manuals, Invitation Dispatch.
 - The wedding card goes with every Invitation (Spec 4.4, #216): the Shared-by-default Ceremony Asset, or each Ceremony's card for a Household marked so (migration `0051`); attached through a phone's share sheet, otherwise linked, and recorded per Dispatch. Docs: Inviter, Admin and Super Admin manuals, invitation-dispatch, glossary **Hero Asset**.
 - Send Runs (Spec 4.4, #217): one Household after another, one tap each, resumable on any device, from My Circle, the Households list and Sending progress (migration `0050`, `send_runs.py`). Docs: Inviter, Admin and Super Admin manuals, [invitation-dispatch](developer/features/invitation-dispatch.md), glossary **Send Run**, **Notice Run**.
 - Invitation Message wording (Spec 4.4, #219): holders of **Manage Invitations** edit the subject, greeting, introduction, link line and closing line, each change a version the Dispatch log records, and preview the message per Household in four languages. Docs: Admin and Super Admin manuals, invitation-dispatch, translations

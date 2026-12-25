@@ -45,6 +45,12 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 
 type Sent = { body: Tap; recorded: boolean; id?: string; refused?: boolean; waiting?: boolean; undone: boolean };
 
+/** Whether two taps would send the same thing by the same way. */
+function sameContent(a: Tap, b: Tap): boolean {
+  const content = (t: Tap) => JSON.stringify([t.channel, t.contact_id, t.language, t.message_version, t.ceremony_ids, t.assets]);
+  return content(a) === content(b);
+}
+
 function statusLine(d: Dispatch): string {
   if (d.status === "cancelled") return cancelledText(d.events?.find((e) => e.status === "cancelled")?.detail_code);
   if (d.sending_account === "gmail" && d.status === "handed_over") return "Handed over to Gmail (no delivery status)";
@@ -91,7 +97,8 @@ export type InRun = {
   /** A one-Channel run suggests this Channel. */
   channel: string | null;
   onTapped: (body: Tap, owner: string, delivery: Promise<Result>) => void;
-  onUndone: () => void;
+  /** A tap is being taken back; `delivery` settles once the API has been told (or can't be). */
+  onUndone: (delivery: Promise<unknown>) => void;
 };
 
 export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: {
@@ -119,7 +126,6 @@ export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: 
         return null;
       }
       setMessage(body);
-      setSent(null);
       if (body.household_link) {
         setLink(body.household_link);
         onLinkMade?.();
@@ -154,25 +160,27 @@ export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: 
   const filled = (words: string) => (link ? words.replace(LINK_PLACEHOLDER, link) : words);
   const text = message ? filled(message.text) : "";
 
+  /** Records the tap; returns how to take that record back, or nothing if it isn't a new send. */
   function tap(channel: string, contactId: string | null, assets: SentAsset[]) {
     if (!message) return;
-    if (sent && !sent.undone && !sent.refused) return; // opening the app again is the same send
     const body: Tap = {
       client_id: newRequestId(), channel, contact_id: contactId, language: message.language,
       message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id), assets,
       ...(run ? { send_run_id: run.id } : {}),
     };
+    if (sent && !sent.undone && !sent.refused && sameContent(sent.body, body)) return; // opening the app again is the same send
     setSent({ body, recorded: false, undone: false });
     const delivery = tapSend({ owner: me, householdId, body });
     run?.onTapped(body, me, delivery);
     delivery.then(onChanged);
+    return () => void takeBack(body).catch(() => undefined);
   }
 
-  async function undo() {
-    if (!sent) return;
-    await didNotSend({ owner: me, householdId, body: sent.body }, sent.id);
-    setSent((s) => (s ? { ...s, undone: true } : s));
-    run?.onUndone();
+  async function takeBack(body: Tap, id?: string) {
+    const delivery = didNotSend({ owner: me, householdId, body }, id);
+    run?.onUndone(delivery);
+    await delivery;
+    setSent((s) => (s?.body.client_id === body.client_id ? { ...s, undone: true } : s));
     onChanged();
   }
 
@@ -199,7 +207,7 @@ export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: 
         <SendVia
           contacts={message.contacts} preferred={suggested ? { channel: wanted!, contact_id: suggested.id } : message.preferred} subject={message.subject} text={text} link={link}
           cards={message.assets} bareText={filled(message.text_without_cards)} missingCards={message.missing_cards}
-          language={message.language} testMode={message.test_mode} onChoose={() => setSent(null)} onSend={tap}
+          language={message.language} testMode={message.test_mode} onSend={tap}
         >
           <Select text="Language of this message" value={message.language} onChange={(v) => { load(v, false); }} options={LANGUAGE_LABELS} />
         </SendVia>
@@ -209,7 +217,7 @@ export function SendSheet({ householdId, onChanged, onClose, onLinkMade, run }: 
           <p role="status" className="text-sm text-stone-800">
             {sent.recorded ? "Recorded as sent (Personal, not confirmable)." : sent.refused ? "This send couldn't be recorded, so it doesn't count as sent." : "Not recorded yet. It will be recorded when you're back online."}
           </p>
-          {(sent.recorded || !sent.refused) && <button type="button" onClick={undo} className={secondary}>I didn't send it</button>}
+          {(sent.recorded || !sent.refused) && <button type="button" onClick={() => takeBack(sent.body, sent.id)} className={secondary}>I didn't send it</button>}
         </>
       )}
       {sent?.undone && <p role="status" className="text-sm text-stone-800">{undoneWords(sent)}</p>}

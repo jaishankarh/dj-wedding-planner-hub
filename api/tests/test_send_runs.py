@@ -350,3 +350,14 @@ def test_a_run_leaves_only_ids_and_counts_in_the_log(who, clock):
     assert state["run"]["id"] in text
     for secret in (KNOWN_SEED_GUEST["name"], KNOWN_SEED_GUEST["phone"], KNOWN_SEED_GUEST["email"], "#"):
         assert secret not in text
+
+
+def test_only_a_skip_that_skipped_something_is_logged(sender):
+    state = started(sender)
+    first = state["item"]["id"]
+    with logs.capture() as records:
+        acted(sender, state, "skip", household_id=first)
+        acted(sender, state, "skip", household_id=first)
+        acted(sender, state, "skip", household_id=str(uuid.uuid4()))
+
+    assert [r["household"] for r in records if r["event"] == "send run household skipped"] == [first]

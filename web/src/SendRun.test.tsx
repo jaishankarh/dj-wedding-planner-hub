@@ -115,6 +115,7 @@ describe("Send Run", () => {
     await click("I didn't send it");
     expect(posted("/api/dispatches/d1/not-sent")).toHaveLength(1);
     expect(await screen.findByRole("heading", { name: "Raos" })).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Open in my email app" }); // its sheet has finished loading
   });
 
   it("never writes a new link for a Household with a live one until asked, so Skip leaves it working", async () => {
@@ -157,5 +158,58 @@ describe("Send Run", () => {
     render(<SendRun />);
 
     expect(await screen.findByText(/Just sent by Anil Seedwell: Raos/)).toBeInTheDocument();
+  });
+
+  it("says the run is finished when it was finished elsewhere", async () => {
+    server = state(raos);
+    render(<SendRun />);
+    await userEvent.click(await screen.findByRole("link", { name: "Open in my email app" }));
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/send-runs/current" ? Promise.resolve(new Response(JSON.stringify({ run: null }))) : real(input, init)));
+
+    await comeBack();
+
+    expect(await screen.findByText(/This Send Run is finished/)).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't reach the run/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start another run" })).toBeInTheDocument();
+  });
+
+  it("says the run is finished when an action finds it finished", async () => {
+    server = state(raos);
+    render(<SendRun />);
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/skip") ? Promise.resolve(new Response(JSON.stringify({ error: "run_finished" }), { status: 409 })) : real(input, init)));
+
+    await click("Skip");
+
+    expect(await screen.findByText(/This Send Run is finished/)).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't reach the run/)).not.toBeInTheDocument();
+  });
+
+  it("stays on the Household whose card the share sheet refused, even if the sender has been away", async () => {
+    const card = { id: "a1", ceremony: null, content_type: "image/png", address: "/ceremony-assets/x/card.png", file_name: "c.png" };
+    server = state(raos, {}, { filter: { channel: "whatsapp" } });
+    let fail: (reason: unknown) => void = () => undefined;
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14) Mobile");
+    Object.defineProperty(navigator, "share", { configurable: true, value: () => new Promise((_, reject) => (fail = reject)) });
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === card.address) return new Response("png");
+      const response = await real(input, init);
+      return String(input).endsWith("/invitation/compose") ? new Response(JSON.stringify({ ...(await response.json()), assets: [card] })) : response;
+    }));
+    render(<SendRun />);
+    await click("Share the card and message");
+    await comeBack(); // the run has moved on: the tap is recorded
+    expect(await screen.findByRole("heading", { name: "Iyers" })).toBeInTheDocument();
+
+    await act(async () => fail(new DOMException("no", "DataError")));
+
+    expect(await screen.findByRole("heading", { name: "Raos" })).toBeInTheDocument();
+    expect(posted("/api/dispatches/d1/not-sent")).toHaveLength(1);
+    expect(screen.queryByText("Recorded as sent to Raos.")).not.toBeInTheDocument();
   });
 });

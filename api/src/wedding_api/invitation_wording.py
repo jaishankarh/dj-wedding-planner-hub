@@ -2,7 +2,8 @@
 change, translated through Spec 4.2's translatable text.
 
     version(conn)        the wording's version, recorded on every Dispatch
-    keys(conn)           {field: translation key} the composer reads each line from
+    keys(conn)           {field: translation key} each line is read from
+    in_use(conn)         (version, keys) for the composer, holding off a save until it is done
     fields(conn)         each field's English, default, required placeholders and length limit
     save(conn, ...)      store a changed wording; returns the keys to translate after the commit
     preview_households(conn, reach)
@@ -86,12 +87,23 @@ def _changed(conn: sa.Connection) -> dict[str, str]:
     return dict(latest.wording) if latest else {}
 
 
-def keys(conn: sa.Connection) -> dict[str, str]:
-    changed = _changed(conn)
+def _keys(changed) -> dict[str, str]:
     return {
         name: translations.owner_key(OWNER_KIND, OWNER_ID, name) if name in changed else catalogue_key(name)
         for name in FIELDS
     }
+
+
+def keys(conn: sa.Connection) -> dict[str, str]:
+    return _keys(_changed(conn))
+
+
+def in_use(conn: sa.Connection) -> tuple[str, dict[str, str]]:
+    """(version, keys) for composing a message, read once. A save waits until the caller's
+    transaction ends, so the text rendered from the keys is the text that version names."""
+    conn.execute(sa.text("SELECT pg_advisory_xact_lock_shared(:k)"), {"k": _LOCK})
+    latest = _latest(conn)
+    return (latest.version, _keys(latest.wording)) if latest else (default_version(), _keys({}))
 
 
 def fields(conn: sa.Connection) -> list[dict]:

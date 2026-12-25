@@ -3,7 +3,8 @@
     runs = SendRuns(engine, clock, InvitationItems())
     runs.start(owner_id, reach, filter)        -> state
     runs.current(owner_id, reach)              -> state, or {"run": None}
-    runs.skip(run_id, owner_id, reach, item_id) / pause / resume / finish   -> state
+    runs.skip(run_id, owner_id, reach, item_id)                          -> (state, skipped)
+    runs.pause / resume / finish(run_id, owner_id, reach)                -> state
     runs.holds(run_id, owner_id, item_id)      whether this person's run lists this item
 
 The walker knows nothing of Households: an **item source** (`kind`, `snapshot`, `read`) gives the
@@ -12,8 +13,9 @@ ordered item ids at the start; `read` answers, for those still in the caller's r
 in the same order. An item outside reach is simply absent, so every read is cut to the reach the
 caller has now. The next item is the first one still `pending` and not skipped.
 
-A run of another person is `NotFound`; changing a finished one is `Refused("run_finished")`. Nothing
-here logs, and the table holds ids and codes only (ADR-021).
+`skip` answers (state, whether anything was newly skipped). A run of another person is `NotFound`;
+changing a finished one is `Refused("run_finished")`. Nothing here logs (the routes do), and the
+table holds ids and codes only (ADR-021).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from typing import Protocol
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
+from . import logs
 from .access import Reach
 from .dispatch import NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, Refused
 from .households import NotFound
@@ -36,6 +39,8 @@ from .invitations import ANY_INVITED_SQL
 # How an item stands: waiting to be sent, sent in this run, sent by someone since the run started,
 # or unable to be messaged (`reason` says why).
 PENDING, SENT, SENT_ELSEWHERE, UNMESSAGEABLE = "pending", "sent", "sent_elsewhere", "unmessageable"
+
+logs.register_field("run", "id")  # named by this module's routes and by the Dispatch routes
 
 
 @dataclass(frozen=True)
@@ -64,22 +69,11 @@ class InvitationItems:
     kind = "invitation"
 
     def snapshot(self, conn, reach, filter):
-        status_sql, params = Dispatches.status_query(reach)
-        where = ["TRUE"]
-        if filter["status"]:
-            where.append("st.status = :status")
-            params["status"] = filter["status"]
-        elif not filter["include_sent"]:
-            where.append("st.status = 'not_sent'")
-        if filter["proposer_id"] == "none":
-            where.append("h.proposer_id IS NULL")
-        elif filter["proposer_id"]:
-            where.append("h.proposer_id = :proposer")
-            params["proposer"] = uuid.UUID(filter["proposer_id"])
+        status = filter["status"] or (None if filter["include_sent"] else "not_sent")
+        source, where, params = Dispatches.households_by_status(reach, status=status, proposer=filter["proposer_id"])
         ids = conn.execute(
             sa.text(
-                f"SELECT h.id FROM ({status_sql}) st JOIN households h ON h.id = st.household_id"
-                f" WHERE {' AND '.join(where)} ORDER BY lower(h.name), h.id"
+                f"SELECT h.id {source} WHERE {where} ORDER BY lower(h.name), h.id"
             ),
             params,
         ).scalars().all()
@@ -209,12 +203,18 @@ class SendRuns:
             ).one_or_none()
             return {"run": None} if run is None else self._state(conn, reach, run)
 
-    def skip(self, run_id, owner_id, reach: Reach, item_id: uuid.UUID) -> dict:
+    def skip(self, run_id, owner_id, reach: Reach, item_id: uuid.UUID) -> tuple[dict, bool]:
         """Skipping names the item, so a repeated tap skips it once. An id the run doesn't hold is ignored."""
-        return self._change(
-            run_id, owner_id, reach, "skipped = skipped || CAST(:item AS uuid)", item=item_id,
-            only=lambda run: item_id in run.items and item_id not in run.skipped,
+        skipped = []
+
+        def wanted(run) -> bool:
+            skipped.append(item_id in run.items and item_id not in run.skipped)
+            return skipped[0]
+
+        state = self._change(
+            run_id, owner_id, reach, "skipped = skipped || CAST(:item AS uuid)", item=item_id, only=wanted
         )
+        return state, skipped[0]
 
     def pause(self, run_id, owner_id, reach: Reach) -> dict:
         return self._change(run_id, owner_id, reach, "paused_at = coalesce(paused_at, :now)", now=self._clock())

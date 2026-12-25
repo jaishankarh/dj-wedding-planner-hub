@@ -277,19 +277,22 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 - **On a computer, on a phone that can't share files, and for email**, the message carries a link to the card.
 - To skip the share sheet and open their chat directly, tap **Send a link to the card instead**.
 - **Send each Ceremony's card separately** (on the sheet, or under **Invitation** on the Household): for relatives who don't follow links, one card goes for each Ceremony they are invited to. It is remembered for the Household and shown in its history.
-- *"Couldn't attach the card"* or *"Couldn't get the card file":* the message now has a link instead; tap to send it.
+- **A shared card is recorded as soon as you tap Share**, before you pick an app. If you close the share sheet, tap **I didn't send it**.
+- *"Couldn't attach the card":* the app has marked that try **Not sent** and the message now has a link instead; tap to send it.
+- *"Couldn't get the card file":* the message has a link instead; tap to send it.
 
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**
 - *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
+- *You changed the language or the card choice after tapping:* **I didn't send it** stays. Opening the app again with the same message, Channel and number is the same send; if what goes has changed and you tap again, that is recorded as another send.
 - *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
 - *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
 - *"This Household can't be messaged":* they have no email address and no number ticked for WhatsApp, Signal or Telegram. Add one (or tick the app on their number) under Contacts, or give the Invitation by Hand Delivery or Post/Courier.
 - *The app didn't open:* check it is installed (for Signal and Telegram) and that your browser didn't block a pop-up, then tap the button again: it is still the same send. Or tap **Copy the message** and paste it into the chat yourself.
 - *The chat opened but the message is missing:* tap **Copy the message** and paste it. On a computer, sign in to WhatsApp Web, Signal or Telegram first, then tap again.
 - *"Couldn't copy the message":* press and hold the message on the screen and copy it.
-- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link: type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
+- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link (the note shows when the card goes as a file too): type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
 
 ## Send Runs
 
@@ -309,6 +312,7 @@ People the Super Admin has given **View Health Notes** see a **Show Health Note*
 - **Skip** leaves a Household out of this run (to phone them, say). They are still not sent, so your next run has them again.
 - **Pause** keeps your place. **Resume** it later, on this phone or any other you sign in on. **Finish** ends the run.
 - You have one run open at a time.
+- *"This Send Run is finished":* it was finished, for instance on your other device. Nothing is lost; tap **Start another run**.
 
 **The end of the run** lists **Can't be messaged** (give those by Hand Delivery or Post/Courier, or add a Contact; a Household not invited to any Ceremony is listed too, and needs an Admin) and **Skipped**.
 

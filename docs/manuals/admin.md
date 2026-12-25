@@ -524,7 +524,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 ## The Invitation Message: card and wording
 
-**What it's for:** every family gets the same message in its own language. You write it once, in English, so it sounds like your family. The app translates it into Kannada, Tamil and Hindi. The **card** that goes with every Invitation is the Ceremony Asset marked **Shared by default** (see [The card](#the-card-hero-asset) below); it isn't chosen on this screen, and the preview here doesn't show it.
+**What it's for:** every family gets the same message in its own language. You write it once, in English, so it sounds like your family. The app translates it into Kannada, Tamil and Hindi. The **card** that goes with every Invitation is the Ceremony Asset marked **Shared by default** (see [The card](#the-card-hero-asset) below); it isn't chosen on this screen.
 
 **Who can do it:** anyone with **Manage Invitations** (Admins by default; the Super Admin). Correcting a translation also needs **Edit Translations**.
 
@@ -536,7 +536,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 
 **Preview it**
 1. Under **Preview**, choose a Household. Only Households in your reach that are invited to a Ceremony are listed.
-2. It opens in the family's language; tap **English**, **Kannada**, **Tamil** or **Hindi** to see the others. `{household_link}` stands for the family's own link: a preview never makes one, so no earlier link stops working.
+2. It opens in the family's language; tap **English**, **Kannada**, **Tamil** or **Hindi** to see the others. `{household_link}` stands for the family's own link: a preview never makes one, so no earlier link stops working. The card links are there too, exactly as that Household's message will have them (one card, or one for each Ceremony if **Send each Ceremony's card separately** is ticked).
 
 **Correct a translation:** in the preview, choose the language and tap **Correct the greeting** (or another line). This opens that line on **Translations** (see *Correcting a translation*). Come back and preview again.
 
@@ -584,19 +584,22 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 - **On a computer, on a phone that can't share files, and for email**, the message carries a link to the card.
 - To skip the share sheet and open their chat directly, tap **Send a link to the card instead**.
 - **Send each Ceremony's card separately** (on the sheet, or under **Invitation** on the Household): for relatives who don't follow links, one card goes for each Ceremony they are invited to. It is remembered for the Household and shown in its history.
-- *"Couldn't attach the card"* or *"Couldn't get the card file":* the message now has a link instead; tap to send it.
+- **A shared card is recorded as soon as you tap Share**, before you pick an app. If you close the share sheet, tap **I didn't send it**.
+- *"Couldn't attach the card":* the app has marked that try **Not sent** and the message now has a link instead; tap to send it.
+- *"Couldn't get the card file":* the message has a link instead; tap to send it.
 
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**
 - *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
+- *You changed the language or the card choice after tapping:* **I didn't send it** stays. Opening the app again with the same message, Channel and number is the same send; if what goes has changed and you tap again, that is recorded as another send.
 - *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
 - *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
 - *"This Household can't be messaged":* they have no email address and no number ticked for WhatsApp, Signal or Telegram. Add one (or tick the app on their number) under Contacts, or give the Invitation by Hand Delivery or Post/Courier.
 - *The app didn't open:* check it is installed (for Signal and Telegram) and that your browser didn't block a pop-up, then tap the button again: it is still the same send. Or tap **Copy the message** and paste it into the chat yourself.
 - *The chat opened but the message is missing:* tap **Copy the message** and paste it. On a computer, sign in to WhatsApp Web, Signal or Telegram first, then tap again.
 - *"Couldn't copy the message":* press and hold the message on the screen and copy it.
-- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link: type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
+- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link (the note shows when the card goes as a file too): type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
 
 ## Send Runs
 
@@ -609,7 +612,7 @@ An Invitation, an Exclusion or someone invited alone can show **Set by the Super
 2. For one Inviter's Households: open **Sending progress**, tap a count on that Inviter's card, then **Start a Send Run for these**. The run takes exactly that status (for **Not sent**, those not sent yet; any other status is a resend).
 3. Walk it as the [Inviter manual](inviter.md#send-runs) describes: send, come back, **Skip**, **I didn't send it**, **Pause**, **Finish**. The message carries your name, not the Inviter's.
 
-**If it goes wrong:** *You already have a Send Run open:* finish it first, then start the one you wanted. A resend gives the Household a new link, so the Inviter's earlier one stops working; **Skip** leaves it. A Bulk email still waiting for that Household is then cancelled.
+**If it goes wrong:** *This Send Run is finished:* it was finished, perhaps on another device; tap **Start another run**. *You already have a Send Run open:* finish it first, then start the one you wanted. A resend gives the Household a new link, so the Inviter's earlier one stops working; **Skip** leaves it. A Bulk email still waiting for that Household is then cancelled.
 
 ## Seeing who has been sent
 

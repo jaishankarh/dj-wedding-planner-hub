@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { CHANNEL_LABELS, formatPhone } from "../householdLabels";
+import { CHANNEL_LABELS, formatPhone, PERSONAL_CHANNELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
 import { signalLink, telegramLink, whatsappLink } from "./chatLinks";
 import { mailtoLink } from "./mailto";
@@ -7,12 +7,13 @@ import { useCardFiles, type SendCard } from "./useCardFiles";
 
 // The part of sending a message personally that doesn't depend on where it came from (Spec 4.4,
 // #215): which Channel and Contact, the message as it will be read, and one tap into the sender's own
-// app. `onSend` is called on that tap, before the app opens; recording it is the caller's job. Key it
-// by Household, so that one Household's choice never carries to the next.
+// app. `onSend` is called on that tap, before the app opens; recording it is the caller's job, and it
+// may answer with how to take that record back. Key it by Household, so that one Household's choice
+// never carries to the next.
 //
 // Ceremony Assets (#216): on a phone that can share files, the share sheet takes the card files with
-// the message (also copied); otherwise, and for email, the message carries their links. A share that
-// fails is not recorded, and the next tap sends the links.
+// the message (also copied); otherwise, and for email, the message carries their links. A share is
+// recorded on the tap too; one that fails is marked Not sent, and the next tap sends the links.
 
 export type SendContact = {
   id: string; kind: "email" | "phone"; value: string; apps: string[];
@@ -28,7 +29,6 @@ export type Sending = {
 };
 export type SentAsset = { id: string; how: "attached" | "linked" };
 
-const CHANNELS = ["email", "whatsapp", "signal", "telegram"];
 const reaches = (contact: SendContact, channel: string) => (channel === "email" ? contact.kind === "email" : contact.apps.includes(channel));
 const shown = (contact: SendContact) => (contact.kind === "email" ? contact.value : formatPhone(contact.value));
 
@@ -39,10 +39,9 @@ function canShareOnPhone(): boolean {
   return phone && typeof navigator.share === "function";
 }
 
-export function SendVia({ contacts, preferred, subject, text, link, language, testMode, cards, bareText, missingCards, children, onChoose, onSend }: Sending & {
+export function SendVia({ contacts, preferred, subject, text, link, language, testMode, cards, bareText, missingCards, children, onSend }: Sending & {
   children?: ReactNode; // shown between the choice and the message, e.g. its language
-  onChoose: () => void; // another Channel or Contact was picked
-  onSend: (channel: string, contactId: string | null, assets: SentAsset[]) => void;
+  onSend: (channel: string, contactId: string | null, assets: SentAsset[]) => void | (() => void);
 }) {
   const [picked, setPicked] = useState<Choice>({ channel: preferred.channel, contactId: preferred.contact_id });
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
@@ -51,7 +50,7 @@ export function SendVia({ contacts, preferred, subject, text, link, language, te
   const [shareFailed, setShareFailed] = useState(false);
   const sharing = useRef(false);
 
-  const offered = CHANNELS.filter((channel) => contacts.some((c) => reaches(c, channel)));
+  const offered = PERSONAL_CHANNELS.filter((channel) => contacts.some((c) => reaches(c, channel)));
   const channel = offered.includes(picked.channel) ? picked.channel : offered[0];
   const usable = contacts.filter((c) => reaches(c, channel));
   const contact = usable.find((c) => c.id === picked.contactId) ?? usable[0];
@@ -72,7 +71,6 @@ export function SendVia({ contacts, preferred, subject, text, link, language, te
     setCopied("");
     setTapped(false);
     setAsLink(false);
-    onChoose();
   }
 
   // Started in the tap itself and not waited for: a browser opens another app only during the tap.
@@ -83,32 +81,36 @@ export function SendVia({ contacts, preferred, subject, text, link, language, te
 
   function record(how: SentAsset["how"] = "linked") {
     setTapped(true);
-    onSend(channel, senderPicksChat ? null : contact.id, cards.map((c) => ({ id: c.id, how })));
+    return onSend(channel, senderPicksChat ? null : contact.id, cards.map((c) => ({ id: c.id, how })));
   }
 
-  // Recorded once the share sheet has taken the files (or was closed, as for any other app that
-  // was opened and not used). Any other failure means nothing went: offer the links instead.
+  // Recorded on the tap, before the share sheet: the phone may close this app while it is open.
+  // A closed sheet stays recorded, as for any app that was opened and not used; any other failure
+  // means nothing went, so it is marked Not sent and the links are offered instead.
   function shareFiles(shared: File[]) {
     if (sharing.current) return;
     sharing.current = true;
+    const takeBack = record("attached"); // nothing before the share may be awaited: it needs the tap
     copy();
-    const done = () => {
-      sharing.current = false;
-      record("attached");
-    };
-    navigator.share({ files: shared, text: bareText }).then(done, (error: unknown) => {
-      if ((error as { name?: string })?.name === "AbortError") return done();
-      sharing.current = false;
-      setShareFailed(true);
-      setCopied("");
-    });
+    navigator.share({ files: shared, text: bareText }).then(
+      () => {
+        sharing.current = false;
+      },
+      (error: unknown) => {
+        sharing.current = false;
+        if ((error as { name?: string })?.name === "AbortError") return;
+        takeBack?.();
+        setShareFailed(true);
+        setCopied("");
+        setTapped(false);
+      },
+    );
   }
 
   function sendLink() {
     setAsLink(true);
     setCopied("");
     setTapped(false);
-    onChoose();
   }
 
   function open() {
@@ -132,7 +134,7 @@ export function SendVia({ contacts, preferred, subject, text, link, language, te
     signal: shareSheet ? "Pick Signal, then their chat, and press Send. If only the chat opens, paste the message." : signal ? "Paste the message into their chat and press Send." : "Open Signal, paste the message into a chat and press Send.",
     telegram: "Pick their chat in Telegram and press Send.",
   }[channel];
-  const leftOut = !attach && (channel === "email" ? testMode && !contact.mailto_address : testMode);
+  const leftOut = channel === "email" ? testMode && !contact.mailto_address : testMode;
 
   return (
     <>

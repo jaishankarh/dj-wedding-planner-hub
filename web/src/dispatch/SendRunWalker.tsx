@@ -17,12 +17,13 @@ export type RunState = {
   skipped: RunItem[]; unreachable: RunItem[]; just_sent: RunItem[];
 };
 export type Tapped = (body: Tap, owner: string, delivery: Promise<Result>) => void;
+/** The run as it now stands, "finished" if it has been finished (here or elsewhere), or null if it couldn't be read. */
+export type RunAnswer = RunState | "finished" | null;
 export type RunSource = {
-  /** The open run again, or null if it is finished or gone. */
-  current: () => Promise<RunState | null>;
-  act: (runId: string, action: "skip" | "pause" | "resume" | "finish", item?: RunItem) => Promise<RunState | null>;
+  current: () => Promise<RunAnswer>;
+  act: (runId: string, action: "skip" | "pause" | "resume" | "finish", item?: RunItem) => Promise<RunAnswer>;
   /** The item to send now; `onTapped` and `onUndone` tell the walker how its send went. */
-  Card: (props: { item: RunItem; run: RunState["run"]; onTapped: Tapped; onUndone: () => void }) => ReactNode;
+  Card: (props: { item: RunItem; run: RunState["run"]; onTapped: Tapped; onUndone: (delivery: Promise<unknown>) => void }) => ReactNode;
   /** A list at the end: what each row links to, and the words over those that can't be messaged. */
   row: (item: RunItem) => ReactNode;
   unreachableNote: string;
@@ -54,17 +55,20 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
   const [last, setLast] = useState<Last | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [gone, setGone] = useState(false); // finished elsewhere, so there is nothing more to read
   const away = useRef(false);
   const lastRef = useRef<Last | null>(null);
-  const finished = state.run.finished;
+  const takingBack = useRef<Promise<unknown>>(Promise.resolve());
+  const finished = gone || state.run.finished;
 
   const remember = useCallback((next: Last | null) => {
     lastRef.current = next;
     setLast(next);
   }, []);
 
-  const show = useCallback((found: RunState | null) => {
-    if (found) setState(found);
+  const show = useCallback((found: RunAnswer) => {
+    if (found === "finished") setGone(true);
+    else if (found) setState(found);
     setProblem(found ? "" : "Couldn't reach the run. Check your connection and try again.");
   }, []);
 
@@ -75,9 +79,19 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
       const result = await tapped.delivery;
       if (lastRef.current === tapped && !tapped.result) remember({ ...tapped, result });
     }
+    await takingBack.current;
     await flush();
     show(await source.current().catch(() => null));
   }, [remember, show, source]);
+
+  // A send the sheet is taking back (the share sheet may refuse after the run has moved on): forget
+  // it, and read the run again once the API has been told, so the item is back.
+  function takenBack(item: RunItem, delivery: Promise<unknown>) {
+    if (lastRef.current?.item.id === item.id) remember(null);
+    takingBack.current = delivery
+      .then(async () => show(await source.current().catch(() => null)))
+      .catch(() => undefined);
+  }
 
   useEffect(() => {
     if (finished) return;
@@ -137,7 +151,9 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
       ))}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
 
-      {finished ? (
+      {gone ? (
+        <p className="text-base text-stone-800">This Send Run is finished. It may have been finished on another device.</p>
+      ) : finished ? (
         <p className="text-base text-stone-800">Send Run finished. {run.sent} of {run.total} sent.</p>
       ) : run.paused ? (
         <div className={card}>
@@ -154,7 +170,7 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
           {item ? (
             <section aria-label="Now sending" className="flex flex-col gap-3">
               <h2 className="break-words text-xl font-semibold text-stone-900">{item.name}</h2>
-              <source.Card key={item.id} item={item} run={run} onTapped={(body, owner, delivery) => remember({ item, body, owner, delivery })} onUndone={() => remember(null)} />
+              <source.Card key={item.id} item={item} run={run} onTapped={(body, owner, delivery) => remember({ item, body, owner, delivery })} onUndone={(delivery) => takenBack(item, delivery)} />
               {tappedThis && <button type="button" onClick={() => refresh().catch(() => undefined)} className={primary}>Next</button>}
               <button type="button" disabled={busy} onClick={() => act("skip")} className={secondary}>Skip</button>
             </section>
@@ -168,7 +184,7 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
         </>
       )}
 
-      {(finished || !item) && (
+      {!gone && (finished || !item) && (
         <>
           <EndList title="Can't be messaged" note={source.unreachableNote} items={state.unreachable} source={source} />
           <EndList title="Skipped" items={state.skipped} source={source} />

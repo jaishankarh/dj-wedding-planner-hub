@@ -31,8 +31,6 @@ from .send_runs import InvitationItems, SendRuns
 NEEDS = "send_to_circle"
 _FILTERS = {"channel", "include_sent", "status", "proposer_id"}
 
-logs.register_field("run", "id")
-
 
 def _filter(raw) -> tuple[dict, dict]:
     """(the filter, the errors by field)."""
@@ -103,8 +101,9 @@ def send_runs_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRou
             return JSONResponse({"error": "invalid_request", "fields": {"household_id": "invalid_household"}}, status_code=422)
 
         def action(found):
-            state = runs.skip(found, actor.id, reach(request, actor), item)
-            logs.event("send run household skipped", run=found, household=item, by=actor.id)
+            state, skipped = runs.skip(found, actor.id, reach(request, actor), item)
+            if skipped:
+                logs.event("send run household skipped", run=found, household=item, by=actor.id)
             return state
 
         return change(run_id, action)

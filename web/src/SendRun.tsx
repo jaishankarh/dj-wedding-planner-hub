@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "./api";
 import { SendSheet } from "./dispatch/InvitationSending";
-import { SendRunWalker, type RunSource, type RunState } from "./dispatch/SendRunWalker";
+import { SendRunWalker, type RunAnswer, type RunSource, type RunState } from "./dispatch/SendRunWalker";
 import { INVITATION_STATUS_LABELS, type InvitationStatus } from "./dispatch/status";
-import { CHANNEL_LABELS } from "./householdLabels";
+import { CHANNEL_LABELS, PERSONAL_CHANNELS } from "./householdLabels";
 import { card, Link, primary, Select } from "./householdUi";
 import { NoPermission } from "./NoPermission";
 import { useMyAccess } from "./useMyAccess";
@@ -12,12 +12,13 @@ import { useMyAccess } from "./useMyAccess";
 // Reached from My Circle, the Households list, and Sending progress (whose `status` and
 // `proposer_id` are in the address). Needs Send to Circle; the API cuts every answer to reach.
 
-const CHANNELS = ["email", "whatsapp", "signal", "telegram"];
 const nothing = () => undefined;
 
-async function body(response: Response): Promise<RunState | null> {
-  const found = response.ok ? await response.json() : null;
-  return found?.run ? found : null;
+async function body(response: Response): Promise<RunAnswer> {
+  const found = await response.json().catch(() => null);
+  if (response.status === 409 && found?.error === "run_finished") return "finished";
+  if (!response.ok || !found) return null;
+  return found.run ? found : "finished";
 }
 
 function invitationRun(mayOpen: boolean, mayFix: boolean): RunSource {
@@ -74,7 +75,7 @@ function StartForm({ wanted, onStarted }: { wanted: Wanted; onStarted: (state: R
       {wanted.proposerId && <p className="text-sm text-stone-700">{wanted.proposerId === "none" ? "Only Households with no Proposer." : "Only this Inviter's Households."}</p>}
       {wanted.status && <p className="text-sm text-stone-700">Only those now: {INVITATION_STATUS_LABELS[wanted.status]}.</p>}
       <Select text="Channel" value={channel} onChange={setChannel} blank="Each Household's own"
-        options={Object.fromEntries(CHANNELS.map((c) => [c, `Only ${CHANNEL_LABELS[c]}`]))} />
+        options={Object.fromEntries(PERSONAL_CHANNELS.map((c) => [c, `Only ${CHANNEL_LABELS[c]}`]))} />
       {!wanted.status && (
         <label className="flex items-center gap-2 text-sm text-stone-700">
           <input type="checkbox" checked={resends} onChange={(e) => setResends(e.target.checked)} className="h-5 w-5 accent-rose-700" />

@@ -5,7 +5,8 @@ route is for Manage Invitations (Household-scoped: Admin default).
     PUT /api/invitation-message  {wording: {subject, greeting, intro, link, signoff}}   a new version
     GET /api/households/{household_id}/invitation-message/preview?language=
 
-The preview holds `{household_link}` in place of the Household Link: it never makes one.
+The preview holds `{household_link}` in place of the Household Link: it never makes one. It has the
+same card lines as a real send.
 Refusals: 401; the fixed 403; `404 not_found` outside reach; `409 no_invitations`; `422` with a code
 per field, never the submitted text. Log lines carry the version and ids only (ADR-021).
 """
@@ -23,7 +24,7 @@ from fastapi.responses import JSONResponse
 from . import invitation_wording, logs, translations
 from .dispatch import LANGUAGES
 from .households import Households
-from .invitation_message import compose_message, invited_ceremony_ids
+from .invitation_message import compose_message, invitation_cards, invited_ceremony_ids
 from .route_policy import NOT_FOUND_BODY, parse_uuid, require, require_household
 
 NEEDS = "manage_invitations"
@@ -35,7 +36,7 @@ def _invalid(fields: dict) -> JSONResponse:
     return JSONResponse({"error": "invalid_request", "fields": fields}, status_code=422)
 
 
-def invitation_wording_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
+def invitation_wording_router(engine: sa.Engine, clock: Callable[[], datetime], storage) -> APIRouter:
     router = APIRouter()
     households = Households(engine, clock)
 
@@ -82,7 +83,8 @@ def invitation_wording_router(engine: sa.Engine, clock: Callable[[], datetime]) 
         with engine.connect() as conn:
             if not invited_ceremony_ids(conn, hid):
                 return JSONResponse({"error": "no_invitations"}, status_code=409)
-            message = compose_message(conn, hid, language, actor.name)
+            found_cards = invitation_cards(conn, hid, language, lambda key: storage.public_address("public", key))
+            message = compose_message(conn, hid, language, actor.name, cards=found_cards.cards)
             keys = invitation_wording.keys(conn)
             stale = invitation_wording.stale_corrections(conn, language, keys)
         logs.event("invitation previewed", household=hid, message_version=message.message_version, by=actor.id)

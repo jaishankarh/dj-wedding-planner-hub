@@ -1,6 +1,6 @@
 """The Invitation Message composer (Spec 4.4, #214; Spec 4.5's Bulk Email sends the same one).
 
-    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, card_address=None, cards=())
+    compose_message(conn, household_id, language, sender_name, link=LINK_PLACEHOLDER, cards=())
     invitation_cards(conn, household_id, language, address_of) -> Cards
     invited_ceremony_ids(conn, household_id) -> [UUID]     Spec 3.3's resolver, at Household level
 
@@ -106,11 +106,11 @@ def invitation_cards(
 
 def compose_message(
     conn: sa.Connection, household_id: uuid.UUID, language: str, sender_name: str, link: str = LINK_PLACEHOLDER,
-    card_address: str | None = None, cards: Sequence[Card] = (),
+    cards: Sequence[Card] = (),
 ) -> InvitationMessage:
     name = conn.execute(sa.text("SELECT name FROM households WHERE id = :id"), {"id": household_id}).scalar_one()
 
-    worded = invitation_wording.keys(conn)
+    version, worded = invitation_wording.in_use(conn)
 
     def say(key: str, **values) -> str:
         return translations.render(conn, worded.get(key) or invitation_wording.catalogue_key(key), language, values)
@@ -125,14 +125,13 @@ def compose_message(
         else:
             lines.append(say("ceremony_venue", venue=found["venue"], **values))
         listed.append({"id": found["id"], "name": found["name"]})
-    card_lines = [say("card", address=card_address)] if card_address else []
-    card_lines += [
+    card_lines = [
         say("ceremony_card", ceremony=c.ceremony, address=c.address) if c.ceremony else say("card", address=c.address)
         for c in cards
     ]
     opening = [say("greeting", household_name=name), say("intro", ceremonies="\n".join(lines))]
     ending = [say("link", link=link), say("signoff", sender_name=sender_name)]
     return InvitationMessage(
-        language, say("subject"), "\n\n".join(opening + card_lines + ending), tuple(listed), message_version(conn),
+        language, say("subject"), "\n\n".join(opening + card_lines + ending), tuple(listed), version,
         "\n\n".join(opening + ending),
     )

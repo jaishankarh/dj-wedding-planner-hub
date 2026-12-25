@@ -14,22 +14,15 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from .access import Reach
-from .dispatch import Dispatches
+from .dispatch import NO_PROPOSER, Dispatches
 from .dispatch_access import STATUSES
 from .route_policy import parse_uuid, require
 
 NEEDS = "manage_invitations"
-NO_PROPOSER = "none"  # `proposer_id=none`: the Households with no Proposer
 PAGE_MAX = 200
 
 
-def _joined(reach: Reach) -> tuple[str, dict]:
-    status_sql, params = Dispatches.status_query(reach)
-    return (
-        f"FROM ({status_sql}) st JOIN households h ON h.id = st.household_id"
-        " LEFT JOIN users u ON u.id = h.proposer_id",
-        params,
-    )
+_PROPOSER_NAME = " LEFT JOIN users u ON u.id = h.proposer_id"
 
 
 def _person(user_id, name) -> dict | None:
@@ -45,11 +38,11 @@ class SendingProgress:
         self._engine = engine
 
     def counts(self, reach: Reach) -> dict:
-        source, params = _joined(reach)
+        source, _, params = Dispatches.households_by_status(reach)
         with self._engine.connect() as conn:
             rows = conn.execute(
                 sa.text(
-                    f"SELECT h.proposer_id, u.name AS proposer_name, st.status, count(*) AS n {source}"
+                    f"SELECT h.proposer_id, u.name AS proposer_name, st.status, count(*) AS n {source}{_PROPOSER_NAME}"
                     " GROUP BY h.proposer_id, u.name, st.status ORDER BY lower(u.name) NULLS LAST, h.proposer_id"
                 ),
                 params,
@@ -64,17 +57,8 @@ class SendingProgress:
 
     def households(self, reach: Reach, status: str | None, proposer: str | None, limit: int, offset: int) -> dict:
         """`proposer` is a User id or `NO_PROPOSER`; None for either filter means any."""
-        source, params = _joined(reach)
-        where = ["TRUE"]
-        if status is not None:
-            where.append("st.status = :status")
-            params["status"] = status
-        if proposer == NO_PROPOSER:
-            where.append("h.proposer_id IS NULL")
-        elif proposer is not None:
-            where.append("h.proposer_id = :proposer")
-            params["proposer"] = parse_uuid(proposer)
-        clause = " AND ".join(where)
+        source, clause, params = Dispatches.households_by_status(reach, status=status, proposer=proposer)
+        source += _PROPOSER_NAME
         with self._engine.connect() as conn:
             total = conn.execute(sa.text(f"SELECT count(*) {source} WHERE {clause}"), params).scalar_one()
             rows = conn.execute(
