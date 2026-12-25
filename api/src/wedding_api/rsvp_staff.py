@@ -7,8 +7,9 @@
 All need Record Attendance or Enter RSVPs (both Household-scoped; the panel also opens to Request
 Assistance), so a Household outside the caller's reach is `404 not_found` like a missing one. A
 panel carries `stays` (Stay Window, Stay Need, Assistance Request state; #200) and `travel` (Travel
-Legs, their answers and request states, and stale answers; #201) only for holders of Request
-Assistance or Enter RSVPs. Never bookings or costs. Writing goes through the one RSVP module (`rsvp.answer_attendance`), as
+Legs, their answers and request states, and stale answers; #201) and `transfers` (rides with the
+typed place and time, request states and stale answers; #202) only for holders of Request Assistance
+or Enter RSVPs. Never bookings or costs. Writing goes through the one RSVP module (`rsvp.answer_attendance`), as
 entered on behalf; its rules (the invited pairs, the override lock, one history entry a change) apply.
 """
 
@@ -62,6 +63,7 @@ def household_rsvp(conn: sa.Connection, households: Households, household_id: uu
     asked = {
         "stays": rsvp.stays_of(conn, guests, invited, staff=True),
         "travel": rsvp.travel_of(conn, household_id, guests, invited, staff=True),
+        "transfers": rsvp.transfers_of(conn, guests, invited, staff=True),
     } if needs else {}
     return {
         **asked,

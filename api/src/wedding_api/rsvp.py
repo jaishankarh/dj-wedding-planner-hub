@@ -1,10 +1,11 @@
 """RSVP answers (Spec 4.3, #196, #200, #201): attendance per Guest per Ceremony, and each attending
-Guest's Stay Window, Stay Need and Travel Need per Travel Leg. The only writer of them.
+Guest's Stay Window, Stay Need, Travel Need per Travel Leg and Transfer Needs. The only writer of them.
 
     read(conn, scope, now) -> {"answers": [...]} | None                what a Magic Link may see
     answer_attendance(conn, actor, household_id, answers)              in the caller's transaction
     answer_stay(conn, actor, household_id, guest_id, body)             in the caller's transaction
     answer_travel(conn, actor, household_id, guest_id, body)           in the caller's transaction
+    answer_transfers(conn, actor, household_id, guest_id, body)        in the caller's transaction
 
     GET /api/link/rsvp               the answers in the link's Household, with who last changed each
     PUT /api/link/rsvp/attendance    {"answers": [{"guest_id", "ceremony_id", "answer"}]} (answer route)
@@ -13,6 +14,10 @@ Guest's Stay Window, Stay Need and Travel Need per Travel Leg. The only writer o
         (answer route; equal dates mean they arrive and leave the same day)
     PUT /api/link/rsvp/guests/{guest_id}/travel
         {"legs": [{"direction", "from", "to", "need"}]}  (answer route)
+    PUT /api/link/rsvp/guests/{guest_id}/transfers
+        {"transfers": [{"ceremony_id", "kind": "arrival"|"to_ceremony"|"from_ceremony"|"departure",
+         "need": "needed"|"not_needed", "place"?, "city"?, "time"?: "HH:MM"}]}  (answer route; a needed
+        ride gives all three, a not needed one none)
 
 Rules:
 - `answer` is `attending` or `not_attending`; no row means not yet answered;
@@ -35,16 +40,23 @@ Rules:
   and shown to staff as stale. A part of a leg a Gateway has split takes the whole leg's answer until
   it has its own. A leg has a `requested` Assistance Request exactly while it is derived and its
   answer is Host-arranged;
-- both kinds of request are re-checked whenever a Guest's attendance, stay or travel is saved;
+- Transfer Needs are asked per Ceremony with a date that the Guest attends; an answer for one they no
+  longer attend is kept, hidden from a link and shown to staff as stale. A ride has a `requested`
+  Assistance Request exactly while it is Needed and the Guest still attends that Ceremony;
+- every kind of request is re-checked whenever a Guest's attendance, stay, travel or transfers are saved;
+- typed places are personal data: never logged, never in a URL, never in Household history;
 - logs carry ids, the actor's kind and counts only.
 
 Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs`,
-`travel_needs` and `assistance_requests`.
+`travel_needs`, `transfer_needs` and
+`assistance_requests`.
 """
 
 from __future__ import annotations
 
 import json
+import re
+import sys
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -69,7 +81,13 @@ ANSWERS = ("attending", "not_attending")
 MAX_ANSWERS = 500  # far above a full Household times every Ceremony
 NEEDS = ("host_arranged", "self_arranged", "not_needed")
 MAX_STAY_DAYS = 60  # a longer window is a typed year or month gone wrong
-STAY, LEG = "stay", "leg"  # Assistance Request kinds
+STAY, LEG, TRANSFER = "stay", "leg", "transfer"  # Assistance Request kinds
+RIDES = ("arrival", "to_ceremony", "from_ceremony", "departure")  # Transfer Need kinds, in the day's order
+RIDE_NEEDS = ("needed", "not_needed")
+RIDE_DETAILS = ("place", "city", "time")
+MAX_TRANSFERS = 200  # far above four rides for every Ceremony
+MAX_RIDE_PLACE = 200
+TIME_OF_DAY = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 MAX_LEGS = 50  # far above the legs of every Ceremony
 MAX_PLACE = 120
 HOUSEHOLD_LINK, GUEST_LINK, STAFF = "household_link", "guest_link", "staff"
@@ -108,6 +126,10 @@ class NotOpen(Exception):
 
 class LegChanged(Exception):
     """A travel answer names a leg that is not (or no longer) one of the Guest's."""
+
+
+class NotAsked(Exception):
+    """A transfer answer names a Ceremony the Guest is not (or no longer) asked about."""
 
 
 class MissesCeremony(Exception):
@@ -234,8 +256,8 @@ def _parse_stay(body: Any) -> tuple[tuple[date, date] | None, str | None]:
     return window, need
 
 
-def _attending(conn: sa.Connection, guests: set, invited: dict) -> dict[uuid.UUID, list[tuple[date, str]]]:
-    """For each of these Guests attending a Ceremony they are still invited to: (date, city) of those
+def _attending(conn: sa.Connection, guests: set, invited: dict) -> dict[uuid.UUID, list[tuple[date, str, uuid.UUID]]]:
+    """For each of these Guests attending a Ceremony they are still invited to: (date, city, id) of those
     that have a date, in programme order (empty while every one is Date to be announced)."""
     rows = conn.execute(
         sa.text(
@@ -244,12 +266,12 @@ def _attending(conn: sa.Connection, guests: set, invited: dict) -> dict[uuid.UUI
         ),
         {"g": list(guests)},
     )
-    found: dict[uuid.UUID, list[tuple[date, str]]] = {}
+    found: dict[uuid.UUID, list[tuple[date, str, uuid.UUID]]] = {}
     for r in rows:
         if r.ceremony_id in invited.get(r.guest_id, ()):
             dated = found.setdefault(r.guest_id, [])
             if r.date is not None:
-                dated.append((r.date, r.city))
+                dated.append((r.date, r.city, r.ceremony_id))
     return found
 
 
@@ -267,7 +289,8 @@ def _stay_rows(conn: sa.Connection, table: str, guests: set) -> dict:
 
 
 def _sync_requests(conn: sa.Connection, household_id: uuid.UUID, guests: set, invited: dict, now: datetime) -> None:
-    """Make these Guests' stay and leg Assistance Requests match their answers and where they now go."""
+    """Make these Guests' stay, leg and transfer Assistance Requests match their answers and where they
+    now go."""
     if not guests:
         return
     attending = _attending(conn, guests, invited)
@@ -286,6 +309,17 @@ def _sync_requests(conn: sa.Connection, household_id: uuid.UUID, guests: set, in
         asked = {source for (g, source), state in states.items() if g == guest and state == assistance.REQUESTED}
         for source in sorted(asked | set(wanted)):
             assistance.sync(conn, LEG, guest, source in wanted, wanted.get(source, {}), now, source)
+    rides = _transfer_rows(conn, guests)
+    states = assistance.states(conn, TRANSFER, guests)
+    for guest in guests:
+        dated = {ceremony for _, _, ceremony in attending.get(guest, [])}
+        wanted = {
+            _ride_source(*key): row._mapping
+            for key, row in rides.get(guest, {}).items() if row.need == "needed" and key[0] in dated
+        }
+        asked = {source for (g, source), state in states.items() if g == guest and state == assistance.REQUESTED}
+        for source in sorted(asked | set(wanted)):
+            assistance.sync(conn, TRANSFER, guest, source in wanted, wanted.get(source, {}), now, source)
 
 
 def answer_stay(
@@ -297,7 +331,7 @@ def answer_stay(
     now = now or datetime.now(UTC)
     guest = _guest_for_write(conn, actor, household_id, guest_id, now)
     invited = invited_in_household(conn, household_id)
-    dates = [day for day, _ in _attending(conn, {guest}, invited).get(guest, [])]
+    dates = [day for day, _, _ in _attending(conn, {guest}, invited).get(guest, [])]
     if not dates:
         raise NotOpen
     if window and not (window[0] <= min(dates) and window[1] >= max(dates)):
@@ -371,7 +405,7 @@ def stays_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = Fals
     ).scalars()
     out = []
     for guest in ordered:
-        dates = [day for day, _ in attending.get(guest, [])]
+        dates = [day for day, _, _ in attending.get(guest, [])]
         window, need = windows.get(guest), needs.get(guest)
         out.append({
             "guest_id": str(guest),
@@ -418,7 +452,7 @@ def _source(key: tuple[str, str, str]) -> str:
 def _journeys(conn: sa.Connection, household_id: uuid.UUID, attending: dict) -> dict[uuid.UUID, list[Leg]]:
     home = Households.home_city(conn, household_id)
     return {
-        guest: derive(home, [city for _, city in dated], lambda city: gateways_for(conn, city))
+        guest: derive(home, [city for _, city, _ in dated], lambda city: gateways_for(conn, city))
         for guest, dated in attending.items()
     }
 
@@ -549,6 +583,186 @@ def travel_of(conn: sa.Connection, household_id: uuid.UUID, guests: set, invited
     return out
 
 
+# ---- Transfer Needs (#202) ------------------------------------------------------------------------
+
+
+def _ride_detail(item: dict, name: str, limit: int) -> str:
+    value = item.get(name)
+    if value is None:
+        raise Invalid(f"{name}_required")
+    if not isinstance(value, str) or "\x00" in value:
+        raise Invalid("invalid_body")
+    value = value.strip()
+    if not value:
+        raise Invalid(f"{name}_required")
+    if len(value) > limit:
+        raise Invalid(f"{name}_too_long")
+    return value
+
+
+def _parse_transfers(body: Any) -> dict[tuple[uuid.UUID, str], dict]:
+    """{(Ceremony id, kind): {need, place, city, time}}. Never echoes what was sent."""
+    items = body.get("transfers") if isinstance(body, dict) and set(body) == {"transfers"} else None
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_TRANSFERS:
+        raise Invalid("invalid_body")
+    out: dict[tuple[uuid.UUID, str], dict] = {}
+    for item in items:
+        if not isinstance(item, dict) or not {"ceremony_id", "kind", "need"} <= set(item):
+            raise Invalid("invalid_body")
+        try:
+            ceremony = uuid.UUID(item["ceremony_id"])
+        except (ValueError, TypeError, AttributeError):
+            raise Invalid("invalid_body") from None
+        kind, need = item["kind"], item["need"]
+        if kind not in RIDES:
+            raise Invalid("unknown_kind")
+        if need not in RIDE_NEEDS:
+            raise Invalid("unknown_need")
+        allowed = {"ceremony_id", "kind", "need", *(RIDE_DETAILS if need == "needed" else ())}
+        if not set(item) <= allowed:
+            raise Invalid("invalid_body")
+        answer = {"need": need, "place": None, "city": None, "time": None}
+        if need == "needed":
+            answer["place"] = _ride_detail(item, "place", MAX_RIDE_PLACE)
+            answer["city"] = _ride_detail(item, "city", MAX_PLACE)
+            answer["time"] = _ride_detail(item, "time", sys.maxsize)  # its shape is checked next
+            if not TIME_OF_DAY.fullmatch(answer["time"]):
+                raise Invalid("invalid_time")
+        if (ceremony, kind) in out:
+            raise Invalid("duplicate_answer")
+        out[(ceremony, kind)] = answer
+    return out
+
+
+def _ride_source(ceremony_id: uuid.UUID, kind: str) -> str:
+    """A ride's identity as an Assistance Request's `source`."""
+    return f"{ceremony_id}:{kind}"
+
+
+def _transfer_rows(conn: sa.Connection, guests: set) -> dict[uuid.UUID, dict]:
+    """{Guest id: {(Ceremony id, kind): row}} of `transfer_needs`, with their authors' names."""
+    rows = conn.execute(
+        sa.text(
+            "SELECT s.*, u.name AS user_name, lg.name AS link_guest FROM transfer_needs s LEFT JOIN users u ON u.id = s.user_id"
+            " LEFT JOIN magic_links ml ON ml.id = s.link_id LEFT JOIN guests lg ON lg.id = ml.guest_id"
+            " WHERE s.guest_id = ANY(:g) ORDER BY s.at, s.ceremony_id, s.kind"
+        ),
+        {"g": list(guests)},
+    )
+    found: dict[uuid.UUID, dict] = {}
+    for r in rows:
+        found.setdefault(r.guest_id, {})[(r.ceremony_id, r.kind)] = r
+    return found
+
+
+def answer_transfers(
+    conn: sa.Connection, actor: Actor, household_id: uuid.UUID, guest_id: str, body: Any, now: datetime | None = None
+) -> None:
+    """Write some of a Guest's Transfer Needs, all or nothing, in the caller's transaction. The caller
+    has already decided this actor may act for this Household."""
+    wanted = _parse_transfers(body)
+    now = now or datetime.now(UTC)
+    guest = _guest_for_write(conn, actor, household_id, guest_id, now)
+    invited = invited_in_household(conn, household_id)
+    dated = {ceremony for _, _, ceremony in _attending(conn, {guest}, invited).get(guest, [])}
+    if not {ceremony for ceremony, _ in wanted} <= dated:
+        raise NotAsked
+    rows = _transfer_rows(conn, {guest}).get(guest, {})
+    name = conn.execute(sa.text("SELECT name FROM guests WHERE id = :g"), {"g": guest}).scalar_one()
+    user_id, link_id = (actor.id, None) if actor.kind == STAFF else (None, actor.id)
+    changed = 0
+    for (ceremony, kind), answer in wanted.items():
+        before = rows.get((ceremony, kind))
+        old = {"need": before.need, "place": before.place, "city": before.city, "time": before.pickup_time} if before else None
+        if old == answer:
+            continue
+        _put_transfer(conn, actor, guest, ceremony, kind, answer, now)
+        ceremony_name = conn.execute(sa.text(f"SELECT {name_sql(':c')}"), {"c": ceremony}).scalar()
+        # The typed place and time stay out of history: more people read history than may see them.
+        change = (
+            {"transfer_need": [old and old["need"], answer["need"]]}
+            if old is None or old["need"] != answer["need"] else {"transfer_details": [None, "changed"]}
+        )
+        Households._record(
+            conn, household_id, user_id, actor.how, "transfer_answered",
+            {"guest": [None, name], "ceremony": [None, ceremony_name], "transfer": [None, kind], **change},
+            now, guest_id=guest, link_id=link_id,
+        )
+        changed += 1
+    _sync_requests(conn, household_id, {guest}, invited, now)
+    if changed:
+        who = {"by": actor.id} if actor.kind == STAFF else {}
+        logs.event("transfer answered", household=household_id, actor_kind=actor.kind, count=changed, **who)
+
+
+def _put_transfer(conn, actor: Actor, guest_id, ceremony_id, kind: str, answer: dict, now: datetime) -> None:
+    staff = actor.kind == STAFF
+    row = {
+        "guest_id": guest_id, "ceremony_id": ceremony_id, "kind": kind, "need": answer["need"], "place": answer["place"],
+        "city": answer["city"], "pickup_time": answer["time"], "actor_kind": actor.kind,
+        "link_id": None if staff else actor.id, "user_id": actor.id if staff else None, "how": actor.how,
+        "on_behalf": staff, "at": now,
+    }
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in row if c not in ("guest_id", "ceremony_id", "kind"))
+    conn.execute(
+        sa.text(
+            f"INSERT INTO transfer_needs ({', '.join(row)}) VALUES ({', '.join(':' + c for c in row)})"
+            f" ON CONFLICT (guest_id, ceremony_id, kind) DO UPDATE SET {updates}"
+        ),
+        row,
+    )
+
+
+def _ride_need(row, staff: bool) -> dict | None:
+    if row is None:
+        return None
+    return {"value": row.need, "place": row.place, "city": row.city, "time": row.pickup_time, **_given(row, staff)}
+
+
+def transfers_of(conn: sa.Connection, guests: set, invited: dict, staff: bool = False) -> list[dict]:
+    """The transfer questions of these Guests, by name: the four rides of each dated Ceremony they
+    attend, in programme order. `staff` also gets each Ceremony's name and the `stale` answers, and so
+    a Guest no longer attending who has one."""
+    attending = _attending(conn, guests, invited)
+    rows = _transfer_rows(conn, guests)
+    states = assistance.states(conn, TRANSFER, guests)
+    names = {}
+    if staff:
+        listed = {ceremony for mine in rows.values() for ceremony, _ in mine}
+        listed |= {ceremony for dated in attending.values() for _, _, ceremony in dated}
+        names = dict(conn.execute(sa.text(f"SELECT c.id, c.name FROM ({LISTED_SQL}) c WHERE c.id = ANY(:ids)"), {"ids": list(listed)}).all())
+    ordered = conn.execute(
+        sa.text("SELECT id FROM guests WHERE id = ANY(:g) ORDER BY lower(name), id"),
+        {"g": list(set(attending) | (set(rows) if staff else set()))},
+    ).scalars()
+
+    def shown(guest, ceremony, kind, row) -> dict:
+        out = {
+            "ceremony_id": str(ceremony), "kind": kind, "need": _ride_need(row, staff),
+            "request": states.get((guest, _ride_source(ceremony, kind))),
+        }
+        if staff:
+            out["ceremony"] = names.get(ceremony)
+        return out
+
+    out = []
+    for guest in ordered:
+        mine = rows.get(guest, {})
+        dated = attending.get(guest, [])
+        entry = {
+            "guest_id": str(guest), "open": bool(dated),
+            "rides": [
+                {**shown(guest, ceremony, kind, mine.get((ceremony, kind))), "city": city}
+                for _, city, ceremony in dated for kind in RIDES
+            ],
+        }
+        if staff:
+            asked = {ceremony for _, _, ceremony in dated}
+            entry["stale"] = [shown(guest, *key, row) for key, row in mine.items() if key[0] not in asked]
+        out.append(entry)
+    return out
+
+
 def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
     """The answers this link may see, in Guest then programme order; None when there is nothing left to show."""
     guests = Households.link_guest_ids(conn, scope.household_id, scope.guest_id, now)
@@ -559,6 +773,7 @@ def read(conn: sa.Connection, scope: LinkScope, now: datetime) -> dict | None:
         "answers": answers_of(conn, guests, invited),
         "stays": stays_of(conn, guests, invited),
         "travel": travel_of(conn, scope.household_id, guests, invited),
+        "transfers": transfers_of(conn, guests, invited),
     }
 
 
@@ -646,6 +861,19 @@ def rsvp_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
             return JSONResponse({"error": "travel_not_open"}, status_code=409)
         except LegChanged:
             return JSONResponse({"error": "travel_leg_changed"}, status_code=409)
+        except OutOfScope:
+            raise LinkNotFound from None
+
+    @router.put("/api/link/rsvp/guests/{guest_id}/transfers")
+    def answer_one_guests_rides(guest_id: str, body: Any = Body(None), scope: LinkScope = Depends(answer_scope)):
+        try:
+            with engine.begin() as conn:
+                answer_transfers(conn, Actor.of_link(scope), scope.household_id, guest_id, body, clock())
+                return read(conn, scope, clock())
+        except Invalid as error:
+            return JSONResponse({"error": error.code}, status_code=422)
+        except NotAsked:
+            return JSONResponse({"error": "transfer_not_open"}, status_code=409)
         except OutOfScope:
             raise LinkNotFound from None
 

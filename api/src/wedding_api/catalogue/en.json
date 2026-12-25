@@ -247,6 +247,82 @@
     "en": "There is no journey to arrange.",
     "note": "A family member lives where the wedding events they attend are held"
   },
+  "transfer.for": {
+    "en": "Local rides for {name}",
+    "note": "Heading of one family member's questions about short car rides within a city; {name} is the person's name"
+  },
+  "transfer.note": {
+    "en": "Tell us if you need a ride within the city. These are requests the families will confirm.",
+    "note": "Line under the local rides heading"
+  },
+  "transfer.ride": {
+    "en": "{ceremony}: {ride}",
+    "note": "Name of one ride's question for screen readers; {ceremony} is the ceremony's name, {ride} is which ride"
+  },
+  "transfer.kind.arrival": {
+    "en": "When you arrive",
+    "note": "Ride from the station or airport to where you stay"
+  },
+  "transfer.kind.to_ceremony": {
+    "en": "To the Ceremony",
+    "note": "Ride from where you stay to the ceremony venue"
+  },
+  "transfer.kind.from_ceremony": {
+    "en": "From the Ceremony",
+    "note": "Ride from the ceremony venue back"
+  },
+  "transfer.kind.departure": {
+    "en": "When you leave",
+    "note": "Ride from where you stay to the station or airport"
+  },
+  "transfer.need.needed": {
+    "en": "Needed",
+    "note": "Button: this person needs this ride"
+  },
+  "transfer.need.not_needed": {
+    "en": "Not needed",
+    "note": "Button: this person does not need this ride"
+  },
+  "transfer.place.pickup": {
+    "en": "Where to pick you up",
+    "note": "Label of a text box for the pickup place"
+  },
+  "transfer.place.drop": {
+    "en": "Where to drop you",
+    "note": "Label of a text box for the drop-off place"
+  },
+  "transfer.city": {
+    "en": "City",
+    "note": "Label of a text box for the city of a ride"
+  },
+  "transfer.time.arrival": {
+    "en": "Arrival time",
+    "note": "Label of a time box: when the person arrives"
+  },
+  "transfer.time.departure": {
+    "en": "Departure time",
+    "note": "Label of a time box: when the person's train or flight leaves"
+  },
+  "transfer.time.pickup": {
+    "en": "Pickup time",
+    "note": "Label of a time box: when to pick the person up"
+  },
+  "transfer.requested": {
+    "en": "Requested. The families will confirm.",
+    "note": "Shown after asking for a ride"
+  },
+  "transfer.details": {
+    "en": "Please give the place, city and time.",
+    "note": "Error when a needed ride is missing details"
+  },
+  "transfer.changed": {
+    "en": "Your plans have changed. Check your rides and save again.",
+    "note": "Error when a ceremony or attendance changed while the page was open"
+  },
+  "transfer.save": {
+    "en": "Save local rides",
+    "note": "Button that saves one family member's ride choices"
+  },
   "stay.title": {
     "en": "Travel and stay",
     "note": "Heading of the section of the Household Link about the days a family member is there and where they sleep"

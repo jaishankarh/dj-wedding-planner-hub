@@ -113,6 +113,28 @@ After **Please arrange it for us** you see **Requested. The families will confir
 - *A leg you answered has gone*: the plans changed, so that journey is no longer needed. Answer the legs now shown.
 - *"There is no journey to arrange."*: you live where your Ceremonies are.
 
+## Local rides
+
+**What it's for:** telling the families where you need a short ride within a city: when you arrive, to each Ceremony, from it, and when you leave. **Asking is a request the families will confirm, not a booking.**
+
+**Who can do it:** anyone with your Household Link or a Guest Link, for any of your family who is **Attending**.
+
+**Steps**
+
+1. Open your family's link and save who is coming.
+2. Scroll to **Travel and stay**. Under each person coming to a Ceremony with a date is **Local rides for** their name, with four questions for each of their Ceremonies: **When you arrive**, **To the Ceremony**, **From the Ceremony** and **When you leave**.
+3. Choose **Needed** or **Not needed**. You can leave some for later.
+4. For **Needed**, say where to pick you up or drop you (for example, the station and which gate), the **City** (the Ceremony's city is filled in; change it if you're elsewhere) and the time: your arrival time, your departure time, or when to pick you up.
+5. Tap **Save local rides**, once for each person.
+
+After **Needed** you see **Requested. The families will confirm.** Choose **Not needed** to take the request back; the place and time are then removed.
+
+**If something goes wrong**
+
+- *"Please give the place, city and time."*: a ride marked **Needed** is missing one of the three.
+- *"Your plans have changed. Check your rides and save again."*: who is coming to what, or a Ceremony's date, changed while the page was open. Check the rides now shown and save again.
+- *A Ceremony isn't listed*: that person isn't marked **Attending** for it, or its date isn't announced yet.
+
 ## Invitation cards and links
 
 **What it's for:** the invitation card for each Ceremony, sometimes a short video, and where to watch the live stream or find the photos, all on your family's page.

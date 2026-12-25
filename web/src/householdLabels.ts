@@ -48,6 +48,7 @@ export const ACTION_LABELS: Record<string, string> = {
   attendance_answered: "Attendance answered",
   stay_answered: "Travel and stay answered",
   travel_answered: "Travel answered",
+  transfer_answered: "Local rides answered",
   guest_removed: "Guest removed",
   contact_added: "Contact added",
   contact_corrected: "Contact corrected",

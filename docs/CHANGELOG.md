@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Transfer Needs: for each Ceremony they attend, a family says on their link which local rides each person needs, with the place, city and time; each makes an Assistance Request, and staff with Request Assistance or Enter RSVPs see them (#202).
 - Travel Need per Travel Leg on the link pages, with leg Assistance Requests; staff see legs, request states and stale answers (migration `0051`, #201). Docs: Guest, Admin, Inviter and Super Admin manuals, rsvp, magic-links, seed-data, glossary **Travel Leg** and **Travel Need**
 - Stay Window and Stay Need on the link pages, with the first Assistance Requests (Requested, Withdrawn); staff see them with Request Assistance (new Permission, Admin default) or Enter RSVPs (migration `0050`, #200). Docs: Guest, Admin, Inviter and Super Admin manuals, rsvp, people-and-permissions, glossary **Assistance Request**
 - Staff see each Household's RSVP and an RSVP summary, and record attendance on a family's behalf (new Record Attendance Permission); Admins and Inviters now hold Enter RSVPs by default (#199, ADR-022). Docs: Inviter, Admin and Super Admin manuals, rsvp, people-and-permissions, glossary

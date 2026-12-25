@@ -588,6 +588,23 @@ The family gives these answers on their link; you can't enter or change them her
 - *"Who is invited has changed"*: the Invitation changed while you were typing. Check the rows and save again.
 - *You recorded the wrong answer*: record it again with the right one. The Household history keeps both.
 
+## Reading Transfer Needs
+
+**What it's for:** seeing which local rides a Household has asked for: when they arrive, to and from each Ceremony, and when they leave.
+
+**Who can do it:** holders of **Request Assistance** or **Enter RSVPs**, for Households within their reach.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Transfer Needs**.
+2. Each Guest's rides are listed by Ceremony, with **Needed** (the typed place, city and time), **Not needed** or **not answered yet**, and who answered. A place is as the family typed it; it isn't a map pin yet.
+3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
+4. A ride marked **No longer attending** (a *stale* answer) is for a Ceremony that Guest no longer attends or isn't invited to. The family no longer sees it. Don't act on it.
+
+The place and time are personal details: use them only to arrange the ride. They are not shown in the Household's history.
+
+**If something goes wrong:** *no Transfer Needs section*: you don't hold either Permission, or nobody there is attending a Ceremony with a date. *The wrong place or time*: ask the family to correct it on their link.
+
 ## The RSVP summary
 
 **What it's for:** how many to expect at each Ceremony, and which Households still need a call.

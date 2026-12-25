@@ -554,3 +554,21 @@ def test_seed_gives_one_stay_with_a_request_and_one_without_and_a_second_run_cha
 
     run(capsys, "seed")
     assert query(dev_db, STAY_SQL) == first
+
+
+TRANSFER_SQL = (
+    "SELECT t.kind, t.need, t.place, t.city, t.pickup_time, r.state FROM transfer_needs t LEFT JOIN assistance_requests r"
+    " ON r.guest_id = t.guest_id AND r.kind = 'transfer' AND r.source = t.ceremony_id || ':' || t.kind ORDER BY 1"
+)
+
+
+def test_seed_gives_one_needed_ride_with_a_request_and_one_not_needed_and_a_second_run_changes_nothing(dev_db, capsys):
+    run(capsys, "seed")
+    first = query(dev_db, TRANSFER_SQL)
+    assert [tuple(r) for r in first] == [
+        ("arrival", "needed", "Fakepur Junction, main gate", "Puducherry", "07:30", "requested"),
+        ("departure", "not_needed", None, None, None, None),
+    ]
+
+    run(capsys, "seed")
+    assert query(dev_db, TRANSFER_SQL) == first

@@ -363,9 +363,9 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 
 ## Request Assistance
 
-**What it's for:** seeing a Household's stay answers, Travel Legs and Assistance Request states; later releases also let its holder enter travel, stay and transfer answers on a Guest's behalf. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
+**What it's for:** seeing a Household's stay answers, Travel Legs, Transfer Needs and Assistance Request states; later releases also let its holder enter travel, stay and transfer answers on a Guest's behalf. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
 
-**Who can do it:** Admins have it from the start. Holders of **Enter RSVPs** see the same stay and travel answers (read them as in the Admin manual, *Reading Travel Needs and stale legs*). Only you can grant or revoke it.
+**Who can do it:** Admins have it from the start. Holders of **Enter RSVPs** see the same stay and travel answers (read them as in the Admin manual, *Reading Travel Needs and stale legs* and *Reading Transfer Needs*). Only you can grant or revoke it.
 
 **Steps:** use **Granting and revoking Permissions**, choosing **Request Assistance**.
 

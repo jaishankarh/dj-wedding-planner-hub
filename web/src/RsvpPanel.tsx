@@ -12,7 +12,7 @@ import { useMyAccess } from "./useMyAccess";
 // what changed is sent. An answer the Super Admin overrode is read only to everyone else; the Super
 // Admin overrides and lifts here. Stay Window, Stay Need and request states (#200) show, read only,
 // where the API sends `stays` (Request Assistance or Enter RSVPs); so do Travel Legs (#201), with stale
-// answers flagged. Nothing about bookings or costs.
+// answers flagged, and Transfer Needs (#202) with the typed place and time. Nothing about bookings or costs.
 // English only.
 
 type Answer = "attending" | "not_attending";
@@ -42,7 +42,16 @@ type LegShown = {
   split_from?: { from: string; to: string } | null;
 };
 type TravelShown = { guest_id: string; home_known: boolean; legs: LegShown[]; stale: LegShown[] };
+type RideShown = {
+  ceremony_id: string;
+  ceremony: string;
+  kind: string;
+  need: (Heard & { value: "needed" | "not_needed"; place: string | null; city: string | null; time: string | null }) | null;
+  request: "requested" | "withdrawn" | null;
+};
+type RidesShown = { guest_id: string; rides: RideShown[]; stale: RideShown[] };
 type Rsvp = {
+  transfers?: RidesShown[];
   stays?: StayShown[];
   travel?: TravelShown[];
   guests: { id: string; name: string; ceremonies: string[] }[];
@@ -222,6 +231,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
       ))}
       {rsvp.stays && rsvp.stays.length > 0 && !recording && <Stays stays={rsvp.stays} guests={rsvp.guests} />}
       {rsvp.travel && rsvp.travel.length > 0 && !recording && <Travel travel={rsvp.travel} guests={rsvp.guests} />}
+      {rsvp.transfers && rsvp.transfers.length > 0 && !recording && <Rides transfers={rsvp.transfers} guests={rsvp.guests} />}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
       {recording && (
         <div className="flex flex-col gap-2">
@@ -290,6 +300,41 @@ function Travel({ travel, guests }: { travel: TravelShown[]; guests: Rsvp["guest
               {journey.stale.map((shown) => leg(shown, true))}
             </ul>
             {!journey.home_known && <p className="text-xs text-stone-500">No home city, so journeys from and to home aren't listed.</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const RIDE_LABELS: Record<string, string> = {
+  arrival: "arrival", to_ceremony: "to the Ceremony", from_ceremony: "from the Ceremony", departure: "departure",
+};
+
+function Rides({ transfers, guests }: { transfers: RidesShown[]; guests: Rsvp["guests"] }) {
+  const said = (need: RideShown["need"]) =>
+    !need ? "not answered yet" : need.value === "not_needed" ? "Not needed" : `Needed · ${need.place}, ${need.city} · ${need.time}`;
+  const ride = (shown: RideShown, stale: boolean) => (
+    <li key={`${shown.ceremony_id}|${shown.kind}`} className={stale ? "rounded-lg bg-amber-50 p-2" : ""}>
+      <p className="flex items-start justify-between gap-3">
+        <span className="min-w-0 break-words">{shown.ceremony}, {RIDE_LABELS[shown.kind]}: {said(shown.need)}</span>
+        <RequestBadge request={shown.request} />
+      </p>
+      {stale && <p className="text-xs font-medium text-amber-900">No longer attending</p>}
+      {shown.need && <p className="text-xs text-stone-500">{who(shown.need)}</p>}
+    </li>
+  );
+  return (
+    <div data-testid="rsvp-transfers" className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <h3 className="border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900">Transfer Needs</h3>
+      <ul className="divide-y divide-stone-200">
+        {transfers.map((mine) => (
+          <li key={mine.guest_id} className="flex flex-col gap-2 px-4 py-3 text-sm text-stone-700">
+            <p className="break-words text-base font-medium text-stone-900">{guests.find((g) => g.id === mine.guest_id)?.name}</p>
+            <ul className="flex flex-col gap-2">
+              {mine.rides.map((shown) => ride(shown, false))}
+              {mine.stale.map((shown) => ride(shown, true))}
+            </ul>
           </li>
         ))}
       </ul>

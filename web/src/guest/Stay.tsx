@@ -1,7 +1,8 @@
 import { Fragment, useId, useState } from "react";
 import { BY_KEYS, type Given, type Stay, useAnswers } from "./Attendance";
 import type { CatalogueKey } from "./catalogue";
-import type { LinkGuest } from "./linkTypes";
+import type { LinkCeremony, LinkGuest } from "./linkTypes";
+import { GuestRideCard } from "./Transfers";
 import { GuestJourney } from "./Travel";
 import { useLanguage, useT } from "./useT";
 
@@ -14,10 +15,10 @@ const NEED_KEYS: Record<Need, CatalogueKey> = {
   host_arranged: "stay.need.host_arranged", self_arranged: "stay.need.self_arranged", not_needed: "stay.need.not_needed",
 };
 
-export function StayQuestions({ guests }: { guests: LinkGuest[] }) {
+export function StayQuestions({ guests, ceremonies }: { guests: LinkGuest[]; ceremonies: LinkCeremony[] }) {
   const t = useT();
   const title = useId();
-  const { stays, travel } = useAnswers();
+  const { stays, travel, transfers } = useAnswers();
   if (!stays) return null;
   const asked = guests.flatMap((guest) => {
     const stay = stays.find((s) => s.guest_id === guest.id);
@@ -31,10 +32,12 @@ export function StayQuestions({ guests }: { guests: LinkGuest[] }) {
       {asked.map(({ guest, stay }) => {
         if (!stay.open) return <p key={guest.id} className="text-base text-stone-600">{t("stay.tba", { name: guest.name })}</p>;
         const journey = travel?.find((j) => j.guest_id === guest.id);
+        const rides = transfers?.find((r) => r.guest_id === guest.id);
         return (
           <Fragment key={guest.id}>
             <GuestStay guest={guest} stay={stay} />
             {journey && <GuestJourney guest={guest} journey={journey} />}
+            {rides && rides.rides.length > 0 && <GuestRideCard guest={guest} rides={rides} ceremonies={ceremonies} />}
           </Fragment>
         );
       })}

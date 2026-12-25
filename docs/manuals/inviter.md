@@ -301,6 +301,23 @@ The family gives these answers on their link; you can't enter or change them her
 
 **If something goes wrong:** *a journey has no legs from or to home*: the Household has no **Home city**. Ask your Admin to add it (or add it under **Edit Household** if you can) and the legs appear; ask the family to answer them.
 
+## Reading Transfer Needs
+
+**What it's for:** seeing which local rides a Household has asked for: when they arrive, to and from each Ceremony, and when they leave.
+
+**Who can do it:** holders of **Request Assistance** or **Enter RSVPs**, for Households within their reach.
+
+**Steps**
+
+1. Open the Household and scroll to **RSVP**, then **Transfer Needs**.
+2. Each Guest's rides are listed by Ceremony, with **Needed** (the typed place, city and time), **Not needed** or **not answered yet**, and who answered. A place is as the family typed it; it isn't a map pin yet.
+3. **Requested** means they are waiting for a decision; **Withdrawn** means they no longer ask.
+4. A ride marked **No longer attending** (a *stale* answer) is for a Ceremony that Guest no longer attends or isn't invited to. The family no longer sees it. Don't act on it.
+
+The place and time are personal details: use them only to arrange the ride. They are not shown in the Household's history.
+
+**If something goes wrong:** *no Transfer Needs section*: you don't hold either Permission, or nobody there is attending a Ceremony with a date. *The wrong place or time*: ask the family to correct it on their link.
+
 ## Recording attendance from a phone call
 
 **What it's for:** a family tells you who is coming, by phone, face to face or in a message, and you enter it for them.

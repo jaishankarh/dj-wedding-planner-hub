@@ -58,6 +58,26 @@ describe("The RSVP panel on a Household", () => {
     expect(section).toHaveTextContent("Household Link");
   });
 
+  it("shows local rides with the typed place and time, and flags a stale one", async () => {
+    const given = { by: { kind: "household_link" }, how: "app", at: "2027-01-04T09:00:00+00:00", on_behalf: false };
+    const need = { value: "needed", place: "Fakepur Junction", city: "Bengaluru", time: "06:45", ...given };
+    const transfers = [{
+      guest_id: "g1", open: true,
+      rides: [{ ceremony_id: "c2", ceremony: "Reception", kind: "arrival", need, request: "requested" },
+        { ceremony_id: "c2", ceremony: "Reception", kind: "departure", need: null, request: null }],
+      stale: [{ ceremony_id: "c1", ceremony: "Haldi", kind: "to_ceremony", need, request: "withdrawn" }],
+    }];
+    serve({ ...access("admin", "request_assistance"), "/api/households/h1/rsvp": { body: { ...PANEL, stays: [], travel: [], transfers } } });
+    render(<RsvpPanel householdId="h1" />);
+
+    const section = await screen.findByTestId("rsvp-transfers");
+    expect(section).toHaveTextContent("Reception, arrival: Needed · Fakepur Junction, Bengaluru · 06:45");
+    expect(section).toHaveTextContent("Requested");
+    expect(section).toHaveTextContent("Reception, departure: not answered yet");
+    expect(section).toHaveTextContent("Haldi, to the Ceremony");
+    expect(section).toHaveTextContent("No longer attending");
+  });
+
   it("shows stay answers and request states where the API sends them", async () => {
     const given = { by: { kind: "guest_link", name: "Priya Testwani" }, how: "app", at: "2027-01-04T09:00:00+00:00", on_behalf: false };
     const stays = [{

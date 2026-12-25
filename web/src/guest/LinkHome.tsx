@@ -43,7 +43,7 @@ export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () =>
           {home.ceremonies.length > 0 && <Section title={t("link.ceremonies")}>{cards(home.ceremonies)}</Section>}
         </>
       )}
-      <StayQuestions guests={home.guests} />
+      <StayQuestions guests={home.guests} ceremonies={home.ceremonies} />
     </>
   );
   return gate.open ? <Attendance home={home} onStale={onStale}>{page}</Attendance> : page;

@@ -98,6 +98,15 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             ),
             ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
         ),
+        # And for a ride (#202): its own link gets 409 transfer_not_open.
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/transfers",
+            lambda t: Probe(
+                {"guest_id": t.guest.id},
+                {"transfers": [{"ceremony_id": str(ceremony_id("reception")), "kind": "arrival", "need": "not_needed"}]},
+            ),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
     ]
 }
 
