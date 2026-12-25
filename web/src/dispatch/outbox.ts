@@ -5,7 +5,7 @@ import { apiFetch } from "../api";
 // load, and the API records it once. An entry holds ids and codes only: no message, link or Contact value.
 
 export type Tap = {
-  client_id: string; channel: string; contact_id: string; language: string; message_version: string; ceremony_ids: string[];
+  client_id: string; channel: string; contact_id: string | null; language: string; message_version: string; ceremony_ids: string[];
 };
 export type Entry = { owner: string; householdId: string; body: Tap; id?: string; notSent?: boolean };
 

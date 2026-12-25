@@ -13,8 +13,12 @@ it replaces the Household Link in any earlier message (`link_replaced`). The GET
 its text holds `{household_link}`, and the screen calls the POST only when the message is being
 made to send.
 
+**Channels.** `contacts` are the Household's emails and the phones marked with WhatsApp, Signal or
+Telegram (#215); `preferred` is the Channel and Contact to suggest. None at all is `not_reachable`.
+
 **Outside production** an email address is given to open in a mail app only if the email
-allow-list allows it (`mailto_address`), so a test send never reaches a stranger.
+allow-list allows it (`mailto_address`), and no phone number is given to put into a link
+(`link_number`), so a test send never reaches a stranger.
 
 Refusals: 401; the fixed 403; `404 not_found` outside reach (also for a Dispatch of a Household
 outside it) and for a Household that isn't accepted; `409 no_invitations`, `409 not_reachable`,
@@ -108,6 +112,27 @@ def dispatch_router(
     def mailto_address(value: str) -> str | None:
         return value if production or mailbox_of(value) in allowed else None
 
+    def offered(contact: dict) -> dict:
+        """A Contact as the send sheet needs it: what may go into the link it opens."""
+        email = contact["kind"] == "email"
+        return {
+            "id": contact["id"], "kind": contact["kind"], "value": contact["value"],
+            "apps": [] if email else contact["apps"],
+            "mailto_address": mailto_address(contact["value"]) if email else None,
+            "link_number": contact["value"] if not email and production else None,
+        }
+
+    def suggested(contacts: list[dict], preferred: str | None) -> dict:
+        """The Preferred Channel and its first Contact, else the first Channel that can be used."""
+        reaching = {
+            channel: next(
+                (c for c in contacts if (c["kind"] == "email" if channel == "email" else channel in c["apps"])), None
+            )
+            for channel in PERSONAL_CHANNELS
+        }
+        channel = preferred if reaching.get(preferred) else next(c for c in PERSONAL_CHANNELS if reaching[c])
+        return {"channel": channel, "contact_id": reaching[channel]["id"]}
+
     def composed(request: Request, actor, household_id: str, language, issue: bool) -> dict:
         hid, household = reachable(household_id, request, actor)
         if language is None:
@@ -117,8 +142,9 @@ def dispatch_router(
         with engine.connect() as conn:
             if not invited_ceremony_ids(conn, hid):
                 raise _Conflict("no_invitations")
-        emails = [c for c in household["contacts"] if c["kind"] == "email"]
-        if not emails:
+        usable = [c for c in household["contacts"] if c["kind"] == "email" or (c["kind"] == "phone" and c["apps"])]
+        contacts = [offered(c) for c in sorted(usable, key=lambda c: c["kind"] != "email")]  # emails first
+        if not contacts:
             raise _Conflict("not_reachable")
         live = managing.overview(hid)["household"]["live"]
         sent = next((d for d in log.history(hid) if d["status"] not in NOT_COUNTED), None)
@@ -136,10 +162,8 @@ def dispatch_router(
             "household_link": link.address if link else None,
             "link_replaced": link.replaced if link else False,
             "link_live": live,
-            "contacts": [
-                {"id": c["id"], "kind": "email", "value": c["value"], "mailto_address": mailto_address(c["value"])}
-                for c in emails
-            ],
+            "contacts": contacts,
+            "preferred": suggested(contacts, household["preferred_channel"]),
             "test_mode": not production,
             "last_dispatch": {k: sent[k] for k in ("at", "channel", "mode", "sender")} if sent else None,
         }

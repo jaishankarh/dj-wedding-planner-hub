@@ -16,7 +16,8 @@ Invitation Dispatches, for every mode and Channel.
     log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
-belongs to it and fits the Channel, and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
+belongs to it and fits the Channel (a Signal or Telegram share may name none, if the Household has a
+phone with that app), and Ceremonies the Household is invited to. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
@@ -331,6 +332,17 @@ class Dispatches:
         if contact_id is None:
             if channel in NEEDS_CONTACT or mode == "bulk":
                 raise Refused("invalid_contact")
+            # A share where the sender picks the chat: the Household must still be reachable on that app.
+            reachable = conn.execute(
+                sa.text(
+                    "SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                    " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND c.kind = 'phone' AND :app = ANY(c.apps)"
+                    " LIMIT 1"
+                ),
+                {"h": household_id, "app": channel},
+            ).first()
+            if reachable is None:
+                raise Refused("invalid_channel")
             return
         row = conn.execute(
             sa.text(

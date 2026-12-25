@@ -44,6 +44,10 @@ export const SECOND_SEED_HOUSEHOLD_ID = "de628070-bbd6-582f-b48e-1b0761e05905";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
 
+// The 12th seed Household (one number on WhatsApp, Signal and Telegram) and the 8th (no app, no email).
+export const ALL_APPS_SEED_HOUSEHOLD_ID = "da3b2da4-ee03-52a3-93c8-87f545f176da";
+export const UNREACHABLE_SEED_HOUSEHOLD_ID = "29c56006-67ce-5459-bf1c-7cf24090d025";
+
 export const IMPORT_SHEET = [
   "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age,proposer,status",
   'Rao family Mysuru,Suresh Rao,bride,98450 12345,suresh@example.test,,12 Temple Rd,Mysuru,570002,WhatsApp,Kannada,veg,"no sugar, low salt",,,,meera.seedwell@seed.invalid,Accepted',
@@ -116,6 +120,12 @@ export const routes: Record<string, Route> = {
   // and a live link makes the sheet ask before making another. `dispatch-history` is its history on the Circle view.
   "send-invitation-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation"] },
   "send-invitation": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message"] },
+  // WhatsApp, Signal and Telegram (#215): the 12th seed Household's number is on all three (Signal preferred);
+  // the 8th's is on none and it has no email address, so it can't be messaged.
+  "send-invitation-signal": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"] },
+  "send-invitation-whatsapp": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"], select: [["Channel", "whatsapp"]] },
+  "send-invitation-telegram": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"], select: [["Channel", "telegram"]] },
+  "send-invitation-unreachable": { path: `/circle/${UNREACHABLE_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-2", click: ["Send Invitation"] },
   "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
