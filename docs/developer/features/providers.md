@@ -94,7 +94,7 @@ bill-reader/unavailable     present while the fake Bill Reader is "down" (make_u
 
 - **Translator:** `FakeTranslator` prefixes each text with the target script's first letter in brackets (`[ಕ] Attending`, `[த] …`, `[ह] …`) and leaves placeholders alone, so dev screenshots show which strings went through the layer without calling Google. `calls()` reads the call log; the privacy guard test checks that no seed person appears in it.
 
-- **Inbound mail** (`InboundMail`, Spec 5.3 #287): `FakeInbound.receive(raw, verdicts=None, message_id=None)` stores a raw email as if the wedding domain had received it (verdicts default to `pass`) and returns its provider message id; `fetch(id)` returns the `ReceivedEmail` the Triage module files. `POST /api/dev/inbound` and the **Receive an email** form on `/api/dev/outbox` call both ([triage-inbox](triage-inbox.md)). Outside dev, `INBOUND_PROVIDER=aws` builds `NotSetUpInbound` (every `fetch` fails) until SES receiving lands (#289).
+- **Inbound mail** (`InboundMail`, Spec 5.3 #287): `FakeInbound.receive(raw, verdicts=None, message_id=None)` stores a raw email as if the wedding domain had received it (verdicts default to `pass`) and returns its provider message id; `fetch(id)` returns the `ReceivedEmail` the Triage module files. `POST /api/dev/inbound` and the **Receive an email** form on `/api/dev/outbox` call both ([triage-inbox](triage-inbox.md)). Outside dev, `INBOUND_PROVIDER=aws` builds `SesInbound` (reads what SES's receipt rule stored; only the ops function has the bucket). Staging wraps it in `AllowListInbound`.
 
 - **Scheduler:** `FakeScheduler` keeps each schedule (`expression`, `timezone`, `starts_at`, `ends_at`, `payload`) in `scheduler/schedules.json`; `schedules()` reads them. Set `failing = True` on `app.state.providers.scheduler` to make every call raise `ProviderError`, to try the *not in place* paths in tests or a dev session.
 - **Storage links** look like `/api/dev/files/<bucket>/<key>?expires=<unix time>&signature=<hmac>`. The route serves the file until `expires`, then answers `403`; a changed signature or key also gets `403`, a deleted file `404`.
@@ -176,7 +176,7 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `TRANSLATION_PROVIDER` | `fake`, `google` | `fake` in dev, `google` elsewhere |
 | `GOOGLE_PROJECT_ID` | the Google Cloud project id, or `unset` | required when `TRANSLATION_PROVIDER=google`; the stack writes `unset` |
 | `GOOGLE_TRANSLATION_KEY` | the service account's JSON key (SecureString) | required once `GOOGLE_PROJECT_ID` is a real project |
-| `INBOUND_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere (not set up until #289) |
+| `INBOUND_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
 | `SCHEDULER_PROVIDER` | `fake`, `aws` | `fake` in dev, `aws` elsewhere |
 | `SCHEDULE_GROUP` | the stack's EventBridge Scheduler group; the stack writes `/wedding/<env>/schedule-group` | required when `SCHEDULER_PROVIDER=aws` |
 | `SCHEDULER_ROLE_ARN` | the role Scheduler assumes to invoke the API; the stack writes `scheduler-role-arn` | required when `SCHEDULER_PROVIDER=aws` |

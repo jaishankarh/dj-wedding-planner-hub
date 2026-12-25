@@ -462,7 +462,7 @@ One free-text email received at a wedding address, filed in the Triage Inbox as 
 The Permission to read and resolve Replies in the Triage Inbox (Admins and Coordinators by default). Opening a Reply's Household still needs that Household within your reach.
 
 **Auto-Reply**:
-The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
+The single automatic response, on the same Channel (email), to a free-text **Reply**, at most once per 24 hours per address, and 100 in 24 hours for the whole wedding (30 of them to senders who matched no Household). Contains the Household Link (and the **Help Number**) only when the sender matches exactly one Household; otherwise only the Help Number. With no Help Number set, a matched sender gets the link alone and anyone else gets nothing. Sent only to the stored Contact address or the From address; never to automatic senders, spam or DMARC failures, and only while the Sending Account is the Wedding domain.
 
 **Consent**:
 A Guest or Household agreeing, on their link and in their language (or relayed by staff, for a Health Note), to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when, which wording version and the language shown; optional ones can be withdrawn (on the link, under **Your consents**), which runs the kind's deletion and keeps the record without the data. The Privacy Notice is accepted per link: the Household Link's acceptance is the Household's, each Guest Link needs that Guest's own.

@@ -46,7 +46,10 @@ def _fake_storage(settings):
 def _fake_email(settings):
     from .fake import FakeEmailSender
 
-    return FakeEmailSender(_fake_dir(settings), from_domain=settings.email_from_domain or "dev.invalid")
+    domain = settings.email_from_domain or "dev.invalid"
+    return FakeEmailSender(
+        _fake_dir(settings), from_domain=domain, reply_to_domain=settings.reply_to_domain or domain
+    )
 
 
 def _s3_storage(settings):
@@ -66,7 +69,9 @@ def _ses_email(settings):
         raise ProviderConfigError(f"refusing to start: SES list management is half configured: {missing} is missing")
     contact_list = (settings.ses_contact_list, settings.ses_contact_topic) if settings.ses_contact_list else None
     return FailureLoggingEmailSender(
-        build_ses_sender(settings.email_from_domain, settings.ses_configuration_set, contact_list)
+        build_ses_sender(
+            settings.email_from_domain, settings.ses_configuration_set, contact_list, settings.reply_to_domain
+        )
     )
 
 
@@ -105,10 +110,9 @@ def _fake_inbound(settings):
 
 
 def _ses_inbound(settings):
-    # SES receiving in Mumbai lands with #289 (receipt rule, S3 bucket, job); until then nothing arrives.
-    from .inbound_not_set_up import NotSetUpInbound
+    from .aws import build_ses_inbound
 
-    return NotSetUpInbound()
+    return build_ses_inbound(settings.inbound_mail_bucket)  # only the ops function has the bucket (and reads it)
 
 
 def _fake_scheduler(settings):
@@ -282,6 +286,7 @@ def build_providers(settings: Settings) -> Providers:
     choices = check_choices(settings)
     built = {kind.name: kind.build[choices[kind.name]](settings) for kind in KINDS}
     built["email"] = _guarded_email(settings, built["email"])
+    built["inbound"] = _guarded_inbound(settings, built["inbound"])
     gmail = _gmail(settings)
     built["gmail_email"] = _guarded_email(settings, gmail.sender) if gmail.sender is not None else None
     built["gmail_oauth"], built["gmail_tokens"] = gmail.oauth, gmail.tokens
@@ -307,6 +312,33 @@ def build_public_address(settings: Settings) -> Callable[[str], str] | None:
     else:
         return None
     return lambda key: storage.public_address("public", key)
+
+
+def build_inbound(settings: Settings):
+    """Only the inbound provider, checked alone: for the ops function's `triage-inbound` job. In staging it
+    hands over only mail from allow-listed senders (ADR-020)."""
+    (kind,) = [k for k in KINDS if k.name == "inbound"]
+    choice = check_choices(settings, (kind,))["inbound"]
+    return _guarded_inbound(settings, kind.build[choice](settings))
+
+
+def build_attachment_storage(settings: Settings) -> ObjectStorage:
+    """The private bucket alone, for the `triage-inbound` job to put a Reply's attachments in."""
+    if settings.app_env == "dev":
+        return _fake_storage(settings)
+    if not settings.private_bucket:
+        raise ProviderConfigError("refusing to run: PRIVATE_BUCKET is missing")
+    from .aws import build_s3_storage
+
+    return build_s3_storage(settings.private_bucket, settings.public_bucket or "")
+
+
+def _guarded_inbound(settings: Settings, inbound: object) -> object:
+    if settings.app_env != "staging":
+        return inbound
+    from .staging_guard import AllowListInbound
+
+    return AllowListInbound(inbound, settings.email_allow_list)  # type: ignore[arg-type]
 
 
 def build_email_senders(settings: Settings) -> dict[str, object | None]:

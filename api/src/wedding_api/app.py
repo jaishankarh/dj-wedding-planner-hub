@@ -225,7 +225,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if settings.app_env == "dev":
         from .dev_routes import dev_router
 
-        api.include_router(dev_router(providers, engine, clock, sending))
+        api.include_router(dev_router(providers, engine, clock, sending, settings.email_from_domain or "dev.invalid"))
 
     return api
 

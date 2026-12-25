@@ -54,6 +54,15 @@ variable "private_key_arn" {
   type = string
 }
 
+variable "inbound_mail_bucket_arn" {
+  description = "The bucket SES stores received mail in (modules/inbound_mail)."
+  type        = string
+}
+
+variable "inbound_mail_key_arn" {
+  type = string
+}
+
 variable "id_proofs_key_arn" {
   description = "The ID Proofs KMS key (modules/keys)."
   type        = string
@@ -323,6 +332,41 @@ data "aws_iam_policy_document" "ops" {
     resources = ["${local.ssm_arn}${local.link_hash_key_parameter}"]
   }
 
+  # The `triage-inbound` job (Spec 5.3, #289): read the raw mail SES stored, keep a Reply's
+  # attachments in the private bucket. Only staging deletes (mail from off its allow-list).
+  statement {
+    sid       = "ReadReceivedMail"
+    actions   = ["s3:GetObject"]
+    resources = ["${var.inbound_mail_bucket_arn}/inbound-mail/*"]
+  }
+
+  dynamic "statement" {
+    for_each = var.environment == "staging" ? [1] : []
+    content {
+      sid       = "DropRefusedStagingMail"
+      actions   = ["s3:DeleteObject"]
+      resources = ["${var.inbound_mail_bucket_arn}/inbound-mail/*"]
+    }
+  }
+
+  statement {
+    sid       = "OpenReceivedMail"
+    actions   = ["kms:Decrypt"]
+    resources = [var.inbound_mail_key_arn]
+  }
+
+  statement {
+    sid       = "KeepReplyAttachments"
+    actions   = ["s3:PutObject"]
+    resources = ["${var.private_bucket_arn}/reply-attachments/*"]
+  }
+
+  statement {
+    sid       = "EncryptReplyAttachments"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [var.private_key_arn]
+  }
+
   # The Email Queue worker (Spec 4.5) hands queued emails over from here, as the API does.
   statement {
     sid       = "SendMail"
@@ -434,6 +478,11 @@ resource "aws_iam_role_policy" "scheduler_invoke" {
   name   = "invoke-api"
   role   = var.scheduler_role_name
   policy = data.aws_iam_policy_document.scheduler_invoke.json
+}
+
+output "ops_role_arn" {
+  description = "The ops function's role: the only reader of the received mail."
+  value       = aws_iam_role.ops.arn
 }
 
 output "api_function_arn" {

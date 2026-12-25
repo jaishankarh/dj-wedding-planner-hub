@@ -20,6 +20,9 @@ for (const name of Object.keys(routes)) {
     await openRoute(page, browser, routes[name]);
     await expect(page.locator("body")).not.toBeEmpty();
     expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(390);
+    // The tests share one database: a screen that leaves Gmail chosen puts the Wedding domain back.
+    const route = routes[name];
+    if (typeof route !== "string" && route.gmail === "chosen") expect((await page.request.delete("/api/settings/sending-account/gmail")).ok()).toBeTruthy();
   });
 }
 
