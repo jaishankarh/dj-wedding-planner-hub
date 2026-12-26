@@ -2,8 +2,10 @@
 `invitation_message.py`. Every route is for Send to Circle (Household-scoped: Inviter and Admin
 default), except that Manage Invitations may also mark a Dispatch Not sent.
 
-    GET  /api/households/{household_id}/invitation/compose?language=&guest_id=   a preview: no link is made
-    POST /api/households/{household_id}/invitation/compose  {language?, guest_id?}  the message, with a link
+    GET  /api/households/{household_id}/invitation/compose?language=&guest_id=&target=&again=
+                                                                      a preview: no link is made
+    POST /api/households/{household_id}/invitation/compose  {language?, guest_id?, target?, again?}
+                                                                      the message, with a link
     POST /api/households/{household_id}/dispatches                     record a Personal send (on tap)
     PUT  /api/households/{household_id}/invitation/cards {send_each_ceremony_asset}
     GET  /api/households/{household_id}/dispatches                     history and Invitation status
@@ -17,6 +19,11 @@ made to send.
 **One Guest** (spec #383). With `guest_id` the message is that adult's own: their Ceremonies, their
 Guest Link, and only the Contacts they own (email, and phones with a messaging app). `404` for a
 Guest not of this Household, `409 minor_no_guest_link` for a minor.
+
+**Left to reach.** A Household sent Guest Links alone (`dispatch.left_to_reach`) is answered, without
+`guest_id` or `again`, with one of those left: `guest` (null: the Household Link, to the family's own
+unsent Contacts), only the Contacts not yet written to, and `remaining` naming them all. `target`
+picks one (`household` or a Guest's id; `409 already_reached` if no longer left). `again` is the deliberate send to the whole Household.
 
 **Channels.** `contacts` are the emails and the phones marked with WhatsApp, Signal or Telegram (#215),
 the Household's or the one Guest's; `preferred` is the Channel and Contact to suggest. None at all is
@@ -49,7 +56,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
 from . import logs
-from .dispatch import LANGUAGES, NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused
+from .dispatch import LANGUAGES, NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused, Target, left_to_reach
 from .households import Households, NotFound
 from .invitation_message import LINK_PLACEHOLDER, compose_message, invitation_cards, invited_ceremony_ids
 from .invitation_recipients import invited_adults, own_contacts, takes_guest_link
@@ -97,7 +104,7 @@ def dispatch_router(
     router = APIRouter()
     log = Dispatches(engine, clock)
     households = Households(engine, clock)
-    runs = SendRuns(engine, clock, InvitationItems())
+    runs = SendRuns(engine, clock, InvitationItems(engine, clock))
     managing = LinkManagement(engine, links, clock, settings.app_origin)
     production = settings.app_env == "production"
     allowed = allowed_mailboxes(settings.email_allow_list)
@@ -174,9 +181,28 @@ def dispatch_router(
             if own_contacts(household["contacts"], a.guest_id)
         ]
 
-    def composed(request: Request, actor, household_id: str, language, guest_id, issue: bool) -> dict:
+    def chosen(targets: list[Target], wanted) -> Target:
+        """The one of those left to reach that the sheet asked for, else the first."""
+        if wanted is None:
+            return targets[0]
+        found = next((t for t in targets if t.name == wanted), None)
+        if found is None:
+            raise _Conflict("already_reached")
+        return found
+
+    def composed(request: Request, actor, household_id: str, asked: dict, issue: bool) -> dict:
         hid, household = reachable(household_id, request, actor)
+        language, guest_id, wanted = asked.get("language"), asked.get("guest_id"), asked.get("target")
         gid = guest_of(household, guest_id)
+        # A Household sent Guest Links alone is offered only those left, unless someone chooses to send again.
+        left: list[Target] = []
+        target = None
+        if gid is None and asked.get("again") not in (True, "true"):
+            with engine.connect() as conn:
+                left = left_to_reach(conn, households, hid)
+            if left or wanted is not None:
+                target = chosen(left, wanted)
+                gid = target.guest.guest_id if target.guest else None
         if language is None:
             language = household["preferred_language"]
         if language not in LANGUAGES:
@@ -185,7 +211,9 @@ def dispatch_router(
             invited = invited_ceremony_ids(conn, hid) if gid is None else invited_in_household(conn, hid).get(gid)
             if not invited:
                 raise _Conflict("no_invitations")
-        if gid is None:
+        if target is not None:
+            usable = [c for c in household["contacts"] if uuid.UUID(c["id"]) in target.contact_ids]
+        elif gid is None:
             usable = [c for c in household["contacts"] if c["kind"] == "email" or (c["kind"] == "phone" and c["apps"])]
         else:
             usable = own_contacts(household["contacts"], gid)
@@ -196,7 +224,7 @@ def dispatch_router(
         live = overview["household"]["live"] if gid is None else any(
             g["guest_id"] == str(gid) and g["live"] for g in overview["guests"]
         )
-        sent = next(
+        sent = None if target is not None else next(
             (
                 d for d in log.history(hid)
                 if d["status"] not in NOT_COUNTED and (gid is None or (d["guest"] or {}).get("id") == str(gid))
@@ -211,7 +239,12 @@ def dispatch_router(
             message = compose_message(
                 conn, hid, language, actor.name, link.address if link else LINK_PLACEHOLDER, cards=found.cards, guest_id=gid
             )
+        names = {g["id"]: g["name"] for g in household["guests"]}
         return {
+            "guest": {"id": str(gid), "name": names[str(gid)]} if gid else None,
+            "remaining": [
+                {"guest": {"id": str(t.guest.guest_id), "name": t.guest.name} if t.guest else None} for t in left
+            ],
             "language": message.language,
             "preferred_language": household["preferred_language"],
             "subject": message.subject,
@@ -240,14 +273,16 @@ def dispatch_router(
     @router.get("/api/households/{household_id}/invitation/compose")
     def preview(
         request: Request, household_id: str, language: str | None = None, guest_id: str | None = None,
+        target: str | None = None, again: str | None = None,
         actor=require_household(NEEDS),
     ):
-        return run(lambda: composed(request, actor, household_id, language, guest_id, issue=False))
+        asked = {"language": language, "guest_id": guest_id, "target": target, "again": again}
+        return run(lambda: composed(request, actor, household_id, asked, issue=False))
 
     @router.post("/api/households/{household_id}/invitation/compose")
     def compose(request: Request, household_id: str, raw=Body(None), actor=require_household(NEEDS)):
         body = raw if isinstance(raw, dict) else {}
-        return run(lambda: composed(request, actor, household_id, body.get("language"), body.get("guest_id"), issue=True))
+        return run(lambda: composed(request, actor, household_id, body, issue=True))
 
     def parsed(raw) -> dict:
         if not isinstance(raw, dict):

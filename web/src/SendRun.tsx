@@ -27,7 +27,7 @@ function invitationRun(mayOpen: boolean, mayFix: boolean): RunSource {
     act: async (runId, action, item) =>
       body(await apiFetch(`/send-runs/${runId}/${action}`, { method: "POST", ...(action === "skip" ? { body: JSON.stringify({ household_id: item?.id }) } : {}) })),
     Card: ({ item, run, onTapped, onUndone }) => (
-      <SendSheet householdId={item.id} onChanged={nothing} run={{ id: run.id, channel: run.filter.channel, onTapped, onUndone }} />
+      <SendSheet householdId={item.id} onChanged={nothing} run={{ id: run.id, channel: run.filter.channel, again: run.filter.include_sent, target: item.target, onTapped, onUndone }} />
     ),
     row: (item) =>
       mayOpen || mayFix ? <Link to={`${mayOpen ? "/households" : "/circle"}/${item.id}`} className="font-medium text-rose-800">{item.name}</Link> : <span>{item.name}</span>,
@@ -46,7 +46,7 @@ function StartForm({ wanted, onStarted }: { wanted: Wanted; onStarted: (state: R
   const [resends, setResends] = useState(false);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const resending = wanted.status ? wanted.status !== "not_sent" : resends;
+  const resending = wanted.status ? wanted.status !== "not_sent" && wanted.status !== "some_sent" : resends;
 
   async function start() {
     setBusy(true);

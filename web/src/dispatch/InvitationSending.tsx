@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, newRequestId } from "../api";
 import { CHANNEL_LABELS, LANGUAGE_LABELS } from "../householdLabels";
 import { primary, secondary, Select } from "../householdUi";
@@ -25,6 +25,10 @@ type Message = {
   contacts: SendContact[]; preferred: Sending["preferred"]; test_mode: boolean;
   assets: SendCard[]; text_without_cards: string; missing_cards: string[]; send_each_ceremony_asset: boolean;
   last_dispatch: { at: string; channel: string; mode: string; sender: Sender } | null;
+  /** Whose link this is (null: the Household Link). */
+  guest?: Guest | null;
+  /** Who is still to be sent theirs, when only some of the Household have been. */
+  remaining?: { guest: Guest | null }[];
 };
 type Dispatch = {
   id: string; channel: string; mode: string; sender: Sender; contact_kind: string | null; language: string; status: string; sending_account?: string | null;
@@ -40,10 +44,14 @@ const GUEST_PROBLEMS: Record<string, string> = {
   not_reachable: "They have no email address or messaging number of their own. Add one under Contacts.",
   minor_no_guest_link: "A child has no link of their own. Send to the Household instead.",
 };
+/** The API's name for one of those still to send. */
+const targetOf = (guest: Guest | null | undefined) => guest?.id ?? "household";
+const FAMILY_TARGET = "The family's own address or number";
 const PROBLEMS: Record<string, string> = {
   no_invitations: "This Household isn't invited to any Ceremony yet.",
   not_reachable: "This Household can't be messaged: it has no email address and no phone marked WhatsApp, Signal or Telegram. Use Hand Delivery or Post/Courier, or add one under Contacts.",
   link_exists: "Someone else was making a link just then. Try again.",
+  already_reached: "That has been sent since. Close this and open it again.",
 };
 const OFFLINE = "Couldn't get the message. Check your connection and try again.";
 const STATUS_WORDS: Record<string, string> = {
@@ -113,6 +121,10 @@ export type InRun = {
   id: string;
   /** A one-Channel run suggests this Channel. */
   channel: string | null;
+  /** The run resends to those already sent, so the message is for the whole Household. */
+  again?: boolean;
+  /** When only some of the Household have been sent: whom the run is for now. */
+  target?: string | null;
   onTapped: (body: Tap, owner: string, delivery: Promise<Result>) => void;
   /** A tap is being taken back; `delivery` settles once the API has been told (or can't be). */
   onUndone: (delivery: Promise<unknown>) => void;
@@ -128,6 +140,8 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const [me, setMe] = useState("");
+  const [again, setAgain] = useState(!!run?.again);
+  const target = useRef<string | null>(run?.target ?? null); // which of those still to send this sheet is for
   const base = `/households/${householdId}/invitation/compose`;
   const guestId = guest?.id;
 
@@ -136,7 +150,10 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
     setProblem("");
     setBusy(true);
     try {
-      const asked = { ...(guestId ? { guest_id: guestId } : {}), ...(language ? { language } : {}) };
+      const asked = {
+        ...(guestId ? { guest_id: guestId } : {}), ...(language ? { language } : {}),
+        ...(again && !guestId ? { again: "true" } : {}), ...(target.current ? { target: target.current } : {}),
+      };
       const query = new URLSearchParams(asked).toString();
       const response = write
         ? await apiFetch(base, { method: "POST", body: JSON.stringify(asked) })
@@ -147,6 +164,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
         return null;
       }
       setMessage(body);
+      target.current = body.remaining?.length ? targetOf(body.guest) : null;
       if (body.household_link) {
         setLink(body.household_link);
         onLinkMade?.();
@@ -158,7 +176,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
     } finally {
       setBusy(false);
     }
-  }, [base, guestId, onLinkMade]);
+  }, [base, guestId, again, onLinkMade]);
 
   useEffect(() => {
     (async () => {
@@ -168,6 +186,26 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
       if (preview && !preview.link_live) await load(preview.language, true);
     })().catch(() => undefined);
   }, [load]);
+
+  /** Start over for someone else: nothing of the message shown before is kept. */
+  function startOver() {
+    setMessage(null);
+    setLink(null);
+    setSent(null);
+  }
+
+  async function choose(wanted: string) {
+    target.current = wanted;
+    startOver();
+    const preview = await load(null, false);
+    if (preview && !preview.link_live) await load(preview.language, true);
+  }
+
+  function sendToAll() {
+    target.current = null;
+    startOver();
+    setAgain(true); // `load` changes, so the message is read again
+  }
 
   // How the tap ended, whether it went now or with a later flush.
   useEffect(() => onDelivered((clientId, result) => {
@@ -187,7 +225,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
     const body: Tap = {
       client_id: newRequestId(), channel, contact_id: contactId, language: message.language,
       message_version: message.message_version, ceremony_ids: message.ceremonies.map((c) => c.id), assets,
-      ...(guestId ? { guest_id: guestId } : {}),
+      ...(message.guest?.id ?? guestId ? { guest_id: message.guest?.id ?? guestId } : {}),
       ...(run ? { send_run_id: run.id } : {}),
     };
     if (sent && !sent.undone && !sent.refused && sameContent(sent.body, body)) return; // opening the app again is the same send
@@ -206,9 +244,26 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
     onChanged();
   }
 
+  const remaining = message?.remaining ?? [];
+  const one = guest ?? message?.guest;
+
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-      {guest && <h3 className="break-words text-base font-semibold text-stone-900">For {guest.name} only</h3>}
+      {remaining.length > 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Some of this Household have been sent. Only those still to send are offered.</p>
+      )}
+      {one && <h3 className="break-words text-base font-semibold text-stone-900">For {one.name} only</h3>}
+      {remaining.length > 0 && !one && <h3 className="text-base font-semibold text-stone-900">{FAMILY_TARGET}</h3>}
+      {remaining.length > 1 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-stone-600">Also still to send:</p>
+          {remaining.filter((t) => targetOf(t.guest) !== targetOf(message?.guest)).map((t) => (
+            <button key={targetOf(t.guest)} type="button" disabled={busy} onClick={() => choose(targetOf(t.guest))} className={`${secondary} break-words`}>
+              {t.guest?.name ?? FAMILY_TARGET}
+            </button>
+          ))}
+        </div>
+      )}
       {message?.last_dispatch && !sent && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Already sent by {message.last_dispatch.sender.name} on {when(message.last_dispatch.at)} by {CHANNEL_LABELS[message.last_dispatch.channel]}. You can send again.
@@ -223,8 +278,8 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
       {message && !link && message.link_live && (
         <>
           <p className="text-sm text-stone-700">
-            {guest
-              ? `A new message carries a new Guest Link for ${guest.name}: the link in messages already sent to them stops working.`
+            {one
+              ? `A new message carries a new Guest Link for ${one.name}: the link in messages already sent to them stops working.`
               : "A new message carries a new Household Link: the link in messages already sent stops working."}
           </p>
           <button type="button" disabled={busy} onClick={() => load(message.language, true)} className={primary}>Write the message</button>
@@ -234,7 +289,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
         <SendVia
           contacts={message.contacts} preferred={suggested ? { channel: wanted!, contact_id: suggested.id } : message.preferred} subject={message.subject} text={text} link={link}
           cards={message.assets} bareText={filled(message.text_without_cards)} missingCards={message.missing_cards}
-          language={message.language} testMode={message.test_mode} onSend={tap} ownContact={!!guest}
+          language={message.language} testMode={message.test_mode} onSend={tap} ownContact={!!one}
         >
           <Select text="Language of this message" value={message.language} onChange={(v) => { load(v, false); }} options={LANGUAGE_LABELS} />
         </SendVia>
@@ -249,6 +304,9 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
       )}
       {sent?.undone && <p role="status" className="text-sm text-stone-800">{undoneWords(sent)}</p>}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}
+      {remaining.length > 0 && !run && (
+        <button type="button" disabled={busy} onClick={sendToAll} className={secondary}>Send again to the whole Household instead</button>
+      )}
       {onClose && <button type="button" onClick={onClose} className={secondary}>Close</button>}
     </div>
   );

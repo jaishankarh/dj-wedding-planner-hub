@@ -7,11 +7,12 @@ import { didNotSend, flush, type Result, type Tap } from "./outbox";
 // Households: the run comes from a `source` (the server's answers and how to show one item), so
 // Spec 5.4's Notice Run can reuse it.
 
-export type RunItem = { id: string; name: string; reason?: string; by?: string };
+/** `key` changes when the same item has something else to send, so its card starts afresh. */
+export type RunItem = { id: string; name: string; reason?: string; by?: string; key?: string; target?: string | null };
 export type RunState = {
   run: {
     id: string; paused: boolean; finished: boolean; total: number; sent: number; skipped: number; number: number;
-    filter: { channel: string | null };
+    filter: { channel: string | null; include_sent?: boolean };
   };
   item: RunItem | null;
   skipped: RunItem[]; unreachable: RunItem[]; just_sent: RunItem[];
@@ -131,8 +132,9 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
   }
 
   const { run, item } = state;
-  const movedOn = last && last.item.id !== item?.id ? last : null;
-  const tappedThis = last && last.item.id === item?.id;
+  const keyOf = (i?: RunItem | null) => i?.key ?? i?.id;
+  const movedOn = last && keyOf(last.item) !== keyOf(item) ? last : null;
+  const tappedThis = last && keyOf(last.item) === keyOf(item);
 
   return (
     <div className="flex flex-col gap-4">
@@ -170,7 +172,7 @@ export function SendRunWalker({ initial, source, onStartAnother }: { initial: Ru
           {item ? (
             <section aria-label="Now sending" className="flex flex-col gap-3">
               <h2 className="break-words text-xl font-semibold text-stone-900">{item.name}</h2>
-              <source.Card key={item.id} item={item} run={run} onTapped={(body, owner, delivery) => remember({ item, body, owner, delivery })} onUndone={(delivery) => takenBack(item, delivery)} />
+              <source.Card key={keyOf(item)} item={item} run={run} onTapped={(body, owner, delivery) => remember({ item, body, owner, delivery })} onUndone={(delivery) => takenBack(item, delivery)} />
               {tappedThis && <button type="button" onClick={() => refresh().catch(() => undefined)} className={primary}>Next</button>}
               <button type="button" disabled={busy} onClick={() => act("skip")} className={secondary}>Skip</button>
             </section>

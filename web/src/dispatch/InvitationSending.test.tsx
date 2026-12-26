@@ -487,3 +487,44 @@ describe("Sending one Guest their Guest Link", () => {
     expect(screen.getByText(/TEST: the number is left out/)).toBeInTheDocument();
   });
 });
+
+describe("A Household only some of which have been sent", () => {
+  const bala = { id: "g2", name: "Bala Rao" };
+  const forBala = { ...message, guest: bala, remaining: [{ guest: bala }, { guest: null }] };
+
+  beforeEach(() => {
+    history = { ...sentOne, invitation_status: { status: "some_sent", mode: "personal" } };
+    preview = forBala;
+  });
+
+  const asked = () => calls.filter((c) => c.url.includes("/invitation/compose"));
+
+  it("says who is still to send and records the send for them", async () => {
+    render(<InvitationSending householdId="h1" />);
+    expect(await screen.findByTestId("invitation-status")).toHaveTextContent("Some sent");
+
+    await open();
+
+    expect(await screen.findByRole("heading", { name: "For Bala Rao only" })).toBeInTheDocument();
+    expect(JSON.parse(asked().at(-1)!.body)).toEqual({ language: "en", target: "g2" });
+    await userEvent.click(screen.getByRole("link", { name: "Open in my email app" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/dispatches"))).toBe(true));
+    const sent = calls.find((c) => c.method === "POST" && c.url.endsWith("/dispatches"))!;
+    expect(JSON.parse(sent.body).guest_id).toBe("g2");
+  });
+
+  it("lets the sender pick another of those left, or choose to send the whole Household again", async () => {
+    render(<InvitationSending householdId="h1" />);
+    await open();
+    await screen.findByRole("link", { name: "Open in my email app" });
+
+    preview = { ...message, guest: null, remaining: forBala.remaining };
+    await userEvent.click(screen.getByRole("button", { name: "The family's own address or number" }));
+    await waitFor(() => expect(JSON.parse(asked().at(-1)!.body)).toEqual({ language: "en", target: "household" }));
+
+    preview = message;
+    await userEvent.click(screen.getByRole("button", { name: "Send again to the whole Household instead" }));
+    await waitFor(() => expect(JSON.parse(asked().at(-1)!.body)).toEqual({ language: "en", again: "true" }));
+    expect(screen.queryByText(/Only those still to send/)).not.toBeInTheDocument();
+  });
+});

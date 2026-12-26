@@ -1014,18 +1014,18 @@ class Households:
 
             where.append(not_invited_anywhere_sql("h") if not_invited else f"NOT {not_invited_anywhere_sql('h')}")
         join, status_columns = "", ""
-        if status_reach is not None:
-            from .dispatch import Dispatches  # imported here: dispatch.py builds on this module
-
-            status_sql, status_params = Dispatches.status_query(status_reach)
-            join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
-            status_columns = " min(st.status) AS invitation_status, min(st.mode) AS invitation_mode,"
-            params.update(status_params)
-            if invitation_status is not None:
-                params["invitation_status"] = invitation_status
-                where.append("st.status = :invitation_status")
-        clause = " AND ".join(where)
         with self._engine.connect() as conn:
+            if status_reach is not None:
+                from .dispatch import Dispatches, status_condition  # imported here: dispatch.py builds on this module
+
+                status_sql, status_params = Dispatches(self._engine, self._clock).status_query(conn, status_reach)
+                join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
+                status_columns = " min(st.status) AS invitation_status, min(st.mode) AS invitation_mode,"
+                params.update(status_params)
+                if invitation_status is not None:
+                    params["invitation_status"] = invitation_status
+                    where.append(status_condition(invitation_status))
+            clause = " AND ".join(where)
             total = conn.execute(sa.text(f"SELECT count(*) FROM households h{join} WHERE {clause}"), params).scalar_one()
             rows = conn.execute(
                 sa.text(

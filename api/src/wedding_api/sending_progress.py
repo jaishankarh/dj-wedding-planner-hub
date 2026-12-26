@@ -9,6 +9,9 @@ Both need Manage Invitations and answer for that Permission's reach."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import datetime
+
 import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -34,12 +37,13 @@ def _zero() -> dict:
 
 
 class SendingProgress:
-    def __init__(self, engine: sa.Engine):
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
         self._engine = engine
+        self._log = Dispatches(engine, clock)
 
     def counts(self, reach: Reach) -> dict:
-        source, _, params = Dispatches.households_by_status(reach)
         with self._engine.connect() as conn:
+            source, _, params = self._log.households_by_status(conn, reach)
             rows = conn.execute(
                 sa.text(
                     f"SELECT h.proposer_id, u.name AS proposer_name, st.status, count(*) AS n {source}{_PROPOSER_NAME}"
@@ -57,9 +61,9 @@ class SendingProgress:
 
     def households(self, reach: Reach, status: str | None, proposer: str | None, limit: int, offset: int) -> dict:
         """`proposer` is a User id or `NO_PROPOSER`; None for either filter means any."""
-        source, clause, params = Dispatches.households_by_status(reach, status=status, proposer=proposer)
-        source += _PROPOSER_NAME
         with self._engine.connect() as conn:
+            source, clause, params = self._log.households_by_status(conn, reach, status=status, proposer=proposer)
+            source += _PROPOSER_NAME
             total = conn.execute(sa.text(f"SELECT count(*) {source} WHERE {clause}"), params).scalar_one()
             rows = conn.execute(
                 sa.text(
@@ -80,9 +84,9 @@ class SendingProgress:
         }
 
 
-def sending_progress_router(engine: sa.Engine) -> APIRouter:
+def sending_progress_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
-    progress = SendingProgress(engine)
+    progress = SendingProgress(engine, clock)
 
     @router.get("/api/sending-progress")
     def counts(request: Request, actor=require(NEEDS)):

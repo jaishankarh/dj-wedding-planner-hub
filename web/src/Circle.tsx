@@ -50,7 +50,7 @@ export function MyCircle() {
   useEffect(() => {
     let live = true;
     (async () => {
-      const response = await apiFetch(notSent ? "/circle?invitation_status=not_sent" : "/circle");
+      const response = await apiFetch(notSent ? "/circle?invitation_status=to_send" : "/circle");
       if (!live) return;
       if (response.status === 403) return setRefused(true);
       if (response.ok) setRows((await response.json()).households);
@@ -73,7 +73,7 @@ export function MyCircle() {
           {maySend && (
             <label className="flex items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} className="h-5 w-5 accent-rose-700" />
-              Only those not sent the Invitation
+              Only those still to send the Invitation
             </label>
           )}
           {rows && rows.length === 0 && (

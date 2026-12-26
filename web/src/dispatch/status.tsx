@@ -1,20 +1,20 @@
 // A Household's Invitation status (Spec 4.4, #214), worked out by the API from its Dispatches.
 
-export type InvitationStatus = { status: "not_sent" | "queued" | "sent" | "delivered" | "bounced"; mode: "personal" | "bulk" | null };
+export type InvitationStatus = { status: "not_sent" | "some_sent" | "queued" | "sent" | "delivered" | "bounced"; mode: "personal" | "bulk" | null };
 
 /** Each Invitation status by name, in sending order: the filters and Sending progress (#218). */
 export const INVITATION_STATUS_LABELS: Record<InvitationStatus["status"], string> = {
-  not_sent: "Not sent", queued: "Queued", sent: "Sent", delivered: "Delivered", bounced: "Bounced or complained",
+  not_sent: "Not sent", some_sent: "Some sent", queued: "Queued", sent: "Sent", delivered: "Delivered", bounced: "Bounced or complained",
 };
 
 export function statusText({ status, mode }: InvitationStatus): string {
   if (status === "not_sent") return "Not sent";
   if (status === "sent") return mode === "personal" ? "Sent (Personal, not confirmable)" : "Sent";
-  return { queued: "Queued", delivered: "Delivered", bounced: "Bounced or complained · send personally" }[status];
+  return { some_sent: "Some sent", queued: "Queued", delivered: "Delivered", bounced: "Bounced or complained · send personally" }[status];
 }
 
 export function StatusBadge({ status }: { status: InvitationStatus }) {
-  const colour = status.status === "not_sent" ? "bg-stone-100 text-stone-700" : status.status === "bounced" ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900";
+  const colour = status.status === "not_sent" ? "bg-stone-100 text-stone-700" : status.status === "bounced" || status.status === "some_sent" ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900";
   return (
     <span data-testid="invitation-status" className={`self-start rounded-full px-2 py-0.5 text-xs font-medium ${colour}`}>
       {statusText(status)}

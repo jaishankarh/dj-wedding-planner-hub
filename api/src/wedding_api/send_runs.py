@@ -1,6 +1,6 @@
 """Send Runs (Spec 4.4, #217): a sender's walk, one tap per item, through a snapshot of items.
 
-    runs = SendRuns(engine, clock, InvitationItems())
+    runs = SendRuns(engine, clock, InvitationItems(engine, clock))
     runs.start(owner_id, reach, filter)        -> state
     runs.current(owner_id, reach)              -> state, or {"run": None}
     runs.skip(run_id, owner_id, reach, item_id)                          -> (state, skipped)
@@ -32,8 +32,8 @@ from sqlalchemy.exc import IntegrityError
 
 from . import logs
 from .access import Reach
-from .dispatch import NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, Refused
-from .households import NotFound
+from .dispatch import NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, Refused, part_sent
+from .households import Households, NotFound
 from .invitations import ANY_INVITED_SQL
 
 # How an item stands: waiting to be sent, sent in this run, sent by someone since the run started,
@@ -64,13 +64,21 @@ class ItemSource(Protocol):
 
 class InvitationItems:
     """The Households of an Invitation Send Run. `filter`: `include_sent`, `channel` (or None),
-    `status` (one Invitation status, or None) and `proposer_id` (a User id, "none" or None)."""
+    `status` (one Invitation status, or None) and `proposer_id` (a User id, "none" or None).
+
+    Without `include_sent` the run is over those still to send: a Household stays until nobody is left
+    to reach (`dispatch.left_to_reach`), and only those left are what can be sent to. An item's `key`
+    names who is left, so the screen starts the send sheet afresh when that changes."""
 
     kind = "invitation"
 
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime]):
+        self._log = Dispatches(engine, clock)
+        self._reader = Households(engine, clock)
+
     def snapshot(self, conn, reach, filter):
-        status = filter["status"] or (None if filter["include_sent"] else "not_sent")
-        source, where, params = Dispatches.households_by_status(reach, status=status, proposer=filter["proposer_id"])
+        status = filter["status"] or (None if filter["include_sent"] else "to_send")
+        source, where, params = self._log.households_by_status(conn, reach, status=status, proposer=filter["proposer_id"])
         ids = conn.execute(
             sa.text(
                 f"SELECT h.id {source} WHERE {where} ORDER BY lower(h.name), h.id"
@@ -82,7 +90,7 @@ class InvitationItems:
             return list(ids)
         # One Channel: those who prefer it, and those whose preference can't be used but who can be
         # reached on it. Those who can't be messaged at all stay, to be listed at the end.
-        found = self._households(conn, reach, ids)
+        found = self._households(conn, reach, ids, {} if filter["include_sent"] else part_sent(conn, self._reader))
         return [
             i for i in ids
             if not found[i]["usable"]
@@ -92,7 +100,18 @@ class InvitationItems:
 
     def read(self, conn, reach, run):
         ids = list(run.items)
-        found = self._households(conn, reach, ids)
+        fresh = not run.filter["include_sent"]
+        left = part_sent(conn, self._reader) if fresh else {}
+        found = self._households(conn, reach, ids, left)
+        # A fresh run's Household that is done otherwise than by a send since it started (a Contact
+        # removed, say) just leaves the run.
+        ever_sent = set() if not fresh else set(conn.execute(
+            sa.text(
+                "SELECT household_id FROM invitation_dispatches WHERE household_id = ANY(:ids)"
+                f" AND status NOT IN ({', '.join(repr(s) for s in NOT_COUNTED)})"
+            ),
+            {"ids": ids},
+        ).scalars())
         since = {
             r.household_id: r
             for r in conn.execute(
@@ -112,11 +131,13 @@ class InvitationItems:
             h = found.get(ident)
             if h is None:
                 continue
-            sent = since.get(ident)
+            sent = None if ident in left else since.get(ident)
             if sent is not None and sent.send_run_id == run.id:
                 items.append(Item(ident, h["name"], SENT))
             elif sent is not None:
                 items.append(Item(ident, h["name"], SENT_ELSEWHERE, {"by": sent.by_name, "at": sent.created_at.isoformat()}))
+            elif ident in ever_sent and ident not in left:
+                continue
             elif not h["invited"]:
                 items.append(Item(ident, h["name"], UNMESSAGEABLE, reason="no_invitations"))
             elif not h["usable"]:
@@ -125,7 +146,13 @@ class InvitationItems:
                 continue  # their Contacts changed: they no longer belong to a one-Channel run
             else:
                 channel = wanted or (h["preferred"] if h["preferred"] in h["usable"] else h["usable"][0])
-                items.append(Item(ident, h["name"], PENDING, {"channel": channel}))
+                # Who the card opens for, and a `key` that changes when those left to reach do.
+                targets = left.get(ident, [])
+                first = next((t for t in targets if channel in h["channels_of"](t)), targets[0] if targets else None)
+                items.append(Item(ident, h["name"], PENDING, {
+                    "channel": channel, "target": first.name if first else None,
+                    "key": f"{ident}:{','.join(t.name for t in targets)}",
+                }))
         return items
 
     def describe(self, conn, filter):
@@ -136,9 +163,9 @@ class InvitationItems:
         return {**filter, "proposer": None}
 
     @staticmethod
-    def _households(conn, reach: Reach, ids: list) -> dict:
+    def _households(conn, reach: Reach, ids: list, left: dict) -> dict:
         """The Households of `ids` still in `reach`: name, preference, whether invited to anything and
-        the Personal Channels their Contacts allow."""
+        the Personal Channels their Contacts allow (for one in `left`, the Contacts left to reach)."""
         clause, params = reach.clause("h")
         rows = conn.execute(
             sa.text(
@@ -152,10 +179,27 @@ class InvitationItems:
             ),
             {"ids": ids, **params},
         ).all()
+        offered = {h: [c for t in targets for c in t.contact_ids] for h, targets in left.items()}
+        narrowed: dict = {}
+        by_contact: dict = {}
+        for r in conn.execute(
+            sa.text(
+                "SELECT hc.household_id, c.id AS contact_id, CASE WHEN c.kind = 'email' THEN 'email' ELSE app END AS channel"
+                " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+                " LEFT JOIN LATERAL unnest(c.apps) app ON c.kind = 'phone'"
+                " WHERE hc.removed_at IS NULL AND hc.household_id = ANY(:households) AND c.id = ANY(:contacts)"
+            ),
+            {"households": list(offered), "contacts": [c for found in offered.values() for c in found]},
+        ):
+            narrowed.setdefault(r.household_id, set()).add(r.channel)
+            by_contact.setdefault((r.household_id, r.contact_id), set()).add(r.channel)
         return {
             r.id: {
                 "name": r.name, "preferred": r.preferred_channel, "invited": r.invited,
-                "usable": [c for c in PERSONAL_CHANNELS if c in r.channels],
+                "usable": [c for c in PERSONAL_CHANNELS if c in narrowed.get(r.id, r.channels)],
+                "channels_of": lambda target, household=r.id: set().union(
+                    *(by_contact.get((household, c), set()) for c in target.contact_ids)
+                ),
             }
             for r in rows
         }

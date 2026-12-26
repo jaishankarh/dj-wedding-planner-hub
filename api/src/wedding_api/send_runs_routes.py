@@ -54,13 +54,14 @@ def _filter(raw) -> tuple[dict, dict]:
     if not isinstance(include_sent, bool):
         errors["include_sent"] = "invalid_include_sent"
     elif status is not None:
-        include_sent = status != "not_sent"  # a run over one status includes what that status means
+        # A run over one status includes what that status means; those two are still to send.
+        include_sent = status not in ("not_sent", "some_sent")
     return {"channel": channel, "status": status, "proposer_id": proposer, "include_sent": include_sent}, errors
 
 
 def send_runs_router(engine: sa.Engine, clock: Callable[[], datetime]) -> APIRouter:
     router = APIRouter()
-    runs = SendRuns(engine, clock, InvitationItems())
+    runs = SendRuns(engine, clock, InvitationItems(engine, clock))
 
     def answer(action):
         try:

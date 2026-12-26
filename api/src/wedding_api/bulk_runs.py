@@ -48,7 +48,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from . import ceremonies, email_queue
 from .access import Reach
-from .dispatch import NOT_COUNTED, Dispatches
+from .dispatch import NOT_COUNTED, Dispatches, left_to_reach
 from .households import Households, NotFound
 from .invitation_message import compose_message, invitation_cards, invited_ceremony_ids, message_version, unsubscribe_line
 from .invitation_recipients import InvitedAdult, guests_written_to
@@ -227,10 +227,14 @@ class BulkRuns:
             found = contacts.get(h.id, [])
             guests = guests_written_to(conn, self._households, h.id) if found else {}
             pending = found if "send_again" in filters else [(c, v) for c, v in found if _not_yet_sent(h, c, guests.get(c))]
+            # Sent to, and nothing left to email: still to be sent personally if someone is left to reach.
+            personally = False
             if h.sent and "send_again" not in filters and not pending:
-                out["already_sent"] += 1
-                continue
-            if not found:
+                personally = bool(left_to_reach(conn, self._households, h.id))
+                if not personally:
+                    out["already_sent"] += 1
+                    continue
+            if not found or personally:
                 if "has_email" not in filters:
                     out["no_email"].append(h)
                 continue

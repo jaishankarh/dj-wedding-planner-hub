@@ -13,8 +13,10 @@ Invitation Dispatches, for every mode and Channel.
     log.mark_not_sent(dispatch_id, by=, manages=False)              Personal only
     log.history(household_id)                                       newest first, with status events
     log.invitation_status(household_id)                             -> {"status", "mode"}
-    log.status_query(reach)                                         -> (SQL, params): household_id, status, mode
-    log.households_by_status(reach, status=, proposer=)             -> (FROM, WHERE, params): `st` and `h`
+    log.status_query(conn, reach)                                   -> (SQL, params): household_id, status, mode, unreached
+    log.households_by_status(conn, reach, status=, proposer=)       -> (FROM, WHERE, params): `st` and `h`
+    left_to_reach(conn, households, household_id)                   -> [Target]: who is still to be sent theirs
+    part_sent(conn, households)                                     -> {household_id: [Target]}
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
 belongs to it and fits the Channel (a Signal or Telegram share may name none, if the Household has a
@@ -24,7 +26,15 @@ Ceremonies. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
-`failed` or `cancelled`. Callers check reach first (`require_household`), and `status_query` joins it.
+`failed` or `cancelled`, or `some_sent` while someone is left to reach (unless it is `bounced`).
+Callers check reach first (`require_household`), and `status_query` joins it.
+
+**Left to reach** (nobody gets a second Invitation unless a person chooses to send again). A Household
+Link sent does the whole Household, and so does nothing sent being nothing to add to: `left_to_reach`
+answers only for a Household sent Guest Links alone. Left then are each invited adult with a usable
+Contact of their own who hasn't been sent their link, and the usable Contacts with no owner (for the
+Household Link). A Contact already written to is never counted again, and neither is a bouncing one.
+One send, by any Channel, reaches a person.
 
 No method checks the message: the log never holds its text, the Household Link or a Contact value.
 Nothing here logs; the route layer logs ids and codes only (ADR-021).
@@ -44,7 +54,7 @@ from . import schedule_changes
 from .access import Reach
 from .households import Households, NotFound
 from .invitation_message import invited_ceremony_ids
-from .invitation_recipients import takes_guest_link
+from .invitation_recipients import InvitedAdult, invited_adults, takes_guest_link
 from .invitations import invited_in_household
 
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post_courier")
@@ -80,6 +90,77 @@ class NotAllowed(Exception):
 class Recorded:
     id: uuid.UUID
     created: bool
+
+
+@dataclass(frozen=True)
+class Target:
+    """One message still to be sent: `guest`'s own Guest Link, or with no guest the Household Link."""
+
+    guest: InvitedAdult | None
+    contact_ids: tuple[uuid.UUID, ...]  # the only Contacts to offer for it
+
+    @property
+    def name(self) -> str:
+        """How a request names it: `household`, or the Guest's id."""
+        return str(self.guest.guest_id) if self.guest else "household"
+
+
+def left_to_reach(conn: sa.Connection, households: Households, household_id: uuid.UUID) -> list[Target]:
+    """Empty when nothing has been sent, when the Household Link has, or when everybody is reached."""
+    sent = conn.execute(
+        sa.text(
+            "SELECT contact_id, guest_id FROM invitation_dispatches"
+            f" WHERE household_id = :h AND status NOT IN ({_NOT_COUNTED_SQL})"
+        ),
+        {"h": household_id},
+    ).all()
+    if not sent or any(d.guest_id is None for d in sent):
+        return []
+    household = households.for_link(conn, household_id)
+    if household is None or not invited_ceremony_ids(conn, household_id):
+        return []
+    adults = invited_adults(household["guests"], invited_in_household(conn, household_id))
+    reached, written_to = {d.guest_id for d in sent}, {d.contact_id for d in sent}
+    usable = conn.execute(
+        sa.text(
+            "SELECT c.id, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+            " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND (c.kind = 'email' AND c.bounce_state = 'none'"
+            " OR c.kind = 'phone' AND cardinality(c.apps) > 0) ORDER BY c.kind, c.value, c.id"
+        ),
+        {"h": household_id},
+    ).all()
+    found: dict = {}
+    for contact in usable:
+        if contact.id not in written_to:
+            found.setdefault(contact.owner_guest_id, []).append(contact.id)
+    people = [
+        Target(adult, tuple(found[guest_id]))
+        for guest_id, adult in adults.items()
+        if guest_id in found and guest_id not in reached
+    ]
+    # People first: the Household Link does the whole Household, so it would drop anyone not yet sent theirs.
+    return people + ([Target(None, tuple(found[None]))] if None in found else [])
+
+
+def part_sent(conn: sa.Connection, households: Households) -> dict[uuid.UUID, list[Target]]:
+    """Every live Household with someone left to reach."""
+    sent_guest_links_only = conn.execute(
+        sa.text(
+            "SELECT d.household_id FROM invitation_dispatches d JOIN households h ON h.id = d.household_id"
+            f" AND h.removed_at IS NULL WHERE d.status NOT IN ({_NOT_COUNTED_SQL})"
+            " GROUP BY d.household_id HAVING bool_and(d.guest_id IS NOT NULL)"
+        )
+    ).scalars().all()
+    found = {h: left_to_reach(conn, households, h) for h in sent_guest_links_only}
+    return {h: targets for h, targets in found.items() if targets}
+
+
+def status_condition(wanted: str) -> str:
+    """A condition on `status_query`'s row `st`, for one status filter (bound as `:invitation_status`).
+    `to_send` is everyone a fresh send is still for: nothing sent, or someone left to reach."""
+    if wanted == "to_send":
+        return "(st.status = 'not_sent' OR st.unreached)"
+    return "st.status = :invitation_status"
 
 
 def _status_sql(alias: str = "h") -> str:
@@ -322,35 +403,40 @@ class Dispatches:
 
     def invitation_status(self, household_id: uuid.UUID) -> dict:
         with self._engine.connect() as conn:
+            left = bool(left_to_reach(conn, self._households, household_id))
             row = conn.execute(
-                sa.text(
-                    "SELECT coalesce(s.status, 'not_sent') AS status, s.mode FROM households h"
-                    f" LEFT JOIN LATERAL ({_status_sql('h')}) s ON true WHERE h.id = :h"
-                ),
+                sa.text(f"SELECT s.status, s.mode FROM households h LEFT JOIN LATERAL ({_status_sql('h')}) s ON true WHERE h.id = :h"),
                 {"h": household_id},
             ).one_or_none()
-        return {"status": row.status, "mode": row.mode} if row else {"status": "not_sent", "mode": None}
+        if row is None:
+            return {"status": "not_sent", "mode": None}
+        status = "some_sent" if left and row.status != "bounced" else row.status or "not_sent"
+        return {"status": status, "mode": row.mode}
 
-    @staticmethod
-    def status_query(reach: Reach) -> tuple[str, dict]:
+    def status_query(self, conn: sa.Connection, reach: Reach) -> tuple[str, dict]:
         """(SQL, params) giving every live Household in `reach` with columns `household_id`, `status`
-        (`not_sent`, `queued`, `sent`, `delivered`, `bounced`) and `mode`, to join."""
+        (`not_sent`, `some_sent`, `queued`, `sent`, `delivered`, `bounced`), `mode` and `unreached`
+        (someone is left to reach), to join."""
         clause, params = reach.clause("sh")
+        unreached = "sh.id = ANY(CAST(:part_sent AS uuid[]))"
         return (
-            "SELECT sh.id AS household_id, coalesce(s.status, 'not_sent') AS status, s.mode FROM households sh"
-            f" LEFT JOIN LATERAL ({_status_sql('sh')}) s ON true WHERE sh.removed_at IS NULL AND {clause}",
-            params,
+            f"SELECT sh.id AS household_id, CASE WHEN {unreached} AND s.status IS DISTINCT FROM 'bounced'"
+            f" THEN 'some_sent' ELSE coalesce(s.status, 'not_sent') END AS status, s.mode, {unreached} AS unreached"
+            f" FROM households sh LEFT JOIN LATERAL ({_status_sql('sh')}) s ON true WHERE sh.removed_at IS NULL AND {clause}",
+            {**params, "part_sent": list(part_sent(conn, self._households))},
         )
 
-    @staticmethod
-    def households_by_status(reach: Reach, *, status: str | None = None, proposer: str | None = None) -> tuple[str, str, dict]:
+    def households_by_status(
+        self, conn: sa.Connection, reach: Reach, *, status: str | None = None, proposer: str | None = None
+    ) -> tuple[str, str, dict]:
         """(FROM, WHERE, params): `status_query` as `st` joined to `households h`, narrowed to one
-        Invitation status and to a Proposer (a User id, or "none" for no Proposer). None means any."""
-        status_sql, params = Dispatches.status_query(reach)
+        status filter (`status_condition`) and to a Proposer (a User id, or "none" for no Proposer).
+        None means any."""
+        status_sql, params = self.status_query(conn, reach)
         where = ["TRUE"]
         if status is not None:
-            where.append("st.status = :status")
-            params["status"] = status
+            where.append(status_condition(status))
+            params["invitation_status"] = status
         if proposer == NO_PROPOSER:
             where.append("h.proposer_id IS NULL")
         elif proposer is not None:

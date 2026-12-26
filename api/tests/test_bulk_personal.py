@@ -360,6 +360,8 @@ def invitation_status(person, household):
 def telegram_by_hand(person, household):
     """A Personal send with no Contact: the sender picks the chat."""
     base = f"/api/households/{household['id']}"
+    if not any(c["kind"] == "phone" for c in person.get(base).json()["contacts"]):  # a share needs that app (#215)
+        post(person, f"{base}/contacts", {"kind": "phone", "value": "+919800000009", "apps": ["telegram"]})
     composed = post(person, f"{base}/invitation/compose", {})
     post(person, f"{base}/dispatches", {
         "client_id": str(uuid.uuid4()), "channel": "telegram", "language": composed["language"],
