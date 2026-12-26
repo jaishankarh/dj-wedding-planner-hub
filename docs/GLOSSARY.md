@@ -227,7 +227,7 @@ Every Invitation Dispatch of every Household, Personal and Bulk, with its status
 _Avoid_: send history, outbox, message log
 
 **Invitation status**:
-A Household's sending state worked out from its Dispatches: Not sent, Queued, Sent, Delivered or Bounced. Bounced when its newest bounce or complaint stands: nothing sent since has got past one, and no other address the Household still has had its latest Dispatch get past one. So one Guest's bounce doesn't hide another's Invitation, while an earlier send with no address, or to an address since removed, never hides a bounce.
+A Household's sending state worked out from its Dispatches: Not sent, Some sent, Queued, Sent, Delivered or Bounced. Some sent while only Guest Links have gone and someone is left to reach: an invited adult with a Contact of their own who hasn't been sent theirs, or a Contact with no owner that hasn't been written to. A Household Link sent does the whole Household; minors, adults with no Contact and bouncing addresses are nobody to reach, and one send by any Channel reaches a person. Nobody is sent a second Invitation unless someone chooses to send again. Bounced when its newest bounce or complaint stands: nothing sent since has got past one, and no other address the Household still has had its latest Dispatch get past one. So one Guest's bounce doesn't hide another's Invitation, while an earlier send with no address, or to an address since removed, never hides a bounce.
 _Avoid_: delivery status (that's one Dispatch's), invite state
 
 **Sending progress**:
@@ -235,7 +235,7 @@ An Admin's counts of Invitation status, overall and per Inviter (Proposer), with
 _Avoid_: send report, sending dashboard
 
 **Send Run**:
-A sender's walk, one tap per Household, through the Households in their reach not yet sent an Invitation (or also those already sent, to resend). One is open per sender; it can be paused and picked up on another device.
+A sender's walk, one tap per message, through the Households in their reach not yet sent an Invitation or with someone still left to reach (or also those already sent, to resend). One is open per sender; it can be paused and picked up on another device.
 _Avoid_: batch, campaign, queue
 
 **Invitation Message**:

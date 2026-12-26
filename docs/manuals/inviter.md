@@ -389,6 +389,15 @@ The place and time are personal details: use them only to arrange the ride. They
 - *"Couldn't attach the card":* the app has marked that try **Not sent** and the message now has a link instead; tap to send it.
 - *"Couldn't get the card file":* the message has a link instead; tap to send it.
 
+### When a Household is done
+
+Nobody gets a second Invitation unless you choose to send again.
+- **The Household's own message sent** (the Household Link): done.
+- **Only people's own links sent** (the **Send to** buttons, or Bulk email): **Some sent** while an invited adult with their own email address or messaging number hasn't had theirs, or a family address or number (**Whose is it?** left as the Household's) hasn't been written to. Children, adults with no contact of their own and bouncing addresses don't hold it open. Sending once to either a person's email or phone reaches them.
+- So if you only know the main person's contact, one message and you are done.
+- While it is **Some sent**, **Send Invitation** offers only those not yet reached, one at a time; tap a name under **Also still to send** to choose another. Sending to the family's own address does the whole Household, so send people their own first. To send the whole Household its message again anyway, tap **Send again to the whole Household instead**.
+- *"That has been sent since":* someone else sent it while your screen was open. Close and open it again.
+
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**
@@ -410,13 +419,14 @@ The place and time are personal details: use them only to arrange the ride. They
 
 **Start one**
 1. Open **My Circle** and tap **Start a Send Run**.
-2. A run takes the Households not sent yet. **Channel** can narrow it to one (say a WhatsApp evening): Households that prefer it, and those with no usable preference who can be reached that way. **Also resend to those already sent** adds the others, for instance after a link problem.
+2. A run takes the Households not sent yet, and those with someone still to send (**Some sent**). **Channel** can narrow it to one (say a WhatsApp evening): Households that prefer it, and those with no usable preference who can be reached that way. **Also resend to those already sent** adds the others, for instance after a link problem.
 3. Tap **Start the Send Run**.
 
 **Walking it**
 - You see one Household, its Channel, number or address and message, and "1 of 40". Tap the button, press **Send** in your app, then come back: the run has moved to the next Household. If it hasn't, tap **Next**.
 - **I didn't send it** takes the last send back, and the run shows that Household again.
 - **Write the message:** a Household with a working link is not given a new one until you tap this, because the old link then stops working. **Skip** leaves it alone.
+- **Some sent** Households: only the people and family addresses not yet reached are offered, one message each. After you send one, the same Household shows the next; **Skip** leaves the rest of it for another run.
 - **Skip** leaves a Household out of this run (to phone them, say). They are still not sent, so your next run has them again.
 - **Pause** keeps your place. **Resume** it later, on this phone or any other you sign in on. **Finish** ends the run.
 - You have one run open at a time.
@@ -457,7 +467,7 @@ The send is recorded when you tap, and the **Dispatch history** says who it was 
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent; one person's bounced email doesn't show the Household as bounced if another of its Invitations got through). Delivered and Bounced come only when the wedding domain sends; from a Gmail account a Bulk email stays **Sent**, so you won't know if it arrived. Tick **Only those not sent the Invitation** to see who is left.
+1. **My Circle** shows each Household's **Invitation status**: **Not sent**, **Some sent** (see [when a Household is done](#when-a-household-is-done)), **Sent (Personal, not confirmable)**, and, when an Admin emails your Households in bulk, **Queued** (waiting to go), **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent; one person's bounced email doesn't show the Household as bounced if another of its Invitations got through). Delivered and Bounced come only when the wedding domain sends; from a Gmail account a Bulk email stays **Sent**, so you won't know if it arrived. Tick **Only those still to send the Invitation** to see who is left.
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies, and which Guest it was for. A **Bulk** entry is an email sent from the wedding's Sending Account: **Queued**, **Handed over**, **Failed** or **Cancelled**. **Who gets which link:** an adult Guest's own email address (**Whose is it?** under Contacts) gets a personal Invitation with their own Guest Link and only their Ceremonies; any other address of the Household gets the Household Link. So it is worth recording whose each address is. A Bulk email makes a new link of the kind it carries, so an earlier Household Link (or that Guest's earlier Guest Link) stops working. If you send yours after the Admin's **Send** and before their email has gone, theirs is **Cancelled: a newer Household Link had been made** and yours keeps working.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.

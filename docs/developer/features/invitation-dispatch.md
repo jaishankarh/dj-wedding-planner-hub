@@ -21,7 +21,13 @@ It **never** holds message text, the Household Link or its token, or a Contact v
 | Personal | `opened` (logged on tap), `not_sent` |
 | Bulk | `queued`, `handed_over`, `failed`, `delivered`, `bounced`, `complained` (forward-only in that order); `cancelled` (only from `queued`, final) |
 
-**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced (shown as **Bounced or complained · send personally**); none is Not sent. A Household is Bounced when its newest bounce or complaint stands: no counted Dispatch after it avoided one, and no other address the Household still has had its latest Dispatch avoid one. So one Guest's bounce doesn't hide another's Invitation, while an earlier Dispatch with no Contact (Hand Delivery, Post/Courier, a share with no number), or to an address since removed or replaced, never hides a bounce. Otherwise the newest Dispatch that stands gives the status (a Bulk Dispatch is as old as its run). Bulk statuses after `handed_over` come from SES events ([sending account](sending-account.md#delivery-events-192)).
+**Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`, `failed` or `cancelled`: `queued` is Queued, `opened` and `handed_over` Sent, `delivered` Delivered, `bounced` and `complained` Bounced (shown as **Bounced or complained · send personally**); none is Not sent. **Some sent** (`some_sent`) replaces any of these but Bounced while someone is left to reach ([Left to reach](#left-to-reach)). A Household is Bounced when its newest bounce or complaint stands: no counted Dispatch after it avoided one, and no other address the Household still has had its latest Dispatch avoid one. So one Guest's bounce doesn't hide another's Invitation, while an earlier Dispatch with no Contact (Hand Delivery, Post/Courier, a share with no number), or to an address since removed or replaced, never hides a bounce. Otherwise the newest Dispatch that stands gives the status (a Bulk Dispatch is as old as its run). Bulk statuses after `handed_over` come from SES events ([sending account](sending-account.md#delivery-events-192)).
+
+### Left to reach
+
+The builder's decision (2026-12-26): nobody is sent a second Invitation unless a person chooses to send again. `dispatch.left_to_reach(conn, households, household_id)` answers, only for a Household whose counted Dispatches all carry a `guest_id` (Guest Links alone), one `Target` for each message still to go: each invited adult not yet sent theirs who has a usable Contact of their own, then the usable unowned Contacts (the Household Link). Usable is an email that isn't bouncing, complained or unsubscribed, or a phone with a messaging app. A Contact any counted Dispatch used is never offered again. Any counted Household Link Dispatch (`guest_id` null) means none are left. Minors, uninvited and removed Guests are not counted. `part_sent` answers it for every live Household; `status_query` takes that list, so status, filters, counts and runs agree. The query's `unreached` column is true for them, also when the status shows Bounced, and the list filter `to_send` (My Circle) is `not_sent` or `unreached`.
+
+Compose, without `guest_id` or `again`, answers such a Household with one target: `guest`, only the unreached Contacts and `remaining`; `target` picks another (`409 already_reached`). People come before the family address, because a Household Link does the whole Household. `again: true` is the deliberate send to all of them (the sheet's **Send again to the whole Household instead**, and every run that resends).
 
 ### The Dispatch module (`dispatch.py`)
 
@@ -81,7 +87,7 @@ The screen is `/invitation-message` (`web/src/invitation-message/`). Logs: `invi
 | Route | Needs | |
 | :-- | :-- | :-- |
 | `GET /api/households/{id}/invitation/compose?language=&guest_id=` | Send to Circle | preview; no link is made, the text holds `{household_link}` |
-| `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `preferred`, `link_replaced`, `last_dispatch`, `test_mode` |
+| `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `preferred`, `link_replaced`, `last_dispatch`, `test_mode`, `guest`, `remaining`; body `language?`, `guest_id?`, `target?`, `again?` ([Left to reach](#left-to-reach)) |
 | `POST /api/households/{id}/dispatches` | Send to Circle | record a Personal send: `201`, or `200` for a repeated `client_id` |
 | `PUT /api/households/{id}/invitation/cards` | Send to Circle | the "each Ceremony's card separately" switch ([Ceremony Assets](#ceremony-assets-216)) |
 | `GET /api/households/{id}/dispatches` | Send to Circle | Invitation status and history |
@@ -136,14 +142,15 @@ Table `send_runs` (migration `0060`, expand): `owner_id`, `source` (`invitation`
 | `POST /api/send-runs/{id}/skip` | `{household_id}`: naming it makes a double tap skip one (only a skip that skipped something is logged) |
 | `POST /api/send-runs/{id}/pause`, `resume`, `finish` | `409 run_finished` afterwards |
 
-The state is `run` (`number`, `total`, `sent`, `skipped`, `paused`, `finished`, `filter`), `item` (the next Household and its suggested `channel`), and the `skipped`, `unreachable` (`not_reachable` or `no_invitations`) and `just_sent` (`by`, `at`) lists. It is worked out on every read, joined to the caller's reach at that moment:
+The state is `run` (`number`, `total`, `sent`, `skipped`, `paused`, `finished`, `filter`), `item` (the next Household, its suggested `channel`, the `target` to open for and a `key` that changes when who is left does), and the `skipped`, `unreachable` (`not_reachable` or `no_invitations`) and `just_sent` (`by`, `at`) lists. It is worked out on every read, joined to the caller's reach at that moment:
 
 - out of reach or removed: gone from the run;
+- in a run that doesn't resend (`include_sent` false), a Household with someone [left to reach](#left-to-reach) is still to send, whatever this run or anyone else has sent; one done otherwise than by a send since it started (a Contact removed) leaves the run;
 - a counted Dispatch carrying this run: `sent`;
 - a counted Dispatch by anyone since `started_at`: `just_sent`, not counted in `total`;
 - otherwise `item` is the first in snapshot order that can be messaged and isn't skipped.
 
-`status` runs over exactly one Invitation status (`include_sent` follows from it). A `channel` run takes Households preferring it, and those whose preference can't be used but who can be reached on it; unreachable ones stay, for the end list. A Dispatch names its run with `send_run_id`, accepted only for the sender's own run listing that Household (`422` otherwise), also after it is finished, so an offline tap still lands. Starting over a run with nothing left finishes it.
+`status` runs over exactly one Invitation status (`include_sent` follows from it: false for `not_sent` and `some_sent`). The default run takes `to_send`. A `channel` run takes Households preferring it, and those whose preference can't be used but who can be reached on it; unreachable ones stay, for the end list. A Dispatch names its run with `send_run_id`, accepted only for the sender's own run listing that Household (`422` otherwise), also after it is finished, so an offline tap still lands. Starting over a run with nothing left finishes it.
 
 **Item source (for Spec 5.4's Notice Run).** `SendRuns` takes an `ItemSource`: `kind` (stored in `source`), `snapshot(conn, reach, filter)` giving ids, `read(conn, reach, run)` giving an `Item` (`pending`, `sent`, `sent_elsewhere`, `unmessageable`) for each still in reach, and `describe(conn, filter)`. `InvitationItems` is the Invitation one. On the web, `dispatch/SendRunWalker.tsx` takes a `RunSource` (read, act, the card for one item, the end-list rows); `SendRun.tsx` (`/send-run`) is the Invitation source and start form.
 
@@ -200,7 +207,10 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - **Fixed before release (#385):** a Hand Delivery, or a delivery to an address since removed, hid a newer bounce from the Invitation status.
 - **Fixed (#214):** "I didn't send it" after the tap had been flushed or refused looped for ever and left the Dispatch counted as sent; a cancelled Bulk email was called "Already sent by"; and `record` accepted any existing Ceremony id.
 - A tap flushed only after its Ceremony's Invitation has ended is refused and not logged.
-- A Personal send can't be confirmed: the log records the tap. A closed share sheet or a blocked window still counts until the sender says "I didn't send it".
+- A Personal send can't be confirmed: the log records the tap.
+- Status lists work out who is left for every Household sent only Guest Links, on each read: fine at one wedding's size.
+- A send queued offline is recorded as tapped, even if someone else reached that person meanwhile.
+- **Fixed before release:** one Guest's link sent marked the whole Household Sent, so the rest were left out of Send Runs. A closed share sheet or a blocked window still counts until the sender says "I didn't send it".
 - Signal takes no pre-filled text, so the message is copied and pasted. Some Signal versions drop shared text; **Copy the message** covers it.
 - Telegram's share link needs a `url`, so the Household Link or Guest Link shows twice (once on its own, once in the message), and the sender picks the chat.
 - WhatsApp and Telegram links carry the message, its Household Link or Guest Link included, to their web servers (`wa.me`, `t.me`): part of the Personal-mode exception (ADR-012).

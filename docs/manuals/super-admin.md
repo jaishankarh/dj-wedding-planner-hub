@@ -646,7 +646,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **Steps**
 1. For every Household you reach: on **Households** tap **Start a Send Run**.
-2. For one Inviter's Households: open **Sending progress**, tap a count on that Inviter's card, then **Start a Send Run for these**. The run takes exactly that status (for **Not sent**, those not sent yet; any other status is a resend).
+2. For one Inviter's Households: open **Sending progress**, tap a count on that Inviter's card, then **Start a Send Run for these**. The run takes exactly that status (for **Not sent** and **Some sent**, only what hasn't been sent; any other status is a resend). A run over every Household takes the not sent and the Some sent, offering only those not yet reached ([when a Household is done](inviter.md#when-a-household-is-done)).
 3. Walk it as the [Inviter manual](inviter.md#send-runs) describes: send, come back, **Skip**, **I didn't send it**, **Pause**, **Finish**. The message carries your name, not the Inviter's.
 
 **If it goes wrong:** *This Send Run is finished:* it was finished, perhaps on another device; tap **Start another run**. *You already have a Send Run open:* finish it first, then start the one you wanted. A resend gives the Household a new link, so the Inviter's earlier one stops working; **Skip** leaves it. A Bulk email still waiting for that Household is then cancelled.
@@ -658,7 +658,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; an **Email skipped** label still marks the Household with the bad address. On **Households**, choose an **Invitation status** (**Not sent**, **Queued**, **Sent**, **Delivered** or **Bounced or complained**) to see just those; on **My Circle**, tick **Only those not sent the Invitation**.
+1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Some sent** ([when a Household is done](inviter.md#when-a-household-is-done)), **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; an **Email skipped** label still marks the Household with the bad address. On **Households**, choose an **Invitation status** (**Not sent**, **Some sent**, **Queued**, **Sent**, **Delivered** or **Bounced or complained**) to see just those; on **My Circle**, tick **Only those still to send the Invitation**.
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
@@ -668,7 +668,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **What it's for:** seeing how far the Invitations have got, and which Inviter needs a nudge. **Who:** holders of **Manage Invitations** (Admins by default, and the Super Admin).
 
 1. On the home screen tap **Sending progress**.
-2. **All Households** counts your Households as **Not sent**, **Queued**, **Sent**, **Delivered** and **Bounced or complained**. **By Inviter** shows the same for each Proposer. The counts cover only the accepted Households within your reach (every one if you have **Reach every Household**, else your Circle).
+2. **All Households** counts your Households as **Not sent**, **Some sent**, **Queued**, **Sent**, **Delivered** and **Bounced or complained**. **By Inviter** shows the same for each Proposer. The counts cover only the accepted Households within your reach (every one if you have **Reach every Household**, else your Circle).
 3. Tap a count to see exactly those Households, with each one's Proposer and status. Tap a Household to open it (needs **Manage Households**) and **Send Invitation**, or tell its Inviter.
 
 **If it goes wrong:** *You don't have permission* means you lack **Manage Invitations**; ask the Super Admin. A count that looks old was taken when the screen opened: go back to **Sending progress** to count again. A Household you expected but can't find is not accepted yet or is outside your reach.
