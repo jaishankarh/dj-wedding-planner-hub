@@ -119,9 +119,11 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
         setSaved(take(await response.json()));
         return null;
       }
-      if (response.status === 404) onStale();
-      if (response.status === 409) setSaved(take(await fetchAnswers())); // no longer open: show where it stands
-      return (await response.json().catch(() => ({}))).error ?? "failed";
+      const refused: string = (await response.json().catch(() => ({}))).error ?? "failed";
+      // Stopped, or the Privacy Notice changed while the page was open (Spec 4.1): ask for the page again.
+      if (response.status === 404 || refused === "privacy_notice_required") onStale();
+      else if (response.status === 409) setSaved(take(await fetchAnswers())); // no longer open: show where it stands
+      return refused;
     } catch {
       return "failed";
     }
