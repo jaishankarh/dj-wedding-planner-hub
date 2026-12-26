@@ -299,7 +299,11 @@ Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), 
 2. **MX:** `dig MX thedjwedding.com +short` (staging: `dig MX staging.thedjwedding.com +short`) shows `10 inbound-smtp.ap-south-1.amazonaws.com.` If not, re-apply the bootstrap ([getting started](developer/getting-started.md#bootstrap-the-aws-account)).
 3. **SES → Email receiving (Mumbai):** the rule set `wedding-inbound` is **Active** and holds `wedding-production-inbound` (and `wedding-staging-inbound`). A missing rule means the bootstrap was applied before that stack was deployed: apply it again.
 4. **Bucket:** `wedding-<env>-inbound-mail-<account>` holds an `inbound-mail/` object for the message (raw mail is kept 30 days; don't open or download it, it is personal data).
-5. **Job:** Read logs, preset `job`, job `triage-inbound`. `reply filed` is success; `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not. After a failure Lambda tries twice more and the ops error alarm fires. Fix the cause and ask the family to send the message again.
+5. **Job,** in two reads ([Read the logs](#read-the-logs)):
+   1. Preset `job`, job `triage-inbound`, `minutes` long enough to reach back to when the mail was sent. Each run shows one `ops command` line with `result` `filed` or `refused` (it failed) and a `request_id`. No line at all: the job never ran, so go back to steps 2 to 4.
+   2. Preset `request` with that `request_id` shows what the run did. `reply filed` is success (`reply refiled`: it was filed already); `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not.
+
+   After a failure Lambda tries twice more and the ops error alarm fires. A retry finishes a filing that stopped half way. If all three fail, fix the cause and ask the family to send the message again.
 6. Mail to `codes@` is refused on purpose.
 7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
 8. **Filed but no Auto-Reply?** Normal for a second message from an address within 24 hours, an automatic email, spam, and past the day's limit (100 in all, 30 to senders who matched no Household). A sudden run of Unmatched Replies means someone may be writing with forged addresses: tell the builder.

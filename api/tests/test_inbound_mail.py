@@ -229,3 +229,50 @@ def test_real_inbound_mail_is_answered_with_an_auto_reply(ses, admin, dev_db):
         "SELECT r.auto_reply, e.recipient FROM replies r JOIN emails e ON e.id::text = r.auto_reply_email_id::text",
     )
     assert (decision, recipient) == ("link_and_help", KNOWN_SEED_GUEST["email"])
+
+
+class FailsOnce:
+    """The attachment storage, whose first `put` fails as a passing S3 error does."""
+
+    def __init__(self, storage):
+        self.storage, self.puts = storage, []
+
+    def put(self, bucket, key, data, content_type="application/octet-stream", purpose=None):
+        self.puts.append(key)
+        if len(self.puts) == 1:
+            raise OSError("storage is away")
+        self.storage.put(bucket, key, data, content_type, purpose)
+
+    def __getattr__(self, name):
+        return getattr(self.storage, name)
+
+
+def test_a_retry_finishes_a_filing_whose_attachments_could_not_be_stored(ses, admin, dev_db, monkeypatch):
+    build = registry.build_attachment_storage
+    flaky = []
+    monkeypatch.setattr(
+        registry, "build_attachment_storage", lambda settings: flaky[0] if flaky else flaky.append(FailsOnce(build(settings))) or flaky[0]
+    )
+    boundary = "x-boundary"
+    photo = (
+        f"--{boundary}\r\nContent-Type: image/jpeg\r\nContent-Disposition: attachment; filename=ticket.jpg\r\n"
+        f"Content-Transfer-Encoding: base64\r\n\r\n/9j/4AAQ\r\n"
+    )
+    stored(ses, (
+        f"From: {KNOWN_SEED_GUEST['email']}\r\nSubject: ticket\r\nMIME-Version: 1.0\r\n"
+        f"Content-Type: multipart/mixed; boundary={boundary}\r\n\r\n--{boundary}\r\nContent-Type: text/plain\r\n\r\nsee photo\r\n"
+        f"{photo}--{boundary}--\r\n"
+    ))
+    with pytest.raises(Exception, match="could not be filed"):
+        ops_lambda.handler(EVENT)
+
+    ops_lambda.handler(EVENT)  # Lambda's retry
+    ops_lambda.handler(EVENT)  # and a redelivery after that
+
+    (row,) = replies(admin)
+    (attachment,) = admin.get(f"/api/replies/{row['id']}").json()["attachments"]
+    assert admin.get(attachment["url"]).content.startswith(b"\xff\xd8\xff")
+    assert len(set(flaky[0].puts)) == 1  # the retry wrote the same object, and the redelivery none
+    assert len(flaky[0].puts) == 2
+    assert query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply'") == [(1,)]
+    assert query(dev_db, "SELECT auto_reply FROM replies") == [("link_and_help",)]

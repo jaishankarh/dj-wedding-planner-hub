@@ -167,3 +167,4 @@ A Magic Link route that writes takes `Depends(answer_scope)`, one that reads `De
 - The RSVP summary is not paged; it is one query per reach, fine for one wedding's Households.
 - The language picked on the page isn't saved for the Household yet (#168).
 - Playwright's Chromium may not decode MP4, so the e2e test checks only that the clip is fetched; playing it is checked by hand on a phone.
+- Fixed before release: a travel, stay or ride save made after the Privacy Notice had changed showed only that saving failed, until the page was reloaded. The page now shows the new notice, as an attendance save does.

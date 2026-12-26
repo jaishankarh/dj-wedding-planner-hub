@@ -88,17 +88,22 @@ class AutoReplies:
         self._nudge = nudge
 
     def answer(self, reply_id, headers: Mapping[str, str]) -> str:
-        """Decide for one stored Reply and queue what it says; the decision."""
+        """Decide for one stored Reply and queue what it says; the decision. A Reply decided before
+        keeps its decision: nothing more is queued."""
         sending = self._sending
         account = sending.chosen_account()
         with sending.engine.begin() as conn:
-            reply = conn.execute(
-                sa.text("SELECT from_address, match, household_id, spam_verdict, dmarc_verdict FROM replies WHERE id = :id"),
-                {"id": reply_id},
-            ).one()
-            sender = reply.from_address
             # Decided one at a time, so Replies filed together can't both answer one sender or pass the limit.
             conn.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext('auto-reply'))"))
+            reply = conn.execute(
+                sa.text(
+                    "SELECT from_address, match, household_id, spam_verdict, dmarc_verdict, auto_reply FROM replies WHERE id = :id"
+                ),
+                {"id": reply_id},
+            ).one()
+            if reply.auto_reply is not None:
+                return reply.auto_reply
+            sender = reply.from_address
             last = conn.execute(
                 sa.text("SELECT max(received_at) FROM replies WHERE from_address = :s AND auto_reply IN ('help_only', 'link_and_help')"),
                 {"s": sender},

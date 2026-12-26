@@ -59,14 +59,14 @@ A per-Stream setting, `providers.STREAM_REPLY_TO`: on for `invites`, `rsvp` and 
 
 `Triage.file(received)`:
 
-1. Idempotent on the provider message id: a message already filed returns `{"reply_id": <the same>, "filed": false}` and changes nothing.
+1. Idempotent on the provider message id: a message already filed returns `{"reply_id": <the same>, "filed": false}`. The Reply row is committed before the slower steps (6 and 7), so a run that fails or is stopped there leaves the words in the Inbox; the next delivery of the message (Lambda's retry) finishes what is missing. It stores no attachment twice (each has the same id and object key every time, and the rows are written together after every `put`) and answers no Reply twice (`answer` keeps a decision already made).
 2. A `virus: fail` verdict drops the message (`reply dropped`, a count only); nothing is stored.
 3. Parses the MIME with Python's `email` package: From (normalised with `normalise_email`; an address that can't be normalised becomes empty), Subject, Date (`sent_at`), Message-ID, In-Reply-To, and the text part, or the HTML part converted to text (tags, `script` and `style` dropped). Text over 100 KB (`TEXT_MAX_BYTES`, in UTF-8 bytes) is cut and `text_truncated` set; the screen says so.
 4. Matches the From address through Spec 2.1's contact lookup (`Households.lookup("email", …)`, accepted Households only): exactly one → `matched` with its `household_id`; several → `unmatched_several`; none (or no address) → `unmatched_none`. A later Contact change never re-files an old Reply.
 5. Stores the Reply as `unread`.
 6. Keeps its attachments (#293): images (`image/*`) and PDFs up to 10 MB each (`ATTACHMENT_MAX_BYTES`), at most 10 per Reply (`ATTACHMENTS_KEPT`), are `put` in the **private** bucket at `reply-attachments/<reply id>/<attachment id>` with their content type (the key never holds the file name). Every attachment, kept or not, gets a `reply_attachments` row (file name, content type, size, `object_key` null when not kept).
 
-7. Hands the Reply to the Auto-Reply (below). A failure there is logged (`auto reply failed`) and never un-files the Reply.
+7. Hands the Reply to the Auto-Reply (below). A failure there is logged (`auto reply failed`) and never un-files the Reply; only a later delivery of the same message would try again.
 
 ### Auto-Reply
 
@@ -116,14 +116,14 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 ### Logs
 
-`reply filed` (`reply`, `match`, `household`, `count`, `stored` and `listed` attachments), `reply refiled` (`reply`, `outcome`), `reply dropped` (`outcome=virus`, `count`), `reply opened` (`reply`, `state`), `reply state changed` (`reply`, `state`, `by`), `auto reply` (`reply`, `auto_reply`, `email`), `auto reply failed`. Never the sender, subject, text or a file name ([logging-and-alarms](logging-and-alarms.md)).
+`reply filed` (`reply`, `match`, `household`, `count`, `stored` and `listed` attachments), `reply refiled` (`reply`, and the `stored` and `listed` attachments this delivery added), `reply dropped` (`outcome=virus`, `count`), `reply opened` (`reply`, `state`), `reply state changed` (`reply`, `state`, `by`), `auto reply` (`reply`, `auto_reply`, `email`), `auto reply failed`. Never the sender, subject, text or a file name ([logging-and-alarms](logging-and-alarms.md)).
 
 ## Tests
 
 - `api/tests/test_triage_inbox.py`: matching (the Known Seed Guest's email → matched; shared by two Households → `unmatched_several`; unknown and a Proposed Household's Contact → `unmatched_none`), refiling, reading marks Read, resolve and unresolve, filters, counts and order, summary, refusals (Inviter without Handle Replies `403`, signed out `401`), a Coordinator and a granted Inviter see the name but no id, 100 KB cut, HTML-only mail, no sender, the seed, and a log-scrub test that the sender, subject and text never reach a log line.
 - `api/tests/test_auto_reply_decider.py` (the decider table) and `api/tests/test_auto_reply.py` (through the dev inbound route and Dev Outbox: exact link, no link when Unmatched, `Reply-To` ignored, the 24 hours on the injected clock, the wedding-wide limit, Replies filed at once, Gmail, no body or token stored, nothing sensitive logged).
 - `api/tests/test_reply_attachments.py`: a JPEG and a PDF kept and served, an oversize image and a `.docx` listed only, at most 10 kept, links expire after 5 minutes (the fake storage's clock moved on), no link without Handle Replies, refiling stores nothing twice, file names never logged.
-- `api/tests/test_inbound_mail.py`: the job and `SesInbound` with a recorded SES receipt event (`tests/fixtures/ses_receipt_event.json`) and moto S3: matched Reply, retry, virus FAIL, attachments, staging allow-list, logs.
+- `api/tests/test_inbound_mail.py`: the job and `SesInbound` with a recorded SES receipt event (`tests/fixtures/ses_receipt_event.json`) and moto S3: matched Reply, retry, a retry after attachment storage failed, virus FAIL, attachments, staging allow-list, logs.
 - `api/tests/test_reply_to.py`: Reply-To per Stream and account, the Dev Outbox header.
 - `infra/modules/inbound_mail/tests/`: bucket, key, permission, role grants, rule set and MX.
 - `web/src/Triage.test.tsx`: the list, filters, refusal, the Reply view with and without Open Household, resolve and Mark Unread, the cut note, attachments.
@@ -133,7 +133,8 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 - A Reply over the wedding-wide limit is filed but never answered later, and the Inbox doesn't say so (`replies.auto_reply` is `none`). The limits are constants in `auto_reply.py`.
 - Auto-Replies carry no `Auto-Submitted` header of their own (the `EmailSender` interface has none). Our own addresses and the 24-hour limit guard against loops.
-- The limit is per address. Forged From addresses that pass DMARC (domains with no policy) could each get one help-only email a day; there is no wedding-wide cap.
+- Forged From addresses that pass DMARC (domains with no policy) could each get one help-only email a day, up to the wedding-wide limit above (30 of the 100 go to Unmatched senders).
+- Fixed before release: when storing an attachment failed, the retry reported the message as filed already, so the attachments and the Auto-Reply were lost. A later delivery now finishes the filing (Filing, step 1).
 - Erasure (a Deletion Request, #213) and the Wind-down coverage test don't exist yet: when they land, they must remove `replies` and `reply_attachments` rows and the `reply-attachments/` objects of the Household. Unmatched Replies have no Household, so Wind-down (ADR-016) deletes all of them.
 
 - Nothing is received until the bootstrap has been re-applied after the stack's deploy (above). Reply-To is set as soon as the stack is deployed, so a reply sent in between bounces.

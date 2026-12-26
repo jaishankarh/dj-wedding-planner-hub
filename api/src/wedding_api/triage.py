@@ -188,13 +188,20 @@ class Triage:
 
     def file(self, received) -> dict:
         """File one received message (`providers.ReceivedEmail`). `{"reply_id", "filed"}`; `filed`
-        is False for a message already filed (same provider message id) or dropped (virus)."""
+        is False for a message already filed (same provider message id) or dropped (virus).
+
+        The Reply is committed first, so its words are never lost; then its attachments are stored
+        and it is answered. A delivery of a message already filed does whatever of that is still
+        missing (the run that filed it failed or was stopped), and nothing twice."""
         with self._engine.connect() as conn:
             existing = conn.execute(
                 sa.text("SELECT id FROM replies WHERE provider_message_id = :pid"), {"pid": received.provider_message_id}
             ).scalar()
         if existing is not None:
-            logs.event("reply refiled", reply=existing, outcome="unchanged")
+            message = email.message_from_bytes(received.raw, policy=email.policy.default)
+            stored, listed = self._keep_attachments(existing, _attachments(message))
+            self._auto_reply(existing, message)
+            logs.event("reply refiled", reply=existing, stored=stored, listed=listed)
             return {"reply_id": str(existing), "filed": False}
         if _verdict(received.verdicts, "virus") == "fail":
             logs.event("reply dropped", outcome="virus", count=1)
@@ -331,11 +338,19 @@ class Triage:
     # --- internals ------------------------------------------------------------------------------
 
     def _keep_attachments(self, reply_id: uuid.UUID, found: list[tuple[str, str, bytes]]) -> tuple[int, int]:
-        """Store what may be kept, list the rest. (stored, listed only)."""
+        """Store what may be kept, list the rest. (stored, listed only) by this call: nothing when
+        the Reply's attachments are recorded already. Each has the same id and key every time, so
+        a retry writes over what a failed run stored."""
+        if not found:
+            return 0, 0
+        with self._engine.connect() as conn:
+            done = conn.execute(sa.text("SELECT 1 FROM reply_attachments WHERE reply_id = :id LIMIT 1"), {"id": reply_id}).scalar()
+        if done:
+            return 0, 0
         stored = 0
         rows = []
         for position, (name, content_type, data) in enumerate(found):
-            attachment_id = uuid.uuid4()
+            attachment_id = uuid.uuid5(reply_id, str(position))
             key = None
             if self._storage is not None and stored < ATTACHMENTS_KEPT and _keepable(content_type, len(data)):
                 key = f"{ATTACHMENT_PREFIX}{reply_id}/{attachment_id}"
@@ -345,12 +360,12 @@ class Triage:
                 "id": attachment_id, "reply": reply_id, "position": position, "key": key, "name": name,
                 "type": content_type, "size": len(data),
             })
-        if rows:
+        if rows:  # all or none, after every `put`
             with self._engine.begin() as conn:
                 conn.execute(
                     sa.text(
                         "INSERT INTO reply_attachments (id, reply_id, position, object_key, file_name, content_type, size)"
-                        " VALUES (:id, :reply, :position, :key, :name, :type, :size)"
+                        " VALUES (:id, :reply, :position, :key, :name, :type, :size) ON CONFLICT DO NOTHING"
                     ),
                     rows,
                 )
