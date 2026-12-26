@@ -253,6 +253,23 @@ def test_sending_again_is_a_choice(boss, make):
     assert offered(again) == (None, [ASHA, BALA]) and again["remaining"] == []
 
 
+def test_the_sheet_that_sent_can_still_read_its_message_again(boss, make):
+    household = make(("Asha", "email", ASHA), ("Bala", "email", BALA), (None, "email", FAMILY))
+    send_guest(boss, household, "Asha")
+    composed = compose(boss, household)
+    client_id = str(uuid.uuid4())
+    contact = composed["contacts"][0]
+    assert boss.post(f"{base(household)}/dispatches", json={
+        "client_id": client_id, "channel": "email", "contact_id": contact["id"], "guest_id": composed["guest"]["id"],
+        "language": composed["language"], "message_version": composed["message_version"],
+        "ceremony_ids": [c["id"] for c in composed["ceremonies"]],
+    }).status_code == 201
+
+    again = compose(boss, household, target=household["guests"]["Bala"], after=client_id, language="kn")
+
+    assert offered(again) == ("Bala Lr", [BALA])
+
+
 # --- Send Runs ------------------------------------------------------------------------------
 
 

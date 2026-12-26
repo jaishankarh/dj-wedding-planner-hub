@@ -105,14 +105,18 @@ class Target:
         return str(self.guest.guest_id) if self.guest else "household"
 
 
-def left_to_reach(conn: sa.Connection, households: Households, household_id: uuid.UUID) -> list[Target]:
-    """Empty when nothing has been sent, when the Household Link has, or when everybody is reached."""
+def left_to_reach(
+    conn: sa.Connection, households: Households, household_id: uuid.UUID, but: uuid.UUID | None = None
+) -> list[Target]:
+    """Empty when nothing has been sent, when the Household Link has, or when everybody is reached.
+    `but` is the `client_id` of a send to leave out: the sheet that made it reading its message again."""
     sent = conn.execute(
         sa.text(
             "SELECT contact_id, guest_id FROM invitation_dispatches"
             f" WHERE household_id = :h AND status NOT IN ({_NOT_COUNTED_SQL})"
+            " AND client_id IS DISTINCT FROM CAST(:but AS uuid)"
         ),
-        {"h": household_id},
+        {"h": household_id, "but": but},
     ).all()
     if not sent or any(d.guest_id is None for d in sent):
         return []

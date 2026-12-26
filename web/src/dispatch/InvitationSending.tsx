@@ -142,6 +142,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
   const [me, setMe] = useState("");
   const [again, setAgain] = useState(!!run?.again);
   const target = useRef<string | null>(run?.target ?? null); // which of those still to send this sheet is for
+  const tapped = useRef<string | null>(null); // this sheet's own send, so it can still read that message
   const base = `/households/${householdId}/invitation/compose`;
   const guestId = guest?.id;
 
@@ -153,6 +154,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
       const asked = {
         ...(guestId ? { guest_id: guestId } : {}), ...(language ? { language } : {}),
         ...(again && !guestId ? { again: "true" } : {}), ...(target.current ? { target: target.current } : {}),
+        ...(target.current && tapped.current ? { after: tapped.current } : {}),
       };
       const query = new URLSearchParams(asked).toString();
       const response = write
@@ -189,6 +191,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
 
   /** Start over for someone else: nothing of the message shown before is kept. */
   function startOver() {
+    tapped.current = null;
     setMessage(null);
     setLink(null);
     setSent(null);
@@ -230,6 +233,7 @@ export function SendSheet({ householdId, guest, onChanged, onClose, onLinkMade, 
     };
     if (sent && !sent.undone && !sent.refused && sameContent(sent.body, body)) return; // opening the app again is the same send
     setSent({ body, recorded: false, undone: false });
+    if (target.current) tapped.current = body.client_id;
     const delivery = tapSend({ owner: me, householdId, body });
     run?.onTapped(body, me, delivery);
     delivery.then(onChanged);

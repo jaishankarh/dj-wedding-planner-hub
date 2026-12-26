@@ -27,7 +27,7 @@ It **never** holds message text, the Household Link or its token, or a Contact v
 
 The builder's decision (2026-12-26): nobody is sent a second Invitation unless a person chooses to send again. `dispatch.left_to_reach(conn, households, household_id)` answers, only for a Household whose counted Dispatches all carry a `guest_id` (Guest Links alone), one `Target` for each message still to go: each invited adult not yet sent theirs who has a usable Contact of their own, then the usable unowned Contacts (the Household Link). Usable is an email that isn't bouncing, complained or unsubscribed, or a phone with a messaging app. A Contact any counted Dispatch used is never offered again. Any counted Household Link Dispatch (`guest_id` null) means none are left. Minors, uninvited and removed Guests are not counted. `part_sent` answers it for every live Household; `status_query` takes that list, so status, filters, counts and runs agree. The query's `unreached` column is true for them, also when the status shows Bounced, and the list filter `to_send` (My Circle) is `not_sent` or `unreached`.
 
-Compose, without `guest_id` or `again`, answers such a Household with one target: `guest`, only the unreached Contacts and `remaining`; `target` picks another (`409 already_reached`). People come before the family address, because a Household Link does the whole Household. `again: true` is the deliberate send to all of them (the sheet's **Send again to the whole Household instead**, and every run that resends).
+Compose, without `guest_id` or `again`, answers such a Household with one target: `guest`, only the unreached Contacts and `remaining`; `target` picks another (`409 already_reached`), and `after` (the sheet's own tap) keeps a sheet that has sent able to change language or card. People come before the family address, because a Household Link does the whole Household. `again: true` is the deliberate send to all of them (the sheet's **Send again to the whole Household instead**, and every run that resends).
 
 ### The Dispatch module (`dispatch.py`)
 
@@ -87,7 +87,7 @@ The screen is `/invitation-message` (`web/src/invitation-message/`). Logs: `invi
 | Route | Needs | |
 | :-- | :-- | :-- |
 | `GET /api/households/{id}/invitation/compose?language=&guest_id=` | Send to Circle | preview; no link is made, the text holds `{household_link}` |
-| `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `preferred`, `link_replaced`, `last_dispatch`, `test_mode`, `guest`, `remaining`; body `language?`, `guest_id?`, `target?`, `again?` ([Left to reach](#left-to-reach)) |
+| `POST /api/households/{id}/invitation/compose` | Send to Circle | the message with a link (`sendable_link`), contacts, `preferred`, `link_replaced`, `last_dispatch`, `test_mode`, `guest`, `remaining`; body `language?`, `guest_id?`, `target?`, `again?`, `after?` ([Left to reach](#left-to-reach)) |
 | `POST /api/households/{id}/dispatches` | Send to Circle | record a Personal send: `201`, or `200` for a repeated `client_id` |
 | `PUT /api/households/{id}/invitation/cards` | Send to Circle | the "each Ceremony's card separately" switch ([Ceremony Assets](#ceremony-assets-216)) |
 | `GET /api/households/{id}/dispatches` | Send to Circle | Invitation status and history |

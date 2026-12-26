@@ -2,9 +2,9 @@
 `invitation_message.py`. Every route is for Send to Circle (Household-scoped: Inviter and Admin
 default), except that Manage Invitations may also mark a Dispatch Not sent.
 
-    GET  /api/households/{household_id}/invitation/compose?language=&guest_id=&target=&again=
+    GET  /api/households/{household_id}/invitation/compose?language=&guest_id=&target=&again=&after=
                                                                       a preview: no link is made
-    POST /api/households/{household_id}/invitation/compose  {language?, guest_id?, target?, again?}
+    POST /api/households/{household_id}/invitation/compose  {language?, guest_id?, target?, again?, after?}
                                                                       the message, with a link
     POST /api/households/{household_id}/dispatches                     record a Personal send (on tap)
     PUT  /api/households/{household_id}/invitation/cards {send_each_ceremony_asset}
@@ -23,7 +23,8 @@ Guest not of this Household, `409 minor_no_guest_link` for a minor.
 **Left to reach.** A Household sent Guest Links alone (`dispatch.left_to_reach`) is answered, without
 `guest_id` or `again`, with one of those left: `guest` (null: the Household Link, to the family's own
 unsent Contacts), only the Contacts not yet written to, and `remaining` naming them all. `target`
-picks one (`household` or a Guest's id; `409 already_reached` if no longer left). `again` is the deliberate send to the whole Household.
+picks one (`household` or a Guest's id; `409 already_reached` if no longer left); `after` is the sheet's own tap (`client_id`), set aside so it can
+read its message again. `again` is the deliberate send to the whole Household.
 
 **Channels.** `contacts` are the emails and the phones marked with WhatsApp, Signal or Telegram (#215),
 the Household's or the one Guest's; `preferred` is the Channel and Contact to suggest. None at all is
@@ -199,7 +200,7 @@ def dispatch_router(
         target = None
         if gid is None and asked.get("again") not in (True, "true"):
             with engine.connect() as conn:
-                left = left_to_reach(conn, households, hid)
+                left = left_to_reach(conn, households, hid, but=parse_uuid(asked.get("after")))
             if left or wanted is not None:
                 target = chosen(left, wanted)
                 gid = target.guest.guest_id if target.guest else None
@@ -273,10 +274,10 @@ def dispatch_router(
     @router.get("/api/households/{household_id}/invitation/compose")
     def preview(
         request: Request, household_id: str, language: str | None = None, guest_id: str | None = None,
-        target: str | None = None, again: str | None = None,
+        target: str | None = None, again: str | None = None, after: str | None = None,
         actor=require_household(NEEDS),
     ):
-        asked = {"language": language, "guest_id": guest_id, "target": target, "again": again}
+        asked = {"language": language, "guest_id": guest_id, "target": target, "again": again, "after": after}
         return run(lambda: composed(request, actor, household_id, asked, issue=False))
 
     @router.post("/api/households/{household_id}/invitation/compose")

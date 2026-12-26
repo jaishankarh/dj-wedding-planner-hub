@@ -154,7 +154,7 @@ describe("Households by Invitation status", () => {
     render(<App />);
 
     const filter = await screen.findByLabelText("Invitation status");
-    expect([...filter.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Any", "Not sent", "Queued", "Sent", "Delivered", "Bounced or complained"]);
+    expect([...filter.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Any", "Not sent", "Some sent", "Queued", "Sent", "Delivered", "Bounced or complained"]);
     await userEvent.selectOptions(filter, "bounced");
 
     await vi.waitFor(() => expect(calls.some((c) => c.url.includes("invitation_status=bounced"))).toBe(true));
