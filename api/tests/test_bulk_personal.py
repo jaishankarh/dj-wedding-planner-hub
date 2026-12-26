@@ -69,8 +69,8 @@ def one(client, address):
 
 
 def home(client, token):
-    """The link's home page, or None if the link is dead. A first visitor accepts the Privacy Notice (Spec 4.1)."""
-    if client.get("/api/link", headers={"X-Link-Token": token}).status_code == 200:
+    notice = client.get("/api/link/privacy-notice", headers={"X-Link-Token": token})
+    if notice.status_code == 200:  # a working link: the Privacy Notice comes first (#207)
         accept_notice(client, token)
     response = client.get("/api/link/home", headers={"X-Link-Token": token})
     return response.json() if response.status_code == 200 else None
@@ -358,10 +358,8 @@ def invitation_status(person, household):
 
 
 def telegram_by_hand(person, household):
-    """A Personal send with no Contact: the sender picks the chat. The Household needs a Telegram number."""
+    """A Personal send with no Contact: the sender picks the chat."""
     base = f"/api/households/{household['id']}"
-    if not any("telegram" in c.get("apps", []) for c in person.get(base).json()["contacts"]):
-        post(person, f"{base}/contacts", {"kind": "phone", "value": "+919800000383", "apps": ["telegram"]})
     composed = post(person, f"{base}/invitation/compose", {})
     post(person, f"{base}/dispatches", {
         "client_id": str(uuid.uuid4()), "channel": "telegram", "language": composed["language"],
