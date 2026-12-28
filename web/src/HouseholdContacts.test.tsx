@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -162,7 +162,7 @@ describe("Contacts on a Household", () => {
     const second = screen.getAllByTestId("contact")[1];
     await userEvent.click(within(second).getByRole("button", { name: "Remove" }));
     await userEvent.click(within(second).getByRole("button", { name: "Yes, remove it from this Household" }));
-    expect(await screen.findAllByTestId("contact")).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByTestId("contact")).toHaveLength(1));
   });
 
   it("removes a Household after asking, and goes back to the list", async () => {

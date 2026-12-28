@@ -313,6 +313,7 @@ describe("Choosing the Channel and Contact", () => {
     await choose("Channel", "signal");
     await userEvent.click(screen.getByRole("button", { name: "Copy the message for Signal" }));
     expect(openWindow).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(dispatched().map((d) => d.channel)).toEqual(["whatsapp", "signal"]));
   });
 
   it("says when the message couldn't be copied", async () => {
@@ -323,6 +324,7 @@ describe("Choosing the Channel and Contact", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copy the message and open Signal" }));
 
     expect(await screen.findByText(/Couldn't copy the message/)).toBeInTheDocument();
+    await screen.findByText("Recorded as sent (Personal, not confirmable).");
   });
 
   it("counts another Channel as another send", async () => {
@@ -485,6 +487,7 @@ describe("Sending one Guest their Guest Link", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open in WhatsApp" }));
     expect(opened).toHaveBeenCalledWith(`https://wa.me/?text=${encodeURIComponent(written)}`, "_blank", "noopener,noreferrer");
     expect(screen.getByText(/TEST: the number is left out/)).toBeInTheDocument();
+    await screen.findByText("Recorded as sent (Personal, not confirmable)."); // or it lands in the next test
   });
 });
 
@@ -506,6 +509,7 @@ describe("A Household only some of which have been sent", () => {
     await open();
 
     expect(await screen.findByRole("heading", { name: "For Bala Rao only" })).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Open in my email app" }); // written: the heading shows from the preview
     expect(JSON.parse(asked().at(-1)!.body)).toEqual({ language: "en", target: "g2" });
     await userEvent.click(screen.getByRole("link", { name: "Open in my email app" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/dispatches"))).toBe(true));
@@ -521,6 +525,7 @@ describe("A Household only some of which have been sent", () => {
     preview = { ...message, guest: null, remaining: forBala.remaining };
     await userEvent.click(screen.getByRole("button", { name: "The family's own address or number" }));
     await waitFor(() => expect(JSON.parse(asked().at(-1)!.body)).toEqual({ language: "en", target: "household" }));
+    await screen.findByRole("link", { name: "Open in my email app" }); // written: the buttons are off until then
 
     preview = message;
     await userEvent.click(screen.getByRole("button", { name: "Send again to the whole Household instead" }));

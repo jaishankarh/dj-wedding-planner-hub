@@ -114,8 +114,8 @@ describe("Send Run", () => {
     expect(screen.getByText("Recorded as sent to Raos.")).toBeInTheDocument();
 
     await click("I didn't send it");
-    expect(posted("/api/dispatches/d1/not-sent")).toHaveLength(1);
     expect(await screen.findByRole("heading", { name: "Raos" })).toBeInTheDocument();
+    expect(posted("/api/dispatches/d1/not-sent")).toHaveLength(1);
     await screen.findByRole("link", { name: "Open in my email app" }); // its sheet has finished loading
   });
 
@@ -127,9 +127,9 @@ describe("Send Run", () => {
 
     await click("Skip");
 
-    expect(posted("/api/households/h1/invitation/compose")).toHaveLength(0);
-    expect(posted("/api/send-runs/run1/skip").map((b) => JSON.parse(b))).toEqual([{ household_id: "h1" }]);
     expect(await screen.findByRole("heading", { name: "Iyers" })).toBeInTheDocument();
+    expect(posted("/api/send-runs/run1/skip").map((b) => JSON.parse(b))).toEqual([{ household_id: "h1" }]);
+    expect(posted("/api/households/h1/invitation/compose")).toHaveLength(0);
   });
 
   it("suggests the run's Channel", async () => {

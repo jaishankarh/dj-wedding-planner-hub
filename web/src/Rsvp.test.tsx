@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { RsvpPanel } from "./RsvpPanel";
@@ -147,8 +147,9 @@ describe("The RSVP panel on a Household", () => {
 
     const call = await sent(calls, (c) => c.init?.method === "PUT");
     expect(JSON.parse(String(call.init?.body))).toEqual({ how: "message", answers: [{ guest_id: "g2", ceremony_id: "c2", answer: "attending" }] });
-    expect(await screen.findByText(/By message/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save attendance" })).toBeNull();
+    // The form's own "By message" option matches until the form goes.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save attendance" })).toBeNull());
+    expect(screen.getByText(/By message/)).toBeInTheDocument();
   });
 
   it("fills in everyone coming to everything, to adjust before saving", async () => {
