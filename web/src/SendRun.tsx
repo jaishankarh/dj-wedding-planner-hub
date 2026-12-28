@@ -21,14 +21,18 @@ async function body(response: Response): Promise<RunAnswer> {
   return found.run ? found : "finished";
 }
 
+// Declared here, not inside `invitationRun`: a new component type would remount the sheet, losing
+// what the sender had chosen, when their Permissions arrive and the source is made again.
+const InvitationCard: RunSource["Card"] = ({ item, run, onTapped, onUndone }) => (
+  <SendSheet householdId={item.id} onChanged={nothing} run={{ id: run.id, channel: run.filter.channel, again: run.filter.include_sent, target: item.target, onTapped, onUndone }} />
+);
+
 function invitationRun(mayOpen: boolean, mayFix: boolean): RunSource {
   return {
     current: async () => body(await apiFetch("/send-runs/current")),
     act: async (runId, action, item) =>
       body(await apiFetch(`/send-runs/${runId}/${action}`, { method: "POST", ...(action === "skip" ? { body: JSON.stringify({ household_id: item?.id }) } : {}) })),
-    Card: ({ item, run, onTapped, onUndone }) => (
-      <SendSheet householdId={item.id} onChanged={nothing} run={{ id: run.id, channel: run.filter.channel, again: run.filter.include_sent, target: item.target, onTapped, onUndone }} />
-    ),
+    Card: InvitationCard,
     row: (item) =>
       mayOpen || mayFix ? <Link to={`${mayOpen ? "/households" : "/circle"}/${item.id}`} className="font-medium text-rose-800">{item.name}</Link> : <span>{item.name}</span>,
     unreachableNote: "Give these by Hand Delivery or Post/Courier, or add an email address or app number under Contacts.",

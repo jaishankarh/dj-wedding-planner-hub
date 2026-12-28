@@ -210,6 +210,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - A Personal send can't be confirmed: the log records the tap.
 - Status lists work out who is left for every Household sent only Guest Links, on each read, in a fixed number of queries: fine at one wedding's size.
 - **Fixed before release:** a Household whose only Bulk emails were still waiting in the queue read **Some sent**, hiding that nothing had left.
+- **Fixed before release:** in a Send Run, the send sheet started again (Channel and language forgotten) when the sender's Permissions loaded after it.
 - **Fixed before release:** a double tap on **Show more** on Sending progress added the same page twice; a page is now added only where it starts.
 - **Fixed before release (#25 story 20):** **Send to** a Guest gave no **Already sent** warning after the Household Link had gone.
 - **Fixed before release:** after a second tap in one sheet (email, then WhatsApp), changing language or card said **That has been sent since**: only the latest tap was set aside.

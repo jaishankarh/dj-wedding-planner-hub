@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: the send sheet in a Send Run no longer starts again when the sender's Permissions load late; updated Invitation Dispatch.
 - Fixed before release: a double tap on **Show more** on Sending progress no longer lists a page twice; updated Invitation Dispatch.
 - Documented the risk of a burst of mail using up Lambda concurrency and the quota step that lets it be limited (nothing changes in AWS yet); updated the RUNBOOK, troubleshooting, infrastructure and the triage inbox page.
 - Fixed before release: a passing failure while queueing an Auto-Reply now fails the delivery, so the retry sends it once; updated the triage inbox page and the RUNBOOK.

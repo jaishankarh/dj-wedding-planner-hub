@@ -161,6 +161,28 @@ describe("Send Run", () => {
     expect(await screen.findByText(/Just sent by Anil Seedwell: Raos/)).toBeInTheDocument();
   });
 
+  it("keeps the sheet being written when the person's Permissions arrive late", async () => {
+    server = state(raos);
+    let arrive: () => void = () => undefined;
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/my-access") return real(input, init);
+      await new Promise<void>((release) => (arrive = release));
+      return new Response(JSON.stringify({ permissions: ["manage_households"] }));
+    }));
+    render(<SendRun />);
+    await screen.findByRole("link", { name: "Open in my email app" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Channel" }), "whatsapp");
+    const composed = () => calls.filter((c) => c.url.includes("/invitation/compose")).length;
+    const before = composed();
+
+    await act(async () => arrive());
+
+    expect(screen.getByRole("combobox", { name: "Channel" })).toHaveValue("whatsapp");
+    expect(screen.getByRole("button", { name: "Open in WhatsApp" })).toBeInTheDocument();
+    expect(composed()).toBe(before);
+  });
+
   it("says the run is finished when it was finished elsewhere", async () => {
     server = state(raos);
     render(<SendRun />);
