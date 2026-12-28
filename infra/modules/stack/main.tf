@@ -229,13 +229,12 @@ module "email_queue" {
   scheduler_role_arn  = module.scheduler.role_arn
 }
 
-# Receiving on the wedding domain (Spec 5.3, #289): this stack's bucket, key and SES's permission to
-# invoke the ops function. The receipt rule and MX record are the bootstrap's (one active rule set).
+# Receiving on the wedding domain (Spec 5.3, #289): SES's permission to invoke the ops function. The
+# bucket, its key, the receipt rule and the MX record are the bootstrap's, so a rollback keeps them.
 module "inbound_mail" {
   source            = "../inbound_mail"
   prefix            = local.prefix
   account_id        = data.aws_caller_identity.current.account_id
-  ops_role_arn      = module.app.ops_role_arn
   ops_function_name = module.app.ops_function_name
 }
 
@@ -271,7 +270,6 @@ module "app" {
   public_bucket_arn         = module.storage.public_bucket_arn
   private_key_arn           = module.storage.private_key_arn
   inbound_mail_bucket_arn   = module.inbound_mail.bucket_arn
-  inbound_mail_key_arn      = module.inbound_mail.key_arn
   id_proofs_key_arn         = module.keys.id_proofs_key_arn
   health_notes_key_arn      = module.keys.health_notes_key_arn
   ses_configuration_set_arn = module.email.configuration_set_arn

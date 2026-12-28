@@ -21,7 +21,7 @@ infra/
     docs/           docs site: private bucket, CloudFront, Docs Pass edge function and key-value store ([docs site](docs-site.md#hosting))
     cdn/            CloudFront: web app from the public bucket, /ceremony-assets/*, /api/* to the API; edge/app-routes.js (SPA fallback)
     email/          SES configuration set
-    inbound_mail/   received mail's bucket, KMS key and SES invoke permission ([triage inbox](triage-inbox.md#receiving-on-the-wedding-domain-289))
+    inbound_mail/   SES's permission to invoke the ops function, and the received mail's bucket name (bucket and key: bootstrap) ([triage inbox](triage-inbox.md#receiving-on-the-wedding-domain-289))
     scheduler/      EventBridge Scheduler group and execution role (the API creates one schedule per Hot Period in it; modules/app grants that, see hot-periods.md)
     alerts/         SNS alerts topic, email subscriptions from ALERT_EMAILS ([backups](backups.md#the-alerts-topic-inframodulesalerts))
     backup/         backup bucket (Object Lock), backup function, its schedule and two alarms ([backups](backups.md))
@@ -69,7 +69,7 @@ Every resource carries the tag `wedding-env = <environment>` (provider `default_
 
 ## Receiving email (#289)
 
-SES allows one active receipt rule set per region per account, which both stacks share, so the set, both rules and the `MX` records are in the bootstrap (`infra/bootstrap/inbound.tf`) and each stack owns only its bucket, key and Lambda permission (`modules/inbound_mail`). The production deploy role is denied `ses:*Receipt*` (`ReceiptRulesAreTheBootstraps`); the staging role never had it, so no deploy role changes are needed to deploy. Apply order and checks: [triage inbox](triage-inbox.md#receiving-on-the-wedding-domain-289).
+SES allows one active receipt rule set per region per account, which both stacks share, so the set, both rules and the `MX` records are in the bootstrap (`infra/bootstrap/inbound.tf`). So are each environment's inbound bucket and KMS key: a deploy applies the target commit's `infra/`, so anything a stack owns is destroyed by rolling back to a Release from before it, and a bucket holding mail can't be (nor its key lost). Each stack owns only SES's Lambda permission (`modules/inbound_mail`) and the ops role's grants, which name the bucket and reach the key by its alias (`kms:ResourceAliases`). The bootstrap's buckets and keys have `prevent_destroy`; apply the bootstrap only from an up-to-date `main`. The production deploy role is denied `ses:*Receipt*` (`ReceiptRulesAreTheBootstraps`); the staging role never had it, so no deploy role changes are needed to deploy. Apply order and checks: [triage inbox](triage-inbox.md#receiving-on-the-wedding-domain-289).
 
 ## Tests
 

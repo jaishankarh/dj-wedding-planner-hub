@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: rolling back to a Release from before email receiving keeps the stored mail and its key, which are now the bootstrap's (#289); updated the RUNBOOK, infrastructure, deploys, triage inbox and getting started.
 - Fixed before release: a Household done through Guest Links no longer gets the Household Link in Bulk at an uninvited adult's or a minor's own address; updated the Admin manual, Bulk Runs, Invitation Dispatch and the glossary.
 - Fixed before release: once a Household Link has gone, by any Channel, a Bulk Run sends nothing more without "send again" except to an adult's own email added after it (#385); updated the Admin manual, Bulk Runs, Invitation Dispatch and the glossary.
 - A Household sent only Guest Links is **Some sent** until everyone who can be reached has been sent theirs: Send Runs keep it and offer only those, one at a time, and a Household Link sent still does the whole Household (builder's decision, 2026-12-26). Inviter, Admin and Super Admin manuals, invitation-dispatch, sending-account, Glossary.

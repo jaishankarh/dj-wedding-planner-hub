@@ -503,6 +503,16 @@ Rolling back is a [Deploy production](#deploy-production) run with an earlier co
 - *The log comment says there is nothing to roll back to*: it was the first Release, or the same commit was redeployed. Fix forward.
 - *The rollback's smoke check fails too*: the fault is probably outside the code (database, AWS, CloudFront): [read the logs](#something-is-failing-read-the-logs) and [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
 
+### Roll back to a Release from before email receiving
+
+This also covers deploying an older branch to staging. No stored mail is lost: the bucket and its key are the bootstrap's, which no deploy changes. The deploy removes the permission SES needs to invoke the ops function, so until a newer Release is deployed again:
+
+- mail to `rsvp@`, `invites@` and `updates@` is still stored (raw, for 30 days) but **not filed** in the Triage Inbox and gets no Auto-Reply;
+- it is **not filed later** either: there is no replay. After rolling forward, ask anyone who wrote in the meantime to send it again;
+- **don't re-apply the bootstrap** while rolled back: it would remove that environment's receipt rule and `MX` record, and mail would no longer reach us at all. (If you did, re-apply it after rolling forward.)
+
+Rolling forward is a normal deploy and needs nothing else. None of this has been tried against AWS yet; in particular, whether SES tells the sender anything when it can't invoke the function is unchecked. After rolling forward on staging, send one test email and check it appears ([Replies aren't arriving](#replies-arent-arriving-in-the-triage-inbox)).
+
 Staging is only for testing and never holds real Guests.
 
 ## Forced deploy (checks failing, fix is urgent)

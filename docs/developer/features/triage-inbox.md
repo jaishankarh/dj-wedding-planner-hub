@@ -41,14 +41,15 @@ SES allows **one active receipt rule set per region per account**, and staging a
 
 | Where | What |
 | :-- | :-- |
-| `infra/bootstrap/inbound.tf` (account-wide) | The rule set `wedding-inbound` (active), one rule per environment (`wedding-<env>-inbound`), the MX records |
-| `infra/modules/inbound_mail` (each stack) | The bucket `wedding-<env>-inbound-mail-<account>`, its KMS key, SES's permission to invoke the ops function |
+| `infra/bootstrap/inbound.tf` (account-wide) | For both environments: the bucket `wedding-<env>-inbound-mail-<account>` and its KMS key (`alias/wedding-<env>-inbound-mail`). The rule set `wedding-inbound` (active), one rule per deployed environment (`wedding-<env>-inbound`), the MX records |
+| `infra/modules/inbound_mail` (each stack) | SES's permission to invoke the ops function; the bucket's name for the app. Nothing that holds mail |
 | `infra/modules/app`, `parameters` | The ops role's grants; `ops/inbound-mail-bucket`, `ops/private-bucket`, `reply-to-domain` |
 
 - **Addresses.** Production receives `rsvp@`, `invites@` and `updates@<domain>`; staging the same names `@staging.<domain>`, so a real reply can never reach staging. `codes@` has no rule, so SES refuses it. Each has `MX 10 inbound-smtp.ap-south-1.amazonaws.com`.
 - **Rule.** Spam and virus scan on; stores the raw message under `inbound-mail/` (SSE-KMS), then invokes the ops function asynchronously with the receipt (SES message id and verdicts, `PROCESSING_FAILED` counted as `gray`).
 - **Bucket.** Public access blocked, TLS only, never versioned, objects expire after 30 days. Only SES, from this account and this environment's rule, may write; only the ops role may read.
 - **Job.** `ops_lambda` sends an `aws:ses` event to `triage-inbound`, which files each message (attachments go to the **private** bucket, so they outlive the raw mail). A virus-positive message is dropped and counted by `Triage.file`; a message already filed is skipped, so Lambda's retries are safe. Any failure (say the object is missing) fails the invocation with a fixed message: Lambda retries twice and the ops Lambda error alarm fires; the raw mail stays in the bucket for 30 days.
+- **Rollback.** Deploying a Release from before receiving removes only what its stack doesn't declare: the Lambda permission, the ops role's grants and the `inbound-mail-bucket`, `reply-to-domain` and marker parameters. All are remade by the next deploy of a newer Release. Bucket, key, stored mail, rule and MX stay, so mail is still stored but not filed ([RUNBOOK](../../RUNBOOK.md#roll-back-to-a-release-from-before-email-receiving)). Not yet tried against AWS.
 - **Re-apply order.** The bootstrap makes a rule and MX record only for an environment whose stack has written `/wedding/<env>/inbound-mail/bucket` (SES checks at creation that it can write the bucket and invoke the function). After an environment's first deploy with #289, re-apply the bootstrap ([getting started](../getting-started.md#bootstrap-the-aws-account)).
 
 ### Reply-To
@@ -139,4 +140,6 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 - Nothing is received until the bootstrap has been re-applied after the stack's deploy (above). Reply-To is set as soon as the stack is deployed, so a reply sent in between bounces.
 - Staging's mail goes From `<stream>@<domain>` (shared with production): a mail app that ignores Reply-To and answers the From address reaches production, where it is filed as an ordinary (Unmatched) Reply.
+- Mail that arrives while an environment runs a Release from before receiving is stored for 30 days but never filed: there is no replay.
+- Fixed before release: the bucket and key were the stack's, so rolling back would have failed destroying a bucket with mail in it, after removing part of receiving and scheduling the key for deletion. They moved to the bootstrap. A branch from before that move, which still declares them, fails at `apply-infra` (bucket already exists) once the bootstrap has made them; nothing is destroyed.
 - A message whose job fails all three tries is not filed later by itself: invoke the ops function with the same event, or ask the sender to send it again (RUNBOOK).

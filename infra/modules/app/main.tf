@@ -55,12 +55,8 @@ variable "private_key_arn" {
 }
 
 variable "inbound_mail_bucket_arn" {
-  description = "The bucket SES stores received mail in (modules/inbound_mail)."
+  description = "The bucket SES stores received mail in (the bootstrap's; named by modules/inbound_mail)."
   type        = string
-}
-
-variable "inbound_mail_key_arn" {
-  type = string
 }
 
 variable "id_proofs_key_arn" {
@@ -349,10 +345,16 @@ data "aws_iam_policy_document" "ops" {
     }
   }
 
+  # Its key is the bootstrap's and its id unknown here: whichever key has this environment's alias.
   statement {
     sid       = "OpenReceivedMail"
     actions   = ["kms:Decrypt"]
-    resources = [var.inbound_mail_key_arn]
+    resources = ["arn:aws:kms:${local.region}:${local.account_id}:key/*"]
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "kms:ResourceAliases"
+      values   = ["alias/${var.prefix}inbound-mail"]
+    }
   }
 
   statement {
@@ -478,11 +480,6 @@ resource "aws_iam_role_policy" "scheduler_invoke" {
   name   = "invoke-api"
   role   = var.scheduler_role_name
   policy = data.aws_iam_policy_document.scheduler_invoke.json
-}
-
-output "ops_role_arn" {
-  description = "The ops function's role: the only reader of the received mail."
-  value       = aws_iam_role.ops.arn
 }
 
 output "api_function_arn" {
