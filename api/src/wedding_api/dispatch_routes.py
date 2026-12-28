@@ -227,10 +227,11 @@ def dispatch_router(
         live = overview["household"]["live"] if gid is None else any(
             g["guest_id"] == str(gid) and g["live"] for g in overview["guests"]
         )
+        # For one Guest: their own link, or the Household Link, which reached them too (#25 story 20).
         sent = None if target is not None else next(
             (
                 d for d in log.history(hid)
-                if d["status"] not in NOT_COUNTED and (gid is None or (d["guest"] or {}).get("id") == str(gid))
+                if d["status"] not in NOT_COUNTED and (gid is None or (d["guest"] or {}).get("id") in (str(gid), None))
             ),
             None,
         )

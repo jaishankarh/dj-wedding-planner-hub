@@ -449,7 +449,7 @@ Nobody gets a second Invitation unless you choose to send again.
 
 **Steps**
 1. Open the Household, scroll to **Invitation** and tap **Send to** *their name*. (No button for someone means they aren't invited yet or have no Contact of their own.)
-2. If they already have a working Guest Link, the app warns that a new message stops it. Tap **Write the message** only if you mean to send it.
+2. If their own link, or the Household's own message, was already sent, the sheet says by whom, when and on which Channel; you can still send. If they already have a working Guest Link, the app warns that a new message stops it. Tap **Write the message** only if you mean to send it.
 3. The sheet is the same as for [the whole Household](#sending-an-invitation): choose the **Channel** (Email, WhatsApp, Signal or Telegram, whichever their own Contacts allow), the number or address if they have more than one, and the language. The card goes the same way too, for their Ceremonies only.
 4. Tap the button for that Channel and press **Send** in the app that opens.
 

@@ -140,3 +140,23 @@ def test_no_name_address_number_or_token_of_a_member_reaches_a_log_line(sender, 
     logged = caplog.text
     for secret in (ME.name, EMAIL, PHONE, composed["household_link"].split("#")[1]):
         assert secret not in logged
+
+
+def test_a_household_link_already_sent_warns_the_members_sheet_and_still_lets_them_send(sender, own, clock):
+    """#25 story 20: that message reached them too."""
+    assert tap(sender, compose(sender).json()).status_code == 201
+    clock.advance(hours=1)
+
+    composed = for_me(sender)
+
+    warned = composed["last_dispatch"]
+    assert (warned["channel"], warned["mode"]) == ("email", "personal") and warned["at"].startswith("2027-01-04T09:00")
+    assert record(sender, composed, own["email"]).status_code == 201
+
+
+def test_another_members_guest_link_does_not_warn_this_ones_sheet(sender, own, who):
+    add_contact(who("admin-1"), OTHER, value="other.386@example.test")
+    theirs = compose(sender, guest_id=str(OTHER.id)).json()
+    assert tap(sender, theirs, contact_id=theirs["contacts"][0]["id"], guest_id=str(OTHER.id)).status_code == 201
+
+    assert for_me(sender)["last_dispatch"] is None

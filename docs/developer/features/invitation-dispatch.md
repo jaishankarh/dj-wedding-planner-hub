@@ -101,7 +101,7 @@ The wording, Sending progress and Send Run routes are in their own sections.
 
 Both compose routes and the record route take an optional `guest_id` (a query parameter on the GET, a body field on the POSTs).
 
-- The message is the personal variant, the link that Guest's (`sendable_link(household, guest_id)`), and `link_live` and `last_dispatch` are about them alone. A preview still makes no link.
+- The message is the personal variant, the link that Guest's (`sendable_link(household, guest_id)`), and `link_live` is about their link alone; `last_dispatch` is the latest counted Dispatch of their own link or of the Household Link (#25 story 20), never another Guest's. A preview still makes no link.
 - `contacts` holds only the Contacts that Guest owns (email addresses, and phones with a messaging app), in the same shape as the Household's; `preferred` is worked out over them.
 - Wording and cards follow the Household's rules ([message](#the-message-invitation_messagepy), [Ceremony Assets](#ceremony-assets-216)), cut to the Guest's Ceremonies.
 - A Guest not of the Household is `404`; a minor `409 minor_no_guest_link`; not invited `409 no_invitations`; no Contact of their own `409 not_reachable`.
@@ -210,6 +210,7 @@ Outside production `mailto_address` is `null` unless the email allow-list allows
 - A Personal send can't be confirmed: the log records the tap.
 - Status lists work out who is left for every Household sent only Guest Links, on each read, in a fixed number of queries: fine at one wedding's size.
 - **Fixed before release:** a Household whose only Bulk emails were still waiting in the queue read **Some sent**, hiding that nothing had left.
+- **Fixed before release (#25 story 20):** **Send to** a Guest gave no **Already sent** warning after the Household Link had gone.
 - **Fixed before release:** after a second tap in one sheet (email, then WhatsApp), changing language or card said **That has been sent since**: only the latest tap was set aside.
 - **Fixed before release:** who is left was read one Household at a time, several queries each, on every list read, run read and Bulk preview.
 - A send queued offline is recorded as tapped, even if someone else reached that person meanwhile.
