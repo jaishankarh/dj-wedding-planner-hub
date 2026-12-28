@@ -5,7 +5,7 @@ bouncing) and failed;
 so the queue worker never sends a seed row. The Households are the last of the cast with an email
 Contact and no Dispatch yet. The first run also reached the Household whose Guests have their own email
 (spec #383, `seed_data.member_email_household`): the family address got the Household Link and one Guest
-their Guest Link; the other Guest's email has not been sent to. No Email Queue rows are written: the queue starts empty, as tests and the
+their Guest Link; the other Guest's email, added a day later, has not been sent to. No Email Queue rows are written: the queue starts empty, as tests and the
 worker expect. Ids and times are fixed, so a second run adds nothing. Never commits.
 """
 
@@ -81,6 +81,8 @@ def bulk_step(conn: sa.Connection, ctx) -> None:
             _email(conn, run, by, started, household, contact, ceremony_ids, status)
         for contact, guest_id, ceremony_ids in family:
             _email(conn, run, by, started, members, contact, ceremony_ids, "delivered", guest_id)
+        if family:
+            _added_after(conn, cast, members, started + timedelta(days=1))
 
 
 def _member_emails(conn, cast, household) -> list[tuple]:
@@ -97,6 +99,17 @@ def _member_emails(conn, cast, household) -> list[tuple]:
         if ceremony_ids:
             found.append((contact, guest_id, ceremony_ids))
     return found
+
+
+def _added_after(conn, cast, household, at) -> None:
+    """The second member's email was added after that run: once the Household Link has gone, only such an
+    address is still sent its Guest Link (#385)."""
+    own = [c for c in household_contacts(cast)[household.key] if c.kind == "email" and c.owner_guest_id]
+    for contact in own[1:]:
+        conn.execute(
+            sa.text("UPDATE household_contacts SET created_at = :at, updated_at = :at WHERE household_id = :h AND contact_id = :c"),
+            {"at": at, "h": household.id, "c": contact.id},
+        )
 
 
 def _email(conn, run, by, started, household, contact, ceremony_ids, status, guest_id=None) -> None:

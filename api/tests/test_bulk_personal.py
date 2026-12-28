@@ -135,10 +135,11 @@ def test_the_contacts_recorded_owner_decides(boss, dev_db, family, case, expecte
     assert who(preview(boss), family) == expected
 
 
-def test_an_address_already_sent_is_left_out_and_only_a_member_added_later_is_picked_up(boss, client, dev_db, family):
+def test_an_address_already_sent_is_left_out_and_only_a_member_added_later_is_picked_up(boss, client, dev_db, clock, family):
     send(boss)
     drain(dev_db)
     assert family["id"] not in {r["household_id"] for r in preview(boss)["recipients"]}
+    clock.advance(minutes=1)  # added at the same instant as the send is not "after" it
 
     post(boss, f"/api/households/{family['id']}/contacts", {"kind": "email", "value": "devi.pf@seed.invalid", "owner_guest_id": family["guests"]["Devi"]})
     after = preview(boss)
@@ -229,6 +230,89 @@ def test_a_guest_already_sent_their_link_by_hand_is_not_given_a_new_one_unless_s
 
     assert who(preview(boss), family) == {BALA: "Bala Pf", ESHA: None, FAMILY: None}
     assert who(preview(boss, send_again=True), family)[ASHA] == "Asha Pf"
+
+
+# --- a Household Link sent closes the Household, except to a member added later (#385) -------------
+
+
+DEVI = "devi.pf@seed.invalid"
+
+
+def add_email(person, household, address, owner=None):
+    body = {"kind": "email", "value": address}
+    if owner:
+        body["owner_guest_id"] = household["guests"][owner]
+    post(person, f"/api/households/{household['id']}/contacts", body)
+
+
+def test_an_email_that_existed_when_the_household_link_went_gets_no_guest_link(boss, clock, family):
+    clock.advance(minutes=1)
+    before = preview(boss)["already_sent"]
+    telegram_by_hand(boss, family)  # the Household Link: every member's email was already there
+
+    seen = preview(boss)
+
+    assert left_out_whole(seen, family) and seen["already_sent"] == before + 1
+    assert who(preview(boss, send_again=True), family)[ASHA] == "Asha Pf"
+
+
+@pytest.mark.parametrize("by", ["telegram", "bulk email"])
+def test_a_members_email_added_after_the_household_link_gets_their_guest_link(boss, client, dev_db, clock, family, by):
+    clock.advance(minutes=1)
+    if by == "telegram":
+        telegram_by_hand(boss, family)
+    else:
+        send(boss)
+        drain(dev_db)
+    clock.advance(minutes=1)
+    add_email(boss, family, DEVI, owner="Devi")
+
+    seen = preview(boss)
+
+    assert who(seen, family) == {DEVI: "Devi Pf"}
+    assert confirm(boss, seen["preview_token"]).status_code == 201
+    drain(dev_db)
+    assert one(client, DEVI)["text"].startswith("Dear Devi Pf,")
+    assert left_out_whole(preview(boss), family)
+
+
+def test_an_old_email_given_an_owner_after_the_household_link_is_not_added_after_it(boss, clock, family):
+    add_email(boss, family, DEVI)
+    clock.advance(minutes=1)
+    telegram_by_hand(boss, family)
+    clock.advance(minutes=1)
+    (contact,) = [c for c in boss.get(f"/api/households/{family['id']}").json()["contacts"] if c["value"] == DEVI]
+    changed = boss.patch(f"/api/households/{family['id']}/contacts/{contact['id']}", json={"owner_guest_id": family["guests"]["Devi"]})
+    assert changed.status_code == 200, changed.text
+
+    assert left_out_whole(preview(boss), family)
+
+
+def test_a_guest_link_waiting_when_the_household_link_is_sent_is_cancelled(boss, client, dev_db, clock, family):
+    on_gmail(boss, budget=1)
+    seen = preview(boss)
+    assert confirm(boss, seen["preview_token"]).status_code == 201
+    clock.advance(minutes=1)
+    telegram_by_hand(boss, family)
+
+    release(boss, dev_db)
+
+    assert outbox(client, BALA) == []
+    assert query(dev_db, f"SELECT DISTINCT status FROM invitation_dispatches WHERE mode = 'bulk' AND household_id = '{family['id']}' AND guest_id IS NOT NULL") == [("cancelled",)]
+
+
+def test_a_send_again_run_still_delivers_its_guest_links_after_a_later_household_link(boss, client, dev_db, clock, family):
+    on_gmail(boss, budget=1)
+    clock.advance(minutes=1)
+    telegram_by_hand(boss, family)
+    clock.advance(minutes=1)
+    _, run = send(boss, send_again=True)
+    clock.advance(minutes=1)
+    telegram_by_hand(boss, family)
+
+    release(boss, dev_db)
+
+    assert one(client, BALA)["text"].startswith("Dear Bala Pf,")
 
 
 # --- the queue -----------------------------------------------------------------------------------
@@ -336,12 +420,13 @@ def bounce(dev_db, run, address):
     )
 
 
-def test_one_members_bounce_does_not_show_the_household_bounced_while_another_got_through(boss, dev_db, family):
+def test_one_members_bounce_does_not_show_the_household_bounced_while_another_got_through(boss, dev_db, clock, family):
     def status():
         return boss.get(f"/api/households/{family['id']}/dispatches").json()["invitation_status"]["status"]
 
     send(boss)
     drain(dev_db)
+    clock.advance(minutes=1)  # added after the Household Link went, so the next run picks it up (#385)
     post(boss, f"/api/households/{family['id']}/contacts", {"kind": "email", "value": "devi.pf@seed.invalid", "owner_guest_id": family["guests"]["Devi"]})
     _, later = send(boss)
     drain(dev_db)
