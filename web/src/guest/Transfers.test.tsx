@@ -19,7 +19,7 @@ const who = { by: { kind: "household_link" }, at: "2026-12-20T10:00:00+00:00", o
 const RIDES: Ride[] = KINDS.map((kind) => ({ ceremony_id: "c1", kind, city: "Bengaluru", need: null, request: null }));
 
 function serve() {
-  const api = { sent: [] as { path: string; body: unknown }[], refuse: null as null | { status: number; error: string } };
+  const api = { sent: [] as { path: string; body: unknown }[], refuse: null as null | { status: number; error: string }, hold: null as Promise<void> | null };
   let rides = RIDES;
   vi.stubGlobal(
     "fetch",
@@ -33,6 +33,7 @@ function serve() {
       if (url === "/api/link/rsvp/guests/g1/transfers") {
         const body = JSON.parse(String(init!.body));
         api.sent.push({ path: url, body });
+        if (api.hold) await api.hold;
         if (api.refuse) return reply({ error: api.refuse.error }, api.refuse.status);
         rides = rides.map((r) => {
           const sent = body.transfers.find((s: { kind: string }) => s.kind === r.kind);
@@ -110,5 +111,39 @@ describe("local rides on the link pages", () => {
     await userEvent.click(card.getByRole("button", { name: "Save local rides" }));
 
     expect(await card.findByRole("alert")).toHaveTextContent("Your plans have changed");
+  });
+
+  it("keeps what is typed and chosen while a save is on its way, to be saved next", async () => {
+    const api = serve();
+    const card = await visit();
+    const save = () => card.getByRole("button", { name: "Save local rides" });
+    const arrival = rideNamed(card, "Muhurtham: When you arrive");
+    await userEvent.click(arrival.getByRole("button", { name: "Needed" }));
+    await userEvent.type(arrival.getByLabelText("Where to pick you up"), "Fakepur Junction");
+    await userEvent.type(arrival.getByLabelText("Arrival time"), "06:45");
+    await userEvent.click(save());
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Saved"));
+    let release = () => {};
+    api.hold = new Promise((resolve) => (release = resolve));
+
+    // Send Not needed, which drops the details; then want the ride again while that is on its way.
+    await userEvent.click(arrival.getByRole("button", { name: "Not needed" }));
+    await userEvent.click(save());
+    await userEvent.click(arrival.getByRole("button", { name: "Needed" }));
+    await userEvent.click(rideNamed(card, "Muhurtham: When you leave").getByRole("button", { name: "Not needed" }));
+    expect(save()).toBeDisabled(); // one save at a time
+    expect(card.getByRole("status")).toHaveTextContent("Saving");
+    api.hold = null;
+    release();
+
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Changes not saved yet"));
+    expect(arrival.getByLabelText("Where to pick you up")).toHaveValue("Fakepur Junction");
+    expect(arrival.getByLabelText("Arrival time")).toHaveValue("06:45");
+    await userEvent.click(save());
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Saved"));
+    expect((api.sent.at(-1)!.body as { transfers: object[] }).transfers).toEqual([
+      { ceremony_id: "c1", kind: "arrival", need: "needed", place: "Fakepur Junction", city: "Bengaluru", time: "06:45" },
+      { ceremony_id: "c1", kind: "departure", need: "not_needed" },
+    ]);
   });
 });

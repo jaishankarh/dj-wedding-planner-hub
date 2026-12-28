@@ -168,4 +168,5 @@ A Magic Link route that writes takes `Depends(answer_scope)`, one that reads `De
 - The RSVP summary is not paged; it is one query per reach, fine for one wedding's Households.
 - The language picked on the page isn't saved for the Household yet (#168).
 - Playwright's Chromium may not decode MP4, so the e2e test checks only that the clip is fetched; playing it is checked by hand on a phone.
+- Fixed before release: a change made on a travel, stay or ride card while its save was on the way was overwritten by the response, and it re-enabled Save mid-save. The cards now do as the Attendance rows do: one save at a time, what the server took is taken over, and whatever was changed since stays on the page as **Changes not saved yet**. On the stay card the dates and "same day" stay together; a ride touched meanwhile keeps its typed place, city and time even where the save just made (Not needed) erased them.
 - Fixed before release: a travel, stay or ride save made after the Privacy Notice had changed showed only that saving failed, until the page was reloaded. The page now shows the new notice, as an attendance save does.

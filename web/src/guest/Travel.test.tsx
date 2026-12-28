@@ -23,6 +23,7 @@ function serve(journey: { legs: ReturnType<typeof leg>[]; home_known?: boolean }
     travel: [{ guest_id: "g1", open: true, home_known: true, ...journey }] as object[],
     sent: [] as { path: string; body: unknown }[],
     refuse: null as null | { status: number; error: string },
+    hold: null as Promise<void> | null,
   };
   vi.stubGlobal(
     "fetch",
@@ -35,6 +36,7 @@ function serve(journey: { legs: ReturnType<typeof leg>[]; home_known?: boolean }
       if (url === "/api/link/rsvp/guests/g1/travel") {
         const body = JSON.parse(String(init!.body));
         api.sent.push({ path: url, body });
+        if (api.hold) await api.hold;
         if (api.refuse) return reply({ error: api.refuse.error }, api.refuse.status);
         api.travel = [{
           guest_id: "g1", open: true, home_known: true,
@@ -98,5 +100,33 @@ describe("travel legs on the link pages", () => {
 
     expect(journey.getByText(/don't have your home city yet/)).toBeInTheDocument();
     expect(journey.queryByRole("button", { name: "Save journey" })).toBeNull();
+  });
+
+  it("keeps what is chosen while a save is on its way, to be saved next", async () => {
+    const api = serve({ legs: [OUT, BACK] });
+    const journey = await visit();
+    const leg = (name: string) => within(journey.getByRole("group", { name }));
+    const save = () => journey.getByRole("button", { name: "Save journey" });
+    let release = () => {};
+    api.hold = new Promise((resolve) => (release = resolve));
+
+    await userEvent.click(leg("Chennai to Bengaluru").getByRole("button", { name: "Please arrange it for us" }));
+    await userEvent.click(save());
+    await userEvent.click(leg("Chennai to Bengaluru").getByRole("button", { name: "Not needed" }));
+    await userEvent.click(leg("Bengaluru to Chennai").getByRole("button", { name: "Please arrange it for us" }));
+    expect(save()).toBeDisabled(); // one save at a time
+    expect(journey.getByRole("status")).toHaveTextContent("Saving");
+    api.hold = null;
+    release();
+
+    await waitFor(() => expect(journey.getByRole("status")).toHaveTextContent("Changes not saved yet"));
+    expect(leg("Chennai to Bengaluru").getByRole("button", { name: "Not needed" })).toHaveAttribute("aria-pressed", "true");
+    expect(leg("Bengaluru to Chennai").getByRole("button", { name: "Please arrange it for us" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(save());
+    await waitFor(() => expect(journey.getByRole("status")).toHaveTextContent("Saved"));
+    expect(api.sent.map((s) => (s.body as { legs: { from: string; need: string }[] }).legs.map((l) => `${l.from} ${l.need}`))).toEqual([
+      ["Chennai host_arranged"],
+      ["Chennai not_needed", "Bengaluru host_arranged"],
+    ]);
   });
 });

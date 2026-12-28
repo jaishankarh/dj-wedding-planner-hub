@@ -21,7 +21,7 @@ const closed = (guest_id: string) => ({ guest_id, open: false, first_date: null,
 const who = { by: { kind: "household_link" }, at: "2026-12-20T10:00:00+00:00", on_behalf: false };
 
 function serve(stays: unknown[]) {
-  const api = { stays, sent: [] as { path: string; body: unknown }[], refuse: null as null | { status: number; error: string } };
+  const api = { stays, sent: [] as { path: string; body: unknown }[], refuse: null as null | { status: number; error: string }, hold: null as Promise<void> | null };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -33,9 +33,10 @@ function serve(stays: unknown[]) {
       if (url.startsWith("/api/link/rsvp/guests/")) {
         const body = JSON.parse(String(init!.body));
         api.sent.push({ path: url, body });
+        if (api.hold) await api.hold;
         if (api.refuse) return reply({ error: api.refuse.error }, api.refuse.status);
         api.stays = [{
-          ...open("g1"), ...(body.window && { window: { ...body.window, ...who } }),
+          ...(api.stays[0] as object), ...(body.window && { window: { ...body.window, ...who } }),
           ...(body.need && { need: { value: body.need, ...who }, request: body.need === "host_arranged" ? "requested" : null }),
         }];
         return reply({ answers: [], stays: api.stays });
@@ -127,5 +128,35 @@ describe("travel and stay on the link pages", () => {
     await visit();
 
     expect(form("Asha Fakename")).toHaveTextContent("Your dates must include 14 Feb");
+  });
+
+  it("keeps what is changed while a save is on its way, to be saved next", async () => {
+    const api = serve([open("g1")]);
+    await visit();
+    const asha = within(form("Asha Fakename"));
+    const save = () => asha.getByRole("button", { name: "Save travel and stay" });
+    let release = () => {};
+    api.hold = new Promise((resolve) => (release = resolve));
+
+    await userEvent.type(asha.getByLabelText("Arrival date"), "2027-02-14");
+    await userEvent.type(asha.getByLabelText("Departure date"), "2027-02-14");
+    await userEvent.click(asha.getByRole("button", { name: "Please arrange it for us" }));
+    await userEvent.click(save());
+    await userEvent.clear(asha.getByLabelText("Departure date"));
+    await userEvent.type(asha.getByLabelText("Departure date"), "2027-02-16");
+    await userEvent.click(asha.getByRole("button", { name: "Not needed" }));
+    expect(save()).toBeDisabled(); // one save at a time
+    expect(asha.getByRole("status")).toHaveTextContent("Saving");
+    api.hold = null;
+    release();
+
+    // The dates sent are one day; the change made since stays on the two fields.
+    await waitFor(() => expect(asha.getByRole("status")).toHaveTextContent("Changes not saved yet"));
+    expect(asha.getByLabelText("Arrival date")).toHaveValue("2027-02-14");
+    expect(asha.getByLabelText("Departure date")).toHaveValue("2027-02-16");
+    expect(asha.getByRole("button", { name: "Not needed" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(save());
+    await waitFor(() => expect(asha.getByRole("status")).toHaveTextContent("Saved"));
+    expect(api.sent.at(-1)!.body).toEqual({ window: { arrival: "2027-02-14", departure: "2027-02-16" }, need: "not_needed" });
   });
 });

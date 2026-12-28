@@ -11,6 +11,8 @@ import { useLanguage, useT } from "./useT";
 // the families will confirm, never a booking; nothing here mentions cost.
 
 type Need = NonNullable<Stay["need"]>["value"];
+type StayDraft = { arrival: string | null; departure: string | null; sameDay: boolean | null; need: Need | null }; // null: as saved
+const UNTOUCHED: StayDraft = { arrival: null, departure: null, sameDay: null, need: null };
 const NEED_KEYS: Record<Need, CatalogueKey> = {
   host_arranged: "stay.need.host_arranged", self_arranged: "stay.need.self_arranged", not_needed: "stay.need.not_needed",
 };
@@ -50,10 +52,8 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
   const language = useLanguage();
   const { saveStay } = useAnswers();
   const saved = stay.window;
-  const [arrival, setArrival] = useState<string | null>(null); // null: as saved
-  const [departure, setDeparture] = useState<string | null>(null);
-  const [sameDay, setSameDay] = useState<boolean | null>(null);
-  const [need, setNeed] = useState<Need | null>(null);
+  const [draft, setDraft] = useState<StayDraft>(UNTOUCHED);
+  const { arrival, departure, sameDay, need } = draft;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [problem, setProblem] = useState("");
 
@@ -72,14 +72,28 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
   });
   const latest = [saved, stay.need].filter((g): g is NonNullable<typeof g> => !!g).sort((a, b) => b.at.localeCompare(a.at))[0] as Given | undefined;
 
-  function edit<T>(set: (value: T) => void, value: T) {
-    set(value);
-    setState("idle");
+  function edit(change: Partial<StayDraft>) {
+    setDraft((before) => ({ ...before, ...change }));
+    setState((now) => (now === "saving" ? now : "idle"));
     setProblem("");
+  }
+
+  /** What stays unsaved once the server has taken what was `sent`: only what was changed since. The
+   * dates and "same day" are one answer, so if any was touched all three stay as they are on the page. */
+  function since(now: StayDraft, sent: StayDraft): StayDraft {
+    const kept = now.need === sent.need ? UNTOUCHED : { ...UNTOUCHED, need: now.need };
+    if (now.arrival === sent.arrival && now.departure === sent.departure && now.sameDay === sent.sameDay) return kept;
+    return {
+      ...kept,
+      arrival: now.arrival ?? saved?.arrival ?? "",
+      departure: now.departure ?? saved?.departure ?? "",
+      sameDay: now.sameDay ?? (!!saved && saved.arrival === saved.departure),
+    };
   }
 
   async function save() {
     if (windowChanged && (!from || !to || to < from)) return setProblem(t("stay.dates"));
+    const sent = draft;
     setState("saving");
     setProblem("");
     const refused = await saveStay(guest.id, {
@@ -87,10 +101,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
       ...(needChanged && { need }),
     });
     if (!refused) {
-      setArrival(null);
-      setDeparture(null);
-      setSameDay(null);
-      setNeed(null);
+      setDraft((now) => since(now, sent));
       return setState("saved");
     }
     setState("idle");
@@ -101,10 +112,10 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
     );
   }
 
-  const date = (label: CatalogueKey, value: string, set: (v: string) => void) => (
+  const date = (label: CatalogueKey, value: string, name: "arrival" | "departure") => (
     <label className="flex min-w-0 flex-col gap-1 text-sm text-stone-700">
       {t(label)}
-      <input type="date" value={value} onChange={(e) => edit(set, e.target.value)} className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-base" />
+      <input type="date" value={value} onChange={(e) => edit({ [name]: e.target.value })} className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-base" />
     </label>
   );
 
@@ -112,11 +123,11 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
     <div role="group" aria-label={t("stay.for", { name: guest.name })} className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-4">
       <h3 className="text-base font-semibold">{guest.name}</h3>
       <div className={one ? "flex flex-col" : "grid grid-cols-2 gap-2"}>
-        {date(one ? "stay.day" : "stay.arrival", from, setArrival)}
-        {!one && date("stay.departure", to, setDeparture)}
+        {date(one ? "stay.day" : "stay.arrival", from, "arrival")}
+        {!one && date("stay.departure", to, "departure")}
       </div>
       <label className="flex min-h-11 items-center gap-3 text-base">
-        <input type="checkbox" checked={one} onChange={(e) => edit(setSameDay, e.target.checked)} className="size-5 accent-rose-700" />
+        <input type="checkbox" checked={one} onChange={(e) => edit({ sameDay: e.target.checked })} className="size-5 accent-rose-700" />
         {t("stay.same_day")}
       </label>
       {stay.misses_ceremony && !windowChanged && !problem && (
@@ -129,7 +140,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
             key={value}
             type="button"
             aria-pressed={chosen === value}
-            onClick={() => edit(setNeed, value)}
+            onClick={() => edit({ need: value })}
             className="min-h-11 rounded-lg border border-stone-300 bg-white px-2 text-base text-stone-800 aria-pressed:border-rose-700 aria-pressed:bg-rose-700 aria-pressed:font-semibold aria-pressed:text-white"
           >
             {t(NEED_KEYS[value])}
@@ -149,7 +160,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
         </p>
       )}
       {problem && <p role="alert" className="text-sm font-medium text-rose-700">{problem}</p>}
-      {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : "rsvp.saved")}</p>}
+      {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : windowChanged || needChanged ? "rsvp.unsaved" : "rsvp.saved")}</p>}
       <button
         type="button"
         onClick={save}

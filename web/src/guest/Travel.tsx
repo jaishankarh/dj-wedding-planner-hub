@@ -27,18 +27,20 @@ export function GuestJourney({ guest, journey }: { guest: LinkGuest; journey: Jo
 
   function choose(leg: TravelLeg, value: Need) {
     setChoices((before) => ({ ...before, [legKey(leg)]: value }));
-    setState("idle");
+    setState((now) => (now === "saving" ? now : "idle"));
     setProblem("");
   }
 
   async function save() {
+    const sent = choices;
     setState("saving");
     setProblem("");
     const refused = await saveTravel(guest.id, {
       legs: changed.map((leg) => ({ direction: leg.direction, from: leg.from, to: leg.to, need: choices[legKey(leg)] })),
     });
     if (!refused) {
-      setChoices({});
+      // Anything chosen while saving stays to be saved; the rest is now what the server says.
+      setChoices((now) => Object.fromEntries(Object.entries(now).filter(([key, need]) => sent[key] !== need)));
       return setState("saved");
     }
     setState("idle");
@@ -84,7 +86,7 @@ export function GuestJourney({ guest, journey }: { guest: LinkGuest; journey: Jo
       })}
       {!journey.home_known && <p className="text-sm text-stone-600">{t("travel.no_home")}</p>}
       {problem && <p role="alert" className="text-sm font-medium text-rose-700">{problem}</p>}
-      {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : "rsvp.saved")}</p>}
+      {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : changed.length > 0 ? "rsvp.unsaved" : "rsvp.saved")}</p>}
       {journey.legs.length > 0 && (
         <button
           type="button"

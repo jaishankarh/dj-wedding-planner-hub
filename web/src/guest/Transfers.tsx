@@ -35,8 +35,7 @@ export function GuestRideCard({ guest, rides, ceremonies }: { guest: LinkGuest; 
   const [problem, setProblem] = useState("");
 
   /** What the page shows for a ride: the draft over what is saved, the Ceremony's city to start with. */
-  function shown(ride: Ride) {
-    const draft = drafts[rideKey(ride)] ?? {};
+  function shown(ride: Ride, draft: Draft = drafts[rideKey(ride)] ?? {}) {
     return {
       need: draft.need ?? ride.need?.value,
       place: draft.place ?? ride.need?.place ?? "",
@@ -55,11 +54,12 @@ export function GuestRideCard({ guest, rides, ceremonies }: { guest: LinkGuest; 
 
   function edit(ride: Ride, change: Draft) {
     setDrafts((before) => ({ ...before, [rideKey(ride)]: { ...before[rideKey(ride)], ...change } }));
-    setState("idle");
+    setState((now) => (now === "saving" ? now : "idle"));
     setProblem("");
   }
 
   async function save() {
+    const sent = drafts;
     const transfers = changed.map((ride) => {
       const { need, place, city, time } = shown(ride);
       const base = { ceremony_id: ride.ceremony_id, kind: ride.kind, need };
@@ -70,7 +70,12 @@ export function GuestRideCard({ guest, rides, ceremonies }: { guest: LinkGuest; 
     setProblem("");
     const refused = await saveTransfers(guest.id, { transfers });
     if (!refused) {
-      setDrafts({});
+      // A ride touched while saving stays exactly as it is on the page (saving Not needed erases its
+      // details on the server, which would otherwise empty the fields); the rest is what the server says.
+      setDrafts((now) => Object.fromEntries(rides.rides.flatMap((ride) => {
+        const key = rideKey(ride);
+        return now[key] && now[key] !== sent[key] ? [[key, shown(ride, now[key])]] : [];
+      })));
       return setState("saved");
     }
     setState("idle");
@@ -146,7 +151,7 @@ export function GuestRideCard({ guest, rides, ceremonies }: { guest: LinkGuest; 
         );
       })}
       {problem && <p role="alert" className="text-sm font-medium text-rose-700">{problem}</p>}
-      {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : "rsvp.saved")}</p>}
+      {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : changed.length > 0 ? "rsvp.unsaved" : "rsvp.saved")}</p>}
       <button
         type="button"
         onClick={save}

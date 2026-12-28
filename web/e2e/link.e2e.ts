@@ -138,3 +138,36 @@ test("a Guest asks for a local ride with a place and time", async ({ page }) => 
   await page.reload();
   await expect(ride.getByLabel("Where to pick you up")).toHaveValue("Fakepur Junction, main gate");
 });
+
+test("a journey choice made while the save is on its way stays, to be saved next", async ({ page }) => {
+  await page.goto(`/h?lang=en#${issueLink("household-015")}`);
+  await page.getByRole("button", { name: "Everyone is coming to everything" }).click();
+  const answers = page.getByRole("button", { name: "Save answers" });
+  if (await answers.isEnabled()) await answers.click(); // an earlier run may have saved them already
+
+  const journey = page.getByRole("group", { name: /^Journey for / }).first();
+  const leg = journey.getByRole("group").first();
+  const save = journey.getByRole("button", { name: "Save journey" });
+  const choose = (name: string) => leg.getByRole("button", { name }).click();
+  // Whatever an earlier run saved, there is something to send.
+  await choose("We'll arrange our own");
+  if (await save.isDisabled()) await choose("Please arrange it for us");
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/link/rsvp/guests/*/travel", async (route) => {
+    await held;
+    await route.continue();
+  }, { times: 1 });
+  await save.click();
+  await choose("Not needed");
+  await expect(save).toBeDisabled();
+  release();
+
+  await expect(journey.getByRole("status")).toHaveText("Changes not saved yet");
+  await expect(leg.getByRole("button", { name: "Not needed" })).toHaveAttribute("aria-pressed", "true");
+  await save.click();
+  await expect(journey.getByRole("status")).toHaveText("Saved");
+  await page.reload();
+  await expect(leg.getByRole("button", { name: "Not needed" })).toHaveAttribute("aria-pressed", "true");
+});
