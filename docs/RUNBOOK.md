@@ -319,9 +319,9 @@ SES starts the ops function once for each message it receives, and nothing limit
 **Fix it for good (once, before the Invitations go out):**
 1. **Check the quota.** CloudShell (Mumbai): `aws lambda get-account-settings --query AccountLimit.ConcurrentExecutions`.
 2. **Raise it** if it is under 1000: **Service Quotas** (Mumbai, `ap-south-1`) → **AWS services → AWS Lambda → Concurrent executions** (`L-B99A9384`) → **Request increase at account level** → **1000**. AWS may take a day or more.
-3. **Once step 1 shows the new number,** ask for a change (a pull request) that sets, in `infra/production/main.tf`, `api_reserved_concurrency = 20`, `ops_reserved_concurrency = 5` and `backup_reserved_concurrency = 1`, and updates `infra/modules/app/tests/test_roots_concurrency.py`, which pins them to `null`; then deploy. Reserving needs at least 100 left unreserved, so the quota must be at least 126: with less, the deploy's `apply-infra` step fails.
+3. **Once step 1 shows the new number,** ask for a change (a pull request) that sets, in `infra/production/main.tf`, `api_reserved_concurrency = 20`, `ops_reserved_concurrency = 2` and `backup_reserved_concurrency = 1`, and updates `infra/modules/app/tests/test_roots_concurrency.py`, which pins them to `null`; then deploy. Reserving needs at least 100 left unreserved, so the quota must be at least 123: with less, the deploy's `apply-infra` step fails.
 
-A reservation both caps the ops function and keeps that much for it. It is 5, not fewer, because the ops function also runs the deploy's database steps, the email queue worker and delivery events: with too few, a burst of mail would make a deploy step fail as throttled (run the deploy again once it has passed).
+A reservation both caps the ops function and keeps that much for it. The numbers are [ADR-013](adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)'s (amended 2026-12-23), which also keep a burst from using up the database connections. The ops function's 2 are shared with the deploy's database steps, the email queue worker and delivery events, so during a burst of mail a deploy step can fail as throttled: run the deploy again once it has passed.
 
 ## Gmail grant refused
 
