@@ -609,6 +609,7 @@ The Household gives these answers on its link; you can't enter or change them he
 
 - *"Choose how you heard it"*: pick one at the top of the RSVP section, then save again.
 - *An answer is greyed out and marked as set by the Super Admin*: only the Super Admin can change it. Ask them.
+- *"Not saved, because the Super Admin set it"*: the Super Admin set that answer while you were recording. Your other choices were saved; the message names the ones that weren't. Ask the Super Admin if it should be different.
 - *"Who is invited has changed"*: the Invitation changed while you were typing. Check the rows and save again.
 - *You recorded the wrong answer*: record it again with the right one. The Household history keeps both.
 

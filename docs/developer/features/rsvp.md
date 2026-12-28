@@ -132,7 +132,7 @@ Body: `{"transfers": [{"ceremony_id", "kind", "need", "place"?, "city"?, "time"?
 
 Stay answers, Travel Legs, Transfer Needs and request states are added for some Permissions ([above](#stay-window-stay-need-and-assistance-requests-200)); the routes never return bookings or costs.
 
-**Web**: `web/src/RsvpPanel.tsx` on the Household screen and the Circle Household view (renders nothing without either Permission), with the Super Admin's Override and Lift; `web/src/RsvpSummary.tsx` at `/rsvp`, linked from Home. Staff screens are English only.
+**Web**: `web/src/RsvpPanel.tsx` on the Household screen and the Circle Household view (renders nothing without either Permission), with the Super Admin's Override and Lift. On `409 overridden` from a save (an override made while recording) it reloads, drops the choices for overridden answers, sends the rest (again while another is refused; each try has fewer) and names those not saved whose value differs from the override's; `web/src/RsvpSummary.tsx` at `/rsvp`, linked from Home. Staff screens are English only.
 
 ## Answer routes and the privacy gate
 
@@ -160,6 +160,7 @@ A Magic Link route that writes takes `Depends(answer_scope)`, one that reads `De
 
 ## Known issues
 
+- **Fixed before release:** an override made while staff were recording made **Save attendance** answer `409` every time, with the overridden choice greyed out and no way to drop it but Cancel, losing the rest.
 - Erasure (#213) must register an eraser for `attendance`, `stay_windows`, `stay_needs`, `travel_needs`, `transfer_needs` and `assistance_requests` (the history entries hold Guest names too).
 - Requests are re-checked only on a save naming the Guest ([the gap](#stay-window-stay-need-and-assistance-requests-200)): after a Schedule Change, a changed home city, Invitation, date or Gateway a `requested` record can point at a leg, ride or stay that no longer applies. Spec 6.2's queue must derive the legs, check the Guest still attends a dated Ceremony, and skip the rest.
 - If a Gateway is removed after a split part was answered, the parts' answers go stale and the whole leg's older answer (if any) shows again.

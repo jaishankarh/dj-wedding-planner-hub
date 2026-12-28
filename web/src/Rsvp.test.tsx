@@ -175,6 +175,88 @@ describe("The RSVP panel on a Household", () => {
     expect(screen.queryByRole("button", { name: /^Override/ })).toBeNull();
   });
 
+  const locked = { ...staffAnswer, answer: "not_attending", overridden: true, override: { since: "2027-01-05T09:00:00+00:00" } };
+  const refusal = { status: 409, body: { error: "overridden" } };
+
+  /** A panel whose Reception answer for Priya is overridden after the recording starts. */
+  async function overriddenMidRecording(saves: Reply[], after: unknown = { ...PANEL, answers: [locked] }) {
+    let reads = 0;
+    const calls = serve({
+      ...inviter,
+      "/api/households/h1/rsvp": () => ({ body: reads++ ? after : PANEL }),
+      "/api/households/h1/rsvp/attendance": () => saves.shift() ?? { status: 500 },
+    });
+    render(<RsvpPanel householdId="h1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Record attendance" }));
+    fireEvent.change(screen.getByLabelText("How did you hear?"), { target: { value: "phone" } });
+    return calls;
+  }
+  const choose = (who: string, answer: string) =>
+    fireEvent.click(within(screen.getByRole("group", { name: who })).getByRole("button", { name: answer }));
+  const puts = (calls: { init?: RequestInit }[]) =>
+    calls.filter((c) => c.init?.method === "PUT").map((c) => JSON.parse(String(c.init?.body)).answers);
+
+  it("drops a choice the Super Admin overrode meanwhile, saves the rest and says which", async () => {
+    const calls = await overriddenMidRecording([refusal, { body: { ...PANEL, answers: [locked, { ...staffAnswer, guest_id: "g2" }] } }]);
+    choose("Priya Testwani, Reception", "Attending");
+    choose("Priya Testwani, Haldi", "Attending");
+    choose("Priya Testwani, Reception", "Not attending");
+    choose("Priya Testwani, Reception", "Attending");
+    choose("Ravi Testwani, Reception", "Attending");
+    // Priya's Reception answer is what was already saved, so only the other two are sent with it changed.
+    choose("Priya Testwani, Reception", "Not attending");
+    fireEvent.click(screen.getByRole("button", { name: "Save attendance" }));
+
+    expect(await screen.findByRole("button", { name: "Record attendance" })).toBeInTheDocument();
+    const [first, second] = puts(calls);
+    expect(first).toHaveLength(3);
+    expect(second).toEqual([
+      { guest_id: "g1", ceremony_id: "c1", answer: "attending" },
+      { guest_id: "g2", ceremony_id: "c2", answer: "attending" },
+    ]);
+    // Her choice matched what the Super Admin set, so nothing of it was lost.
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("names the choices not saved because of the override", async () => {
+    const calls = await overriddenMidRecording(
+      [refusal, { body: PANEL }],
+      { ...PANEL, answers: [{ ...locked, answer: "attending" }] },
+    );
+    choose("Priya Testwani, Reception", "Not attending");
+    choose("Ravi Testwani, Reception", "Attending");
+    fireEvent.click(screen.getByRole("button", { name: "Save attendance" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Not saved, because the Super Admin set it: Priya Testwani, Reception. Your other choices were saved.",
+    );
+    expect(puts(calls)[1]).toEqual([{ guest_id: "g2", ceremony_id: "c2", answer: "attending" }]);
+  });
+
+  it("sends nothing more when every choice was overridden", async () => {
+    const calls = await overriddenMidRecording([refusal], { ...PANEL, answers: [{ ...locked, answer: "attending" }] });
+    choose("Priya Testwani, Reception", "Not attending");
+    fireEvent.click(screen.getByRole("button", { name: "Save attendance" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not saved, because the Super Admin set it: Priya Testwani, Reception.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("other choices");
+    expect(screen.queryByRole("button", { name: "Save attendance" })).toBeNull();
+    expect(puts(calls)).toHaveLength(1);
+  });
+
+  it.each([
+    ["another refusal", { status: 409, body: { error: "something_else" } }, undefined],
+    ["a refusal with nothing now overridden", refusal, PANEL],
+  ])("doesn't try again after %s, and keeps the choices", async (_, answer, after) => {
+    const calls = await overriddenMidRecording([answer as Reply], after ?? PANEL);
+    choose("Ravi Testwani, Reception", "Attending");
+    fireEvent.click(screen.getByRole("button", { name: "Save attendance" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
+    expect(screen.getByRole("button", { name: "Save attendance" })).toBeEnabled();
+    expect(puts(calls)).toHaveLength(1);
+  });
+
   it("lets the Super Admin override an answer and lift it", async () => {
     const calls = serve({
       ...access("super_admin", "record_attendance"), "/api/households/h1/rsvp": { body: PANEL }, "/api/overrides": { status: 201, body: {} },

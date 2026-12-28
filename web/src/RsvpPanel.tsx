@@ -11,7 +11,8 @@ import { useMyAccess } from "./useMyAccess";
 // holder of only Request Assistance, who sees the needs alone). Holders of Record
 // Attendance or Enter RSVPs record attendance on the Household's behalf, saying how they heard it; only
 // what changed is sent. An answer the Super Admin overrode is read only to everyone else; the Super
-// Admin overrides and lifts here. Stay Window, Stay Need and request states (#200) show, read only,
+// Admin overrides and lifts here; an override made while someone is recording drops their choice for that
+// answer, saves their others and says which weren't saved. Stay Window, Stay Need and request states (#200) show, read only,
 // where the API sends `stays` (Request Assistance or Enter RSVPs); so do Travel Legs (#201), with stale
 // answers flagged, and Transfer Needs (#202) with the typed place and time. Nothing about bookings or costs.
 // English only.
@@ -110,6 +111,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
     setProblem("");
   }
 
+  // For an override or its lifting.
   async function send(path: string, init: { method: string; body: string }): Promise<Response | null> {
     setProblem("");
     setBusy(true);
@@ -130,19 +132,55 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
     return null;
   }
 
+  // The API refuses the whole batch over one answer the Super Admin set meanwhile: drop those, send the
+  // rest. Each further try has fewer choices, so it ends.
   async function save() {
     if (!how) return setProblem("Choose how you heard it.");
-    const body = {
-      how,
-      answers: changed.map(([key, answer]) => {
-        const [guest_id, ceremony_id] = key.split(":");
-        return { guest_id, ceremony_id, answer };
-      }),
+    setProblem("");
+    setBusy(true);
+    let wanted = changed;
+    const refused: string[] = [];
+    const notSaved = () => `Not saved, because the Super Admin set it: ${refused.join("; ")}.`;
+    const failed = (status?: number) => {
+      const why = status === 404 ? "Who is invited has changed. Check the answers and try again." : "That didn't work. Try again.";
+      setProblem(refused.length ? `${why} ${notSaved()}` : why);
+      if (status === 409 || status === 404) setReloads((n) => n + 1);
     };
-    const response = await send(`/households/${householdId}/rsvp/attendance`, { method: "PUT", body: JSON.stringify(body) });
-    if (!response) return;
-    setRsvp(await response.json());
-    stop();
+    try {
+      while (wanted.length > 0) {
+        const answersSent = wanted.map(([key, answer]) => {
+          const [guest_id, ceremony_id] = key.split(":");
+          return { guest_id, ceremony_id, answer };
+        });
+        const response = await apiFetch(`/households/${householdId}/rsvp/attendance`, {
+          method: "PUT", body: JSON.stringify({ how, answers: answersSent }),
+        });
+        if (response.ok) {
+          setRsvp(await response.json());
+          break;
+        }
+        if (response.status !== 409 || (await response.json()).error !== "overridden") return failed(response.status);
+        const reload = await apiFetch(`/households/${householdId}/rsvp`);
+        if (!reload.ok) return failed();
+        const fresh: Rsvp = await reload.json();
+        setRsvp(fresh);
+        const locked = new Map((fresh.answers ?? []).filter((a) => a.overridden).map((a) => [pairKey(a.guest_id, a.ceremony_id), a.answer]));
+        if (!wanted.some(([key]) => locked.has(key))) return failed();
+        for (const [key, answer] of wanted) {
+          if (!locked.has(key) || locked.get(key) === answer) continue;
+          const [guestId, ceremonyId] = key.split(":");
+          refused.push(`${fresh.guests.find((g) => g.id === guestId)?.name}, ${fresh.ceremonies.find((c) => c.id === ceremonyId)?.name}`);
+        }
+        wanted = wanted.filter(([key]) => !locked.has(key));
+        setDraft(new Map(wanted));
+      }
+      stop();
+      if (refused.length) setProblem(wanted.length ? `${notSaved()} Your other choices were saved.` : notSaved());
+    } catch {
+      failed();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function override(path: string, body: unknown) {
@@ -167,7 +205,7 @@ export function RsvpPanel({ householdId }: { householdId: string }) {
           </button>
         </div>
       ) : records && (
-        <button type="button" onClick={() => setRecording(true)} className={secondary}>Record attendance</button>
+        <button type="button" onClick={() => { setProblem(""); setRecording(true); }} className={secondary}>Record attendance</button>
       )}
       {rsvp.answers && rsvp.ceremonies.map((ceremony) => (
         <div key={ceremony.id} data-testid={`rsvp-${ceremony.id}`} className="rounded-xl border border-stone-200 bg-white shadow-sm">
