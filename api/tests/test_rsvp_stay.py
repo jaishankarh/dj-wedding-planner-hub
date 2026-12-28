@@ -229,6 +229,8 @@ def test_request_assistance_is_a_household_scoped_admin_default():
     entry = REGISTRY["request_assistance"]
 
     assert entry.household_scoped and entry.default_roles == frozenset({"admin"})
+    # It opens the needs to read; no screen or route lets staff enter them yet (#203).
+    assert entry.description.startswith("See travel, stay and transfer answers")
 
 
 def test_the_staff_panel_shows_stays_only_to_enter_rsvps_or_request_assistance(client, links, make_client):

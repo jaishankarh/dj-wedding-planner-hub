@@ -113,7 +113,7 @@ register(
 
 register(
     "request_assistance", "RSVPs",
-    "Enter travel, stay and transfer answers, and so Assistance Requests, on a Guest's behalf (those within your reach).",
+    "See travel, stay and transfer answers and their Assistance Requests (those within your reach).",
     default_roles=("admin",), household_scoped=True,
 )
 

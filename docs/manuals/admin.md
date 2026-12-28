@@ -851,7 +851,7 @@ Guests with no email of their own get nothing separate. If two Guests share an a
 1. On Home, tap **Triage Inbox**. Unread Replies come first. The buttons along the top filter the list (**All**, **Unread**, **Unmatched**, **Matched**, **Resolved**) and show how many each holds.
 2. A **matched** Reply shows its Household's name: the sender's email is a Contact of exactly that one Household. An **Unmatched** one came from an address no Household has, or one that several Households share.
 3. Tap a Reply to read it: who sent it, when, the subject and the text. Opening it marks it Read.
-4. Tap **Open Household** and record what the Reply says (attendance, travel, stay) on the Household, as if the family had told you on the phone.
+4. Tap **Open Household** and record who the Reply says is coming, as if the family had told you on the phone. Staff can't enter travel or stay answers yet: for those, ask the family to fill them in on their Household Link.
 5. Back on the Reply, tap **Mark Resolved**. If you resolved it by mistake, tap **Mark Unread**.
 
 **Auto-Replies:** while the Sending Account is the Wedding domain, the app answers a new Reply by itself, so the relative knows it arrived. Nobody presses anything.

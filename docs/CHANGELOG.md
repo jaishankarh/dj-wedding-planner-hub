@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: **Request Assistance** is described as seeing travel, stay and transfer answers, not entering them; updated the Super Admin and Admin manuals, RSVP and People and Permissions.
 - Fixed before release: the upgrade that gives Admins and Inviters Enter RSVPs by default no longer does so where the Super Admin had already saved those rules; updated RSVP and People and Permissions (#199, ADR-022).
 - Fixed before release: a refused stay dates save on the link page now names the days as they are now; updated RSVP (#200).
 - Fixed before release: a change made on a travel, stay or ride card of the link page while it was saving is no longer lost; updated RSVP (#200, #201, #202).
