@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from "react";
-import { BY_KEYS, type Given, type Stay, useAnswers } from "./Attendance";
+import { GivenBy, type Given, type Stay, useAnswers } from "./Attendance";
 import type { CatalogueKey } from "./catalogue";
 import type { LinkCeremony, LinkGuest } from "./linkTypes";
 import { GuestRideCard } from "./Transfers";
@@ -148,12 +148,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{t("stay.requested")}</p>
       )}
       {latest && !windowChanged && !needChanged && (
-        <p className="text-sm text-stone-600">
-          {t(BY_KEYS[latest.by.kind], {
-            name: latest.by.name ?? "",
-            when: new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(latest.at)),
-          })}
-        </p>
+        <GivenBy given={latest} />
       )}
       {problem && <p role="alert" className="text-sm font-medium text-rose-700">{problem === "covers" ? mustInclude() : t(problem)}</p>}
       {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : windowChanged || needChanged ? "rsvp.unsaved" : "rsvp.saved")}</p>}

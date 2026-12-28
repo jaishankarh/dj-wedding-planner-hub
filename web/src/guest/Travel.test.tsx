@@ -129,4 +129,13 @@ describe("travel legs on the link pages", () => {
       ["Chennai not_needed", "Bengaluru host_arranged"],
     ]);
   });
+
+  it("says who answered and when under a saved leg", async () => {
+    serve({ legs: [{ ...OUT, need: { value: "self_arranged", ...who, by: { kind: "guest_link", name: "Asha Fakename" } } } as never] });
+    const journey = await visit();
+
+    const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(who.at));
+    const line = journey.getByText(/^Updated on/);
+    expect(line.outerHTML).toBe(`<p class="text-sm text-stone-600">Updated on Asha Fakename's Guest Link, ${when}</p>`);
+  });
 });

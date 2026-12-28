@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { BY_KEYS, type Journey, type TravelLeg, useAnswers } from "./Attendance";
+import { GivenBy, type Journey, type TravelLeg, useAnswers } from "./Attendance";
 import type { CatalogueKey } from "./catalogue";
 import type { LinkGuest } from "./linkTypes";
-import { useLanguage, useT } from "./useT";
+import { useT } from "./useT";
 
 // Travel Need per Travel Leg on the link pages (Spec 4.3, #201): one card a Guest, inside the travel
 // and stay section, with the three choices for each leg of their journey and one Save button. City
@@ -17,7 +17,6 @@ const legKey = (leg: TravelLeg) => `${leg.direction}|${leg.from}|${leg.to}`;
 
 export function GuestJourney({ guest, journey }: { guest: LinkGuest; journey: Journey }) {
   const t = useT();
-  const language = useLanguage();
   const { saveTravel } = useAnswers();
   const [choices, setChoices] = useState<Record<string, Need>>({});
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
@@ -74,12 +73,7 @@ export function GuestJourney({ guest, journey }: { guest: LinkGuest; journey: Jo
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{t("travel.requested")}</p>
             )}
             {leg.need && !touched && (
-              <p className="text-sm text-stone-600">
-                {t(BY_KEYS[leg.need.by.kind], {
-                  name: leg.need.by.name ?? "",
-                  when: new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(leg.need.at)),
-                })}
-              </p>
+              <GivenBy given={leg.need} />
             )}
           </div>
         );

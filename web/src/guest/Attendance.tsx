@@ -52,9 +52,17 @@ type Body = { answers: Saved[]; stays?: Stay[]; travel?: Journey[]; transfers?: 
 type Status = "clean" | "saving" | "saved" | "failed" | "changed" | "refreshed";
 
 const ANSWER_KEYS: Record<Answer, CatalogueKey> = { attending: "rsvp.attending", not_attending: "rsvp.not_attending" };
-export const BY_KEYS: Record<Saved["by"]["kind"], CatalogueKey> = {
+const BY_KEYS: Record<Saved["by"]["kind"], CatalogueKey> = {
   household_link: "rsvp.by.household_link", guest_link: "rsvp.by.guest_link", staff: "rsvp.by.staff",
 };
+
+/** "Who answered, and when", under a saved answer. */
+export function GivenBy({ given }: { given: Given }) {
+  const t = useT();
+  const language = useLanguage();
+  const when = new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(given.at));
+  return <p className="text-sm text-stone-600">{t(BY_KEYS[given.by.kind], { name: given.by.name ?? "", when })}</p>;
+}
 
 const pairKey = (guest: string, ceremony: string) => `${guest}:${ceremony}`;
 const byPair = (answers: Saved[]) => new Map(answers.map((a) => [pairKey(a.guest_id, a.ceremony_id), a]));
@@ -249,12 +257,10 @@ export function CeremonyAttendance({ ceremony, guests, fallback }: { ceremony: L
 
 function Row({ guest, ceremony }: { guest: LinkGuest; ceremony: LinkCeremony }) {
   const t = useT();
-  const language = useLanguage();
   const { saved, draft, choose } = useContext(Answers);
   const key = pairKey(guest.id, ceremony.id);
   const before = saved?.get(key);
   const chosen = draft.get(key) ?? before?.answer;
-  const when = before && new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(before.at));
   return (
     <li>
       <div role="group" aria-label={`${guest.name}, ${ceremony.name}`} className="flex flex-col gap-2 py-3">
@@ -274,7 +280,7 @@ function Row({ guest, ceremony }: { guest: LinkGuest; ceremony: LinkCeremony }) 
           ))}
         </div>
         {draft.has(key) ? null : before ? (
-          <p className="text-sm text-stone-600">{t(BY_KEYS[before.by.kind], { name: before.by.name ?? "", when: when! })}</p>
+          <GivenBy given={before} />
         ) : (
           <p className="text-sm text-amber-800">{t("rsvp.unanswered")}</p>
         )}

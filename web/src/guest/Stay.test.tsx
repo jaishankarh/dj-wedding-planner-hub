@@ -177,4 +177,13 @@ describe("travel and stay on the link pages", () => {
     await waitFor(() => expect(asha.getByRole("status")).toHaveTextContent("Saved"));
     expect(api.sent.at(-1)!.body).toEqual({ window: { arrival: "2027-02-14", departure: "2027-02-16" }, need: "not_needed" });
   });
+
+  it("says who answered and when under a saved stay", async () => {
+    serve([{ ...open("g1"), need: { value: "not_needed", ...who } }]);
+    await visit();
+
+    const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(who.at));
+    const line = within(form("Asha Fakename")).getByText(/^Updated on/);
+    expect(line.outerHTML).toBe(`<p class="text-sm text-stone-600">Updated on the Household Link, ${when}</p>`);
+  });
 });

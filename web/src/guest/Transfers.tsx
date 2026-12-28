@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { BY_KEYS, type GuestRides, type Ride, useAnswers } from "./Attendance";
+import { GivenBy, type GuestRides, type Ride, useAnswers } from "./Attendance";
 import type { CatalogueKey } from "./catalogue";
 import type { LinkCeremony, LinkGuest } from "./linkTypes";
-import { useLanguage, useT } from "./useT";
+import { useT } from "./useT";
 
 // Transfer Needs on the link pages (Spec 4.3, #202): one card a Guest, inside the travel and stay
 // section, with the four local rides of each Ceremony they attend and one Save button. A needed ride
@@ -28,7 +28,6 @@ const rideKey = (ride: Ride) => `${ride.ceremony_id}|${ride.kind}`;
 
 export function GuestRideCard({ guest, rides, ceremonies }: { guest: LinkGuest; rides: GuestRides; ceremonies: LinkCeremony[] }) {
   const t = useT();
-  const language = useLanguage();
   const { saveTransfers } = useAnswers();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
@@ -137,12 +136,7 @@ export function GuestRideCard({ guest, rides, ceremonies }: { guest: LinkGuest; 
                     <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{t("transfer.requested")}</p>
                   )}
                   {ride.need && !touched && (
-                    <p className="text-sm text-stone-600">
-                      {t(BY_KEYS[ride.need.by.kind], {
-                        name: ride.need.by.name ?? "",
-                        when: new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(ride.need.at)),
-                      })}
-                    </p>
+                    <GivenBy given={ride.need} />
                   )}
                 </div>
               );

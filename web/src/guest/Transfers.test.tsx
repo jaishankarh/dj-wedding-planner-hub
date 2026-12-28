@@ -18,9 +18,9 @@ const KINDS = ["arrival", "to_ceremony", "from_ceremony", "departure"];
 const who = { by: { kind: "household_link" }, at: "2026-12-20T10:00:00+00:00", on_behalf: false };
 const RIDES: Ride[] = KINDS.map((kind) => ({ ceremony_id: "c1", kind, city: "Bengaluru", need: null, request: null }));
 
-function serve() {
+function serve(initial: Ride[] = RIDES) {
   const api = { sent: [] as { path: string; body: unknown }[], refuse: null as null | { status: number; error: string }, hold: null as Promise<void> | null };
-  let rides = RIDES;
+  let rides = initial;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -145,5 +145,14 @@ describe("local rides on the link pages", () => {
       { ceremony_id: "c1", kind: "arrival", need: "needed", place: "Fakepur Junction", city: "Bengaluru", time: "06:45" },
       { ceremony_id: "c1", kind: "departure", need: "not_needed" },
     ]);
+  });
+
+  it("says who answered and when under a saved ride", async () => {
+    serve([{ ...RIDES[0], need: { value: "not_needed", place: null, city: null, time: null, ...who } }]);
+    const card = await visit();
+
+    const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(who.at));
+    const line = card.getByText(/^Updated on/);
+    expect(line.outerHTML).toBe(`<p class="text-sm text-stone-600">Updated on the Household Link, ${when}</p>`);
   });
 });
