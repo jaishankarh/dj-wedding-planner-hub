@@ -527,4 +527,21 @@ describe("A Household only some of which have been sent", () => {
     await waitFor(() => expect(JSON.parse(asked().at(-1)!.body)).toEqual({ language: "en", again: "true" }));
     expect(screen.queryByText(/Only those still to send/)).not.toBeInTheDocument();
   });
+
+  it("names every tap of the sheet when it reads the message again, so a second one isn't taken for someone else's", async () => {
+    preview = { ...forBala, contacts: onPhones.contacts, preferred: { channel: "email", contact_id: "c1" } };
+    vi.spyOn(window, "open").mockReturnValue(null);
+    render(<InvitationSending householdId="h1" />);
+    await open();
+    const taps = () => calls.filter((c) => c.method === "POST" && c.url.endsWith("/dispatches")).map((c) => JSON.parse(c.body).client_id);
+
+    await userEvent.click(await screen.findByRole("link", { name: "Open in my email app" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Channel" }), "whatsapp");
+    await userEvent.click(screen.getByRole("button", { name: "Open in WhatsApp" }));
+    await waitFor(() => expect(taps()).toHaveLength(2));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language of this message" }), "kn");
+
+    await waitFor(() => expect(asked().at(-1)!.url).toContain("language=kn"));
+    expect(new URL(asked().at(-1)!.url, "http://x").searchParams.get("after")).toBe(taps().join(","));
+  });
 });

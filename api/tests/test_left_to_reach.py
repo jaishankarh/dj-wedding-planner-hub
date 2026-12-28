@@ -286,6 +286,33 @@ def test_the_sheet_that_sent_can_still_read_its_message_again(boss, make):
     assert offered(again) == ("Bala Lr", [BALA])
 
 
+def tap_for(person, household, composed, contact, channel):
+    client_id = str(uuid.uuid4())
+    assert person.post(f"{base(household)}/dispatches", json={
+        "client_id": client_id, "channel": channel, "contact_id": contact["id"], "guest_id": composed["guest"]["id"],
+        "language": composed["language"], "message_version": composed["message_version"],
+        "ceremony_ids": [c["id"] for c in composed["ceremonies"]],
+    }).status_code == 201
+    return client_id
+
+
+def test_a_second_tap_in_the_same_sheet_leaves_it_readable(boss, make, clock):
+    """Email, then WhatsApp too: every tap of the sheet is its own, not someone else's send."""
+    household = make(("Asha", "email", ASHA), ("Asha", "phone", ASHA_PHONE), ("Bala", "email", BALA))
+    send_guest(boss, household, "Bala")
+    composed = compose(boss, household)
+    by_kind = {c["kind"]: c for c in composed["contacts"]}
+    first = tap_for(boss, household, composed, by_kind["email"], "email")
+    second = tap_for(boss, household, composed, by_kind["phone"], "whatsapp")
+
+    again = compose(boss, household, target=household["guests"]["Asha"], after=f"{first},{second}", language="kn")
+
+    assert offered(again)[0] == "Asha Lr"
+    # A send the sheet didn't make still counts.
+    refused = boss.post(f"{base(household)}/invitation/compose", json={"target": household["guests"]["Asha"], "after": first})
+    assert refused.status_code == 409 and refused.json()["error"] == "already_reached"
+
+
 # --- Send Runs ------------------------------------------------------------------------------
 
 

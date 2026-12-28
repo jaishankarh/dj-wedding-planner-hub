@@ -45,7 +45,7 @@ Nothing here logs; the route layer logs ids and codes only (ADR-021).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -108,17 +108,17 @@ class Target:
 
 
 def left_to_reach(
-    conn: sa.Connection, households: Households, household_id: uuid.UUID, but: uuid.UUID | None = None,
+    conn: sa.Connection, households: Households, household_id: uuid.UUID, but: Sequence[uuid.UUID] = (),
     *, bouncing: bool = False,
 ) -> list[Target]:
     """Empty when nothing has been sent, when the Household Link has, or when everybody is reached.
-    `but` is the `client_id` of a send to leave out: the sheet that made it reading its message again.
+    `but` are the `client_id`s of sends to leave out: the sheet that made them reading its message again.
     `bouncing` counts a bouncing email too, for a list that names it as one it can't write to."""
     return left_to_reach_many(conn, households, [household_id], but, bouncing=bouncing).get(household_id, [])
 
 
 def left_to_reach_many(
-    conn: sa.Connection, households: Households, household_ids: list, but: uuid.UUID | None = None,
+    conn: sa.Connection, households: Households, household_ids: list, but: Sequence[uuid.UUID] = (),
     *, bouncing: bool = False,
 ) -> dict[uuid.UUID, list[Target]]:
     """`left_to_reach` (the one rule) for many Households, in the same number of queries however many:
@@ -128,9 +128,9 @@ def left_to_reach_many(
         sa.text(
             "SELECT household_id, contact_id, guest_id FROM invitation_dispatches"
             f" WHERE household_id = ANY(:ids) AND status NOT IN ({_NOT_COUNTED_SQL})"
-            " AND client_id IS DISTINCT FROM CAST(:but AS uuid)"
+            " AND (client_id IS NULL OR client_id <> ALL(CAST(:but AS uuid[])))"
         ),
-        {"ids": list(household_ids), "but": but},
+        {"ids": list(household_ids), "but": list(but)},
     ):
         sent.setdefault(d.household_id, []).append(d)
     open_ids = [h for h, found in sent.items() if all(d.guest_id is not None for d in found)]

@@ -23,8 +23,8 @@ Guest not of this Household, `409 minor_no_guest_link` for a minor.
 **Left to reach.** A Household sent Guest Links alone (`dispatch.left_to_reach`) is answered, without
 `guest_id` or `again`, with one of those left: `guest` (null: the Household Link, to the family's own
 unsent Contacts), only the Contacts not yet written to, and `remaining` naming them all. `target`
-picks one (`household` or a Guest's id; `409 already_reached` if no longer left); `after` is the sheet's own tap (`client_id`), set aside so it can
-read its message again. `again` is the deliberate send to the whole Household.
+picks one (`household` or a Guest's id; `409 already_reached` if no longer left); `after` is the sheet's own taps (their `client_id`s,
+comma-separated), set aside so it can read its message again. `again` is the deliberate send to the whole Household.
 
 **Channels.** `contacts` are the emails and the phones marked with WhatsApp, Signal or Telegram (#215),
 the Household's or the one Guest's; `preferred` is the Channel and Contact to suggest. None at all is
@@ -200,7 +200,9 @@ def dispatch_router(
         target = None
         if gid is None and asked.get("again") not in (True, "true"):
             with engine.connect() as conn:
-                left = left_to_reach(conn, households, hid, but=parse_uuid(asked.get("after")))
+                after = asked.get("after")
+                own = [parse_uuid(tap) for tap in after.split(",")] if isinstance(after, str) else []
+                left = left_to_reach(conn, households, hid, but=[tap for tap in own if tap])
             if left or wanted is not None:
                 target = chosen(left, wanted)
                 gid = target.guest.guest_id if target.guest else None
