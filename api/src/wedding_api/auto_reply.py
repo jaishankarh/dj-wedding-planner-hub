@@ -147,7 +147,10 @@ class AutoReplies:
             )
         logs.event("auto reply", reply=reply_id, auto_reply=decision, **({"email": email_id} if email_id else {}))
         if email_id is not None and self._nudge:
-            sending.nudge()
+            try:
+                sending.nudge()
+            except Exception as failure:  # noqa: BLE001 - it is queued: the worker's next run sends it
+                logs.event("auto reply hand-over left to the queue", level="warning", exc=failure, reply=reply_id)
         return decision
 
 

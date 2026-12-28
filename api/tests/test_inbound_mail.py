@@ -18,6 +18,7 @@ from wedding_api import logs, ops_lambda
 from wedding_api.providers import ObjectNotFound, registry
 from wedding_api.providers.aws import SesInbound
 from wedding_api.seed_data import KNOWN_SEED_GUEST
+from wedding_api.sending_account import SendingAccount
 
 EVENT = json.loads((pathlib.Path(__file__).parent / "fixtures" / "ses_receipt_event.json").read_text())
 MESSAGE_ID = EVENT["Records"][0]["ses"]["mail"]["messageId"]
@@ -276,3 +277,39 @@ def test_a_retry_finishes_a_filing_whose_attachments_could_not_be_stored(ses, ad
     assert len(flaky[0].puts) == 2
     assert query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply'") == [(1,)]
     assert query(dev_db, "SELECT auto_reply FROM replies") == [("link_and_help",)]
+
+
+def answering_fails_once(monkeypatch, method):
+    real, calls = getattr(SendingAccount, method), []
+
+    def flaky(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("the database is away")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(SendingAccount, method, flaky)
+
+
+def test_a_retry_answers_a_reply_whose_answering_failed_and_only_once(ses, admin, dev_db, monkeypatch):
+    answering_fails_once(monkeypatch, "queue_on")
+    stored(ses, f"From: {KNOWN_SEED_GUEST['email']}\r\nSubject: hi\r\n\r\nWill be there\r\n")
+    with pytest.raises(ops_lambda.OpsFailed, match="could not be filed"):
+        ops_lambda.handler(EVENT)
+    assert len(replies(admin)) == 1  # its words are kept meanwhile
+
+    ops_lambda.handler(EVENT)  # Lambda's retry
+    ops_lambda.handler(EVENT)  # and a redelivery after that
+
+    assert len(replies(admin)) == 1
+    assert query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply'") == [(1,)]
+    assert query(dev_db, "SELECT auto_reply FROM replies") == [("link_and_help",)]
+
+
+def test_an_auto_reply_already_queued_is_left_to_the_queue_when_the_hand_over_fails(ses, admin, dev_db, monkeypatch):
+    answering_fails_once(monkeypatch, "nudge")
+    stored(ses, f"From: {KNOWN_SEED_GUEST['email']}\r\nSubject: hi\r\n\r\nWill be there\r\n")
+
+    ops_lambda.handler(EVENT)
+
+    assert query(dev_db, "SELECT count(*) FROM emails WHERE origin = 'auto_reply' AND status = 'queued'") == [(1,)]

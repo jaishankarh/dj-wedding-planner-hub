@@ -14,7 +14,7 @@ address through Spec 2.1's contact lookup (exactly one accepted Household: `matc
 `unmatched_several`; none, or no usable address: `unmatched_none`) and stores the Reply as Unread.
 A later Contact change never re-files an old Reply. Text longer than `TEXT_MAX_BYTES` is cut and
 flagged `truncated`. Each newly filed Reply then goes to the Auto-Reply (`auto_reply.py`, #290),
-whose failure never un-files it. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
+whose failure never un-files it and is raised, so a retried delivery answers it. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
 `ATTACHMENTS_KEPT` per Reply, are put in the private bucket under `reply-attachments/<reply>/<id>`
 (the key never holds the file name); others are listed by name and type only. A Reply's view gives
 each stored one a `LINK_SECONDS` (5-minute) signed link, opened as its own page (never an inline
@@ -192,7 +192,8 @@ class Triage:
 
         The Reply is committed first, so its words are never lost; then its attachments are stored
         and it is answered. A delivery of a message already filed does whatever of that is still
-        missing (the run that filed it failed or was stopped), and nothing twice."""
+        missing (the run that filed it failed or was stopped), and nothing twice. Raises when any
+        step fails, answering included, so the delivery is tried again."""
         with self._engine.connect() as conn:
             existing = conn.execute(
                 sa.text("SELECT id FROM replies WHERE provider_message_id = :pid"), {"pid": received.provider_message_id}
@@ -253,8 +254,9 @@ class Triage:
         }
         try:
             self._auto_replies.answer(reply_id, headers)
-        except Exception as failure:  # noqa: BLE001 - the Reply is filed; refiling it would answer nobody
+        except Exception as failure:  # the Reply is filed; failing the delivery has it answered on the retry
             logs.event("auto reply failed", level="warning", exc=failure, reply=reply_id)
+            raise
 
     # --- reading --------------------------------------------------------------------------------
 

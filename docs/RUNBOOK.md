@@ -303,7 +303,9 @@ Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), 
    1. Preset `job`, job `triage-inbound`, `minutes` long enough to reach back to when the mail was sent. Each run shows one `ops command` line with `result` `filed` or `refused` (it failed) and a `request_id`. No line at all: the job never ran, so go back to steps 2 to 4.
    2. Preset `request` with that `request_id` shows what the run did. `reply filed` is success (`reply refiled`: it was filed already); `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not.
 
-   After a failure Lambda tries twice more and the ops error alarm fires. A retry finishes a filing that stopped half way. If all three fail, fix the cause and ask the family to send the message again.
+   After a failure Lambda tries twice more (about 1 and then 2 minutes later) and the ops error alarm fires. A retry finishes a filing that stopped half way and sends an Auto-Reply that couldn't be queued, without doing anything twice. If all three fail, nothing tries again by itself. Fix the cause, then:
+   - `reply filed` was logged but the run failed (`auto reply failed`): the words are in the Triage Inbox and no Auto-Reply went. Open that Reply (its id is on the log line) and answer them yourself.
+   - No `reply filed` at all: the message is not in the Inbox (its raw mail stays in the bucket for 30 days). Ask the family to send it again.
 6. Mail to `codes@` is refused on purpose.
 7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
 8. **Filed but no Auto-Reply?** Normal for a second message from an address within 24 hours, an automatic email, spam, and past the day's limit (100 in all, 30 to senders who matched no Household). A sudden run of Unmatched Replies means someone may be writing with forged addresses: tell the builder.

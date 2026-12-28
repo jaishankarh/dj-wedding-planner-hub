@@ -48,7 +48,7 @@ SES allows **one active receipt rule set per region per account**, and staging a
 - **Addresses.** Production receives `rsvp@`, `invites@` and `updates@<domain>`; staging the same names `@staging.<domain>`, so a real reply can never reach staging. `codes@` has no rule, so SES refuses it. Each has `MX 10 inbound-smtp.ap-south-1.amazonaws.com`.
 - **Rule.** Spam and virus scan on; stores the raw message under `inbound-mail/` (SSE-KMS), then invokes the ops function asynchronously with the receipt (SES message id and verdicts, `PROCESSING_FAILED` counted as `gray`).
 - **Bucket.** Public access blocked, TLS only, never versioned, objects expire after 30 days. Only SES, from this account and this environment's rule, may write; only the ops role may read.
-- **Job.** `ops_lambda` sends an `aws:ses` event to `triage-inbound`, which files each message (attachments go to the **private** bucket, so they outlive the raw mail). A virus-positive message is dropped and counted by `Triage.file`; a message already filed is skipped, so Lambda's retries are safe. Any failure (say the object is missing) fails the invocation with a fixed message: Lambda retries twice and the ops Lambda error alarm fires; the raw mail stays in the bucket for 30 days.
+- **Job.** `ops_lambda` sends an `aws:ses` event to `triage-inbound`, which files each message (attachments go to the **private** bucket, so they outlive the raw mail). A virus-positive message is dropped and counted by `Triage.file`; a message already filed is skipped, so Lambda's retries are safe. Any failure (say the object is missing, or the Auto-Reply can't be queued) fails the invocation with a fixed message: SES invokes asynchronously, so Lambda retries twice (about 1 and 2 minutes later, its defaults) and the ops Lambda error alarm fires. After the last try the event is dropped (there is no dead-letter queue); the raw mail stays in the bucket for 30 days, and a Reply already filed stays in the Inbox with `auto_reply` null ([RUNBOOK](../../RUNBOOK.md#replies-arent-arriving-in-the-triage-inbox)).
 - **Rollback.** Deploying a Release from before receiving removes only what its stack doesn't declare: the Lambda permission, the ops role's grants and the `inbound-mail-bucket`, `reply-to-domain` and marker parameters. All are remade by the next deploy of a newer Release. Bucket, key, stored mail, rule and MX stay, so mail is still stored but not filed ([RUNBOOK](../../RUNBOOK.md#roll-back-to-a-release-from-before-email-receiving)). Not yet tried against AWS.
 - **Re-apply order.** The bootstrap makes a rule and MX record only for an environment whose stack has written `/wedding/<env>/inbound-mail/bucket` (SES checks at creation that it can write the bucket and invoke the function). After an environment's first deploy with #289, re-apply the bootstrap ([getting started](../getting-started.md#bootstrap-the-aws-account)).
 
@@ -67,7 +67,7 @@ A per-Stream setting, `providers.STREAM_REPLY_TO`: on for `invites`, `rsvp` and 
 5. Stores the Reply as `unread`.
 6. Keeps its attachments (#293): images (`image/*`) and PDFs up to 10 MB each (`ATTACHMENT_MAX_BYTES`), at most 10 per Reply (`ATTACHMENTS_KEPT`), are `put` in the **private** bucket at `reply-attachments/<reply id>/<attachment id>` with their content type (the key never holds the file name). Every attachment, kept or not, gets a `reply_attachments` row (file name, content type, size, `object_key` null when not kept).
 
-7. Hands the Reply to the Auto-Reply (below). A failure there is logged (`auto reply failed`) and never un-files the Reply; only a later delivery of the same message would try again.
+7. Hands the Reply to the Auto-Reply (below). A failure there is logged (`auto reply failed`), never un-files the Reply and is raised, so the job fails and Lambda's retry answers it (`answer` queues nothing for a Reply already decided). A failure only in handing the queued email over is swallowed (`auto reply hand-over left to the queue`): the worker's next run sends it.
 
 ### Auto-Reply
 
@@ -117,7 +117,7 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 ### Logs
 
-`reply filed` (`reply`, `match`, `household`, `count`, `stored` and `listed` attachments), `reply refiled` (`reply`, and the `stored` and `listed` attachments this delivery added), `reply dropped` (`outcome=virus`, `count`), `reply opened` (`reply`, `state`), `reply state changed` (`reply`, `state`, `by`), `auto reply` (`reply`, `auto_reply`, `email`), `auto reply failed`. Never the sender, subject, text or a file name ([logging-and-alarms](logging-and-alarms.md)).
+`reply filed` (`reply`, `match`, `household`, `count`, `stored` and `listed` attachments), `reply refiled` (`reply`, and the `stored` and `listed` attachments this delivery added), `reply dropped` (`outcome=virus`, `count`), `reply opened` (`reply`, `state`), `reply state changed` (`reply`, `state`, `by`), `auto reply` (`reply`, `auto_reply`, `email`), `auto reply failed`, `auto reply hand-over left to the queue`. Never the sender, subject, text or a file name ([logging-and-alarms](logging-and-alarms.md)).
 
 ## Tests
 
@@ -142,4 +142,5 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 - Staging's mail goes From `<stream>@<domain>` (shared with production): a mail app that ignores Reply-To and answers the From address reaches production, where it is filed as an ordinary (Unmatched) Reply.
 - Mail that arrives while an environment runs a Release from before receiving is stored for 30 days but never filed: there is no replay.
 - Fixed before release: the bucket and key were the stack's, so rolling back would have failed destroying a bucket with mail in it, after removing part of receiving and scheduling the key for deletion. They moved to the bootstrap. A branch from before that move, which still declares them, fails at `apply-infra` (bucket already exists) once the bootstrap has made them; nothing is destroyed.
-- A message whose job fails all three tries is not filed later by itself: invoke the ops function with the same event, or ask the sender to send it again (RUNBOOK).
+- A message whose job fails all three tries is not filed or answered later by itself: invoke the ops function with the same event, or ask the sender to send it again (RUNBOOK). The Inbox doesn't mark a Reply whose answering failed.
+- Fixed before release: a passing failure while answering was swallowed, so the run succeeded, nothing retried and the Auto-Reply was lost.
