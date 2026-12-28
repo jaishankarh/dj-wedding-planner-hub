@@ -133,7 +133,8 @@ export function SendingProgressHouseholds() {
     if (!response.ok) return setFailed(true);
     const body = await response.json();
     setTotal(body.total);
-    setRows((before) => (offset === 0 ? body.households : [...(before ?? []), ...body.households]));
+    // A page goes on only where it starts, so a second tap's copy of it is dropped.
+    setRows((before) => (offset === 0 ? body.households : before?.length === offset ? [...before, ...body.households] : before));
   }, [query]);
 
   useEffect(() => {

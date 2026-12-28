@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: a double tap on **Show more** on Sending progress no longer lists a page twice; updated Invitation Dispatch.
 - Documented the risk of a burst of mail using up Lambda concurrency and the quota step that lets it be limited (nothing changes in AWS yet); updated the RUNBOOK, troubleshooting, infrastructure and the triage inbox page.
 - Fixed before release: a passing failure while queueing an Auto-Reply now fails the delivery, so the retry sends it once; updated the triage inbox page and the RUNBOOK.
 - Fixed before release: **Send to** a Guest warns **Already sent** after the Household Link has gone (#25); updated the Inviter and Admin manuals and Invitation Dispatch.

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -65,6 +65,29 @@ describe("Sending progress", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Not sent");
     expect(screen.getByText("Inviter: Nikhil Fakename · 1 Household")).toBeInTheDocument();
     expect(calls).toContain("/api/sending-progress/households?status=not_sent&proposer_id=u1&limit=50&offset=0");
+  });
+
+  it("adds the next page once however fast Show more is tapped twice", async () => {
+    const row = (id: string) => ({ id, name: `Household ${id}`, proposer: null, invitation_status: { status: "not_sent", mode: null } });
+    const held: (() => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/my-access") return new Response(JSON.stringify(access.body));
+      if (!url.startsWith("/api/sending-progress/households")) return new Response("{}", { status: 404 });
+      const first = url.endsWith("offset=0");
+      if (!first) await new Promise<void>((release) => held.push(release));
+      return new Response(JSON.stringify({ total: 2, households: [row(first ? "a" : "b")] }));
+    }));
+    window.history.replaceState(null, "", "/sending-progress/households?status=not_sent");
+    render(<App />);
+    const more = await screen.findByRole("button", { name: "Show more" });
+
+    await userEvent.click(more);
+    await userEvent.click(more);
+    await act(async () => held.splice(0).forEach((release) => release()));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument());
+    expect(within(screen.getByRole("list", { name: "Households" })).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("shows the no-permission message when the API refuses", async () => {
