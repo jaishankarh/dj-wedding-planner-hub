@@ -394,7 +394,7 @@ The place and time are personal details: use them only to arrange the ride. They
 
 Nobody gets a second Invitation unless you choose to send again.
 - **The Household's own message sent** (the Household Link): done.
-- **Only people's own links sent** (the **Send to** buttons, or Bulk email): **Some sent** while an invited adult with their own email address or messaging number hasn't had theirs, or a family address or number (**Whose is it?** left as the Household's) hasn't been written to. Children, adults with no contact of their own and bouncing addresses don't hold it open. Sending once to either a person's email or phone reaches them.
+- **Only people's own links sent** (the **Send to** buttons, or Bulk email): **Some sent** while an invited adult with their own email address or messaging number hasn't had theirs, or a family address or number (**Whose is it?** left as the Household's) hasn't been written to. Children, adults with no contact of their own and bouncing addresses don't hold it open. Sending once to either a person's email or phone reaches them. While every email of theirs is still waiting to go (Bulk), it reads **Queued** instead; it stays in the not-yet-sent runs if someone is left.
 - So if you only know the main person's contact, one message and you are done.
 - While it is **Some sent**, **Send Invitation** offers only those not yet reached, one at a time; tap a name under **Also still to send** to choose another. Sending to the family's own address does the whole Household, so send people their own first. To send the whole Household its message again anyway, tap **Send again to the whole Household instead**.
 - *"That has been sent since":* someone else sent it while your screen was open. Close and open it again.

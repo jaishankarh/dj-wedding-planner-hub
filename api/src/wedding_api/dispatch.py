@@ -27,7 +27,8 @@ Ceremonies. It is idempotent on `client_id`, so a retried tap never makes
 two Dispatches. `record_status` is for Spec 4.5's Bulk events: idempotent on `provider_event_id`,
 and the current status only ever moves forward (`_RANK`); a late or duplicate event is kept as
 history. **Invitation status** is derived, never stored: the latest Dispatch that isn't `not_sent`,
-`failed` or `cancelled`, or `some_sent` while someone is left to reach (unless it is `bounced`).
+`failed` or `cancelled`, or `some_sent` while someone is left to reach (unless it is `bounced`, or every
+such Dispatch is still `queued`: then nothing has left, and it is `queued`; `unreached` stays true).
 Callers check reach first (`require_household`), and `status_query` joins it.
 
 **Left to reach** (nobody gets a second Invitation unless a person chooses to send again). A Household
@@ -199,13 +200,15 @@ def _status_sql(alias: str = "h") -> str:
     """The Invitation status and mode of the `households` row `alias`. Bounced means the latest bounce
     stands: no Dispatch after it got through, and none is the latest to another address the Household
     still has (so one Guest's bounce doesn't hide the others' Invitations). An older Dispatch with no
-    address, or to one since removed, never hides a bounce. A Dispatch is as old as its Bulk Run."""
+    address, or to one since removed, never hides a bounce. A Dispatch is as old as its Bulk Run.
+    `gone` is false while every counted Dispatch is still queued: nothing has left yet."""
     newest = "coalesce(br.started_at, i.created_at) DESC, i.created_at DESC, i.seq DESC"
     return (
         "SELECT CASE d.status WHEN 'queued' THEN 'queued' WHEN 'opened' THEN 'sent'"
-        " WHEN 'handed_over' THEN 'sent' WHEN 'delivered' THEN 'delivered' ELSE 'bounced' END AS status, d.mode"
+        " WHEN 'handed_over' THEN 'sent' WHEN 'delivered' THEN 'delivered' ELSE 'bounced' END AS status, d.mode, d.gone"
         # `age` 1 is the newest; `bounce_age` is the newest bounce's.
-        " FROM (SELECT a.*, min(a.age) FILTER (WHERE a.bounced) OVER () AS bounce_age FROM ("
+        " FROM (SELECT a.*, min(a.age) FILTER (WHERE a.bounced) OVER () AS bounce_age,"
+        " bool_or(a.status <> 'queued') OVER () AS gone FROM ("
         " SELECT i.status, i.mode, i.status IN ('bounced', 'complained') AS bounced,"
         f" row_number() OVER (ORDER BY {newest}) AS age,"
         f" row_number() OVER (PARTITION BY i.contact_id ORDER BY {newest}) = 1 AND EXISTS (SELECT 1"
@@ -437,12 +440,12 @@ class Dispatches:
         with self._engine.connect() as conn:
             left = bool(left_to_reach(conn, self._households, household_id))
             row = conn.execute(
-                sa.text(f"SELECT s.status, s.mode FROM households h LEFT JOIN LATERAL ({_status_sql('h')}) s ON true WHERE h.id = :h"),
+                sa.text(f"SELECT s.status, s.mode, s.gone FROM households h LEFT JOIN LATERAL ({_status_sql('h')}) s ON true WHERE h.id = :h"),
                 {"h": household_id},
             ).one_or_none()
         if row is None:
             return {"status": "not_sent", "mode": None}
-        status = "some_sent" if left and row.status != "bounced" else row.status or "not_sent"
+        status = "some_sent" if left and row.gone and row.status != "bounced" else row.status or "not_sent"
         return {"status": status, "mode": row.mode}
 
     def status_query(self, conn: sa.Connection, reach: Reach) -> tuple[str, dict]:
@@ -452,7 +455,7 @@ class Dispatches:
         clause, params = reach.clause("sh")
         unreached = "sh.id = ANY(CAST(:part_sent AS uuid[]))"
         return (
-            f"SELECT sh.id AS household_id, CASE WHEN {unreached} AND s.status IS DISTINCT FROM 'bounced'"
+            f"SELECT sh.id AS household_id, CASE WHEN {unreached} AND s.gone AND s.status <> 'bounced'"
             f" THEN 'some_sent' ELSE coalesce(s.status, 'not_sent') END AS status, s.mode, {unreached} AS unreached"
             f" FROM households sh LEFT JOIN LATERAL ({_status_sql('sh')}) s ON true WHERE sh.removed_at IS NULL AND {clause}",
             {**params, "part_sent": list(part_sent(conn, self._households))},

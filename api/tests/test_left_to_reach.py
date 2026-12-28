@@ -12,9 +12,11 @@ from conftest import query
 from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from test_bulk_runs import boss  # noqa: F401
 from test_send_runs import acted, current, started, walk
+from wedding_api import ops
 from wedding_api.dispatch import left_to_reach, part_sent
 from wedding_api.households import Households
 from wedding_api.seed_ceremonies import ceremony_id
+from wedding_api.sending_account import SendingAccount
 
 HALDI = str(ceremony_id("haldi"))
 FAMILY, ASHA, BALA = "family.lr@seed.invalid", "asha.lr@seed.invalid", "bala.lr@seed.invalid"
@@ -49,6 +51,17 @@ def make(boss, clock):
         return {"id": hid, "guests": ids}
 
     return build
+
+
+@pytest.fixture
+def unnudged(monkeypatch):
+    """Bulk emails stay queued until the worker is run."""
+    monkeypatch.setattr(SendingAccount, "nudge", lambda self, **kw: None)
+
+
+def bulk_send(person):
+    seen = post(person, "/api/bulk-runs/preview", {})
+    post(person, "/api/bulk-runs", {"preview_token": seen["preview_token"], "keep_ready": False})
 
 
 def base(household):
@@ -354,6 +367,35 @@ def test_bulk_lists_a_person_with_only_a_phone_left_rather_than_already_sent(bos
 
 
 # --- what staff see -------------------------------------------------------------------------
+
+
+def test_nothing_gone_yet_is_queued_and_still_in_not_yet_sent(boss, make, unnudged):
+    household = make(("Asha", "email", ASHA), ("Bala", "phone", BALA_PHONE), name="Allqueued Lr family")
+    bulk_send(boss)  # Asha's Guest Link waits in the Email Queue; Bala has only a phone
+
+    def listed(path):
+        return {h["id"]: h.get("invitation_status", {}).get("status") for h in boss.get(path).json()["households"]}
+
+    assert status(boss, household) == "queued"
+    for path in ("/api/households?q=allqueued", "/api/households?q=allqueued&invitation_status=queued"):
+        assert listed(path) == {household["id"]: "queued"}
+    assert listed("/api/households?q=allqueued&invitation_status=some_sent") == {}
+    assert listed("/api/sending-progress/households?status=queued").get(household["id"]) == "queued"
+    assert household["id"] not in listed("/api/sending-progress/households?status=some_sent")
+    assert household["id"] in listed("/api/circle?invitation_status=to_send&limit=200")
+    assert in_a_run(boss, household)
+
+    assert ops.main(["send-queue"]) == 0
+    assert status(boss, household) == "some_sent"
+
+
+def test_some_gone_and_some_queued_is_some_sent_while_someone_is_left(boss, make, unnudged):
+    household = make(("Asha", "email", ASHA), ("Bala", "email", BALA), (None, "phone", ASHA_PHONE), name="Mixed Lr family")
+    send_guest(boss, household, "Bala")  # gone already
+    bulk_send(boss)  # Asha's waits; the family phone is left
+
+    assert status(boss, household) == "some_sent"
+    assert boss.get("/api/households?q=mixed").json()["households"][0]["invitation_status"]["status"] == "some_sent"
 
 
 def test_every_list_and_count_says_some_sent(boss, make):

@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: a Household whose only Bulk emails are still waiting reads **Queued**, not **Some sent**, and stays in the not-yet-sent runs while someone is left; updated the Inviter manual, Invitation Dispatch and the glossary.
 - Fixed before release: who is left to reach is loaded for all Households at once, not one at a time, on lists, Send Runs and Bulk; updated Invitation Dispatch.
 - Fixed before release: saving attendance after a Super Admin Override made meanwhile now saves the other choices and names the ones not saved (#199); updated the Inviter and Admin manuals and the RSVP page.
 - Fixed before release: rolling back to a Release from before email receiving keeps the stored mail and its key, which are now the bootstrap's (#289); updated the RUNBOOK, infrastructure, deploys, triage inbox and getting started.
