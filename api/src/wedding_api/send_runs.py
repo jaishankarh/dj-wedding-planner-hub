@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 
 from . import logs
 from .access import Reach
+from .contact_rules import CHANNEL_JOIN_SQL, CHANNEL_SQL
 from .dispatch import NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, Refused, part_sent
 from .households import Households, NotFound
 from .invitations import ANY_INVITED_SQL
@@ -171,9 +172,8 @@ class InvitationItems:
             sa.text(
                 "SELECT h.id, h.name, h.preferred_channel,"
                 f" EXISTS (SELECT 1 FROM ({ANY_INVITED_SQL}) ai WHERE ai.household_id = h.id) AS invited,"
-                " ARRAY(SELECT CASE WHEN c.kind = 'email' THEN 'email' ELSE app END FROM household_contacts hc"
-                " JOIN contacts c ON c.id = hc.contact_id"
-                " LEFT JOIN LATERAL unnest(c.apps) app ON c.kind = 'phone'"
+                f" ARRAY(SELECT {CHANNEL_SQL} FROM household_contacts hc"
+                f" JOIN contacts c ON c.id = hc.contact_id {CHANNEL_JOIN_SQL}"
                 " WHERE hc.household_id = h.id AND hc.removed_at IS NULL AND c.kind IN ('email', 'phone')) AS channels"
                 f" FROM households h WHERE h.id = ANY(:ids) AND h.removed_at IS NULL AND {clause}"
             ),
@@ -184,9 +184,8 @@ class InvitationItems:
         by_contact: dict = {}
         for r in conn.execute(
             sa.text(
-                "SELECT hc.household_id, c.id AS contact_id, CASE WHEN c.kind = 'email' THEN 'email' ELSE app END AS channel"
-                " FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
-                " LEFT JOIN LATERAL unnest(c.apps) app ON c.kind = 'phone'"
+                f"SELECT hc.household_id, c.id AS contact_id, {CHANNEL_SQL} AS channel"
+                f" FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id {CHANNEL_JOIN_SQL}"
                 " WHERE hc.removed_at IS NULL AND hc.household_id = ANY(:households) AND c.id = ANY(:contacts)"
             ),
             {"households": list(offered), "contacts": [c for found in offered.values() for c in found]},

@@ -57,6 +57,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
 from . import logs
+from .contact_rules import channels, writable
 from .dispatch import LANGUAGES, NOT_COUNTED, PERSONAL_CHANNELS, Dispatches, NotAllowed, Refused, Target, left_to_reach
 from .households import Households, NotFound
 from .invitation_message import LINK_PLACEHOLDER, compose_message, invitation_cards, invited_ceremony_ids
@@ -153,7 +154,7 @@ def dispatch_router(
         """The Preferred Channel and its first Contact, else the first Channel that can be used."""
         reaching = {
             channel: next(
-                (c for c in contacts if (c["kind"] == "email" if channel == "email" else channel in c["apps"])), None
+                (c for c in contacts if channel in channels(c["kind"], c["apps"])), None
             )
             for channel in PERSONAL_CHANNELS
         }
@@ -217,7 +218,7 @@ def dispatch_router(
         if target is not None:
             usable = [c for c in household["contacts"] if uuid.UUID(c["id"]) in target.contact_ids]
         elif gid is None:
-            usable = [c for c in household["contacts"] if c["kind"] == "email" or (c["kind"] == "phone" and c["apps"])]
+            usable = [c for c in household["contacts"] if writable(c)]
         else:
             usable = own_contacts(household["contacts"], gid)
         contacts = [offered(c) for c in sorted(usable, key=lambda c: c["kind"] != "email")]  # emails first

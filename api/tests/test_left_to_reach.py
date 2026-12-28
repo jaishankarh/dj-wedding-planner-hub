@@ -475,3 +475,13 @@ def test_part_sent_takes_as_many_queries_for_many_households_as_for_one(boss, ma
     assert set(found) == set(ids)
     one_by_one, _ = queries_of(dev_db, clock, lambda conn, households: {h: left_to_reach(conn, households, h) for h in ids})
     assert found == one_by_one
+
+
+def test_a_phone_with_no_messaging_app_does_not_keep_the_household_open(boss, make):
+    household = make(("Asha", "email", ASHA), ("Bala", "phone", BALA_PHONE))
+    [phone] = [c for c in boss.get(base(household)).json()["contacts"] if c["kind"] == "phone"]
+    assert boss.patch(f"{base(household)}/contacts/{phone['id']}", json={"apps": []}).status_code == 200
+
+    send_guest(boss, household, "Asha")
+
+    assert status(boss, household) == "sent"

@@ -54,6 +54,7 @@ import sqlalchemy as sa
 from . import ceremonies as programme
 from . import schedule_changes
 from .access import Reach
+from .contact_rules import bounced_sql, carries_sql, channels, writable_sql
 from .households import Households, NotFound
 from .invitation_message import invited_ceremony_ids
 from .invitation_recipients import InvitedAdult, invited_adults, takes_guest_link
@@ -146,8 +147,8 @@ def left_to_reach_many(
         sa.text(
             "SELECT hc.household_id, c.id, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
             " WHERE hc.household_id = ANY(:ids) AND hc.removed_at IS NULL"
-            " AND (c.kind = 'email' AND (:bouncing OR c.bounce_state = 'none')"
-            " OR c.kind = 'phone' AND cardinality(c.apps) > 0) ORDER BY c.kind, c.value, c.id"
+            f" AND {writable_sql()} AND (:bouncing OR c.kind = 'phone' OR NOT {bounced_sql()})"
+            " ORDER BY c.kind, c.value, c.id"
         ),
         {"ids": open_ids, "bouncing": bouncing},
     ):
@@ -511,7 +512,7 @@ class Dispatches:
             reachable = conn.execute(
                 sa.text(
                     "SELECT 1 FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
-                    " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND c.kind = 'phone' AND :app = ANY(c.apps)"
+                    f" WHERE hc.household_id = :h AND hc.removed_at IS NULL AND {carries_sql(':app')}"
                     " LIMIT 1"
                 ),
                 {"h": household_id, "app": channel},
@@ -528,8 +529,7 @@ class Dispatches:
         ).one_or_none()
         if row is None or (owner is not None and row.owner_guest_id != owner):
             raise Refused("invalid_contact")
-        fits = row.kind == "email" if channel == "email" else row.kind == "phone" and channel in row.apps
-        if not fits:
+        if channel not in channels(row.kind, row.apps):
             raise Refused("invalid_contact")
 
     @staticmethod

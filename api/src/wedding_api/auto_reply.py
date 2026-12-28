@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from . import logs, translations
+from .contact_rules import bounced
 from .help_number import help_number
 from .households import Households, NotFound
 from .link_management import LinkManagement
@@ -188,7 +189,7 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
     bounce = conn.execute(
         sa.text("SELECT bounce_state FROM contacts WHERE kind = 'email' AND value = :v"), {"v": reply.from_address}
     ).scalar()
-    if bounce not in (None, "none"):
+    if bounced(bounce):
         raise Withdrawn(bounce)
     number = help_number(conn)
     if reply.auto_reply == "link_and_help" and reply.household_id is not None:

@@ -60,6 +60,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from . import assistance, health_notes, magic_links, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
+from .contact_rules import bounced_sql, carries_sql
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
 from .home_location import InvalidLocation, parse_home_location
 
@@ -94,9 +95,8 @@ UNREACHABLE_SQL = (
     "(h.preferred_channel IN ('email', 'post', 'whatsapp', 'signal', 'telegram') AND NOT EXISTS ("
     "SELECT 1 FROM household_contacts uhc JOIN contacts uc ON uc.id = uhc.contact_id"
     " WHERE uhc.household_id = h.id AND uhc.removed_at IS NULL AND ("
-    "(h.preferred_channel = 'email' AND uc.kind = 'email')"
-    " OR (h.preferred_channel = 'post' AND uc.kind = 'postal')"
-    " OR (uc.kind = 'phone' AND h.preferred_channel = ANY(uc.apps)))))"
+    + carries_sql("h.preferred_channel", "uc") +
+    " OR (h.preferred_channel = 'post' AND uc.kind = 'postal'))))"
 )
 
 # The Household (alias h) has more live Guests than the live Household Size Cap (lowering the cap removes
@@ -110,7 +110,7 @@ OVER_CAP_SQL = (
 # The Household (alias h) has a live email Contact SES reported as bouncing or complained (Spec 4.5, #192).
 BOUNCING_SQL = (
     "EXISTS (SELECT 1 FROM household_contacts bhc JOIN contacts bc ON bc.id = bhc.contact_id"
-    " WHERE bhc.household_id = h.id AND bhc.removed_at IS NULL AND bc.bounce_state <> 'none')"
+    f" WHERE bhc.household_id = h.id AND bhc.removed_at IS NULL AND {bounced_sql('bc')})"
 )
 
 

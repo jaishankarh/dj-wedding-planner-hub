@@ -281,6 +281,22 @@ def test_an_auto_reply_still_queued_when_gmail_is_chosen_is_cancelled(client, wh
     assert query(dev_db, "SELECT status, error_code FROM emails WHERE origin = 'auto_reply'") == [("cancelled", "gmail_account")]
 
 
+@pytest.mark.parametrize("state", ["bouncing", "complained", "unsubscribed"])
+def test_an_auto_reply_still_queued_when_the_address_becomes_unwritable_is_cancelled(client, who, dev_db, monkeypatch, state):
+    from wedding_api import email_queue
+
+    real = email_queue.run_once
+    monkeypatch.setattr(email_queue, "run_once", lambda *a, **k: {"result": "busy"})
+    receive(client, raw_email(KNOWN_EMAIL))
+    query(dev_db, f"UPDATE contacts SET bounce_state = '{state}' WHERE value = '{KNOWN_EMAIL}'")
+    monkeypatch.setattr(email_queue, "run_once", real)
+
+    assert who("super-admin").post("/api/email-queue/run").status_code == 200
+
+    assert replies_to(client, KNOWN_EMAIL) == []
+    assert query(dev_db, "SELECT status, error_code FROM emails WHERE origin = 'auto_reply'") == [("cancelled", state)]
+
+
 # --- logs (ADR-021) -------------------------------------------------------------------------
 
 

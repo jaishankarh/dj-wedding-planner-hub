@@ -51,6 +51,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from . import ceremonies, email_queue
 from .access import Reach
+from .contact_rules import bounced_sql
 from .dispatch import NOT_COUNTED, Dispatches, left_to_reach_many
 from .households import Households, NotFound
 from .invitation_message import compose_message, invitation_cards, invited_ceremony_ids, message_version, unsubscribe_line
@@ -101,7 +102,7 @@ def unusable_contacts(conn: sa.Connection, contact_ids: list[uuid.UUID]) -> dict
     The one place that decides it, for the preview, Confirm and hand-over. SES's events set the state
     (`email_events.py`)."""
     rows = conn.execute(
-        sa.text("SELECT id, bounce_state FROM contacts WHERE id = ANY(:ids) AND bounce_state <> 'none'"), {"ids": contact_ids}
+        sa.text(f"SELECT id, bounce_state FROM contacts c WHERE id = ANY(:ids) AND {bounced_sql()}"), {"ids": contact_ids}
     )
     return {r.id: r.bounce_state for r in rows}
 

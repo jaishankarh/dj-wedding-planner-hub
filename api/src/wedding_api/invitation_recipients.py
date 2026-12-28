@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import sqlalchemy as sa
 
+from .contact_rules import writable
 from .households import Households
 from .invitations import invited_in_household
 
@@ -47,10 +48,7 @@ def invited_adults(guests: list[dict], invited: dict) -> dict[uuid.UUID, Invited
 
 def own_contacts(contacts: list[dict], guest_id: uuid.UUID) -> list[dict]:
     """Their own email addresses, and their own phones that have a messaging app."""
-    return [
-        c for c in contacts
-        if c["owner_guest_id"] == str(guest_id) and (c["kind"] == "email" or (c["kind"] == "phone" and c["apps"]))
-    ]
+    return [c for c in contacts if c["owner_guest_id"] == str(guest_id) and writable(c)]
 
 
 def guests_written_to(conn: sa.Connection, households: Households, household_id: uuid.UUID) -> dict[uuid.UUID, InvitedAdult]:
