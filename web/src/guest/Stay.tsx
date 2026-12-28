@@ -55,7 +55,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
   const [draft, setDraft] = useState<StayDraft>(UNTOUCHED);
   const { arrival, departure, sameDay, need } = draft;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState<"" | "covers" | "stay.dates" | "rsvp.failed">("");
 
   const from = arrival ?? saved?.arrival ?? "";
   const one = sameDay ?? (!!saved && saved.arrival === saved.departure);
@@ -92,7 +92,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
   }
 
   async function save() {
-    if (windowChanged && (!from || !to || to < from)) return setProblem(t("stay.dates"));
+    if (windowChanged && (!from || !to || to < from)) return setProblem("stay.dates");
     const sent = draft;
     setState("saving");
     setProblem("");
@@ -105,11 +105,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
       return setState("saved");
     }
     setState("idle");
-    setProblem(
-      refused === "stay_window_misses_ceremony"
-        ? mustInclude()
-        : refused === "invalid_dates" ? t("stay.dates") : t("rsvp.failed"),
-    );
+    setProblem(refused === "stay_window_misses_ceremony" ? "covers" : refused === "invalid_dates" ? "stay.dates" : "rsvp.failed");
   }
 
   const date = (label: CatalogueKey, value: string, name: "arrival" | "departure") => (
@@ -159,7 +155,7 @@ function GuestStay({ guest, stay }: { guest: LinkGuest; stay: Stay }) {
           })}
         </p>
       )}
-      {problem && <p role="alert" className="text-sm font-medium text-rose-700">{problem}</p>}
+      {problem && <p role="alert" className="text-sm font-medium text-rose-700">{problem === "covers" ? mustInclude() : t(problem)}</p>}
       {state !== "idle" && <p role="status" className="text-sm text-stone-700">{t(state === "saving" ? "rsvp.saving" : windowChanged || needChanged ? "rsvp.unsaved" : "rsvp.saved")}</p>}
       <button
         type="button"

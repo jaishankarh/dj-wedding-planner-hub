@@ -123,6 +123,8 @@ export function Attendance({ home, onStale, children }: { home: LinkHomeData; on
       // Stopped, or the Privacy Notice changed while the page was open (Spec 4.1): ask for the page again.
       if (response.status === 404 || refused === "privacy_notice_required") onStale();
       else if (response.status === 409) setSaved(take(await fetchAnswers())); // no longer open: show where it stands
+      // The days a Guest attends moved while the page was open: the refusal is shown with today's days.
+      else if (refused === "stay_window_misses_ceremony") await fetchAnswers().then((found) => setSaved(take(found)), () => {});
       return refused;
     } catch {
       return "failed";

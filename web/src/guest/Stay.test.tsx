@@ -122,6 +122,24 @@ describe("travel and stay on the link pages", () => {
     expect(asha.getByLabelText("Arrival date")).toHaveValue("2027-02-15");
   });
 
+  it("names the days as they are now after a refusal, keeping what was typed", async () => {
+    const api = serve([open("g1")]);
+    await visit();
+    const asha = within(form("Asha Fakename"));
+    api.refuse = { status: 422, error: "stay_window_misses_ceremony" };
+    await userEvent.type(asha.getByLabelText("Arrival date"), "2027-02-14");
+    await userEvent.type(asha.getByLabelText("Departure date"), "2027-02-14");
+    await userEvent.click(asha.getByRole("button", { name: "Please arrange it for us" }));
+    api.stays = [{ ...open("g1"), first_date: "2027-02-20", last_date: "2027-02-21" }]; // moved while the page was open
+
+    await userEvent.click(asha.getByRole("button", { name: "Save travel and stay" }));
+
+    await waitFor(() => expect(asha.getByRole("alert")).toHaveTextContent("must include 20 Feb – 21 Feb"));
+    expect(asha.getByLabelText("Arrival date")).toHaveValue("2027-02-14");
+    expect(asha.getByRole("button", { name: "Please arrange it for us" })).toHaveAttribute("aria-pressed", "true");
+    expect(asha.getByRole("button", { name: "Save travel and stay" })).toBeEnabled();
+  });
+
   it("flags saved dates that no longer include the days they are coming to", async () => {
     const window = { arrival: "2027-02-12", departure: "2027-02-13", ...who };
     serve([{ ...open("g1"), window, misses_ceremony: true }]);

@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: a refused stay dates save on the link page now names the days as they are now; updated RSVP (#200).
 - Fixed before release: a change made on a travel, stay or ride card of the link page while it was saving is no longer lost; updated RSVP (#200, #201, #202).
 - Fixed before release: the send sheet in a Send Run no longer starts again when the sender's Permissions load late; updated Invitation Dispatch.
 - Fixed before release: a double tap on **Show more** on Sending progress no longer lists a page twice; updated Invitation Dispatch.
