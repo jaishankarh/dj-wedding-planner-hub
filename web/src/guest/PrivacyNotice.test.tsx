@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -121,7 +121,7 @@ describe("the Privacy Notice on a link", () => {
     expect(await screen.findByText("New words.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("The notice has just changed");
     await userEvent.click(screen.getByRole("button", { name: "I agree" }));
-    expect(server.posts.at(-1)).toEqual({ version: 3, language: "en" });
+    await waitFor(() => expect(server.posts.at(-1)).toEqual({ version: 3, language: "en" })); // hashed before it is sent
   });
 
   it("keeps the notice and says so when saving fails", async () => {
@@ -147,7 +147,7 @@ describe("the Privacy Notice on a link", () => {
     expect(await screen.findByRole("button", { name: "[ಕ] I agree" })).toBeInTheDocument();
     expect(server.urls.at(-1)).toBe("/api/link/privacy-notice?lang=kn");
     await userEvent.click(screen.getByRole("button", { name: "[ಕ] I agree" }));
-    expect(server.posts).toEqual([{ version: 2, language: "kn" }]);
+    await waitFor(() => expect(server.posts).toEqual([{ version: 2, language: "kn" }])); // hashed before it is sent
   });
 });
 
