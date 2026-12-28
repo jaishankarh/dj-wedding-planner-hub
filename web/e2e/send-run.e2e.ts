@@ -57,6 +57,7 @@ test("a Send Run walks the Households not sent yet, one tap each, and can be pau
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(heading).toHaveText(second);
   await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible(); // saved, so the reload reads it
   await page.reload();
   await page.getByRole("button", { name: "Resume" }).click();
   await expect(heading).toHaveText(second);

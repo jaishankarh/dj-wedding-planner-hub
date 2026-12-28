@@ -71,10 +71,12 @@ test("the Super Admin declines with a note and the requester sees it", async ({ 
   await inviter.goto("/my-access");
   await inviter.getByLabel("Why do you need it?").fill("Second try");
   await inviter.getByRole("button", { name: /^Ask (again|for Enter RSVPs)$/ }).click();
+  await expect(inviter.getByTestId("rsvp-status")).toHaveText("Requested"); // saved, so the next page reads it
 
   await page.goto("/rsvp-access");
   await page.getByLabel("Note for Rohan Makebelieve (optional)").fill("Not before the invitations go out");
   await page.getByRole("button", { name: "Decline Rohan Makebelieve" }).click();
+  await expect(page.getByRole("status")).toContainText("Declined Rohan Makebelieve");
 
   await inviter.reload();
   await expect(inviter.getByTestId("rsvp-status")).toHaveText("Declined");
