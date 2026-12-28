@@ -1248,31 +1248,36 @@ class Households:
     def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
         """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and
         its Guests' names and Age Groups, nothing staff wrote. None unless it is accepted and not removed."""
-        row = conn.execute(
-            sa.text(
-                "SELECT name, preferred_language FROM households"
-                " WHERE id = :id AND removed_at IS NULL AND planning_status = 'accepted'"
-            ),
-            {"id": household_id},
-        ).one_or_none()
-        if row is None:
-            return None
+        return self.for_links(conn, [household_id]).get(household_id)
+
+    def for_links(self, conn: sa.Connection, household_ids: list) -> dict[uuid.UUID, dict]:
+        """`for_link` for many Households at once, in the same number of queries; those it would answer
+        None for are left out."""
+        found = {
+            row.id: {"name": row.name, "preferred_language": row.preferred_language, "guests": []}
+            for row in conn.execute(
+                sa.text(
+                    "SELECT id, name, preferred_language FROM households"
+                    " WHERE id = ANY(:ids) AND removed_at IS NULL AND planning_status = 'accepted'"
+                ),
+                {"ids": list(household_ids)},
+            )
+        }
+        if not found:
+            return found
         guests = conn.execute(
             sa.text(
-                "SELECT id, name, birth_date, stated_age, minor_age_erased FROM guests"
-                " WHERE household_id = :id AND removed_at IS NULL ORDER BY lower(name), id"
+                "SELECT household_id, id, name, birth_date, stated_age, minor_age_erased FROM guests"
+                " WHERE household_id = ANY(:ids) AND removed_at IS NULL ORDER BY lower(name), id"
             ),
-            {"id": household_id},
+            {"ids": list(found)},
         ).all()
         edges, reference = self._bands_and_reference(conn)
-        return {
-            "name": row.name,
-            "preferred_language": row.preferred_language,
-            "guests": [
+        for g in guests:
+            found[g.household_id]["guests"].append(
                 {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference, g.minor_age_erased)}
-                for g in guests
-            ],
-        }
+            )
+        return found
 
     @staticmethod
     def is_minor(conn: sa.Connection, guest_id: uuid.UUID, now: datetime) -> bool:

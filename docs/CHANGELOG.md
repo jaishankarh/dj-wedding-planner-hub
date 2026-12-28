@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Fixed before release: who is left to reach is loaded for all Households at once, not one at a time, on lists, Send Runs and Bulk; updated Invitation Dispatch.
 - Fixed before release: saving attendance after a Super Admin Override made meanwhile now saves the other choices and names the ones not saved (#199); updated the Inviter and Admin manuals and the RSVP page.
 - Fixed before release: rolling back to a Release from before email receiving keeps the stored mail and its key, which are now the bootstrap's (#289); updated the RUNBOOK, infrastructure, deploys, triage inbox and getting started.
 - Fixed before release: a Household done through Guest Links no longer gets the Household Link in Bulk at an uninvited adult's or a minor's own address; updated the Admin manual, Bulk Runs, Invitation Dispatch and the glossary.

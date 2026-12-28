@@ -6,11 +6,14 @@ Over the HTTP API with the seed wedding."""
 import uuid
 
 import pytest
+import sqlalchemy as sa
 
 from conftest import query
 from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from test_bulk_runs import boss  # noqa: F401
 from test_send_runs import acted, current, started, walk
+from wedding_api.dispatch import left_to_reach, part_sent
+from wedding_api.households import Households
 from wedding_api.seed_ceremonies import ceremony_id
 
 HALDI = str(ceremony_id("haldi"))
@@ -368,3 +371,38 @@ def test_every_list_and_count_says_some_sent(boss, make):
     assert boss.get("/api/sending-progress").json()["total"]["some_sent"] >= 1
     assert household["id"] in listed("/api/circle?invitation_status=to_send&limit=200")
     assert household["id"] not in listed("/api/circle?invitation_status=sent&limit=200")
+
+
+# --- loaded in bulk -------------------------------------------------------------------------
+
+
+def queries_of(dev_db, clock, work):
+    engine = sa.create_engine(dev_db)
+    statements: list = []
+    sa.event.listen(engine, "before_cursor_execute", lambda conn, cur, statement, *rest: statements.append(statement))
+    try:
+        with engine.connect() as conn:
+            found = work(conn, Households(engine, clock))
+        return found, len(statements)
+    finally:
+        engine.dispose()
+
+
+def test_part_sent_takes_as_many_queries_for_many_households_as_for_one(boss, make, dev_db, clock):
+    def part_done(n):
+        household = make(
+            ("Asha", "email", f"asha{n}.lr@seed.invalid"), ("Bala", "email", f"bala{n}.lr@seed.invalid"),
+            ("Bala", "phone", f"+91984507{n:04d}"), (None, "email", f"family{n}.lr@seed.invalid"), name=f"Reach {n}",
+        )
+        send_guest(boss, household, "Asha")
+        return uuid.UUID(household["id"])
+
+    ids = [part_done(1)]
+    _, for_one = queries_of(dev_db, clock, part_sent)
+    ids += [part_done(n) for n in (2, 3, 4)]
+    found, for_four = queries_of(dev_db, clock, part_sent)
+
+    assert for_four == for_one
+    assert set(found) == set(ids)
+    one_by_one, _ = queries_of(dev_db, clock, lambda conn, households: {h: left_to_reach(conn, households, h) for h in ids})
+    assert found == one_by_one

@@ -187,16 +187,21 @@ def invited_ceremonies(conn: sa.Connection, guest_id: uuid.UUID) -> list[dict]:
 def invited_in_household(conn: sa.Connection, household_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
     """For each Guest of this Household invited to anything: their Ceremonies' ids, in programme order.
     What the link pages show (Spec 4.3); a Guest invited to nothing isn't in it."""
+    return invited_in_households(conn, [household_id]).get(household_id, {})
+
+
+def invited_in_households(conn: sa.Connection, household_ids: list) -> dict[uuid.UUID, dict[uuid.UUID, list[uuid.UUID]]]:
+    """`invited_in_household` for many Households in one query; those with no invited Guest are left out."""
     rows = conn.execute(
         sa.text(
-            f"SELECT i.guest_id, i.ceremony_id FROM ({INVITED_SQL}) i JOIN ({LISTED_SQL}) c ON c.id = i.ceremony_id"
-            f" WHERE i.household_id = :h{PROGRAMME_ORDER}"
+            f"SELECT i.household_id, i.guest_id, i.ceremony_id FROM ({INVITED_SQL}) i"
+            f" JOIN ({LISTED_SQL}) c ON c.id = i.ceremony_id WHERE i.household_id = ANY(:ids){PROGRAMME_ORDER}"
         ),
-        {"h": household_id},
+        {"ids": list(household_ids)},
     ).all()
-    found: dict[uuid.UUID, list[uuid.UUID]] = {}
+    found: dict = {}
     for r in rows:
-        found.setdefault(r.guest_id, []).append(r.ceremony_id)
+        found.setdefault(r.household_id, {}).setdefault(r.guest_id, []).append(r.ceremony_id)
     return found
 
 

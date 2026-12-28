@@ -51,7 +51,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from . import ceremonies, email_queue
 from .access import Reach
-from .dispatch import NOT_COUNTED, Dispatches, left_to_reach
+from .dispatch import NOT_COUNTED, Dispatches, left_to_reach_many
 from .households import Households, NotFound
 from .invitation_message import compose_message, invitation_cards, invited_ceremony_ids, message_version, unsubscribe_line
 from .invitation_recipients import InvitedAdult, guests_written_to
@@ -165,14 +165,14 @@ class BulkRuns:
 
     # --- choosing --------------------------------------------------------------------------------
 
-    def _open(self, conn: sa.Connection, household, found: list, guests: dict, added: dict) -> list:
-        """Those of the Household's email Contacts (`found`) a run without `send_again` may write to:
+    def _open(self, household, found: list, guests: dict, added: dict, left: list) -> list:
+        """Those of the Household's email Contacts (`found`) a run without `send_again` may write to
+        (`left`: its `left_to_reach` with bouncing addresses):
         all of them when nothing has been sent; after Guest Links only, the ones still left to reach
         (`dispatch.left_to_reach`, the one rule); after a Household Link, only a later addition."""
         if not household.sent:
             return found
         if household.household_link_at is None:
-            left = left_to_reach(conn, self._households, household.id, bouncing=True)
             wanted = {contact for target in left for contact in target.contact_ids}
             return [(c, v) for c, v in found if c in wanted]
         return [
@@ -238,6 +238,9 @@ class BulkRuns:
             contacts.setdefault(row.household_id, []).append((row.id, row.value))
             added[row.household_id, row.id] = row.created_at
         unusable = unusable_contacts(conn, [c for found in contacts.values() for c, _ in found])
+        sent_ids = [h.id for h in households if h.sent and not h.waiting]
+        left = left_to_reach_many(conn, self._households, sent_ids, bouncing=True)
+        left_to_message = left_to_reach_many(conn, self._households, sent_ids)
         out: dict = {"recipients": [], "no_email": [], "unusable": [], "already_sent": 0, "already_waiting": 0, "addresses_sent": 0}
         for h in households:
             if h.waiting:
@@ -245,11 +248,11 @@ class BulkRuns:
                 continue
             found = contacts.get(h.id, [])
             guests = guests_written_to(conn, self._households, h.id) if found else {}
-            pending = found if "send_again" in filters else self._open(conn, h, found, guests, added)
+            pending = found if "send_again" in filters else self._open(h, found, guests, added, left.get(h.id, []))
             # Sent to, and nothing left to email: still to be sent personally if someone is left to reach.
             personally = False
             if h.sent and "send_again" not in filters and not pending:
-                personally = bool(left_to_reach(conn, self._households, h.id))
+                personally = h.id in left_to_message
                 if not personally:
                     out["already_sent"] += 1
                     continue

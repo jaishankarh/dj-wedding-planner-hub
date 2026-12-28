@@ -16,6 +16,7 @@ Invitation Dispatches, for every mode and Channel.
     log.status_query(conn, reach)                                   -> (SQL, params): household_id, status, mode, unreached
     log.households_by_status(conn, reach, status=, proposer=)       -> (FROM, WHERE, params): `st` and `h`
     left_to_reach(conn, households, household_id)                   -> [Target]: who is still to be sent theirs
+    left_to_reach_many(conn, households, household_ids)             -> {household_id: [Target]}
     part_sent(conn, households)                                     -> {household_id: [Target]}
 
 `record` takes only a live, accepted Household (`households.NotFound` otherwise), a Contact that
@@ -55,7 +56,7 @@ from .access import Reach
 from .households import Households, NotFound
 from .invitation_message import invited_ceremony_ids
 from .invitation_recipients import InvitedAdult, invited_adults, takes_guest_link
-from .invitations import invited_in_household
+from .invitations import ANY_INVITED_SQL, invited_in_household, invited_in_households
 
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post_courier")
 PERSONAL_CHANNELS = ("email", "whatsapp", "signal", "telegram")
@@ -112,40 +113,66 @@ def left_to_reach(
     """Empty when nothing has been sent, when the Household Link has, or when everybody is reached.
     `but` is the `client_id` of a send to leave out: the sheet that made it reading its message again.
     `bouncing` counts a bouncing email too, for a list that names it as one it can't write to."""
-    sent = conn.execute(
+    return left_to_reach_many(conn, households, [household_id], but, bouncing=bouncing).get(household_id, [])
+
+
+def left_to_reach_many(
+    conn: sa.Connection, households: Households, household_ids: list, but: uuid.UUID | None = None,
+    *, bouncing: bool = False,
+) -> dict[uuid.UUID, list[Target]]:
+    """`left_to_reach` (the one rule) for many Households, in the same number of queries however many:
+    {household_id: [Target]}, those with nobody left out."""
+    sent: dict = {}
+    for d in conn.execute(
         sa.text(
-            "SELECT contact_id, guest_id FROM invitation_dispatches"
-            f" WHERE household_id = :h AND status NOT IN ({_NOT_COUNTED_SQL})"
+            "SELECT household_id, contact_id, guest_id FROM invitation_dispatches"
+            f" WHERE household_id = ANY(:ids) AND status NOT IN ({_NOT_COUNTED_SQL})"
             " AND client_id IS DISTINCT FROM CAST(:but AS uuid)"
         ),
-        {"h": household_id, "but": but},
-    ).all()
-    if not sent or any(d.guest_id is None for d in sent):
-        return []
-    household = households.for_link(conn, household_id)
-    if household is None or not invited_ceremony_ids(conn, household_id):
-        return []
-    adults = invited_adults(household["guests"], invited_in_household(conn, household_id))
-    reached, written_to = {d.guest_id for d in sent}, {d.contact_id for d in sent}
-    usable = conn.execute(
+        {"ids": list(household_ids), "but": but},
+    ):
+        sent.setdefault(d.household_id, []).append(d)
+    open_ids = [h for h, found in sent.items() if all(d.guest_id is not None for d in found)]
+    if not open_ids:
+        return {}
+    known = households.for_links(conn, open_ids)
+    invited = invited_in_households(conn, open_ids)
+    anything = set(conn.execute(
+        sa.text(f"SELECT ai.household_id FROM ({ANY_INVITED_SQL}) ai WHERE ai.household_id = ANY(:ids)"), {"ids": open_ids}
+    ).scalars())
+    usable: dict = {}
+    for contact in conn.execute(
         sa.text(
-            "SELECT c.id, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
-            " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND (c.kind = 'email' AND (:bouncing OR c.bounce_state = 'none')"
+            "SELECT hc.household_id, c.id, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
+            " WHERE hc.household_id = ANY(:ids) AND hc.removed_at IS NULL"
+            " AND (c.kind = 'email' AND (:bouncing OR c.bounce_state = 'none')"
             " OR c.kind = 'phone' AND cardinality(c.apps) > 0) ORDER BY c.kind, c.value, c.id"
         ),
-        {"h": household_id, "bouncing": bouncing},
-    ).all()
-    found: dict = {}
-    for contact in usable:
-        if contact.id not in written_to:
-            found.setdefault(contact.owner_guest_id, []).append(contact.id)
-    people = [
-        Target(adult, tuple(found[guest_id]))
-        for guest_id, adult in adults.items()
-        if guest_id in found and guest_id not in reached
-    ]
-    # People first: the Household Link does the whole Household, so it would drop anyone not yet sent theirs.
-    return people + ([Target(None, tuple(found[None]))] if None in found else [])
+        {"ids": open_ids, "bouncing": bouncing},
+    ):
+        usable.setdefault(contact.household_id, []).append(contact)
+    left: dict = {}
+    for household_id in open_ids:
+        if household_id not in known or household_id not in anything:
+            continue
+        adults = invited_adults(known[household_id]["guests"], invited.get(household_id, {}))
+        reached = {d.guest_id for d in sent[household_id]}
+        written_to = {d.contact_id for d in sent[household_id]}
+        found: dict = {}
+        for contact in usable.get(household_id, []):
+            if contact.id not in written_to:
+                found.setdefault(contact.owner_guest_id, []).append(contact.id)
+        targets = [
+            Target(adult, tuple(found[guest_id]))
+            for guest_id, adult in adults.items()
+            if guest_id in found and guest_id not in reached
+        ]
+        # People first: the Household Link does the whole Household, so it would drop anyone not yet sent theirs.
+        if None in found:
+            targets.append(Target(None, tuple(found[None])))
+        if targets:
+            left[household_id] = targets
+    return left
 
 
 def part_sent(conn: sa.Connection, households: Households) -> dict[uuid.UUID, list[Target]]:
@@ -157,8 +184,7 @@ def part_sent(conn: sa.Connection, households: Households) -> dict[uuid.UUID, li
             " GROUP BY d.household_id HAVING bool_and(d.guest_id IS NOT NULL)"
         )
     ).scalars().all()
-    found = {h: left_to_reach(conn, households, h) for h in sent_guest_links_only}
-    return {h: targets for h, targets in found.items() if targets}
+    return left_to_reach_many(conn, households, sent_guest_links_only)
 
 
 def status_condition(wanted: str) -> str:
