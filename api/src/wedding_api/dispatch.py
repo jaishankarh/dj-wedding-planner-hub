@@ -106,10 +106,12 @@ class Target:
 
 
 def left_to_reach(
-    conn: sa.Connection, households: Households, household_id: uuid.UUID, but: uuid.UUID | None = None
+    conn: sa.Connection, households: Households, household_id: uuid.UUID, but: uuid.UUID | None = None,
+    *, bouncing: bool = False,
 ) -> list[Target]:
     """Empty when nothing has been sent, when the Household Link has, or when everybody is reached.
-    `but` is the `client_id` of a send to leave out: the sheet that made it reading its message again."""
+    `but` is the `client_id` of a send to leave out: the sheet that made it reading its message again.
+    `bouncing` counts a bouncing email too, for a list that names it as one it can't write to."""
     sent = conn.execute(
         sa.text(
             "SELECT contact_id, guest_id FROM invitation_dispatches"
@@ -128,10 +130,10 @@ def left_to_reach(
     usable = conn.execute(
         sa.text(
             "SELECT c.id, hc.owner_guest_id FROM household_contacts hc JOIN contacts c ON c.id = hc.contact_id"
-            " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND (c.kind = 'email' AND c.bounce_state = 'none'"
+            " WHERE hc.household_id = :h AND hc.removed_at IS NULL AND (c.kind = 'email' AND (:bouncing OR c.bounce_state = 'none')"
             " OR c.kind = 'phone' AND cardinality(c.apps) > 0) ORDER BY c.kind, c.value, c.id"
         ),
-        {"h": household_id},
+        {"h": household_id, "bouncing": bouncing},
     ).all()
     found: dict = {}
     for contact in usable:

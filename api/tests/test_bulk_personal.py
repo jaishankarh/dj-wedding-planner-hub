@@ -228,7 +228,7 @@ def test_a_guest_already_sent_their_link_by_hand_is_not_given_a_new_one_unless_s
         "ceremony_ids": [c["id"] for c in composed["ceremonies"]],
     })
 
-    assert who(preview(boss), family) == {BALA: "Bala Pf", ESHA: None, FAMILY: None}
+    assert who(preview(boss), family) == {BALA: "Bala Pf", FAMILY: None}  # Esha, uninvited, is nobody left to reach
     assert who(preview(boss, send_again=True), family)[ASHA] == "Asha Pf"
 
 
@@ -313,6 +313,75 @@ def test_a_send_again_run_still_delivers_its_guest_links_after_a_later_household
     release(boss, dev_db)
 
     assert one(client, BALA)["text"].startswith("Dear Bala Pf,")
+
+
+# --- a Household sent only Guest Links: Bulk writes to exactly who is left to reach ----------------
+
+
+def guest_link_by_hand(person, household_id, guest_id):
+    """One Guest's Guest Link, emailed by a Personal send to their own address."""
+    composed = post(person, f"/api/households/{household_id}/invitation/compose", {"guest_id": guest_id})
+    contacts = person.get(f"/api/households/{household_id}").json()["contacts"]
+    (own,) = [c for c in contacts if c["kind"] == "email" and c["owner_guest_id"] == guest_id]
+    post(person, f"/api/households/{household_id}/dispatches", {
+        "client_id": str(uuid.uuid4()), "guest_id": guest_id, "contact_id": own["id"], "channel": "email",
+        "language": composed["language"], "message_version": composed["message_version"],
+        "ceremony_ids": [c["id"] for c in composed["ceremonies"]],
+    })
+
+
+def test_a_part_sent_household_gets_nothing_at_an_uninvited_adults_own_address(boss, client, dev_db, family):
+    before = preview(boss)["addresses_already_sent"]
+    guest_link_by_hand(boss, family["id"], family["guests"]["Asha"])  # Bala and the family address are left
+
+    seen = preview(boss)
+
+    assert who(seen, family) == {BALA: "Bala Pf", FAMILY: None}
+    assert seen["addresses_already_sent"] == before + 1  # Asha's: Esha's was never sent anything
+
+
+@pytest.mark.parametrize("case", ["an uninvited adult", "a Guest re-aged to a minor"])
+def test_a_household_done_through_guest_links_gets_no_household_link(boss, dev_db, case):
+    made = post(boss, "/api/households", {
+        "name": "Done Pf family", "default_side": "bride", "guests": [{"name": "Asha Pf"}, {"name": "Esha Pf"}],
+    })
+    hid, guests = made["id"], {g["name"].split()[0]: g["id"] for g in made["guests"]}
+    for name, address in (("Asha", ASHA), ("Esha", ESHA)):
+        post(boss, f"/api/households/{hid}/contacts", {"kind": "email", "value": address, "owner_guest_id": guests[name]})
+    post(boss, f"/api/households/{hid}/invitations", {"ceremony_id": HALDI})
+    if case == "an uninvited adult":
+        post(boss, f"/api/households/{hid}/invitations/{HALDI}/exclusions", {"guest_id": guests["Esha"]})
+    else:
+        query(dev_db, f"UPDATE guests SET stated_age = 12 WHERE id = '{guests['Esha']}' RETURNING 1")
+    before = preview(boss)["already_sent"]
+    guest_link_by_hand(boss, hid, guests["Asha"])
+    assert boss.get(f"/api/households/{hid}/dispatches").json()["invitation_status"]["status"] == "sent"
+
+    seen = preview(boss)
+
+    assert left_out_whole(seen, {"id": hid}) and seen["already_sent"] == before + 1
+    assert who(preview(boss, send_again=True), {"id": hid}) == {ASHA: "Asha Pf", ESHA: None}
+
+
+def test_a_bouncing_address_of_someone_left_to_reach_is_listed_and_no_other(boss, dev_db, family):
+    guest_link_by_hand(boss, family["id"], family["guests"]["Asha"])
+    query(dev_db, f"UPDATE contacts SET bounce_state = 'bouncing' WHERE value IN ('{ASHA}', '{BALA}', '{ESHA}') RETURNING 1")
+
+    seen = preview(boss)
+
+    assert who(seen, family) == {FAMILY: None}
+    assert [b["address"] for b in seen["bouncing"] if b["household_id"] == family["id"]] == [BALA]
+
+
+def test_an_uninvited_adults_waiting_email_is_cancelled_once_guest_links_have_gone_by_hand(boss, client, dev_db, clock, family):
+    on_gmail(boss, budget=1)
+    _, run = send(boss)
+    clock.advance(minutes=1)
+    guest_link_by_hand(boss, family["id"], family["guests"]["Asha"])
+
+    release(boss, dev_db)
+
+    assert outbox(client, ESHA) == [] and outbox(client, FAMILY) and outbox(client, BALA)
 
 
 # --- the queue -----------------------------------------------------------------------------------

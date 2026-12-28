@@ -18,9 +18,10 @@ Contact that is bouncing or complained
 
 **Which link.** `invitation_recipients` (the one rule): an email owned by an invited adult gets that
 Guest's Guest Link, every other email the Household Link. Left out unless `send_again`: an address
-already sent an Invitation for the Household and a Guest already sent their link. Once a Household Link has
-gone, by any Channel, the Household is done: the one exception is an invited adult's own email added after
-the latest one, for their Guest Link (#385).
+already sent an Invitation for the Household and a Guest already sent their link. After Guest Links only,
+the addresses are exactly those `dispatch.left_to_reach` leaves. Once a Household Link has gone, by any
+Channel, the Household is done: the one exception is an invited adult's own email added after the latest
+one, for their Guest Link (#385).
 
 **Writing.** Confirm writes, in one transaction, the run, one Invitation Dispatch per email Contact
 (Spec 4.4's log, status `queued`) and one Email Queue entry per Dispatch (`invitation_bulk`, or
@@ -31,8 +32,8 @@ its cards (`invitation_cards`, a Guest's cut to their Ceremonies) and its Househ
 is Cancelled. Every email of one run to a Household carries the same link, each with its own random
 token (`sendable_link(once=)`), so a second address or a retried hand-over never kills a link already
 delivered. It answers None (the email is Cancelled) when there is nothing right to send any more: the
-Household removed, uninvited, the address removed or changed, or (without `send_again`) a Guest's own email
-after whose Confirm a Household Link was sent. If the Household Link was revoked or
+Household removed, uninvited, the address removed or changed, or (without `send_again`) another send
+since Confirm has done the Household. If the Household Link was revoked or
 replaced after Confirm it raises `Withdrawn` (`link_revoked`, `link_replaced`): Cancelled, with that reason.
 
 Logs carry ids and counts only (ADR-021).
@@ -145,15 +146,13 @@ def _keys(recipients: list) -> list[str]:
     return sorted(f"{h.id}:{a.contact_id}:{a.guest.guest_id if a.guest else ''}" for h, found in recipients for a in found)
 
 
-def _not_yet_sent(household, contact_id: uuid.UUID, guest: InvitedAdult | None, added: datetime) -> bool:
-    """Whether a run may write to this address without `send_again`: never where that would replace a link
-    already sent. Once a Household Link has gone, by any Channel, only an invited adult's own address
-    `added` after it, for their Guest Link (#385)."""
-    if contact_id in household.sent_to:
-        return False
-    if household.household_link_at is None:
-        return guest is None or guest.guest_id not in household.guests_sent
-    return guest is not None and guest.guest_id not in household.guests_sent and added > household.household_link_at
+def _added_after_household_link(household, contact_id: uuid.UUID, guest: InvitedAdult | None, added: datetime) -> bool:
+    """The one address a run still writes to once a Household Link has gone, by any Channel: an invited
+    adult's own, linked (`added`) after it and not yet written to, for their Guest Link (#385)."""
+    return (
+        guest is not None and contact_id not in household.sent_to and guest.guest_id not in household.guests_sent
+        and added > household.household_link_at
+    )
 
 
 class BulkRuns:
@@ -165,6 +164,21 @@ class BulkRuns:
         self._households = Households(engine, clock)
 
     # --- choosing --------------------------------------------------------------------------------
+
+    def _open(self, conn: sa.Connection, household, found: list, guests: dict, added: dict) -> list:
+        """Those of the Household's email Contacts (`found`) a run without `send_again` may write to:
+        all of them when nothing has been sent; after Guest Links only, the ones still left to reach
+        (`dispatch.left_to_reach`, the one rule); after a Household Link, only a later addition."""
+        if not household.sent:
+            return found
+        if household.household_link_at is None:
+            left = left_to_reach(conn, self._households, household.id, bouncing=True)
+            wanted = {contact for target in left for contact in target.contact_ids}
+            return [(c, v) for c, v in found if c in wanted]
+        return [
+            (c, v) for c, v in found
+            if _added_after_household_link(household, c, guests.get(c), added[household.id, c])
+        ]
 
     def options(self, reach: Reach) -> dict:
         clause, params = reach.clause("h")
@@ -231,9 +245,7 @@ class BulkRuns:
                 continue
             found = contacts.get(h.id, [])
             guests = guests_written_to(conn, self._households, h.id) if found else {}
-            pending = found if "send_again" in filters else [
-                (c, v) for c, v in found if _not_yet_sent(h, c, guests.get(c), added[h.id, c])
-            ]
+            pending = found if "send_again" in filters else self._open(conn, h, found, guests, added)
             # Sent to, and nothing left to email: still to be sent personally if someone is left to reach.
             personally = False
             if h.sent and "send_again" not in filters and not pending:
@@ -248,7 +260,13 @@ class BulkRuns:
             out["unusable"] += [(h, value, unusable[cid]) for cid, value in pending if cid in unusable]
             usable = [(cid, value) for cid, value in pending if cid not in unusable]
             if usable:
-                out["addresses_sent"] += len(found) - len(pending)
+                # Those left out because something sent already covers them (not a minor's after Guest Links, say).
+                left_out = {c for c, _ in found} - {c for c, _ in pending}
+                out["addresses_sent"] += sum(
+                    h.household_link_at is not None or c in h.sent_to
+                    or (c in guests and guests[c].guest_id in h.guests_sent)
+                    for c in left_out
+                )
                 out["recipients"].append((h, [Address(cid, value, guests.get(cid)) for cid, value in usable]))
         return out
 
@@ -536,7 +554,7 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
         raise RenderNotReady
     row = conn.execute(
         sa.text(
-            "SELECT d.id, d.household_id, d.contact_id, d.guest_id, d.language, d.sender_id, d.bulk_run_id, u.name AS sender_name, br.started_at, br.filters"
+            "SELECT d.id, d.household_id, d.contact_id, d.guest_id, d.language, d.sender_id, d.bulk_run_id, u.name AS sender_name, br.started_at, br.filters, hc.owner_guest_id"
             " FROM invitation_dispatches d JOIN users u ON u.id = d.sender_id JOIN emails e ON e.id = d.email_id"
             " JOIN bulk_runs br ON br.id = d.bulk_run_id"
             " JOIN households h ON h.id = d.household_id AND h.removed_at IS NULL AND h.planning_status = 'accepted'"
@@ -551,8 +569,13 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
     guest = guests_written_to(conn, Households(context.engine, context.now), row.household_id).get(row.contact_id)
     if (guest.guest_id if guest else None) != row.guest_id:
         return None  # the address now belongs to someone else, or to the Household: the next run picks it up
-    if guest and "send_again" not in row.filters and _household_link_since(conn, row):
-        return None  # that did the whole Household; a Household Link email is caught by the link's replacement below
+    if "send_again" not in row.filters:
+        # Another send since Confirm may have done the Household. A Household Link email after another
+        # Household Link is caught below, by the link's replacement.
+        if guest and _sent_since(conn, row, guest_link=False):
+            return None
+        if not guest and row.owner_guest_id and _sent_since(conn, row, guest_link=True):
+            return None  # a minor's or an uninvited adult's own address is nobody left to reach
     ceremony_ids = guest.ceremony_ids if guest else invited_ceremony_ids(conn, row.household_id)
     if not ceremony_ids:
         return None
@@ -593,11 +616,13 @@ def render(conn: sa.Connection, ref_id: str, context: RenderContext) -> PlainMes
     return PlainMessage(message.subject, message.text, unsubscribe_line=footer)
 
 
-def _household_link_since(conn: sa.Connection, row) -> bool:
-    """Whether a Household Link has gone, by another send, since the run `row` belongs to was confirmed."""
+def _sent_since(conn: sa.Connection, row, *, guest_link: bool) -> bool:
+    """Whether a Guest Link (else a Household Link) has gone, by another send, since the run `row`
+    belongs to was confirmed."""
     return conn.execute(
         sa.text(
-            "SELECT EXISTS (SELECT 1 FROM invitation_dispatches WHERE household_id = :h AND guest_id IS NULL"
+            "SELECT EXISTS (SELECT 1 FROM invitation_dispatches WHERE household_id = :h"
+            f" AND guest_id IS {'NOT NULL' if guest_link else 'NULL'}"
             f" AND status NOT IN ({_NOT_COUNTED_SQL}) AND bulk_run_id IS DISTINCT FROM :run AND created_at > :since)"
         ),
         {"h": row.household_id, "run": row.bulk_run_id, "since": row.started_at},
