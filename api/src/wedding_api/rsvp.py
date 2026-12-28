@@ -209,20 +209,27 @@ def _guest_for_write(conn, actor: Actor, household_id, guest_id: str, now: datet
     return guest
 
 
-def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | None, new: str, now: datetime) -> None:
+def _upsert(conn, table: str, key: tuple[str, ...], values: dict, actor: Actor, now: datetime) -> None:
+    """Write one answer row: insert it, or replace all but its `key`, with who gave it, how and when."""
     staff = actor.kind == STAFF
-    link_id, user_id = (None, actor.id) if staff else (actor.id, None)
+    row = {
+        **values, "actor_kind": actor.kind, "link_id": None if staff else actor.id,
+        "user_id": actor.id if staff else None, "how": actor.how, "on_behalf": staff, "at": now,
+    }
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in row if c not in key)
     conn.execute(
         sa.text(
-            "INSERT INTO attendance (guest_id, ceremony_id, answer, actor_kind, link_id, user_id, how, on_behalf, at)"
-            " VALUES (:g, :c, :answer, :kind, :link, :user, :how, :behalf, :at)"
-            " ON CONFLICT (guest_id, ceremony_id) DO UPDATE SET answer = EXCLUDED.answer, actor_kind = EXCLUDED.actor_kind,"
-            " link_id = EXCLUDED.link_id, user_id = EXCLUDED.user_id, how = EXCLUDED.how,"
-            " on_behalf = EXCLUDED.on_behalf, at = EXCLUDED.at"
+            f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join(':' + c for c in row)})"
+            f" ON CONFLICT ({', '.join(key)}) DO UPDATE SET {updates}"
         ),
-        {"g": guest_id, "c": ceremony_id, "answer": new, "kind": actor.kind, "link": link_id, "user": user_id,
-         "how": actor.how, "behalf": staff, "at": now},
+        row,
     )
+
+
+def _write(conn, actor: Actor, household_id, guest_id, ceremony_id, old: str | None, new: str, now: datetime) -> None:
+    link_id, user_id = (None, actor.id) if actor.kind == STAFF else (actor.id, None)
+    answer = {"guest_id": guest_id, "ceremony_id": ceremony_id, "answer": new}
+    _upsert(conn, "attendance", ("guest_id", "ceremony_id"), answer, actor, now)
     names = conn.execute(
         sa.text(f"SELECT g.name AS guest, {name_sql(':c')} AS ceremony FROM guests g WHERE g.id = :g"),
         {"g": guest_id, "c": ceremony_id},
@@ -349,14 +356,15 @@ def answer_stay(
         before = _stay_rows(conn, "stay_windows", {guest}).get(guest)
         old = (before.arrival_date, before.departure_date) if before else (None, None)
         if old != window:
-            _put_stay(conn, "stay_windows", actor, guest, {"arrival_date": window[0], "departure_date": window[1]}, now)
+            row = {"guest_id": guest, "arrival_date": window[0], "departure_date": window[1]}
+            _upsert(conn, "stay_windows", ("guest_id",), row, actor, now)
             changes["arrival"] = [old[0] and old[0].isoformat(), window[0].isoformat()]
             changes["departure"] = [old[1] and old[1].isoformat(), window[1].isoformat()]
     if need:
         before = _stay_rows(conn, "stay_needs", {guest}).get(guest)
         old_need = before.need if before else None
         if old_need != need:
-            _put_stay(conn, "stay_needs", actor, guest, {"need": need}, now)
+            _upsert(conn, "stay_needs", ("guest_id",), {"guest_id": guest, "need": need}, actor, now)
             changes["stay_need"] = [old_need, need]
     _sync_requests(conn, household_id, {guest}, invited, now)
     if changes:
@@ -368,22 +376,6 @@ def answer_stay(
         )
         who = {"by": actor.id} if actor.kind == STAFF else {}
         logs.event("stay answered", household=household_id, actor_kind=actor.kind, **who)
-
-
-def _put_stay(conn, table: str, actor: Actor, guest_id, values: dict, now: datetime) -> None:
-    staff = actor.kind == STAFF
-    row = {
-        "guest_id": guest_id, **values, "actor_kind": actor.kind, "link_id": None if staff else actor.id,
-        "user_id": actor.id if staff else None, "how": actor.how, "on_behalf": staff, "at": now,
-    }
-    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in row if c != "guest_id")
-    conn.execute(
-        sa.text(
-            f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join(':' + c for c in row)})"
-            f" ON CONFLICT (guest_id) DO UPDATE SET {updates}"
-        ),
-        row,
-    )
 
 
 def _given(row, staff: bool) -> dict:
@@ -518,7 +510,12 @@ def answer_travel(
         old = before.need if before else None
         if old == wanted[key]:
             continue
-        _put_travel(conn, actor, guest, leg, wanted[key], now)
+        direction, from_key, to_key = key
+        row = {
+            "guest_id": guest, "direction": direction, "from_key": from_key, "to_key": to_key,
+            "from_place": leg.origin, "to_place": leg.destination, "need": wanted[key],
+        }
+        _upsert(conn, "travel_needs", ("guest_id", "direction", "from_key", "to_key"), row, actor, now)
         Households._record(
             conn, household_id, user_id, actor.how, "travel_answered",
             {"guest": [None, name], "travel_leg": [None, f"{leg.origin} to {leg.destination}"], "travel_need": [old, wanted[key]]},
@@ -529,24 +526,6 @@ def answer_travel(
     if changed:
         who = {"by": actor.id} if actor.kind == STAFF else {}
         logs.event("travel answered", household=household_id, actor_kind=actor.kind, count=changed, **who)
-
-
-def _put_travel(conn, actor: Actor, guest_id, leg: Leg, need: str, now: datetime) -> None:
-    staff = actor.kind == STAFF
-    direction, from_key, to_key = leg.key
-    conn.execute(
-        sa.text(
-            "INSERT INTO travel_needs (guest_id, direction, from_key, to_key, from_place, to_place, need, actor_kind,"
-            " link_id, user_id, how, on_behalf, at) VALUES (:g, :direction, :from_key, :to_key, :origin, :destination,"
-            " :need, :kind, :link, :user, :how, :behalf, :at) ON CONFLICT (guest_id, direction, from_key, to_key)"
-            " DO UPDATE SET from_place = EXCLUDED.from_place, to_place = EXCLUDED.to_place, need = EXCLUDED.need,"
-            " actor_kind = EXCLUDED.actor_kind, link_id = EXCLUDED.link_id, user_id = EXCLUDED.user_id,"
-            " how = EXCLUDED.how, on_behalf = EXCLUDED.on_behalf, at = EXCLUDED.at"
-        ),
-        {"g": guest_id, "direction": direction, "from_key": from_key, "to_key": to_key, "origin": leg.origin,
-         "destination": leg.destination, "need": need, "kind": actor.kind, "link": None if staff else actor.id,
-         "user": actor.id if staff else None, "how": actor.how, "behalf": staff, "at": now},
-    )
 
 
 def _leg_shown(leg: Leg, rows: dict, states: dict, guest: uuid.UUID, staff: bool) -> dict:
@@ -686,7 +665,11 @@ def answer_transfers(
         old = {"need": before.need, "place": before.place, "city": before.city, "time": before.pickup_time} if before else None
         if old == answer:
             continue
-        _put_transfer(conn, actor, guest, ceremony, kind, answer, now)
+        row = {
+            "guest_id": guest, "ceremony_id": ceremony, "kind": kind, "need": answer["need"], "place": answer["place"],
+            "city": answer["city"], "pickup_time": answer["time"],
+        }
+        _upsert(conn, "transfer_needs", ("guest_id", "ceremony_id", "kind"), row, actor, now)
         ceremony_name = conn.execute(sa.text(f"SELECT {name_sql(':c')}"), {"c": ceremony}).scalar()
         # The typed place and time stay out of history: more people read history than may see them.
         change = (
@@ -703,24 +686,6 @@ def answer_transfers(
     if changed:
         who = {"by": actor.id} if actor.kind == STAFF else {}
         logs.event("transfer answered", household=household_id, actor_kind=actor.kind, count=changed, **who)
-
-
-def _put_transfer(conn, actor: Actor, guest_id, ceremony_id, kind: str, answer: dict, now: datetime) -> None:
-    staff = actor.kind == STAFF
-    row = {
-        "guest_id": guest_id, "ceremony_id": ceremony_id, "kind": kind, "need": answer["need"], "place": answer["place"],
-        "city": answer["city"], "pickup_time": answer["time"], "actor_kind": actor.kind,
-        "link_id": None if staff else actor.id, "user_id": actor.id if staff else None, "how": actor.how,
-        "on_behalf": staff, "at": now,
-    }
-    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in row if c not in ("guest_id", "ceremony_id", "kind"))
-    conn.execute(
-        sa.text(
-            f"INSERT INTO transfer_needs ({', '.join(row)}) VALUES ({', '.join(':' + c for c in row)})"
-            f" ON CONFLICT (guest_id, ceremony_id, kind) DO UPDATE SET {updates}"
-        ),
-        row,
-    )
 
 
 def _ride_need(row, staff: bool) -> dict | None:
