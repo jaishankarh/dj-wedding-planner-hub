@@ -144,7 +144,7 @@ Tests: `api/tests/test_my_access.py` (every Role sees its own Role and described
 Enter RSVPs is the one Permission whose Role defaults and askers the Super Admin configures, so it has stored rules and a request flow instead of a registry default. Migration `0005` (expand, no downgrade) adds the tables; the previous API version ignores them.
 
 **Data**
-- `enter_rsvps_rules`: one row (`id = 1`): `default_roles text[]` (`admin`, `inviter` since migration `0055`, which set it only while it was still empty, ADR-022; created empty in `0005`), `requester_roles text[]` (initially `admin`, `inviter`), `updated_at`, `updated_by`.
+- `enter_rsvps_rules`: one row (`id = 1`): `default_roles text[]` (`admin`, `inviter` since migration `0055`, ADR-022; created empty in `0005`. `0055` set it only where it was empty and `updated_by` null, that is, the Super Admin had never saved the rules: no history is kept, and `updated_by` is set by a change to the default or requester Roles alike, so after either one the default stays as it was), `requester_roles text[]` (initially `admin`, `inviter`), `updated_at`, `updated_by`.
 - `enter_rsvps_requester_people`: named people who may ask whatever their Role.
 - `enter_rsvps_requests`: `requester_id`, `reason` (max 200 characters, becomes the grant's note), `status` (`requested`, `approved`, `declined`), `requested_at`, `decided_by`, `decided_at`, `decision_note`. A partial unique index allows one `requested` row per person, so a double tap or a race cannot create two. Nothing is deleted. `grants.request_id` now has a foreign key to this table (every existing row is null).
 

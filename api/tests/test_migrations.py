@@ -908,19 +908,37 @@ def test_the_enter_rsvps_defaults_revision_is_an_expand_that_sets_only_an_empty_
     engine.dispose()
 
 
-def test_the_enter_rsvps_defaults_revision_never_overwrites_the_super_admins_choice(empty_db, app_env):
+@pytest.mark.parametrize(
+    "writes, kept",
+    [
+        ([{"default_roles": []}], []),
+        ([{"default_roles": ["coordinator"]}], ["coordinator"]),
+        ([{"default_roles": ["admin"]}, {"default_roles": []}], []),  # changed, then put back
+        # One timestamp and one "by" cover both rules, so a change to who may ask leaves the default too.
+        ([{"requester_roles": ["admin"]}], []),
+    ],
+    ids=["emptied", "changed", "reverted", "only who may ask changed"],
+)
+def test_the_enter_rsvps_defaults_revision_leaves_rules_the_super_admin_ever_saved(empty_db, app_env, writes, kept):
+    from types import SimpleNamespace
+
     from alembic import command
 
     from wedding_api.db import alembic_config, create_engine
+    from wedding_api.rsvp_access import Rules, write_rules
 
     app_env(app_env="dev", **roles_env(empty_db))
     engine = create_engine(role_url(empty_db, "wedding_migrator"))
     command.upgrade(alembic_config(engine, "dev"), "0054")
-    query(empty_db, "UPDATE enter_rsvps_rules SET default_roles = '{coordinator}'")
+    boss = "00000000-0000-0000-0000-000000000001"
+    query(empty_db, f"INSERT INTO users (id, name, email, role) VALUES ('{boss}', 'S', 's@seed.invalid', 'super_admin')")
+    with engine.begin() as conn:
+        for change in writes:
+            write_rules(conn, Rules(**change), SimpleNamespace(id=boss))
 
     assert ops.main(["migrate"]) == 0
 
-    assert query(empty_db, "SELECT default_roles FROM enter_rsvps_rules") == [(["coordinator"],)]
+    assert query(empty_db, "SELECT default_roles FROM enter_rsvps_rules") == [(kept,)]
     engine.dispose()
 
 
