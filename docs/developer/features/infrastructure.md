@@ -32,7 +32,7 @@ infra/
 | :-- | :-- | :-- |
 | Name prefix | `wedding-staging-` | `wedding-production-` |
 | Releases kept in ECR | 10 | 50 |
-| Reserved concurrency (API / ops) | none (`null`) | none until the quota is raised, then 20 / 2 |
+| Reserved concurrency (API / ops) | none (`null`) | none until the quota is raised, then 20 / 5 |
 | `X-Robots-Tag: noindex, nofollow` | yes | no |
 | Backups kept / locked (days) | 7 / 1 | 30 / 7 |
 | Reserved concurrency (backup) | none | none until the quota is raised, then 1 |

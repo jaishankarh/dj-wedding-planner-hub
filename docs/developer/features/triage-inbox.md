@@ -132,6 +132,7 @@ The Reply view lists `attachments: [{id, file_name, content_type, size, stored, 
 
 ## Known issues
 
+- Nothing limits how many `triage-inbound` runs happen at once, so a burst of mail can use the account's Lambda concurrency, which the API shares. No reservation is possible until the quota is raised ([RUNBOOK](../../RUNBOOK.md#a-burst-of-mail-to-rsvp-can-slow-the-site)).
 - A Reply over the wedding-wide limit is filed but never answered later, and the Inbox doesn't say so (`replies.auto_reply` is `none`). The limits are constants in `auto_reply.py`.
 - Auto-Replies carry no `Auto-Submitted` header of their own (the `EmailSender` interface has none). Our own addresses and the 24-hour limit guard against loops.
 - Forged From addresses that pass DMARC (domains with no policy) could each get one help-only email a day, up to the wedding-wide limit above (30 of the 100 go to Unmatched senders).

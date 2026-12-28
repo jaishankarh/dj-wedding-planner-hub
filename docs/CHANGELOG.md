@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Documented the risk of a burst of mail using up Lambda concurrency and the quota step that lets it be limited (nothing changes in AWS yet); updated the RUNBOOK, troubleshooting, infrastructure and the triage inbox page.
 - Fixed before release: a passing failure while queueing an Auto-Reply now fails the delivery, so the retry sends it once; updated the triage inbox page and the RUNBOOK.
 - Fixed before release: **Send to** a Guest warns **Already sent** after the Household Link has gone (#25); updated the Inviter and Admin manuals and Invitation Dispatch.
 - Fixed before release: a second tap in one send sheet no longer brings back **That has been sent since**; updated Invitation Dispatch.

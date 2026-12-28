@@ -45,7 +45,7 @@ An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means 
 | :-- | :-- | :-- | :-- |
 | `api-error-lines` | 5 error lines (component `api`) | "errors in the last hour by route" | One route, started at a deploy: [roll back](#roll-back-a-bad-release). A database error on every route: check Supabase status ([slow or blank](#guests-say-the-site-is-slow-or-blank)). Follow one failure with "one request ID across components" (paste a `request_id` from an error line over `REQUEST-ID-OR-REFERENCE`). |
 | `api-lambda-errors`, `ops-lambda-errors` | 1 failed invocation | same | `ops` failing: the last deploy's run summary names the step. `api` failing: the function crashed before logging; read its log group's newest stream. |
-| `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. |
+| `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. Many `triage-inbound` runs at the time: [a burst of mail](#a-burst-of-mail-to-rsvp-can-slow-the-site). |
 | `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group, and in the ops function's (the email queue worker and SES Rejects log there) | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
 | `client-errors` | 10 `client error` lines (component `web`) | "client errors by screen and Release" | One screen and Release: a deploy broke it, roll back. Many screens: check the CSP violations (`kind` = `csp_violation`) and the CDN. Then [Find a reference](#find-a-something-went-wrong-reference). |
 
@@ -309,6 +309,19 @@ Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), 
 6. Mail to `codes@` is refused on purpose.
 7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
 8. **Filed but no Auto-Reply?** Normal for a second message from an address within 24 hours, an automatic email, spam, and past the day's limit (100 in all, 30 to senders who matched no Household). A sudden run of Unmatched Replies means someone may be writing with forged addresses: tell the builder.
+
+## A burst of mail to rsvp@ can slow the site
+
+SES starts the ops function once for each message it receives, and nothing limits how many run at once: **the account's Lambda concurrency is the only ceiling, and the API shares it.** On a new account that ceiling is 10, so a flood of mail (or a large Bulk run's delivery events) can leave guests and staff with errors until it passes. No mail is lost by the throttling: Lambda keeps retrying a throttled event for up to 6 hours, and the raw mail stays in the bucket for 30 days.
+
+**You see:** `ops-lambda-throttles` and `api-lambda-throttles` alarms together, with many `triage-inbound` runs ([Read the logs](#read-the-logs), preset `job`). To stop a flood at once, set the rule set `wedding-inbound`'s `wedding-production-inbound` rule to disabled in **SES → Email receiving** (Mumbai; an emergency console change: mail sent meanwhile is refused), then enable it again.
+
+**Fix it for good (once, before the Invitations go out):**
+1. **Check the quota.** CloudShell (Mumbai): `aws lambda get-account-settings --query AccountLimit.ConcurrentExecutions`.
+2. **Raise it** if it is under 1000: **Service Quotas** (Mumbai, `ap-south-1`) → **AWS services → AWS Lambda → Concurrent executions** (`L-B99A9384`) → **Request increase at account level** → **1000**. AWS may take a day or more.
+3. **Once step 1 shows the new number,** ask for a change (a pull request) that sets, in `infra/production/main.tf`, `api_reserved_concurrency = 20`, `ops_reserved_concurrency = 5` and `backup_reserved_concurrency = 1`, and updates `infra/modules/app/tests/test_roots_concurrency.py`, which pins them to `null`; then deploy. Reserving needs at least 100 left unreserved, so the quota must be at least 126: with less, the deploy's `apply-infra` step fails.
+
+A reservation both caps the ops function and keeps that much for it. It is 5, not fewer, because the ops function also runs the deploy's database steps, the email queue worker and delivery events: with too few, a burst of mail would make a deploy step fail as throttled (run the deploy again once it has passed).
 
 ## Gmail grant refused
 
