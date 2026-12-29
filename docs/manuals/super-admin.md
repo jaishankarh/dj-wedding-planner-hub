@@ -374,7 +374,7 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 
 ## Enter RSVPs: rules and requests
 
-**What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). Admins and Inviters hold it from the start. You can take it away from a whole Role; they may then ask for it with a short reason, and you approve or decline. You can also give it to a whole Role again.
+**What it's for:** deciding who holds Enter RSVPs: recording who is coming, ages, children's details and Health Notes on a Household's behalf, and seeing its travel, stay and ride answers. It doesn't let anyone enter or change travel, stay or rides: staff can't do that in the app yet, only the family on its link. Admins and Inviters hold it from the start. You can take it away from a whole Role; they may then ask for it with a short reason, and you approve or decline. You can also give it to a whole Role again.
 
 **Who can do it:** only you, the Super Admin.
 

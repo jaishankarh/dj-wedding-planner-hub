@@ -65,7 +65,7 @@ export function RsvpRequestCard() {
     <section aria-labelledby="rsvp-heading" data-testid="rsvp-request" className="flex flex-col gap-3">
       <h2 id="rsvp-heading" className="text-lg font-semibold text-stone-900">Enter RSVPs</h2>
       <div className="flex flex-col gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
-        <p className="text-sm text-stone-600">Fill in a whole RSVP on a Household's behalf. The Super Admin decides each request.</p>
+        <p className="text-sm text-stone-600">Record attendance, ages and Health Notes on a Household's behalf, and see its travel, stay and transfer answers. The Super Admin decides each request.</p>
         {request && (
           <p className="text-base text-stone-900">
             <span data-testid="rsvp-status" className="rounded-full bg-rose-50 px-2 py-0.5 text-sm font-medium text-rose-700">{request.status_label}</span>{" "}

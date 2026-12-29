@@ -233,6 +233,13 @@ def test_request_assistance_is_a_household_scoped_admin_default():
     assert entry.description.startswith("See travel, stay and transfer answers")
 
 
+def test_enter_rsvps_does_not_promise_that_staff_enter_travel_stay_or_transfers():
+    description = REGISTRY["enter_rsvps"].description
+
+    assert "whole RSVP" not in description
+    assert "see its travel, stay and transfer answers" in description  # to read only, until #203
+
+
 def test_the_staff_panel_shows_stays_only_to_enter_rsvps_or_request_assistance(client, links, make_client):
     household = next(h for h in CAST.households[1:] if household_proposers(CAST)[h.key] == "inviter-1")
     token = links.issue(household=household.id)

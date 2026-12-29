@@ -134,7 +134,7 @@ When a new version of the app is out, a dark bar says **A new version of the app
 
 ## Asking for Enter RSVPs
 
-**What it's for:** Enter RSVPs lets you fill in a whole RSVP on a Household's behalf, for example for an elderly relative on the phone. You have it from the start. If the Super Admin has taken it away from the Inviter Role, you can ask for it with a short reason.
+**What it's for:** Enter RSVPs lets you record who is coming, ages, children's details and Health Notes on a Household's behalf, for example for an elderly relative on the phone, and see its travel, stay and ride answers. You can't enter or change travel, stay or rides: ask the family to fill those in on their Household Link. You have it from the start. If the Super Admin has taken it away from the Inviter Role, you can ask for it with a short reason.
 
 **Who can do it:** an Inviter, unless the Super Admin has changed who may ask. If you don't see the section below on My access, you can't ask.
 
@@ -142,7 +142,7 @@ When a new version of the app is out, a dark bar says **A new version of the app
 
 1. Tap **My access** on the home screen and find **Enter RSVPs**.
 2. Type why you need it, in a line, and tap **Ask for Enter RSVPs**. The status shows **Requested**.
-3. Come back to My access later. **Approved** means you can enter RSVPs now (it also appears under **What you can do**, marked *From a request*). **Declined** shows the Super Admin's note if they left one, and you may ask again.
+3. Come back to My access later. **Approved** means you hold it now (it also appears under **What you can do**, marked *From a request*). **Declined** shows the Super Admin's note if they left one, and you may ask again.
 
 **If something goes wrong**
 

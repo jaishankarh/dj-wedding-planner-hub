@@ -108,7 +108,7 @@ The Super Admin changing a value anyone else set. The value becomes read-only to
 Every value the Super Admin can override, listed once with its plain-English label, how it is read and set, and the routes that write it. A value not in it can't be overridden. The first is a person's View ID Proofs; later slices add theirs (approvals, bookings, Bearing Sides, Headcounts, Exclusions, Expense amounts).
 
 **Enter RSVPs**:
-The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
+The Permission to record attendance, ages, minors' details and Health Notes on a Household's behalf, e.g. for an elderly relative on the phone, and to see its travel, stay and transfer answers. Staff can't enter or change those three yet: only the Household can, on its link. What a holder records is marked with who entered it and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
 
 **Edit Translations**:
 The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on the translation edit screen. Every Admin, Inviter and Coordinator holds it by default; the Super Admin chooses which Roles do, and grants it to anyone else.
@@ -321,7 +321,7 @@ One journey the RSVP asks a Guest about, derived from their home city and the da
 _Avoid_: trip, journey segment
 
 **Travel Need**:
-Per Guest, **per Travel Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
+Per Guest, **per Travel Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) or Request Assistance see them; staff can't change them yet.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.

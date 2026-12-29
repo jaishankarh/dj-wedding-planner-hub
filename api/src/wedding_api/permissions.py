@@ -105,7 +105,12 @@ register(
 )
 # Enter RSVPs: its Role defaults come from the stored rule (role_defaults.py), not from here. Household-scoped
 # like Record Attendance (Spec 4.3, #199): both see and write RSVPs only for Households in reach.
-register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf (those within your reach).", household_scoped=True)
+register(
+    "enter_rsvps", "RSVPs",
+    "Record attendance, ages and Health Notes on a Household's behalf, and see its travel, stay and transfer answers"
+    " (those within your reach).",
+    household_scoped=True,
+)
 register(
     "record_attendance", "RSVPs", "See who is coming and record attendance on a Household's behalf (those within your reach).",
     default_roles=("admin", "inviter"), household_scoped=True,

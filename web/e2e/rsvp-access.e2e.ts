@@ -56,7 +56,7 @@ test("an Inviter asks for Enter RSVPs, the Super Admin approves, then takes it a
 
   await inviter.reload();
   await expect(inviter.getByTestId("rsvp-status")).toHaveText("Approved");
-  await expect(inviter.getByTestId("held").filter({ hasText: "Fill in a whole RSVP" })).toContainText("From a request");
+  await expect(inviter.getByTestId("held").filter({ hasText: "Record attendance, ages and Health Notes" })).toContainText("From a request");
 
   await page.getByRole("button", { name: "Revoke from Rohan Makebelieve" }).click();
   await page.getByRole("button", { name: "Confirm revoke" }).click();
