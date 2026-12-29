@@ -4,7 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
-- Faster API tests: route analysis is remembered between the apps tests build, and test PostgreSQL doesn't wait for the disk; the `api-tests` limit is 30 minutes; updated Dev environment.
+- Faster API tests: route analysis is remembered between the apps tests build, the Email Queue does not wait between fake emails, and test PostgreSQL doesn't wait for the disk; the `api-tests` limit is 30 minutes; updated Dev environment.
 - Fixed before release: **Enter RSVPs** is described as recording attendance, ages, children's details and Health Notes and seeing travel, stay and ride answers, not as filling in a whole RSVP; updated the glossary, the Super Admin, Admin and Inviter manuals, RSVP and People and Permissions.
 - Fixed before release: **Request Assistance** is described as seeing travel, stay and transfer answers, not entering them; updated the Super Admin and Admin manuals, RSVP and People and Permissions.
 - Fixed before release: the upgrade that gives Admins and Inviters Enter RSVPs by default no longer does so where the Super Admin had already saved those rules; updated RSVP and People and Permissions (#199, ADR-022).
