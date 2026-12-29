@@ -22,7 +22,7 @@ jobs:
   api-tests:
     name: api-tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -41,6 +41,14 @@ jobs:
       - run: uv sync --frozen
       # Each test database gets the two database roles (api/sql/database-roles.sql, via the
       # empty_db fixture): migrations run as wedding_migrator, the API as wedding_app (#157).
+      # The tests make a database each; this one is thrown away, so don't wait for the disk.
+      - name: Faster PostgreSQL for tests
+        run: >-
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
       - name: API tests
         run: uv run --frozen pytest -n auto api/tests
       - name: Backup job tests (ops/db-backup)

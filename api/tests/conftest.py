@@ -23,9 +23,12 @@ import pytest
 import sqlalchemy as sa
 from moto import mock_aws
 
+import fast_routes
 from wedding_api import logs
 from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, SEED_HELP_NUMBER, staff_roster
 from wedding_api.db import script_directory
+
+fast_routes.install()  # each test builds its own app; don't analyse every route again each time
 
 HEAD = script_directory().get_current_head()  # the newest migration; tests compare against it, never a literal
 

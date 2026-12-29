@@ -8,7 +8,8 @@
 #
 # Settings (env): WEDDING_PG_PORT (default 54316), WEDDING_PG_DIR (default
 # /tmp/wedding-pg-$WEDDING_PG_PORT). Trust auth, listening on 127.0.0.1 only:
-# this cluster only ever holds seed data.
+# this cluster only ever holds seed data. So it doesn't wait for the disk (fsync off), which
+# makes the tests faster; if the VM crashes, delete the folder and start again.
 set -euo pipefail
 
 PG_BIN="${PG_BIN:-/usr/lib/postgresql/16/bin}"
@@ -33,7 +34,7 @@ start() {
   fi
   if is_up; then return 0; fi
   as_pg "$PG_BIN/pg_ctl" -D "$DATA" -l "$LOG" -w \
-    -o "-p $PORT -c listen_addresses=127.0.0.1 -k $DIR" start >/dev/null
+    -o "-p $PORT -c listen_addresses=127.0.0.1 -k $DIR -c fsync=off -c synchronous_commit=off -c full_page_writes=off" start >/dev/null
 }
 
 stop() {
