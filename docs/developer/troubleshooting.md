@@ -261,6 +261,14 @@ Other failures:
 
 **Fix:** check each in that order; the runbook has the wedding-day steps ([codes not arriving](../RUNBOOK.md#sign-in-codes-arent-arriving), [can't sign in](../RUNBOOK.md#a-staff-person-cant-sign-in)).
 
+## Docs site: CloudFront 503, "function … is invalid or could not run"
+
+**What you see:** every page of the docs site answers CloudFront's own `503 ERROR` page, while the app works and the deploy was green (publishing a function doesn't prove it runs).
+
+**Why:** CloudFront's engine could not load or run `docs-site/edge/edge.js`. It accepts less JavaScript than Node: for example `await` inside a call's arguments is a syntax error there.
+
+**Fix:** in the AWS console (CloudFront → Functions → `wedding-<env>-docs-pass` → Test) a test run names the error and line. Correct `edge.js`, add the rule to `docs-site/edge/edge.test.mjs`, and deploy. **Fixed (2026-12-30)** for the first case of this ([Docs Pass](features/docs-pass.md#known-issues)).
+
 ## Docs site: redirect loop, or "not open to you" for someone who should get in
 
 **What you see:** opening a docs link bounces between the docs host and the app host, or a signed-in person gets the friendly "isn't open to you" page.
