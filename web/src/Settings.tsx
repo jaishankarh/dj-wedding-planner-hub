@@ -111,6 +111,10 @@ export function Settings() {
         Email: the Sending Account
       </a>
 
+      <a href="/settings/headcounts" onClick={(e) => { e.preventDefault(); navigate("/settings/headcounts"); }} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-base font-medium text-stone-800">
+        Headcounts: the rates behind Expected
+      </a>
+
       <section aria-labelledby="notice-heading" className="flex flex-col gap-3">
         <h2 id="notice-heading" className="text-lg font-semibold text-stone-900">Privacy Notice details</h2>
         <form onSubmit={(e) => { e.preventDefault(); void save({ families_names: families }); }} className={card}>

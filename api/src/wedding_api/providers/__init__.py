@@ -22,6 +22,9 @@
 - `BillReader`: a bill's files (photos or PDFs) read into a `BillReading`, a draft a person
   confirms (Spec 7.2, ADR-025). Only the files and a fixed prompt go to the model.
 
+- `HeadcountEstimator`: a second opinion on a Headcount from de-identified aggregates (Spec 6c.1,
+  ADR-018). Only `headcount_ai.py`'s allow-listed counts and a fixed prompt go to the model.
+
 Implementations: `fake.py` (dev and tests, local disk), `aws.py` (S3, SES, KMS) and `google.py`
 (Google Cloud Translation) and
 `google_places.py` (Google Places API (New)). The
@@ -492,3 +495,23 @@ def reply_to_address(stream: str, domain: str | None) -> str | None:
 def check_stream(stream: str) -> None:
     if stream not in STREAMS:
         raise ProviderError(f"unknown email stream {stream!r}; expected one of {', '.join(STREAMS)}")
+
+
+@dataclass(frozen=True)
+class HeadcountSuggestion:
+    number: int
+    explanation: str  # the model's words: shown as text, never as HTML, never logged
+    cached: bool = False
+
+
+@dataclass(frozen=True)
+class HeadcountUnavailable:
+    reason: str  # "not_set_up" | "misconfigured" | "throttled" | "service" | "model" | "access" | "network" | "timeout" | "bad_answer"
+
+
+class HeadcountEstimator(Protocol):
+    provider: str
+
+    def suggest(self, aggregates: dict) -> HeadcountSuggestion | HeadcountUnavailable:
+        """Never raises for a model or network failure. The aggregates never leave India (ADR-018)."""
+        ...

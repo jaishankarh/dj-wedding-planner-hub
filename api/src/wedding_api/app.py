@@ -57,6 +57,7 @@ from .people import people_router
 from .hotels_routes import hotels_router
 from .places_routes import places_router
 from .vendors_routes import vendors_router
+from .headcounts_routes import headcounts_router
 from .request_ids import RequestIdMiddleware
 from .planning_settings import settings_router
 from .proposals_routes import proposals_router
@@ -197,6 +198,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(places_router(engine, clock))
         api.include_router(hotels_router(engine))
         api.include_router(vendors_router(engine))
+        api.include_router(headcounts_router(engine, clock, providers.headcount_estimator))
         api.include_router(sending_progress_router(engine, clock))
         api.include_router(send_runs_router(engine, clock))
     api.include_router(public_contact_router(settings))

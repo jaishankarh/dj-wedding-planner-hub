@@ -1,4 +1,6 @@
 import { CeremonyInvited } from "./CeremonyInvited";
+import { HeadcountItems, HeadcountProposal } from "./Headcounts";
+import { VendorSheet } from "./VendorSheet";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { type Ceremony, type Programme, type Schedule, type ScheduleField, dayText, firstCeremonyText, mayPropose, timeText, TBA_DATE, TBA_VENUE, undatedText, whenDone, whenText, whereText } from "./ceremonyText";
@@ -41,14 +43,16 @@ function useKinds(): Kind[] | null {
   return kinds;
 }
 
-/** `/ceremonies`, `/ceremonies/new`, `/ceremonies/<id>` and `/ceremonies/<id>/propose`. */
+/** `/ceremonies`, `/ceremonies/new`, `/ceremonies/<id>` and, under one, `propose`, `invited`, `headcounts[/<item>]` and `vendor-sheet/<vendor>`. */
 export function Ceremonies({ path }: { path: string }) {
   const rest = path.replace(/^\/ceremonies\/?/, "");
   if (rest === "") return <CeremonyList />;
   if (rest === "new") return <NewCeremony />;
-  const [id, action] = rest.split("/");
+  const [id, action, item] = rest.split("/");
   if (action === "propose") return <ProposeChange ceremonyId={id} />;
   if (action === "invited") return <CeremonyInvited ceremonyId={id} />;
+  if (action === "headcounts") return item ? <HeadcountProposal ceremonyId={id} itemId={item} /> : <HeadcountItems ceremonyId={id} />;
+  if (action === "vendor-sheet" && item) return <VendorSheet ceremonyId={id} vendorId={item} />;
   return <CeremonyDetail id={id} />;
 }
 
@@ -237,6 +241,7 @@ function CeremonyDetail({ id }: { id: string }) {
         <Go to={`/ceremonies/${id}/propose`} className={secondary}>{boss ? "Change the schedule" : "Propose a Schedule Change"}</Go>
       )}
       {access?.permissions?.includes("manage_invitations") && <Go to={`/ceremonies/${id}/invited`} className={secondary}>Who is invited</Go>}
+      {access?.permissions?.includes("manage_headcounts") && <Go to={`/ceremonies/${id}/headcounts`} className={secondary}>Vendors and Headcounts</Go>}
       {maySetUp && !editing && <button type="button" onClick={startEditing} className={secondary}>Edit name and Kind</button>}
       {editing && kinds && (
         <form onSubmit={save} className={card}>

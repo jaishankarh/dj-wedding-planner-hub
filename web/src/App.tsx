@@ -29,6 +29,7 @@ import { RsvpAccessAdmin } from "./RsvpAccess";
 import { RsvpSummary } from "./RsvpSummary";
 import { ScheduleChanges } from "./ScheduleChanges";
 import { SendingAccountSettings } from "./SendingAccount";
+import { HeadcountRates } from "./Headcounts";
 import { SendRun } from "./SendRun";
 import { SendingProgress, SendingProgressHouseholds } from "./SendingProgress";
 import { Settings } from "./Settings";
@@ -62,6 +63,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   "id-proofs": () => <IdProofs />,
   settings: () => <Settings />,
   "settings-email": () => <SendingAccountSettings />,
+  "settings-headcounts": () => <HeadcountRates />,
   overrides: () => <Overrides />,
   "quota-usage": () => <QuotaUsage />,
   "deletion-requests": () => <DeletionRequests />, // Handle Deletion Requests (Spec 4.1)

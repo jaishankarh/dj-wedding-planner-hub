@@ -250,7 +250,8 @@ data "aws_iam_policy_document" "api" {
     resources = [var.ses_configuration_set_arn, "arn:aws:ses:${local.region}:${local.account_id}:identity/*", local.ses_contact_list_arn]
   }
 
-  # Bill Reading (Spec 7.2, #256; ADR-025): Claude only through Bedrock's India inference profile
+  # Bill Reading (Spec 7.2, #256; ADR-025) and Headcount suggestions (Spec 6c.1, #310; ADR-018), which
+  # these two statements also cover: Claude only through Bedrock's India inference profile
   # (in.anthropic.*), called in Mumbai. The profile runs its model in Mumbai or Hyderabad, so the
   # model ARNs in both are allowed, but only when the call came through an India profile: never a
   # model called directly, another profile or another region. Converse is authorized as InvokeModel.

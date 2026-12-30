@@ -12,6 +12,8 @@ Spec 1.2 (issue #11), tickets #132 (Size Cap), #135 (Age Group bands), #137 (Quo
 - Migration `0050` (#208, expand) adds `planning_settings.families_names` (nullable text, 1–120); read with `families_names(conn)`.
 - `settings_history`: append-only, never updated or deleted: `setting` (a name such as `size_cap`), `person_id` (the person a per-person setting concerns, else null), `old_value`, `new_value` (integers; null means "none"), `old_text`, `new_text` (text settings: the Help Number, [card-qr.md](card-qr.md), and a choice such as `sending_account`; `history()` returns the text when there is one, else the number; migration `0022`), `changed_by`, `changed_at`. One row per value that actually changed, written in the same transaction as the change.
 
+The Headcount rates ([headcounts.md](headcounts.md)) keep their values in their own table and record changes here with `record_change`, though Admins (Manage Headcounts) may change them.
+
 ### Module (`api/src/wedding_api/planning_settings.py`)
 
 The service later specs call. Each function takes an open connection and reads the database every time (nothing cached), so a change applies on the very next request:

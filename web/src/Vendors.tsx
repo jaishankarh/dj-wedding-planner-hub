@@ -18,11 +18,12 @@ const PROBLEMS: Record<string, string> = {
   price_needs_view_costs: "Only people who can see costs may set a price.",
   invalid_request: "Check the fields, then try again.",
   not_found: "That one isn't there any more.",
+  linked_items: "A Headcount Item of that Ceremony is still linked to this Vendor. Change the Item's Vendor first.",
 };
 const problem = (code?: string) => PROBLEMS[code ?? ""] ?? "That didn't work. Try again.";
 
 type Cities = { cities: string[]; all_cities: boolean };
-type Vendor = Cities & { id: string; name: string; kind: string; contact_phone: string | null; contact_email: string | null; note: string | null; active: boolean };
+type Vendor = Cities & { id: string; name: string; kind: string; contact_phone: string | null; contact_email: string | null; note: string | null; active: boolean; ceremony_ids: string[] };
 type VehicleType = Cities & { id: string; name: string; seats: number; usual_price_per_trip?: number | null; step_free: boolean; wheelchair_ready: boolean; active: boolean };
 
 const citiesText = (c: Cities) => (c.all_cities ? "All cities" : c.cities.length ? c.cities.join(", ") : "No city yet");
@@ -81,6 +82,8 @@ export function Vendors() {
 function VendorsList() {
   const { rows, reload } = useRows<Vendor>("/vendors", "vendors");
   const [open, setOpen] = useState<string | null>(null);
+  const programme = useRows<{ id: string; name: string }>("/ceremonies", "ceremonies").rows ?? [];
+  const [serving, setServing] = useState<string | null>(null);
   return (
     <Page eyebrow="Setup" title="Vendors" back={{ to: "/setup", label: "Setup" }}>
       <section className={card} aria-label="Add a vendor">
@@ -99,6 +102,9 @@ function VendorsList() {
                 {v.contact_phone && <span className="text-sm text-stone-500">{v.contact_phone}</span>}
                 {v.contact_email && <span className="text-sm text-stone-500">{v.contact_email}</span>}
                 {v.note && <span className="text-sm text-stone-500">{v.note}</span>}
+                {(v.ceremony_ids?.length ?? 0) > 0 && (
+                  <span className="text-sm text-stone-600">Serves: {programme.filter((c) => v.ceremony_ids.includes(c.id)).map((c) => c.name).join(", ")}</span>
+                )}
               </div>
               {!v.active && <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">Inactive</span>}
             </div>
@@ -106,6 +112,11 @@ function VendorsList() {
               <VendorForm vendor={v} onDone={() => { setOpen(null); reload(); }} onCancel={() => setOpen(null)} />
             ) : (
               <button type="button" aria-label={`Edit ${v.name}`} onClick={() => setOpen(v.id)} className={secondary}>Edit</button>
+            )}
+            {serving === v.id ? (
+              <ServesForm vendor={v} programme={programme} onDone={() => { setServing(null); reload(); }} onCancel={() => setServing(null)} />
+            ) : (
+              <button type="button" aria-label={`Ceremonies for ${v.name}`} onClick={() => setServing(v.id)} className={secondary}>Ceremonies served</button>
             )}
           </li>
         ))}
@@ -159,6 +170,37 @@ function VendorForm({ vendor, onDone, onCancel }: { vendor?: Vendor; onDone: () 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button type="submit" className={primary}>{vendor ? "Save" : "Add vendor"}</button>
       {vendor && <button type="button" onClick={toggle} className={secondary}>{vendor.active ? "Deactivate" : "Reactivate"}</button>}
+      <button type="button" onClick={onCancel} className={secondary}>Cancel</button>
+    </form>
+  );
+}
+
+/** Which Ceremonies this Vendor serves (Spec 6c.1, #325); Headcount Items link only to these. */
+function ServesForm({ vendor, programme, onDone, onCancel }: { vendor: Vendor; programme: { id: string; name: string }[]; onDone: () => void; onCancel: () => void }) {
+  const [chosen, setChosen] = useState<string[]>(vendor.ceremony_ids ?? []);
+  const [error, setError] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const ceremony_ids = programme.filter((c) => chosen.includes(c.id)).map((c) => c.id);
+    const done = await send(`/vendors/${vendor.id}/ceremonies`, "PUT", { ceremony_ids });
+    if (done.ok) onDone();
+    else setError(done.error);
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-sm font-semibold text-stone-800">Ceremonies served</legend>
+        {programme.map((c) => (
+          <label key={c.id} className="flex items-center gap-3 text-base text-stone-900">
+            <input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((i) => i !== c.id))} />
+            {c.name}
+          </label>
+        ))}
+      </fieldset>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <button type="submit" className={primary}>Save Ceremonies</button>
       <button type="button" onClick={onCancel} className={secondary}>Cancel</button>
     </form>
   );

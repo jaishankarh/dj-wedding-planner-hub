@@ -250,6 +250,21 @@ resource "aws_ssm_parameter" "bill_reader_profile_id" {
   }
 }
 
+# Headcount suggestions (Spec 6c.1, #310; ADR-018): the Claude model's id and its India inference profile
+# id (in.<model id>).
+# None is secret. Written with the placeholder "unset" (only the baseline shows) and set by hand (#312);
+# never overwritten here.
+resource "aws_ssm_parameter" "headcount" {
+  for_each = toset(["headcount-model-id", "headcount-profile-id"])
+  name     = "${local.prefix}/${each.value}"
+  type     = "String"
+  value    = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 output "api_path" {
   description = "Path the API function reads (non-recursive)."
   value       = local.prefix
@@ -284,6 +299,7 @@ output "entered_by_hand" {
     gmail_oauth        = "optional, once the Google Cloud OAuth client exists (#194): ${local.prefix}/google-oauth-client-id and google-oauth-client-secret (SecureString), both or neither, and both again under ${local.prefix}/ops/. The refresh token is written by Connect Gmail, never by hand"
     google_maps        = "${local.prefix}/google-maps-key (SecureString: the Google Maps Platform API key, replacing the placeholder unset; the API path only)"
     bill_reading       = "${local.prefix}/bill-reader-profile-id (replace the placeholder unset with the India inference profile id, in.anthropic.…)"
+    headcount_ai       = "${local.prefix}/headcount-model-id (anthropic.…) and headcount-profile-id (in.anthropic.…), replacing unset"
     google_translation = "${local.prefix}/google-project-id (replace the placeholder unset) and google-translation-key (SecureString: the service account's JSON key), and both again under ${local.prefix}/ops/"
   }
 }

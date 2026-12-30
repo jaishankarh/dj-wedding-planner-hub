@@ -185,10 +185,10 @@ def test_bad_targets_and_values_are_refused_and_nothing_changes(boss, admin, tar
 
 
 def test_an_unknown_kind_is_not_found(boss):
-    refused = boss.post("/api/overrides", json={"kind": "headcount", "target": pid("inviter-1"), "value": {"held": False}})
+    refused = boss.post("/api/overrides", json={"kind": "no_such_kind", "target": pid("inviter-1"), "value": {"held": False}})
 
     assert refused.status_code == 404 and refused.json()["error"] == "kind_not_found"
-    assert boss.post(f"/api/overrides/headcount/{pid('inviter-1')}/lift", json={}).status_code == 404
+    assert boss.post(f"/api/overrides/no_such_kind/{pid('inviter-1')}/lift", json={}).status_code == 404
 
 
 def test_a_reason_longer_than_200_characters_is_refused(boss):
@@ -347,7 +347,7 @@ def test_the_live_overrides_list_names_the_item_the_value_when_and_the_reason(bo
     assert [(o["target_name"], o["value_label"]) for o in live] == [("Shruti Pretendia", "Not held"), ("Nikhil Fakename", "Held, hotels: hotel-a")]
     assert live[1]["reason"] == REASON and live[1]["kind_label"] == "View ID Proofs" and live[1]["set_at"]
     assert boss.get(f"/api/overrides?kind={KIND}").json()["overrides"] == live
-    assert boss.get("/api/overrides?kind=headcount").status_code == 404
+    assert boss.get("/api/overrides?kind=no_such_kind").status_code == 404
 
 
 def test_the_history_shows_overridden_changed_and_lifted_newest_first_with_the_earlier_value(boss):

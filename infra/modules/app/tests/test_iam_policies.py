@@ -207,6 +207,7 @@ class BillReadingOnlyThroughTheIndiaProfile(unittest.TestCase):
         self.assertFalse(ops.can("bedrock:InvokeModel", INDIA_PROFILE))
         self.assertFalse(ops.can("bedrock:InvokeModel", model("ap-south-1"), {"bedrock:InferenceProfileArn": INDIA_PROFILE}))
 
+
 class SchedulerOnlyInvokesItsTargets(unittest.TestCase):
     def setUp(self):
         self.role = SCHEDULER.role(f"{PREFIX}scheduler")
