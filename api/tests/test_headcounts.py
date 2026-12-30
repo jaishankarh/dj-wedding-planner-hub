@@ -8,7 +8,7 @@ import uuid
 import pytest
 
 from conftest import query
-from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
+from staff_harness import accept_notice, client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from wedding_api import headcounts, headcounts_routes, logs
 from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.seed_data import staff_id
@@ -103,6 +103,7 @@ def make_household(boss, key, members):
 def answer(client_, household, ceremony, answers):
     """Answer on the Household Link, as the Household would."""
     token = client_.app.state.links.reissue(household=uuid.UUID(household))
+    accept_notice(client_, token)
     sent = client_.put(
         "/api/link/rsvp/attendance",
         headers={"X-Link-Token": token},
