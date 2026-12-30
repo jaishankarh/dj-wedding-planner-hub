@@ -749,3 +749,238 @@ def test_the_attendance_revision_is_an_expand_that_upgrades_a_database_with_hist
             " VALUES (gen_random_uuid(), gen_random_uuid(), 'attending', 'household_link', gen_random_uuid(), 'app', false, now())",
         )
     engine.dispose()
+
+
+def test_the_privacy_notice_revision_is_an_expand_that_keeps_the_consents_already_given(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0048")
+    household, guest, user = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("a1", "a2", "a3"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    query(empty_db, f"INSERT INTO users (id, name, email, role, active) VALUES ('{user}', 'U', 'u@seed.invalid', 'admin', true)")
+    given = (
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, relayed_by, given_via, wording_key, wording_version)"
+        f" VALUES (gen_random_uuid(), 'health_note', '{guest}', '{guest}', 'self', '{user}', 'staff_on_behalf', 'health_note', 1)"
+    )
+    query(empty_db, given)
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT language FROM consents") == [(None,)]
+    query(empty_db, given)  # the previous Release still writes its Health Note Consents
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0049")
+    assert revision.down_revision == "0048" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+
+    notice = (
+        "INSERT INTO consents (id, kind, subject_household_id, given_via, wording_key, wording_version, language)"
+        f" VALUES (gen_random_uuid(), 'privacy_notice', '{household}', 'household_link', 'privacy_notice', 2, {{language}})"
+    )
+    query(empty_db, notice.format(language="'kn'"))
+    for bad in (
+        notice.format(language="'kn'"),  # one live Privacy Notice Consent per subject and version
+        notice.format(language="NULL"),
+        given.replace("'self'", "NULL"),  # a Health Note names who agreed
+    ):
+        with pytest.raises(sa.exc.IntegrityError):
+            query(empty_db, bad)
+    engine.dispose()
+
+
+def test_0050_adds_the_families_names_empty_beside_the_planning_rules(empty_db, app_env):
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT families_names FROM planning_settings") == [(None,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0050")
+    assert revision.down_revision == "0049" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+
+
+def test_the_link_consents_revision_is_an_expand_that_keeps_staff_entered_notes_and_takes_link_ones(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0049")
+    household, guest, user, consent = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("a1", "a2", "a3", "a4"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    query(empty_db, f"INSERT INTO users (id, name, email, role, active) VALUES ('{user}', 'U', 'u@seed.invalid', 'admin', true)")
+    query(
+        empty_db,
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, relayed_by, given_via, wording_key, wording_version)"
+        f" VALUES ('{consent}', 'health_note', '{guest}', '{guest}', 'self', '{user}', 'staff_on_behalf', 'health_note', 1)",
+    )
+    note = "INSERT INTO health_notes (guest_id, sealed, consent_id, entered_by) VALUES ('{g}', '\\x00', '{c}', {by})"
+    query(empty_db, note.format(g=guest, c=consent, by=f"'{user}'"))
+
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0052")
+    assert revision.down_revision == "0051" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    query(empty_db, "DELETE FROM health_notes")
+    query(empty_db, note.format(g=guest, c=consent, by="NULL"))  # a note added on a link names no User
+    query(empty_db, "UPDATE consents SET withdrawn_at = now(), withdrawn_how = 'withdrawn', withdrawn_via = 'guest_link'")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "UPDATE consents SET withdrawn_via = 'pigeon'")
+    engine.dispose()
+
+
+def test_the_guardian_consent_revision_is_an_expand_allowing_one_live_consent_per_child_and_wording(empty_db, app_env):
+    import sqlalchemy as sa
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0053")
+    assert revision.down_revision == "0052" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    household, child, adult = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("b1", "b2", "b3"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    for guest in (child, adult):
+        query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    assert query(empty_db, f"SELECT minor_age_erased FROM guests WHERE id = '{child}'") == [(False,)]
+    consent = (
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, given_via, wording_key, wording_version)"
+        f" VALUES (gen_random_uuid(), 'guardian', '{child}', '{adult}', 'guardian', 'household_link', 'guardian', 1)"
+    )
+    query(empty_db, consent)
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, consent)
+
+
+def test_the_withdrawing_guest_revision_is_an_expand_leaving_earlier_consents_unnamed(empty_db, app_env):
+    import sqlalchemy as sa
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    assert ops.main(["migrate"]) == 0
+
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0054")
+    assert revision.down_revision == "0053" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    household, guest = (f"00000000-0000-0000-0000-0000000000{n}" for n in ("c1", "c2"))
+    query(empty_db, f"INSERT INTO households (id, name, default_side) VALUES ('{household}', 'H', 'bride')")
+    query(empty_db, f"INSERT INTO guests (id, household_id, name, side) VALUES ('{guest}', '{household}', 'G', 'bride')")
+    query(
+        empty_db,
+        "INSERT INTO consents (id, kind, subject_guest_id, given_by_guest_id, given_as, given_via, wording_key, wording_version)"
+        f" VALUES (gen_random_uuid(), 'guardian', '{guest}', '{guest}', 'guardian', 'guest_link', 'guardian', 1)",
+    )
+    assert query(empty_db, "SELECT withdrawn_by_guest_id FROM consents") == [(None,)]
+    query(empty_db, f"UPDATE consents SET withdrawn_by_guest_id = '{guest}'")
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, "UPDATE consents SET withdrawn_by_guest_id = gen_random_uuid()")
+
+
+def test_the_enter_rsvps_defaults_revision_is_an_expand_that_sets_only_an_empty_default_and_takes_message(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0054")
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+    history = "INSERT INTO household_history (id, household_id, how, action) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', '{how}', 'x')"
+    query(empty_db, history.format(how="phone"))
+    with pytest.raises(sa.exc.IntegrityError):
+        query(empty_db, history.format(how="message"))
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT default_roles FROM enter_rsvps_rules") == [(["admin", "inviter"],)]
+    query(empty_db, history.format(how="message"))
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0055")
+    assert revision.down_revision == "0054" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "writes, kept",
+    [
+        ([{"default_roles": []}], []),
+        ([{"default_roles": ["coordinator"]}], ["coordinator"]),
+        ([{"default_roles": ["admin"]}, {"default_roles": []}], []),  # changed, then put back
+        # One timestamp and one "by" cover both rules, so a change to who may ask leaves the default too.
+        ([{"requester_roles": ["admin"]}], []),
+    ],
+    ids=["emptied", "changed", "reverted", "only who may ask changed"],
+)
+def test_the_enter_rsvps_defaults_revision_leaves_rules_the_super_admin_ever_saved(empty_db, app_env, writes, kept):
+    from types import SimpleNamespace
+
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+    from wedding_api.rsvp_access import Rules, write_rules
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0054")
+    boss = "00000000-0000-0000-0000-000000000001"
+    query(empty_db, f"INSERT INTO users (id, name, email, role) VALUES ('{boss}', 'S', 's@seed.invalid', 'super_admin')")
+    with engine.begin() as conn:
+        for change in writes:
+            write_rules(conn, Rules(**change), SimpleNamespace(id=boss))
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT default_roles FROM enter_rsvps_rules") == [(kept,)]
+    engine.dispose()
+
+
+def test_the_transfer_needs_revision_is_an_expand_that_upgrades_from_the_previous_revision(empty_db, app_env):
+    import sqlalchemy as sa
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0057")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT count(*) FROM transfer_needs") == [(0,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0058")
+    assert revision.down_revision == "0057" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    with pytest.raises(sa.exc.IntegrityError):  # a needed ride has a place, a city and a time
+        query(
+            empty_db,
+            "INSERT INTO transfer_needs (guest_id, ceremony_id, kind, need, actor_kind, link_id, how, on_behalf, at)"
+            " VALUES (gen_random_uuid(), gen_random_uuid(), 'arrival', 'needed', 'household_link', gen_random_uuid(), 'app', false, now())",
+        )
+    engine.dispose()
+
+
+def test_the_household_cards_revision_is_an_expand_that_leaves_households_unticked(empty_db, app_env):
+    from alembic import command
+
+    from wedding_api.db import alembic_config, create_engine
+
+    app_env(app_env="dev", **roles_env(empty_db))
+    engine = create_engine(role_url(empty_db, "wedding_migrator"))
+    command.upgrade(alembic_config(engine, "dev"), "0060")
+    query(empty_db, "INSERT INTO households (id, name, default_side) VALUES ('00000000-0000-0000-0000-0000000000a1', 'H', 'bride')")
+
+    assert ops.main(["migrate"]) == 0
+
+    assert query(empty_db, "SELECT send_each_ceremony_asset FROM households") == [(False,)]
+    revision = next(s for s in script_directory().walk_revisions() if s.revision == "0061")
+    assert revision.down_revision == "0060" and revision.module.phase == "expand"
+    assert not hasattr(revision.module, "downgrade")
+    engine.dispose()

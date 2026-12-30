@@ -26,6 +26,7 @@ from .bulk_runs_routes import bulk_runs_router
 from .auth import NotSignedIn, auth_router, not_signed_in_response, origin_allowed, utcnow
 from .db import check_app_role, create_engine, current_revision
 from .dispatch_routes import dispatch_router
+from .deletion_requests import deletion_requests_router
 from .directory_routes import directory_router
 from .grants_routes import grants_router
 from .help_number import help_number_router
@@ -37,12 +38,19 @@ from .hot_periods import hot_periods_router
 from .households_routes import households_router
 from .invitations_routes import invitations_router
 from .imports_routes import imports_router
+from .link_consents import link_consents_router
 from .link_home import link_home_router
 from .link_management import link_management_router
-from .magic_links import LinkNotFound, MagicLinks, link_not_found_response, link_router
+from .consents import ConsentRequired
+from .magic_links import (
+    LinkNotFound, MagicLinks, PrivacyNoticeRequired, link_not_found_response, link_router,
+    privacy_notice_required_response,
+)
+from .privacy_notice import PrivacyGate, privacy_notice_router
 from .one_time_codes import OneTimeCodes
 from .my_access import my_access_router
 from .rsvp import rsvp_router
+from .rsvp_staff import rsvp_staff_router
 from .rsvp_access import rsvp_access_router
 from .overrides import overrides_router
 from .people import people_router
@@ -57,10 +65,13 @@ from .providers.registry import build_providers
 from .route_policy import Forbidden, OutsideReach, forbidden_response, outside_reach_response
 from .sending_account import SendingAccount
 from .sending_account_routes import sending_account_router, wedding_domain_configured
+from .send_runs_routes import send_runs_router
+from .sending_progress import sending_progress_router
 from .email_queue import email_queue_router
 from .settings import Settings, check_sign_in_secrets, load_settings
 from .staff_sessions import Sessions
 from .public_contact import public_contact_router
+from .invitation_wording_routes import invitation_wording_router
 from .translations import translations_router
 from .triage_routes import triage_router
 
@@ -94,11 +105,19 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     )
     api.state.sending_account = sending
     api.state.links = links
+    api.state.privacy_gate = PrivacyGate(engine) if engine is not None else None
 
     api.add_exception_handler(NotSignedIn, not_signed_in_response)
     api.add_exception_handler(Forbidden, forbidden_response)
     api.add_exception_handler(OutsideReach, outside_reach_response)
     api.add_exception_handler(LinkNotFound, link_not_found_response)
+    api.add_exception_handler(PrivacyNoticeRequired, privacy_notice_required_response)
+
+    @api.exception_handler(ConsentRequired)
+    async def consent_required(request: Request, exc: ConsentRequired):
+        return JSONResponse(
+            {"error": "consent_required", "kind": exc.kind}, status_code=409, headers={"Cache-Control": "no-store"}
+        )
 
     @api.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -153,6 +172,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(directory_router(engine))
         api.include_router(my_access_router(engine))
         api.include_router(rsvp_access_router(engine))
+        api.include_router(rsvp_staff_router(engine, clock))
         api.include_router(households_router(engine, clock))
         api.include_router(health_notes_router(engine, providers.sealed_data, clock))
         api.include_router(circle_router(engine, clock))
@@ -167,6 +187,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         )
         api.include_router(overrides_router(engine))
         api.include_router(translations_router(engine))
+        api.include_router(invitation_wording_router(engine, clock, providers.storage))
         api.include_router(ceremonies_router(engine))
         api.include_router(external_links_router(engine))
         api.include_router(ceremony_assets_router(engine, providers))
@@ -178,14 +199,19 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
         api.include_router(hotels_router(engine))
         api.include_router(vendors_router(engine))
         api.include_router(headcounts_router(engine, clock, providers.headcount_estimator))
+        api.include_router(sending_progress_router(engine, clock))
+        api.include_router(send_runs_router(engine, clock))
     api.include_router(public_contact_router(settings))
     api.include_router(events_router())
     if api.state.links is not None:
-        api.include_router(link_router())
+        api.include_router(link_router(engine))
+        api.include_router(deletion_requests_router(engine, sending, clock))
+        api.include_router(privacy_notice_router(engine, clock, settings))
         api.include_router(link_home_router(engine, clock, providers.storage))
+        api.include_router(link_consents_router(engine, providers.sealed_data, clock))
         api.include_router(link_management_router(engine, api.state.links, clock, settings.app_origin))
         api.include_router(rsvp_router(engine, clock))
-        api.include_router(dispatch_router(engine, api.state.links, clock, settings))
+        api.include_router(dispatch_router(engine, api.state.links, clock, settings, providers.storage))
 
     @api.get("/api/health")
     def health():
@@ -209,7 +235,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] =
     if settings.app_env == "dev":
         from .dev_routes import dev_router
 
-        api.include_router(dev_router(providers, engine, clock, sending))
+        api.include_router(dev_router(providers, engine, clock, sending, settings.email_from_domain or "dev.invalid"))
 
     return api
 

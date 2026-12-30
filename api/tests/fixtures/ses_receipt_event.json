@@ -1,0 +1,32 @@
+{
+  "Records": [
+    {
+      "eventSource": "aws:ses",
+      "eventVersion": "1.0",
+      "ses": {
+        "mail": {
+          "timestamp": "2027-01-04T03:00:00.000Z",
+          "source": "bounce-address@mail.seed.invalid",
+          "messageId": "o3vrnil0e2ic28trm7dfhrc2v0clambda4nbp0g1",
+          "destination": ["rsvp@dev.invalid"],
+          "headersTruncated": false
+        },
+        "receipt": {
+          "timestamp": "2027-01-04T03:00:00.000Z",
+          "processingTimeMillis": 574,
+          "recipients": ["rsvp@dev.invalid"],
+          "spamVerdict": {"status": "PASS"},
+          "virusVerdict": {"status": "PASS"},
+          "spfVerdict": {"status": "PASS"},
+          "dkimVerdict": {"status": "GRAY"},
+          "dmarcVerdict": {"status": "PROCESSING_FAILED"},
+          "action": {
+            "type": "Lambda",
+            "functionArn": "arn:aws:lambda:ap-south-1:123456789012:function:wedding-staging-ops",
+            "invocationType": "Event"
+          }
+        }
+      }
+    }
+  ]
+}

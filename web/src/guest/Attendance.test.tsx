@@ -32,6 +32,7 @@ function serve(initial: Answer[] = []) {
       if (url === "/config.json") return reply({ environment: "dev", release: "x", apiBase: "/api" });
       if (url.startsWith("/api/link/home")) return reply(api.home.body, api.home.status);
       if (url === "/api/link/rsvp") return reply({ answers: api.answers });
+      if (url === "/api/link/consents") return reply({ consents: [] });
       if (url === "/api/link/rsvp/attendance") {
         const sent: Answer[] = JSON.parse(String(init!.body)).answers;
         api.sent.push(sent);
@@ -198,5 +199,14 @@ describe("answering who is coming", () => {
     await userEvent.click(save());
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"));
     expect(api.sent.at(-1)!.map((a) => a.guest_id)).toEqual(["g1", "g1"]);
+  });
+
+  it("says who answered and when under a saved answer", async () => {
+    serve([{ guest_id: "g1", ceremony_id: "c1", answer: "attending", by: { kind: "staff", name: "Ravi Admin" } }]);
+    await open();
+
+    const when = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date("2026-12-20T10:00:00+00:00"));
+    const line = within(row("Asha Fakename", "Muhurtham")).getByText(/^Entered for you/);
+    expect(line.outerHTML).toBe(`<p class="text-sm text-stone-600">Entered for you by Ravi Admin, ${when}</p>`);
   });
 });

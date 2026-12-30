@@ -13,7 +13,8 @@ and no link, and checks that no data of the other Household comes back. It also 
 Magic Link route (listed in `route_policy.MAGIC_LINK` or taking `link_scope`) has no entry here.
 
 Adding a Magic Link route (Spec 2.1 and later): add it to `route_policy.MAGIC_LINK`, give the
-handler `Depends(link_scope)`, and add an entry below.
+handler `Depends(gated_scope)` (a write: `answer_scope`), and add an entry below. Each route behind
+the privacy gate is also called before acceptance (Spec 4.1).
 
 **Staff routes (Spec 2.2, #126).** `STAFF_CATALOGUE` has one `Entry` per route that asks a
 Household-scoped Permission (`route_policy.household_routes`: `require_household`, or a list route on
@@ -30,12 +31,14 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from wedding_api.consent_wordings import current_version
+from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.magic_links import NOT_FOUND_BODY
 from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_routes
 from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
 from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_dispatches import dispatch_id
-from wedding_api.seed_data import SeedContact, SeedGuest, SeedHousehold
+from wedding_api.seed_data import SEED_NAMESPACE, SeedContact, SeedGuest, SeedHousehold
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,7 @@ class Target:
 class Probe:
     path_params: dict = field(default_factory=dict)
     json: dict | None = None
+    query: str = ""
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,7 @@ class Entry:
     aim: Callable[[Target], Probe] = lambda target: Probe()
     ok_status: int = 200  # the caller's own link, aimed at its own data
     ids_refusal: tuple[int, dict] | None = None  # the caller's link aimed at another Household's ids
+    guest_refusal: tuple[int, dict] | None = None  # a Household Link only route: what a Guest Link gets
 
     @property
     def key(self) -> tuple[str, str]:
@@ -67,6 +72,7 @@ class Entry:
 
 
 LINK_REFUSAL = (404, NOT_FOUND_BODY)  # missing, unknown and revoked links, for every route
+HOUSEHOLD_LINK_ONLY = (403, {"error": "household_link_only"})
 
 CATALOGUE: dict[tuple[str, str], Entry] = {
     entry.key: entry
@@ -74,12 +80,75 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
         # Takes no ids: it can only ever answer about the caller's own link.
         Entry("GET", "/api/link"),
         Entry("GET", "/api/link/home"),
+        # The Privacy Notice (Spec 4.1): no ids, so it can only answer about, and record for, the caller's own link.
+        Entry("GET", "/api/link/privacy-notice"),
+        Entry("POST", "/api/link/privacy-notice/accept", lambda t: Probe(json={"version": current_version("privacy_notice"), "language": "en"}), ok_status=204),
         Entry("GET", "/api/link/rsvp"),
         # Every seed Household is invited to the Reception. Another Household's Guest is exactly like an unknown link.
         Entry(
             "PUT", "/api/link/rsvp/attendance",
             lambda t: Probe(json={"answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
             ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # Delete our details (Spec 4.1, #212): no ids; a Guest Link is refused (`guest_refusal`).
+        Entry("POST", "/api/link/deletion-request", ok_status=201, guest_refusal=HOUSEHOLD_LINK_ONLY),
+        Entry("DELETE", "/api/link/deletion-request", ok_status=204, guest_refusal=HOUSEHOLD_LINK_ONLY),
+        # Consent at the point of use (Spec 4.1, #210). A Guest or Consent id outside the link's scope is
+        # exactly like an unknown link.
+        Entry(
+            "GET", "/api/link/consent-wording/{kind}",
+            lambda t: Probe({"kind": "health_note"}, query=f"?guest={t.guest.id}"), ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        Entry("GET", "/api/link/consents"),
+        # The seeded acceptance of the Household's first Guest: in scope of both kinds of link, never withdrawable.
+        Entry(
+            "POST", "/api/link/consents/{consent_id}/withdraw",
+            lambda t: Probe({"consent_id": uuid.uuid5(SEED_NAMESPACE, f"consent:privacy:{t.household.key}:guest_link")}),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # Guardian consent (#211). The catalogue's Guest is an adult, so the caller's own link gets as far as
+        # "not a child" (`test_guardian_consent.py` gives one for real); another Household's Guest is unknown.
+        Entry(
+            "POST", "/api/link/guests/{guest_id}/guardian-consent",
+            lambda t: Probe({"guest_id": t.guest.id}, {"given_by_guest_id": str(t.guest.id), "version": current_version("guardian")}),
+            ok_status=422, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        Entry(
+            "PUT", "/api/link/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}, {
+                "conditions": ["diabetic"], "note": "",
+                "consent": {"wording_version": current_version("health_note"), "language": "en"},
+            }),
+            ok_status=204, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        Entry(
+            "DELETE", "/api/link/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}), ok_status=204, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # The probing Household hasn't said it is coming, so its own link gets 409 stay_not_open: past the
+        # check, about its own Guest (the probe is live).
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/stay",
+            lambda t: Probe({"guest_id": t.guest.id}, {"need": "host_arranged"}),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # The same for a journey (#201): its own link gets 409 travel_not_open.
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/travel",
+            lambda t: Probe(
+                {"guest_id": t.guest.id},
+                {"legs": [{"direction": "return", "from": "Puducherry", "to": "Bengaluru", "need": "host_arranged"}]},
+            ),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # And for a ride (#202): its own link gets 409 transfer_not_open.
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/transfers",
+            lambda t: Probe(
+                {"guest_id": t.guest.id},
+                {"transfers": [{"ceremony_id": str(ceremony_id("reception")), "kind": "arrival", "need": "not_needed"}]},
+            ),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
         ),
     ]
 }
@@ -150,6 +219,28 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
         Entry("POST", "/api/households/{household_id}/links", lambda t: Probe(_h(t), {}), ok_status=201, ids_refusal=OUTSIDE_REACH),
         Entry("POST", "/api/households/{household_id}/links/reissue", lambda t: Probe(_h(t), {}), ids_refusal=OUTSIDE_REACH),
         Entry("POST", "/api/households/{household_id}/links/revoke", lambda t: Probe(_h(t), {}), ok_status=409, ids_refusal=OUTSIDE_REACH),
+        # RSVP status and attendance on behalf (Spec 4.3, #199): Record Attendance or Enter RSVPs.
+        Entry("GET", "/api/households/{household_id}/rsvp", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "PUT", "/api/households/{household_id}/rsvp/attendance",
+            lambda t: Probe(_h(t), {"how": "phone", "answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
+            ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry("GET", "/api/rsvp/summary"),
+        # Health Notes (Spec 2.4) on Enter RSVPs, Household-scoped since #199: the Guest, not a Household, is in the path.
+        Entry("GET", "/api/health-notes/consent-wording"),
+        Entry(
+            "PUT", "/api/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}, {
+                "conditions": ["diabetic"], "note": "",
+                "consent": {"given_by_guest_id": str(t.guest.id), "as": "self", "wording_version": WORDING_VERSION},
+            }),
+            ok_status=204, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "DELETE", "/api/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}), ok_status=204, ids_refusal=OUTSIDE_REACH,
+        ),
         # Invitations (Spec 3.3): Manage Invitations. Every seed Household is invited to the Reception, none to the Haldi.
         Entry("GET", "/api/households/{household_id}/invitations", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
         Entry(
@@ -195,10 +286,35 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             ok_status=201, ids_refusal=OUTSIDE_REACH,
         ),
         Entry("GET", "/api/households/{household_id}/dispatches", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        # Invitation Message wording (#219): no Household in the path; the list of Households to preview joins reach.
+        Entry("GET", "/api/invitation-message"),
+        Entry(
+            "PUT", "/api/invitation-message",
+            lambda t: Probe({}, {"wording": {
+                "subject": "S", "greeting": "{household_name}", "intro": "{ceremonies}", "link": "{link}", "signoff": "{sender_name}",
+            }}),
+        ),
+        # Invitation Message preview (#219): Manage Invitations; a Household outside reach is unknown.
+        Entry("GET", "/api/households/{household_id}/invitation-message/preview", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "PUT", "/api/households/{household_id}/invitation/cards",
+            lambda t: Probe(_h(t), {"send_each_ceremony_asset": True}), ids_refusal=OUTSIDE_REACH,
+        ),
         Entry(
             "POST", "/api/dispatches/{dispatch_id}/not-sent",
             lambda t: Probe({"dispatch_id": str(dispatch_id(t.household.key))}), ids_refusal=OUTSIDE_REACH,
         ),
+        # Sending progress (#218): Manage Invitations; no Household in the path, counts and lists join reach.
+        Entry("GET", "/api/sending-progress"),
+        Entry("GET", "/api/sending-progress/households"),
+        # Send Runs (#217): no Household in the path; every read cuts the run to reach. A made-up run id is
+        # unknown (404); another sender's run and reach are tried in test_send_runs.py.
+        Entry("GET", "/api/send-runs/current"),
+        Entry("POST", "/api/send-runs", lambda t: Probe({}, {}), ok_status=201),
+        Entry("POST", "/api/send-runs/{run_id}/skip", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {"household_id": str(t.household.id)}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/pause", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/resume", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/finish", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
         # A Ceremony's Invited screen and bulk (#173): no Household in the path; counts, lists and sets join reach.
         Entry("GET", "/api/ceremonies/{ceremony_id}/invited", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
         Entry(

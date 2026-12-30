@@ -108,16 +108,19 @@ The Super Admin changing a value anyone else set. The value becomes read-only to
 Every value the Super Admin can override, listed once with its plain-English label, how it is read and set, and the routes that write it. A value not in it can't be overridden. The first is a person's View ID Proofs; later slices add theirs (approvals, bookings, Bearing Sides, Headcounts, Exclusions, Expense amounts).
 
 **Enter RSVPs**:
-The Permission to fill in a whole RSVP on a Household's behalf, e.g. for an elderly relative on the phone. Every such answer is marked as entered on behalf, by whom and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
+The Permission to record attendance, ages, minors' details and Health Notes on a Household's behalf, e.g. for an elderly relative on the phone, and to see its travel, stay and transfer answers. Staff can't enter or change those three yet: only the Household can, on its link. What a holder records is marked with who entered it and how, and the Household's own later answers win. Without it, an Inviter can record attendance only.
 
 **Edit Translations**:
 The Permission to correct the Kannada, Tamil and Hindi wording Guests read, on the translation edit screen. Every Admin, Inviter and Coordinator holds it by default; the Super Admin chooses which Roles do, and grants it to anyone else.
 
 **Edit Legal Translations**:
-The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A change is a new wording version.
+The Permission to correct the translated wording of the Privacy Notice and consents (strings marked legal). In no Role's default; the Super Admin holds it and may grant it. A correction doesn't make a new wording version and asks nobody again.
+
+**Record Attendance**:
+The Permission to see who is coming and to record attendance on a Household's behalf, for Households within reach. Admins and Inviters hold it from the start; it covers attendance only, never needs, bookings or costs.
 
 **Enter RSVPs Request**:
-An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially none), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
+An Admin's or Inviter's (or a named person's) short written ask to hold Enter RSVPs, decided by the Super Admin: Requested, then Approved (which grants the Permission at once, recorded as via request with the reason) or Declined (with an optional note the person sees). Who may ask, and which Roles hold Enter RSVPs by default (initially Admins and Inviters), are the Super Admin's rules. A holder or someone with a request waiting cannot ask again; after a Decline, or after the Super Admin revokes it, they can.
 _Avoid_: access request, permission request
 
 **Approve Travel & Stay**:
@@ -205,7 +208,7 @@ _Avoid_: Override, manual translation, review
 The Channel a Household is best reached on; the default suggestion when sending.
 
 **Invitation Dispatch**:
-One sending of an accepted Household's Invitation, recording its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable; **Opened**, or **Not sent** once the sender says they didn't). **Bulk** mode sends from the Sending Account (Email only; Bulk Send Permission only; Queued, Handed over, Delivered, Bounced, Complained, Failed or Cancelled).
+One sending of an accepted Household's Invitation, recording the Guest it was for when it carried a Guest Link, its Channel, its mode, who sent it, what was sent and its status. **Personal** mode opens the sender's own app with the message already filled in, and the sender presses Send (everyone's default and the only mode for WhatsApp, Signal and Telegram; logged on tap, not confirmable; **Opened**, or **Not sent** once the sender says they didn't). **Bulk** mode sends from the Sending Account (Email only; Bulk Send Permission only; Queued, Handed over, Delivered, Bounced, Complained, Failed or Cancelled).
 
 **Bouncing** (email Contact):
 An email address the Wedding domain's delivery reports say permanently rejects mail. Bulk email skips it until it is corrected, and its Household needs a Personal send. An address marked as spam is **complained** and skipped the same way. A Gmail Sending Account reports neither.
@@ -216,7 +219,7 @@ An address whose person used the unsubscribe link or button on a Bulk Invitation
 _Avoid_: Opted out, blocked, suppressed
 
 **Bulk Run**:
-One Bulk send: a holder of Bulk Send chooses accepted Households and confirms, which makes one Bulk Invitation Dispatch and one Email Queue entry per email Contact. It records who started it, when, its filters, its counts and the Sending Account, and can be **cancelled**: its still-waiting emails are withdrawn.
+One Bulk send: a holder of Bulk Send chooses accepted Households and confirms, which makes one Bulk Invitation Dispatch and one Email Queue entry per email Contact not yet sent to. It never replaces a link already sent: a Guest already sent their link is left out; after Guest Links only it writes only to those still left to reach; and once a Household Link has gone, by any Channel, so is the whole Household, except an invited adult's own email added after that send, which gets their Guest Link. With "send again" every address is included. A Contact owned by an invited adult gets that Guest's Guest Link, any other the Household Link. It records who started it, when, its filters, its counts and the Sending Account, and can be **cancelled**: its still-waiting emails are withdrawn.
 _Avoid_: Campaign, blast, batch, mailing
 
 **Dispatch log**:
@@ -224,12 +227,24 @@ Every Invitation Dispatch of every Household, Personal and Bulk, with its status
 _Avoid_: send history, outbox, message log
 
 **Invitation status**:
-A Household's sending state worked out from its Dispatches: Not sent, Queued, Sent, Delivered or Bounced.
+A Household's sending state worked out from its Dispatches: Not sent, Some sent, Queued, Sent, Delivered or Bounced. Some sent while only Guest Links have gone (not all still Queued) and someone is left to reach: an invited adult with a Contact of their own who hasn't been sent theirs, or a Contact with no owner that hasn't been written to. A Household Link sent does the whole Household; minors, adults with no Contact and bouncing addresses are nobody to reach, and one send by any Channel reaches a person. Nobody is sent a second Invitation unless someone chooses to send again. Bounced when its newest bounce or complaint stands: nothing sent since has got past one, and no other address the Household still has had its latest Dispatch get past one. So one Guest's bounce doesn't hide another's Invitation, while an earlier send with no address, or to an address since removed, never hides a bounce.
 _Avoid_: delivery status (that's one Dispatch's), invite state
+
+**Sending progress**:
+An Admin's counts of Invitation status, overall and per Inviter (Proposer), within the reach of Manage Invitations.
+_Avoid_: send report, sending dashboard
+
+**Send Run**:
+A sender's walk, one tap per message, through the Households in their reach not yet sent an Invitation or with someone still left to reach (or also those already sent, to resend). One is open per sender; it can be paused and picked up on another device.
+_Avoid_: batch, campaign, queue
 
 **Invitation Message**:
 The one message every digital Invitation carries, in the Household's Preferred Language.
 _Avoid_: template, invite text
+
+**Hero Asset**:
+The Ceremony Asset sent with every Invitation Message: the Shared-by-default asset of the Household's first invited Ceremony, in the message's language. A Household marked to get each Ceremony's card separately gets each invited Ceremony's instead.
+_Avoid_: main image, banner
 
 **Hand Delivery**:
 A printed card carried to one Household: who is delivering it (by default its Proposer) and whether it is To deliver or Delivered. Printed cards themselves are only a stock count, since every card is identical.
@@ -296,7 +311,7 @@ What a Magic Link lets a request reach: one Household (a Household Link), or one
 The Magic Link for a whole Household, shared by its Contacts: where the Household RSVPs for everyone, adds people, and gives details, notes and uploads for any of its Guests.
 
 **Guest Link**:
-The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. Opens on that Guest's own Itinerary, and can answer for the whole Household just as the Household Link can (ADR-022, 2026-12-20).
+The Magic Link for one Guest, showing their Itinerary. Minors never get one; their Itinerary shows on the Household Link and their parents' Guest Links. Sent to the Guest's own number, or to the Household's Contacts if they have none. In a Bulk Run, an adult invited Guest's own email address gets it, in a personal Invitation Message. Opens on that Guest's own Itinerary, and can answer for the whole Household as the Household Link can, except that it reaches Health Notes and Consents only for its own Guest and the Household's children (ADR-022, 2026-12-20 and 2026-12-25).
 
 **Itinerary**:
 One Guest's own schedule: the Ceremonies they are invited to and every booking that covers them, with tickets and vouchers, even when shared with others. The source of truth for every Guest Notice, and downloadable as a calendar file.
@@ -304,17 +319,21 @@ One Guest's own schedule: the Ceremonies they are invited to and every booking t
 **RSVP**:
 A Household's answer on who attends which Ceremony, with each attending Guest's Travel Need, Stay Need, Transfer Needs and Stay Window. Never contains cost or payment information.
 
+**Travel Leg**:
+One journey the RSVP asks a Guest about, derived from their home city and the dated Ceremonies they attend in date order, split at Gateways; its Travel Need is answered per leg, and a Host-arranged one becomes a Required Leg once its Assistance Request is Approved.
+_Avoid_: trip, journey segment
+
 **Travel Need**:
-Per Guest, **per Required Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) can change them on the Guest's behalf.
+Per Guest, **per Travel Leg**: Host-arranged, Self-arranged or Not needed. Distinct from not yet answered. The Guest marks in the RSVP which legs they want help with (typically Self-arranged to a Gateway, Host-arranged from it); a Host-arranged leg is an Assistance Request. Holders of Enter RSVPs (Admins and Inviters by default) or Request Assistance see them; staff can't change them yet.
 
 **Stay Need**:
 Per Guest: Host-arranged, Self-arranged or Not needed (e.g. staying at home or with relatives). Distinct from not yet answered. Host-arranged is an Assistance Request.
 
 **Assistance Request**:
-A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved or Declined; only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
+A Guest asking the families to arrange something: a Host-arranged leg, a Host-arranged stay, or a Needed transfer. It is Requested, Approved, Declined or **Withdrawn** (the Guest no longer asks: the answer changed, or they are no longer attending); only holders of Approve Travel & Stay decide. Only an Approved one creates Required Legs, Nights or Transfers. A Declined one asks the Guest to arrange it themselves and never changes their attendance: a Guest who answered attending stays attending.
 
 **Transfer Need**:
-Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place and a time (arrival or departure time, or when to be picked up).
+Per attending Guest, whether they need a local ride within a city: to and from each Ceremony, and between their arrival or departure point and where they stay. Asked for each dated Ceremony they attend. Needed or Not needed, distinct from not yet answered. Each Needed one gives a Place (typed as text and a city until it is pinned) and a time (arrival or departure time, or when to be picked up).
 
 **Stay Window**:
 A Guest's arrival and departure dates, or "same day".
@@ -453,7 +472,7 @@ A message owed to a Guest because something on their Itinerary changed: a bookin
 _Avoid_: Notification, alert, update message
 
 **Notice Run**:
-A send run, in Personal mode, through the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
+A Send Run through Guest Notices: Personal mode, over the Guest Notices that email did not deliver (no email Contact, or a bounce). Done by Coordinators and Admins; an Inviter may run only Ceremony Updates for their Circle. Households with no digital Contact are listed to call or tell in person, and marked done by hand.
 
 **Triage Inbox**:
 The queue of **Replies**: free-text emails sent back to the wedding's addresses in answer to Invitations, Ceremony Updates and Guest Notices. Works only when the Sending Account is the Wedding domain (ADR-029). A Reply from a Contact of exactly one accepted Household is matched to it; otherwise it is **Unmatched** until an Admin attaches it. Read by holders of **Handle Replies**.
@@ -465,10 +484,19 @@ One free-text email received at a wedding address, filed in the Triage Inbox as 
 The Permission to read and resolve Replies in the Triage Inbox (Admins and Coordinators by default). Opening a Reply's Household still needs that Household within your reach.
 
 **Auto-Reply**:
-The single response, on the same Channel, to a free-text reply. Contains the Household Link only when the sender matches exactly one Household; otherwise only a Coordinator's number.
+The single automatic response, on the same Channel (email), to a free-text **Reply**, at most once per 24 hours per address, and 100 in 24 hours for the whole wedding (30 of them to senders who matched no Household). Contains the Household Link (and the **Help Number**) only when the sender matches exactly one Household; otherwise only the Help Number. With no Help Number set, a matched sender gets the link alone and anyone else gets nothing. Sent only to the stored Contact address or the From address; never to automatic senders, spam or DMARC failures, and only while the Sending Account is the Wedding domain.
 
 **Consent**:
-A Guest or Household agreeing, on their link and in their language, to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when and which wording; optional ones can be withdrawn, deleting that data.
+A Guest or Household agreeing, on their link and in their language (or relayed by staff, for a Health Note), to one specific use of their data before it is entered: the **Privacy Notice** (on first visit, before anything can be answered), an ID Proof upload, a Health Note, or a minor's details given by their guardian. Recorded with who, when, which wording version and the language shown; optional ones can be withdrawn (on the link, under **Your consents**), which runs the kind's deletion and keeps the record without the data. The Privacy Notice is accepted per link: the Household Link's acceptance is the Household's, each Guest Link needs that Guest's own.
+
+**Guardian consent**:
+The **Consent** an adult Guest of a Household gives, by name, on the Household Link or their own Guest Link, before any of a minor's optional details (age, Diet, Food and Access Needs, Health Note, ID Proof) can be entered there. One per minor per wording version. Withdrawing it erases those details and keeps the minor's name and attendance. _Avoid_: parental permission.
+
+**Deletion Request**:
+A Household's request, from its Household Link or relayed to the Super Admin by phone, the family mailbox or in person, to have all its details deleted. The Household may cancel it until it is acted on; only the Super Admin carries it out or closes it, and it erases nothing by itself. _Avoid_: erasure request, removal request.
+
+**Consent wording**:
+The exact text shown for one kind of Consent, with a version. A changed meaning is a new version and asks again; a corrected translation is not. _Avoid_: terms, T&C.
 
 **ID Proof**:
 A Guest's government ID (a masked Aadhaar by default), asked for **only when a booking needs it**: an Approved stay at a Hotel marked *ID required at check-in*, or a Host-arranged ticket an Admin marks *ID needed* (e.g. a Tatkal train ticket). Never asked for in the RSVP otherwise. Visible only to people allowed to see it, and destroyed when the Super Admin purges ID Proofs after the wedding.

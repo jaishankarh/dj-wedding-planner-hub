@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -241,5 +241,51 @@ describe("the Planning rules on My access", () => {
 
     expect(await screen.findByTestId("my-quota")).toHaveTextContent("40 Households");
     expect(screen.getByTestId("my-quota")).toHaveTextContent("set for you by the Super Admin");
+  });
+});
+
+describe("Privacy Notice details on Settings", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/settings"));
+
+  const WARNING = "Privacy Notice not ready: name the families";
+  function withNames(start: string | null) {
+    let names = start;
+    return serve({
+      ...config,
+      "/api/settings": (init) => {
+        if (init?.method === "PUT") names = JSON.parse(String(init.body)).families_names || null;
+        return { body: { ...SETTINGS, families_names: names } };
+      },
+      "/api/settings/history": { body: { changes: [] } },
+      "/api/settings/quotas": { body: quotas },
+    });
+  }
+
+  it("warns while the families aren't named, and stops once they are saved", async () => {
+    const calls = withNames(null);
+    render(<App />);
+
+    expect(await screen.findByText(WARNING)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Families' names"), "the Testwani families");
+    await userEvent.click(screen.getByRole("button", { name: "Save families' names" }));
+
+    const put = await sent(calls, (c) => c.path === "/api/settings" && c.init?.method === "PUT");
+    expect(JSON.parse(String(put?.init?.body))).toEqual({ families_names: "the Testwani families" });
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+  });
+
+  it("shows the saved names with no warning, and warns again once cleared", async () => {
+    withNames("the Testwani families");
+    render(<App />);
+
+    const field = await screen.findByLabelText("Families' names");
+    await waitFor(() => expect(field).toHaveValue("the Testwani families"));
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+
+    await userEvent.clear(field);
+    await userEvent.click(screen.getByRole("button", { name: "Save families' names" }));
+
+    expect(await screen.findByText(WARNING)).toBeInTheDocument();
   });
 });

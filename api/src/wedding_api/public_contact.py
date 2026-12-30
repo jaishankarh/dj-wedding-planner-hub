@@ -18,10 +18,16 @@ DEV_CONTACT = "family@seed.invalid"
 _ADDRESS = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
 
+def contact_address(settings: Settings) -> str | None:
+    """The family mailbox as shown to the public and in the Privacy Notice, or None."""
+    value = settings.family_mailbox or (DEV_CONTACT if settings.app_env == "dev" else None)
+    return value if value and _ADDRESS.match(value) else None
+
+
 def public_contact_router(settings: Settings) -> APIRouter:
     router = APIRouter()
-    value = settings.family_mailbox or (DEV_CONTACT if settings.app_env == "dev" else None)
-    answer = {"email": value} if value and _ADDRESS.match(value) else {}
+    value = contact_address(settings)
+    answer = {"email": value} if value else {}
 
     @router.get("/api/public-contact")
     def public_contact():

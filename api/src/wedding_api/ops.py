@@ -241,25 +241,44 @@ def send_queue(engine: sa.Engine, app_env: str, settings: Settings | None = None
     Hands waiting emails over, oldest first, within the daily budget on Gmail; idempotent, and an
     overlapping run answers `busy`. The report holds counts only."""
     from . import email_queue
+
+    return email_queue.run_once(_sending_account(engine, settings or load_settings()))
+
+
+def _sending_account(engine: sa.Engine, settings: Settings):
+    """The Sending Account as the ops function uses it (the queue worker and `triage-inbound`)."""
     from .magic_links import MagicLinks
     from .providers.registry import build_email_senders, build_public_address
     from .sending_account import SendingAccount
 
-    settings = settings or load_settings()
-    # A Bulk email carries a Household Link and a card address: without the link hash key and, outside
+    # A Bulk email or Auto-Reply carries a Household Link: without the link hash key and, outside
     # dev, the app's origin, those emails stay queued for a run that has them.
     ready = settings.app_env == "dev" or bool(settings.app_origin)
     links = MagicLinks(engine, settings.link_hash_key, lambda: datetime.now(UTC)) if settings.link_hash_key and ready else None
-    sending = SendingAccount(
+    return SendingAccount(
         engine, build_email_senders(settings), app_origin=settings.app_origin, links=links,
         public_address=build_public_address(settings),
     )
-    return email_queue.run_once(sending)
 def email_event(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, event: dict) -> dict:
     """Record one SES delivery, bounce, complaint or subscription event (Spec 4.5, #192): what EventBridge sends."""
     from . import email_events
 
     return email_events.record(engine, event, datetime.now(UTC), topic=settings.ses_contact_topic if settings else None)
+
+
+def triage_inbound(engine: sa.Engine, app_env: str, settings: Settings | None = None, *, event: dict) -> dict:
+    """File the mail SES received on the Wedding domain (Spec 5.3, #289): what the receipt rule sends."""
+    from . import triage_inbound as job
+    from .auto_reply import AutoReplies
+    from .providers.registry import ProviderConfigError
+
+    settings = settings or load_settings()
+    try:
+        replies = AutoReplies(_sending_account(engine, settings), settings.email_from_domain)
+    except ProviderConfigError:  # mail that can't be answered is still filed
+        logs.event("auto reply unavailable", level="warning")
+        replies = None
+    return job.run(engine, settings, event, replies)
 
 
 def expire_imports(engine: sa.Engine, app_env: str, settings: Settings | None = None) -> dict:
@@ -283,9 +302,10 @@ COMMANDS = {
     "purge-health-notes": purge_health_notes,
     "send-queue": send_queue,
     "email-event": email_event,
+    "triage-inbound": triage_inbound,
     "expire-imports": expire_imports,
 }
-EVENT_ONLY = frozenset({"email-event"})  # takes an event: the ops function only, never the CLI
+EVENT_ONLY = frozenset({"email-event", "triage-inbound"})  # takes an event: the ops function only, never the CLI
 CLI_ONLY = frozenset({"issue-link", "purge-health-notes"})  # never through the ops function (it runs only in staging and production)
 
 

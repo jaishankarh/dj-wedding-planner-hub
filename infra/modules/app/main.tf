@@ -54,6 +54,11 @@ variable "private_key_arn" {
   type = string
 }
 
+variable "inbound_mail_bucket_arn" {
+  description = "The bucket SES stores received mail in (the bootstrap's; named by modules/inbound_mail)."
+  type        = string
+}
+
 variable "id_proofs_key_arn" {
   description = "The ID Proofs KMS key (modules/keys)."
   type        = string
@@ -362,6 +367,47 @@ data "aws_iam_policy_document" "ops" {
     sid       = "ReadTheLinkHashKey"
     actions   = ["ssm:GetParameter"]
     resources = ["${local.ssm_arn}${local.link_hash_key_parameter}"]
+  }
+
+  # The `triage-inbound` job (Spec 5.3, #289): read the raw mail SES stored, keep a Reply's
+  # attachments in the private bucket. Only staging deletes (mail from off its allow-list).
+  statement {
+    sid       = "ReadReceivedMail"
+    actions   = ["s3:GetObject"]
+    resources = ["${var.inbound_mail_bucket_arn}/inbound-mail/*"]
+  }
+
+  dynamic "statement" {
+    for_each = var.environment == "staging" ? [1] : []
+    content {
+      sid       = "DropRefusedStagingMail"
+      actions   = ["s3:DeleteObject"]
+      resources = ["${var.inbound_mail_bucket_arn}/inbound-mail/*"]
+    }
+  }
+
+  # Its key is the bootstrap's and its id unknown here: whichever key has this environment's alias.
+  statement {
+    sid       = "OpenReceivedMail"
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:aws:kms:${local.region}:${local.account_id}:key/*"]
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "kms:ResourceAliases"
+      values   = ["alias/${var.prefix}inbound-mail"]
+    }
+  }
+
+  statement {
+    sid       = "KeepReplyAttachments"
+    actions   = ["s3:PutObject"]
+    resources = ["${var.private_bucket_arn}/reply-attachments/*"]
+  }
+
+  statement {
+    sid       = "EncryptReplyAttachments"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [var.private_key_arn]
   }
 
   # The Email Queue worker (Spec 4.5) hands queued emails over from here, as the API does.

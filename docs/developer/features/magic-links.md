@@ -30,6 +30,7 @@ Partial unique indexes `magic_links_one_live_household` and `magic_links_one_liv
 - 16 random bytes from `secrets` (128 bits), base64url without padding: **22 characters** (`[A-Za-z0-9_-]`; the last one is always `A`, `Q`, `g` or `w`).
 - Only `HMAC-SHA-256(LINK_HASH_KEY, token)` is stored. A database leak alone gives no working link. The key is its own, never the code hash key (start-up refuses the same value).
 - The token is returned once, by `issue`/`reissue`. It never goes into a log line (the request line logs the route template, and the logging module's pattern net masks token-shaped strings anyway), never into an API address and never into the database.
+- Bulk Runs send Guest Links too (#385): a Guest's own email carries their Guest Link, through the same `sendable_link(household, guest_id, once=...)`.
 - Every token is random, Bulk email's included. A retried hand-over or a second address gets another token of the same link (`add_token_on`), so nothing delivered stops working ([Bulk Runs](sending-account.md#bulk-runs-spec-45-191)). The ops function reads the same key.
 - **Changing `LINK_HASH_KEY` breaks every link already sent.** Set it once per environment and never rotate it after invitations go out, except as a breach response ([RUNBOOK](../../RUNBOOK.md#suspected-data-breach)).
 
@@ -52,16 +53,26 @@ Every Magic Link route takes it: `def handler(scope: LinkScope = Depends(link_sc
 
 The handler must then reach only data inside `scope.household_id` (and, for a Guest Link, what ADR-024 lets `scope.guest_id` see). Ids in a path or body are checked against the scope, never trusted.
 
-**Answer routes.** A route that writes takes `answer_scope` instead: the same check, flagged so one place can refuse answers until the Privacy Notice is accepted (Spec 4.1, #207). `route_policy.answer_routes(app)` lists them.
+**The privacy gate** (Spec 4.1, #207). Handlers take `gated_scope` (reads) or `answer_scope` (writes), not `link_scope`: the same check, then `409 {"error": "privacy_notice_required", "version": n}` until the link's Household (or, for a Guest Link, Guest) has accepted the current Privacy Notice. Only `route_policy.PRE_ACCEPTANCE` (the link's kind, the notice, accepting it) takes plain `link_scope`; the inventory fails a route on neither. `route_policy.answer_routes(app)` lists the writes. See [privacy-and-consent.md](privacy-and-consent.md).
 
 ## Endpoints
 
 | Route | Policy | Answer |
 | :-- | :-- | :-- |
-| `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}` and nothing else |
+| `GET /api/link` | `MAGIC_LINK` | `{"kind": "household" \| "guest"}`; a Household Link with an open Deletion Request adds `deletion_requested_at` |
 | `GET /api/link/home` | `MAGIC_LINK` | the Household home or Guest home ([rsvp.md](rsvp.md)) |
 | `GET /api/link/rsvp` | `MAGIC_LINK` | the Household's attendance answers ([rsvp.md](rsvp.md)) |
 | `PUT /api/link/rsvp/attendance` | `MAGIC_LINK`, answer route | answer who is coming |
+| `POST` / `DELETE /api/link/deletion-request` | `MAGIC_LINK`, answer route, Household Link only | Delete our details ([privacy-and-consent.md](privacy-and-consent.md)) |
+| `GET /api/link/privacy-notice`, `POST …/accept` | `MAGIC_LINK`, `PRE_ACCEPTANCE` | the Privacy Notice ([privacy-and-consent.md](privacy-and-consent.md)) |
+| `GET /api/link/consent-wording/{kind}` | `MAGIC_LINK` | the consent step's wording (#210) ([privacy-and-consent.md](privacy-and-consent.md)) |
+| `GET /api/link/consents` | `MAGIC_LINK` | Your consents (#210) |
+| `POST /api/link/consents/{consent_id}/withdraw` | `MAGIC_LINK`, answer route | take an optional Consent back (#210) |
+| `POST /api/link/guests/{guest_id}/guardian-consent` | `MAGIC_LINK`, answer route | guardian consent for a minor (#211) |
+| `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | `MAGIC_LINK`, answer route | add, replace or withdraw a Health Note, write-only (#210) ([health-notes.md](health-notes.md)) |
+| `PUT /api/link/rsvp/guests/{guest_id}/stay` | `MAGIC_LINK`, answer route | Stay Window and Stay Need |
+| `PUT /api/link/rsvp/guests/{guest_id}/travel` | `MAGIC_LINK`, answer route | Travel Need per Travel Leg |
+| `PUT /api/link/rsvp/guests/{guest_id}/transfers` | `MAGIC_LINK`, answer route | Transfer Needs |
 
 ## Staff link management (Spec 4.3, #205)
 
@@ -88,6 +99,8 @@ managing = LinkManagement(engine, links, clock, settings.app_origin)
 sent = managing.sendable_link(household_id, guest_id=None, actor_id=user.id)   # SendableLink(address, replaced)
 managing.sendable_link(household_id, actor_id=user.id, once="bulk-run:<id>", since=confirmed_at)
 ```
+
+With `keep_live=True` (the [Auto-Reply](triage-inbox.md#auto-reply): anyone can provoke one by writing in, so it must never break a link already sent) nothing is replaced: a live link gets another token, and one is issued only where none is live; `actor_id` is `None` (the history entry names nobody).
 
 With `once`, the first call makes the link and later calls add a token to it; `LinkWithdrawn` (`link_revoked` or `link_replaced`) if it has since stopped, or if another link was issued or revoked after `since`.
 
@@ -127,11 +140,11 @@ Entry(
 
 It also fails when a Magic Link route (listed or taking the dependency) has no entry (`uncovered_routes(app)`), and when an entry names a route that's no longer listed.
 
-**Adding a Magic Link route (Spec 2.1 and later):** add `(METHOD, path)` to `MAGIC_LINK`, give the handler `Depends(link_scope)`, and add its `Entry` to `CATALOGUE` in the same change. Staff routes that reach Household data join the catalogue when Specs 2.1 and 2.2 add a staff side to the runner (Circles).
+**Adding a Magic Link route (Spec 2.1 and later):** add `(METHOD, path)` to `MAGIC_LINK`, give the handler `Depends(gated_scope)` (a write: `answer_scope`), and add its `Entry` to `CATALOGUE` in the same change. Staff routes that reach Household data join the catalogue when Specs 2.1 and 2.2 add a staff side to the runner (Circles).
 
 ## Web: the link pages
 
-`web/src/guest/LinkPage.tsx` at `/h` and `/g`: reads the token from `window.location.hash` (`linkToken` in `web/src/api.ts`) and calls `GET /api/link/home` through `linkFetch(path, token)`, which sends it only in `X-Link-Token`. A missing or malformed token, or a 404, shows "This link doesn't work". What the pages show is in [rsvp.md](rsvp.md). CloudFront's app-routes function already serves the app shell for `/h` and `/g`; the fragment never reaches it. A `link` route in `web/e2e/routes.ts` issues a fresh link with `issue-link` first.
+`web/src/guest/LinkPage.tsx` at `/h` and `/g`: reads the token from `window.location.hash` (`linkToken` in `web/src/api.ts`) and calls `GET /api/link/home` (and, on `409`, shows the Privacy Notice) through `linkFetch(path, token)`, which sends it only in `X-Link-Token`. A missing or malformed token, or a 404, shows "This link doesn't work". What the pages show is in [rsvp.md](rsvp.md). CloudFront's app-routes function already serves the app shell for `/h` and `/g`; the fragment never reaches it. A `link` route in `web/e2e/routes.ts` issues a fresh link with `issue-link` first.
 
 ## Trying a link in dev: `wedding-ops issue-link`
 

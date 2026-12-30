@@ -1,7 +1,7 @@
 """Headcounts and their change log (Spec 6c.1, #317).
 
-Revision ID: 0052
-Revises: 0051
+Revision ID: 0066
+Revises: 0065
 
 Expand only (two new tables), so the previous API version still works. `headcounts` holds one row per
 Headcount Item once someone has saved a number; `headcount_changes` is append-only, from the first
@@ -10,8 +10,8 @@ finalizing on. Counts and staff ids and notes only, no Guest or Household data, 
 
 from alembic import op
 
-revision = "0052"
-down_revision = "0051"
+revision = "0066"
+down_revision = "0065"
 branch_labels = None
 depends_on = None
 

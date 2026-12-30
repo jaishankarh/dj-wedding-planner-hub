@@ -160,11 +160,11 @@ def test_only_an_accepted_household_can_be_recorded(log, engine, clock):
 
 def test_status_query_gives_every_household_in_reach_to_join(log, engine, clock):
     bulk(log, email_of(engine, clock, HOUSEHOLD))
-    sql, params = log.status_query(Reach(every=True))
-
     with engine.connect() as conn:
+        sql, params = log.status_query(conn, Reach(every=True))
         rows = {r.household_id: (r.status, r.mode) for r in conn.execute(sa.text(sql), params)}
-        none = conn.execute(sa.text(Dispatches.status_query(Reach())[0])).all()
+        none_sql, none_params = log.status_query(conn, Reach())
+        none = conn.execute(sa.text(none_sql), none_params).all()
 
     assert rows[HOUSEHOLD.id] == ("queued", "bulk")
     assert rows[OTHER.id] == ("not_sent", None)

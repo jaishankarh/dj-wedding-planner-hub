@@ -2,6 +2,9 @@
 
 export const SIDE_LABELS: Record<string, string> = { bride: "Bride's Side", groom: "Groom's Side" };
 export const LANGUAGE_LABELS: Record<string, string> = { en: "English", kn: "Kannada", ta: "Tamil", hi: "Hindi" };
+/** The Channels a person can send by from their own apps. */
+export const PERSONAL_CHANNELS = ["email", "whatsapp", "signal", "telegram"];
+
 export const CHANNEL_LABELS: Record<string, string> = {
   email: "Email",
   whatsapp: "WhatsApp",
@@ -16,6 +19,9 @@ export const HOW_LABELS: Record<string, string> = {
   in_person: "In person",
   family_list: "From the family's list",
 };
+/** How a family told a member of staff who is coming (attendance recorded on behalf, Spec 4.3). */
+export const HEARD_LABELS: Record<string, string> = { phone: HOW_LABELS.phone, in_person: HOW_LABELS.in_person, message: "By message" };
+export const STAY_NEED_LABELS: Record<string, string> = { host_arranged: "Host-arranged", self_arranged: "Self-arranged", not_needed: "Not needed" };
 export const DIET_LABELS: Record<string, string> = { veg: "Veg", non_veg: "Non-veg", jain: "Jain" };
 export const FOOD_NEED_LABELS: Record<string, string> = { no_sugar: "No sugar", low_salt: "Low salt", satvik: "Satvik", vegan: "Vegan" };
 export const ACCESS_NEED_LABELS: Record<string, string> = {
@@ -42,7 +48,11 @@ export const ACTION_LABELS: Record<string, string> = {
   household_removed: "Household removed",
   guest_added: "Guest added",
   guest_changed: "Guest changed",
+  minor_details_erased: "Child's age, food and access needs deleted (guardian consent withdrawn)",
   attendance_answered: "Attendance answered",
+  stay_answered: "Travel and stay answered",
+  travel_answered: "Travel answered",
+  transfer_answered: "Local rides answered",
   guest_removed: "Guest removed",
   contact_added: "Contact added",
   contact_corrected: "Contact corrected",

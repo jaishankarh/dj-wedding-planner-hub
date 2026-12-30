@@ -407,6 +407,11 @@ def sync_catalogue(engine: sa.Engine, translator, entries: dict[str, Entry] | No
 _OWNER_PART = re.compile(r"^[a-z][a-z0-9_]*$")
 OWNER_NOTES = {
     ("ceremony", "name"): "Name of a Ceremony, written by an Admin; shown to Guests on their links and in messages",
+    ("invitation_message", "subject"): "Subject of the Invitation Message a family receives, sent by a person they know.",
+    ("invitation_message", "greeting"): "First line of the Invitation Message. {household_name} is the family's name as staff typed it.",
+    ("invitation_message", "intro"): "Introduces the Ceremonies the family is invited to; {ceremonies} is the list, on its own line.",
+    ("invitation_message", "link"): "Introduces the family's private link; keep {link} on its own line.",
+    ("invitation_message", "signoff"): "End of the Invitation Message, signed with the name of the person sending it.",
 }
 
 
@@ -523,7 +528,7 @@ def translate_owner_texts(engine: sa.Engine, translator) -> dict[str, int]:
 # ---- The translation edit screen (#167) ----------------------------------------------------------
 
 STATES = ("machine", "corrected", "missing", "english_changed", "pending", "failed")
-ORIGINS = ("catalogue", "ceremony")
+ORIGINS = ("catalogue", "ceremony", "invitation_message")
 PER_PAGE_MAX = 200
 
 

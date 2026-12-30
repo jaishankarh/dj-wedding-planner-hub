@@ -6,12 +6,12 @@ import pytest
 from fastapi import Depends
 
 from conftest import query
-from staff_harness import Clock, clock, client, dev_db, make_client  # noqa: F401 (fixtures)
+from staff_harness import Clock, accept_notice, clock, client, dev_db, make_client  # noqa: F401 (fixtures)
 from test_ceremony_assets import signed_in, upload_ready
 from wedding_api import logs, ops, route_policy
 from wedding_api.app import create_app
-from wedding_api.magic_links import answer_scope, link_scope
-from wedding_api.route_policy import MAGIC_LINK, answer_routes, undeclared_routes
+from wedding_api.magic_links import answer_scope, gated_scope, link_scope
+from wedding_api.route_policy import MAGIC_LINK, NOT_ANSWERS, answer_routes, undeclared_routes
 from wedding_api.seed_ceremonies import ceremony_id
 from wedding_api.seed_data import build_cast
 
@@ -82,7 +82,10 @@ def test_a_ceremony_with_no_date_or_venue_says_so(client, links, dev_db):
 def test_a_guest_link_opens_on_its_own_guest_and_lists_the_rest_of_its_household(client, links):
     own = SEVENTH.guests[2]
 
-    body = home(client, links.issue(household=SEVENTH.id, guest=own.id)).json()
+    token = links.issue(household=SEVENTH.id, guest=own.id)
+    accept_notice(client, token)  # each Guest Link accepts for itself (only the first Guest is seeded as having)
+
+    body = home(client, token).json()
 
     assert body["kind"] == "guest" and body["opens_on"] == str(own.id)
     assert body["guests"][0]["id"] == str(own.id)
@@ -221,13 +224,13 @@ def test_a_link_write_route_that_isnt_an_answer_route_fails_the_inventory(dev_db
     app = create_app()
 
     @app.put("/api/link-test-only/forgot")
-    def forgot(scope=Depends(link_scope)):
+    def forgot(scope=Depends(gated_scope)):
         return {}
 
     monkeypatch.setattr(route_policy, "MAGIC_LINK", MAGIC_LINK | {("PUT", "/api/link-test-only/forgot")})
     assert undeclared_routes(app) == ["PUT /api/link-test-only/forgot: a Magic Link write route must take answer_scope"]
 
-    monkeypatch.setattr(route_policy, "NOT_ANSWERS", frozenset({("PUT", "/api/link-test-only/forgot")}))
+    monkeypatch.setattr(route_policy, "NOT_ANSWERS", NOT_ANSWERS | {("PUT", "/api/link-test-only/forgot")})
     assert undeclared_routes(app) == []
 
 

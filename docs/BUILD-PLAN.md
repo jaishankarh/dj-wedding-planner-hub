@@ -61,7 +61,7 @@ Settle each before the slice that needs it. Session 2 (issue #1) is recorded in 
 
 | Question | Needed by | Suggested answer |
 | :-- | :-- | :-- |
-| How the families are named in the Privacy Notice | Before Slice 4 goes live | Deferred (session 4): a Super Admin setting, filled in before Slice 4 goes live; Jaishankar Hebballi stays named as responsible |
+| How the families are named in the Privacy Notice | Before Slice 4 goes live | Deferred (session 4): a Super Admin setting (**Settings** → **Privacy Notice details**, built in #208), filled in before Slice 4 goes live; Jaishankar Hebballi stays named as responsible |
 | Wedding domain name | Before Slice 0 is deployed | **Settled (2026-12-20):** `thedjwedding.com`, registered at GoDaddy, DNS hosted on Route 53 (#225). A **.com**, not .in; the reason for registering on Route 53 (no privacy protection for .in there) no longer applies to a .com. GoDaddy privacy protection, auto-renew and transfer lock on; family mailbox as contact |
 | Add a Capacitor Android build for Coordinators? | Before Epic 8's specs are written | Deferred (2026-12-20, ADR-003): build every Epic 8 feature in the Installable Web App first; add the Android build only if a field test shows queued Ops Events being cleared, unreliable sync, or a missing native feature |
 | Ceremony dates (and so the calendar dates of the Timeline) | Slice 4 | Deferred: not known yet; set only by the Super Admin through a Schedule Change. Invitations may go out while Ceremonies are Date to be announced (ADR-019); the Timeline stays in offsets from C until dates are set |

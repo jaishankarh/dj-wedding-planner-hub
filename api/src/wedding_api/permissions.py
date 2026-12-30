@@ -66,6 +66,9 @@ register("manage_permissions", "People", "Grant and revoke Permissions, and see 
 # Settings: never granted, so only the Super Admin holds it (Spec 1.2)
 register("manage_settings", "Settings", "Change the planning rules (Household Size Cap, Age Group bands, Invitation Quotas) and the Sending Account.", grantable_by=())
 
+# Delete our details (Spec 4.1, #212): erasure has one final word, so it is never granted either
+register("handle_deletion_requests", "Guests", "See, log and close Deletion Requests (a Household asking for its details to be deleted).", grantable_by=())
+
 # Costs: never in any Role's default bundle
 register("view_costs", "Costs", "See what the wedding costs.")
 register("record_expenses", "Costs", "Record Expenses.")
@@ -100,7 +103,24 @@ register(
     "view_id_proofs", "Guests", "See ID Proofs for a booking, for all hotels or chosen hotels.",
     grantable_by=(SUPER_ADMIN, "admin"), takes_scope=True,
 )
-register("enter_rsvps", "RSVPs", "Fill in a whole RSVP on a Household's behalf.")
+# Enter RSVPs: its Role defaults come from the stored rule (role_defaults.py), not from here. Household-scoped
+# like Record Attendance (Spec 4.3, #199): both see and write RSVPs only for Households in reach.
+register(
+    "enter_rsvps", "RSVPs",
+    "Record attendance, ages and Health Notes on a Household's behalf, and see its travel, stay and transfer answers"
+    " (those within your reach).",
+    household_scoped=True,
+)
+register(
+    "record_attendance", "RSVPs", "See who is coming and record attendance on a Household's behalf (those within your reach).",
+    default_roles=("admin", "inviter"), household_scoped=True,
+)
+
+register(
+    "request_assistance", "RSVPs",
+    "See travel, stay and transfer answers and their Assistance Requests (those within your reach).",
+    default_roles=("admin",), household_scoped=True,
+)
 
 # Role-default abilities (stories 40-42); each later slice registers the ones it introduces.
 register("view_staff_directory", "People", "See the staff directory (name, Role, who reports to whom).", default_roles=("admin",))
@@ -170,5 +190,5 @@ register(
 )
 register(
     "edit_legal_translations", "Guests' languages",
-    "Correct the translated wording of the Privacy Notice and consents (a new wording version).",
+    "Correct the translated wording of the Privacy Notice and consents.",
 )

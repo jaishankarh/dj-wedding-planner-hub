@@ -1,10 +1,10 @@
 """The Health Notes module (Spec 2.4; ADR-023): the only code that touches Health Note data.
 
     notes = HealthNotes(engine, sealed_data, clock)
-    notes.store(guest_id, conditions, note, consent, entered_by)  -> None (replaces any live note)
+    notes.store(guest_id, conditions, note, consent, entered_by) -> None (replaces any live note)
     notes.open_note(guest_id, viewer_id, via)                     -> note dict or None; writes a view
     notes.list_notes(reach, viewer_id)                            -> notes in reach; writes a view each
-    notes.withdraw(guest_id, by)                                  -> None, note or not (Consent `withdrawn`)
+    notes.withdraw(guest_id, by, via=, check=)                    -> None, note or not (Consent `withdrawn`)
     notes.views(viewer=None, guest=None)                          -> the Health Note view log, newest first
     consent_wording()                                             -> {key, version, text}
     purge_all(conn, by, now)                                      -> count; every Consent `purged`
@@ -37,7 +37,8 @@ from datetime import datetime
 
 import sqlalchemy as sa
 
-from . import consents
+from . import consent_wordings, consents, translations
+from .consent_wordings import HEALTH_NOTE, current_version
 from .consents import ConsentGiven
 from .providers import SealedData
 
@@ -90,27 +91,18 @@ def _str(value) -> str | None:
     return str(value) if value is not None else None
 
 
-WORDING_KEY = "health_note"
-# The Health Note consent, read aloud by staff entering a note on a Guest's behalf (Spec 2.4, #150).
-# A changed wording is a new entry with the next version: old Consents keep the version they agreed to
-# (Spec 4.2 translates it for Guest links; Spec 4.1 names the families as the Privacy Notice does).
-WORDINGS = {
-    1: (
-        "Before you tell us about a health condition: we will keep a short Health Note (Diabetic, High BP or "
-        "Other, with a few words) so that the few people looking after you on the wedding days, such as the "
-        "Coordinator at your pickup or the hotel desk lead, know about it in case a pickup runs late or a meal "
-        "is delayed. Only the people the families trust with it can see it, and every look is recorded. It is "
-        "stored in India, kept apart from everything else, never given to caterers, hotels or anyone outside "
-        "the family team, and deleted after the wedding. You can take it back at any time and it is deleted at "
-        "once. Do you agree? For a child, a parent or another adult of the Household agrees for them."
-    ),
-}
-WORDING_VERSION = max(WORDINGS)
+WORDING_KEY = HEALTH_NOTE
+# The wording is versioned with every other Consent's (`consent_wordings.py`); a changed one is a new
+# version, so old Consents keep what they agreed to.
+WORDING_VERSION = current_version(HEALTH_NOTE)
 
 
 def consent_wording() -> dict:
-    """The current Health Note consent wording and its version."""
-    return {"key": WORDING_KEY, "version": WORDING_VERSION, "text": WORDINGS[WORDING_VERSION]}
+    """The current Health Note consent in English, as staff read it aloud to the Guest."""
+    english = translations.catalogue()
+    values = {"name": english["consent.name.default"].english}
+    lines = (translations.fill(english[key].english, values) for key in consent_wordings.WORDINGS[HEALTH_NOTE][WORDING_VERSION].keys())
+    return {"key": WORDING_KEY, "version": WORDING_VERSION, "text": "\n".join(lines)}
 
 
 def _payload(sealed_data: SealedData, guest_id: uuid.UUID, conditions, note) -> bytes:
@@ -120,6 +112,7 @@ def _payload(sealed_data: SealedData, guest_id: uuid.UUID, conditions, note) -> 
 
 
 def _write(conn, guest_id, sealed: bytes, consent: ConsentGiven, entered_by, now) -> None:
+    via = consent.given_via if consent.given_via in consents.WITHDRAWN_VIA else "staff"
     live = conn.execute(
         sa.text("SELECT 1 FROM guests WHERE id = :g AND removed_at IS NULL FOR UPDATE"), {"g": guest_id}
     ).first()
@@ -128,7 +121,7 @@ def _write(conn, guest_id, sealed: bytes, consent: ConsentGiven, entered_by, now
     old = conn.execute(
         sa.text("DELETE FROM health_notes WHERE guest_id = :g RETURNING consent_id"), {"g": guest_id}
     ).scalars().all()
-    consents.withdraw(conn, old, by=entered_by, how="replaced", now=now)
+    consents.withdraw(conn, old, by=entered_by, how="replaced", via=via, now=now)
     consent_id = consents.record(conn, "health_note", subject_guest_id=guest_id, given=consent, now=now)
     conn.execute(
         sa.text(
@@ -147,7 +140,7 @@ _NOTE_SQL = (
     " c.wording_version, c.given_at"
     " FROM health_notes n JOIN guests g ON g.id = n.guest_id JOIN households h ON h.id = g.household_id"
     " JOIN consents c ON c.id = n.consent_id JOIN guests cg ON cg.id = c.given_by_guest_id"
-    " JOIN users eu ON eu.id = n.entered_by LEFT JOIN users ru ON ru.id = c.relayed_by"
+    " LEFT JOIN users eu ON eu.id = n.entered_by LEFT JOIN users ru ON ru.id = c.relayed_by"
 )
 
 
@@ -158,13 +151,17 @@ class HealthNotes:
         self._clock = clock
 
     def store(
-        self, guest_id: uuid.UUID, conditions: list[str], note: str, consent: ConsentGiven, entered_by: uuid.UUID
+        self, guest_id: uuid.UUID, conditions: list[str], note: str,
+        consent: ConsentGiven | Callable[[sa.Connection], ConsentGiven], entered_by: uuid.UUID | None,
     ) -> None:
         """Record the Consent and the sealed note together, replacing any live note (whose Consent
-        becomes `replaced`). `NotFound` for a Guest that doesn't exist or was removed."""
+        becomes `replaced`). `entered_by` is the staff User, None on a link. A `consent` function is
+        called first in the same transaction, to check and may raise. `NotFound` for a Guest that
+        doesn't exist or was removed."""
         sealed = _payload(self._sealed, guest_id, conditions, note)
         with self._engine.begin() as conn:
-            _write(conn, guest_id, sealed, consent, entered_by, self._clock())
+            given = consent(conn) if callable(consent) else consent
+            _write(conn, guest_id, sealed, given, entered_by, self._clock())
 
     def _shown(self, conn, row, viewer_id, via: str, now) -> dict:
         conn.execute(
@@ -177,7 +174,7 @@ class HealthNotes:
             "household": {"id": str(row.household_id), "name": row.household_name},
             "conditions": payload["conditions"],
             "note": payload["note"],
-            "entered_by": {"id": str(row.entered_by), "name": row.entered_by_name},
+            "entered_by": {"id": str(row.entered_by), "name": row.entered_by_name} if row.entered_by else None,
             "entered_at": row.entered_at.isoformat(),
             "on_behalf": row.given_via == "staff_on_behalf",
             "consent": {
@@ -216,14 +213,19 @@ class HealthNotes:
             now = self._clock()
             return [self._shown(conn, row, viewer_id, "list", now) for row in rows]
 
-    def withdraw(self, guest_id: uuid.UUID, by: uuid.UUID) -> None:
-        """Delete the Guest's note at once and mark its Consent `withdrawn` (who, when). Nothing
-        happens, and nothing tells, when there is none. The view log is kept."""
+    def withdraw(
+        self, guest_id: uuid.UUID, by: uuid.UUID | None, via: str = "staff",
+        check: Callable[[sa.Connection], None] | None = None, by_guest_id: uuid.UUID | None = None,
+    ) -> None:
+        """Delete the Guest's note at once and mark its Consent `withdrawn` (who, when, on which link
+        or by staff). Nothing happens, and nothing tells, when there is none. The view log is kept."""
         with self._engine.begin() as conn:
+            if check is not None:
+                check(conn)
             gone = conn.execute(
                 sa.text("DELETE FROM health_notes WHERE guest_id = :g RETURNING consent_id"), {"g": guest_id}
             ).scalars().all()
-            consents.withdraw(conn, gone, by=by, how="withdrawn", now=self._clock())
+            consents.withdraw(conn, gone, by=by, how="withdrawn", via=via, now=self._clock(), by_guest_id=by_guest_id)
 
     def views(self, viewer: uuid.UUID | None = None, guest: uuid.UUID | None = None, limit: int = 500) -> list[dict]:
         """The Health Note view log, newest first, optionally for one viewer and/or one Guest."""
@@ -295,3 +297,11 @@ def delete_for_household(conn: sa.Connection, household_id: uuid.UUID, by: uuid.
         {"h": household_id},
     ).scalars().all()
     consents.withdraw(conn, gone, by=by, how="guest_removed", now=now)
+
+
+def _withdrawn(conn: sa.Connection, consent: dict, now: datetime) -> None:
+    """The `health_note` withdrawal handler (Your consents): delete the note resting on this Consent."""
+    conn.execute(sa.text("DELETE FROM health_notes WHERE consent_id = :c"), {"c": consent["id"]})
+
+
+consents.register_withdrawal_handler(HEALTH_NOTE, _withdrawn)

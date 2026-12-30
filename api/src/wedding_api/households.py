@@ -57,9 +57,10 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-from . import health_notes, magic_links, planning_settings
+from . import assistance, health_notes, magic_links, planning_settings
 from .access import Reach
 from .age_groups import age_group, first_ceremony_date
+from .contact_rules import bounced_sql, carries_sql
 from .contact_normalise import InvalidContact, normalise_email, normalise_phone, normalise_postal
 from .home_location import InvalidLocation, parse_home_location
 
@@ -68,6 +69,8 @@ LANGUAGES = ("en", "kn", "ta", "hi")
 CHANNELS = ("email", "whatsapp", "signal", "telegram", "hand_delivery", "post")
 SOURCE_KEY = "history_source"  # `conn.info` key: the Import Batch whose Apply is writing
 HOWS = ("app", "phone", "in_person", "family_list")  # how details were given; "app" = typed in by staff
+# How a family told a member of staff they are coming (attendance entered on behalf, #199).
+HEARD_HOWS = ("phone", "in_person", "message")
 NAME_MAX = 200
 CITY_MAX = 100
 PAGE_MAX = 200
@@ -92,9 +95,8 @@ UNREACHABLE_SQL = (
     "(h.preferred_channel IN ('email', 'post', 'whatsapp', 'signal', 'telegram') AND NOT EXISTS ("
     "SELECT 1 FROM household_contacts uhc JOIN contacts uc ON uc.id = uhc.contact_id"
     " WHERE uhc.household_id = h.id AND uhc.removed_at IS NULL AND ("
-    "(h.preferred_channel = 'email' AND uc.kind = 'email')"
-    " OR (h.preferred_channel = 'post' AND uc.kind = 'postal')"
-    " OR (uc.kind = 'phone' AND h.preferred_channel = ANY(uc.apps)))))"
+    + carries_sql("h.preferred_channel", "uc") +
+    " OR (h.preferred_channel = 'post' AND uc.kind = 'postal'))))"
 )
 
 # The Household (alias h) has more live Guests than the live Household Size Cap (lowering the cap removes
@@ -108,7 +110,7 @@ OVER_CAP_SQL = (
 # The Household (alias h) has a live email Contact SES reported as bouncing or complained (Spec 4.5, #192).
 BOUNCING_SQL = (
     "EXISTS (SELECT 1 FROM household_contacts bhc JOIN contacts bc ON bc.id = bhc.contact_id"
-    " WHERE bhc.household_id = h.id AND bhc.removed_at IS NULL AND bc.bounce_state <> 'none')"
+    f" WHERE bhc.household_id = h.id AND bhc.removed_at IS NULL AND {bounced_sql('bc')})"
 )
 
 
@@ -544,6 +546,23 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_changed", changes, now)
 
+    def set_send_each_ceremony_asset(self, actor_id: uuid.UUID, household_id: uuid.UUID, on: bool) -> None:
+        """"Send each Ceremony's card separately" (Spec 4.4, #216), with its history entry."""
+        with self._engine.begin() as conn:
+            self._lock_household(conn, household_id)
+            now = self._clock()
+            changed = conn.execute(
+                sa.text(
+                    "UPDATE households SET send_each_ceremony_asset = :on, updated_at = :now"
+                    " WHERE id = :id AND send_each_ceremony_asset <> :on RETURNING id"
+                ),
+                {"id": household_id, "on": on, "now": now},
+            ).first()
+            if changed:
+                self._record(
+                    conn, household_id, actor_id, "app", "household_changed", {"send_each_ceremony_asset": [not on, on]}, now
+                )
+
     def add_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict, enter_rsvps: bool = False) -> dict:
         with self._engine.begin() as conn:
             self.add_guest_on(conn, actor_id, household_id, body, enter_rsvps)
@@ -581,7 +600,7 @@ class Households:
         self._lock_household(conn, household_id)
         row = conn.execute(
             sa.text(
-                f"SELECT {', '.join(GUEST_FIELDS)} FROM guests"
+                f"SELECT {', '.join(GUEST_FIELDS)}, minor_age_erased FROM guests"
                 " WHERE id = :g AND household_id = :h AND removed_at IS NULL FOR UPDATE"
             ),
             {"g": guest_id, "h": household_id},
@@ -591,7 +610,7 @@ class Households:
         changes = {k: [getattr(row, k), v] for k, v in values.items() if getattr(row, k) != v}
         if changes and not enter_rsvps:
             edges, reference = self._bands_and_reference(conn)
-            was = age_group(edges, row.birth_date, row.stated_age, reference)
+            was = age_group(edges, row.birth_date, row.stated_age, reference, row.minor_age_erased)
             if any(k in AGE_FIELDS for k in changes) or (was != "adult" and any(k in MINOR_DETAILS for k in changes)):
                 raise NeedsEnterRsvps
         if any(k in AGE_FIELDS for k in changes):
@@ -608,6 +627,8 @@ class Households:
                 raise Invalid({key: "minor_cannot_own_contact"})
         if changes:
             sets = ", ".join(f"{k} = :{k}" for k in changes)
+            if any(k in AGE_FIELDS for k in changes):
+                sets += ", minor_age_erased = false"  # an age is known again
             conn.execute(
                 sa.text(
                     f"UPDATE guests SET {sets}, details_entered_by = :actor, details_entered_how = :how,"
@@ -621,8 +642,8 @@ class Households:
 
     def remove(self, actor_id: uuid.UUID, household_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Household added by mistake: gone from lists and closed to writes, its
-        history kept and readable; its Guests' Health Notes are deleted (Spec 2.4).
-        `Conflict("already_removed")` the second time."""
+        history kept and readable; its Guests' Health Notes are deleted (Spec 2.4) and their
+        Requested Assistance Requests Withdrawn. `Conflict("already_removed")` the second time."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -641,6 +662,7 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "household_removed", {"removed": [False, True]}, now)
             health_notes.delete_for_household(conn, household_id, actor_id, now)
+            assistance.withdraw_all(conn, household_id, now)
             for link in magic_links.MagicLinks.live_on(conn, household_id):
                 self._revoke_link(conn, household_id, link.guest_id, actor_id, how, now)
         return self.get(household_id)
@@ -648,7 +670,7 @@ class Households:
     def remove_guest(self, actor_id: uuid.UUID, household_id: uuid.UUID, guest_id: uuid.UUID, body: dict) -> dict:
         """Soft removal of a Guest added by mistake: gone from the Household, its counts and searches,
         then `NotFound` for writes; history kept. Contacts the Guest owned become the Household's; the
-        Guest's Health Note is deleted (Spec 2.4)."""
+        Guest's Health Note is deleted (Spec 2.4) and Requested Assistance Requests are Withdrawn."""
         errors: dict[str, str] = {}
         how = _how(body, errors)
         _check(errors)
@@ -667,6 +689,7 @@ class Households:
             )
             self._record(conn, household_id, actor_id, how, "guest_removed", {"removed": [False, True]}, now, guest_id=guest_id)
             health_notes.delete_for_guest(conn, guest_id, actor_id, now)
+            assistance.withdraw_all(conn, household_id, now, guest_id=guest_id)
             self._revoke_link(conn, household_id, guest_id, actor_id, how, now)
             owned = conn.execute(
                 sa.text(
@@ -876,7 +899,7 @@ class Households:
                 sa.text(
                     "SELECT h.id, h.name, h.default_side, h.preferred_language, h.preferred_channel, h.home_city, h.home_lat,"
                     " h.home_lng, h.created_at, h.removed_at, h.planning_status, h.proposer_id, p.name AS proposer_name,"
-                    " h.accepted_at, h.accepted_by, a.name AS accepted_by_name,"
+                    " h.accepted_at, h.accepted_by, a.name AS accepted_by_name, h.send_each_ceremony_asset,"
                     f" {UNREACHABLE_SQL} AS unreachable, {OVER_CAP_SQL} AS over_cap FROM households h"
                     " LEFT JOIN users p ON p.id = h.proposer_id LEFT JOIN users a ON a.id = h.accepted_by"
                     f" WHERE h.id = :id AND {reach_sql}"
@@ -888,7 +911,7 @@ class Households:
             guests = conn.execute(
                 sa.text(
                     "SELECT g.id, g.name, g.side, g.diet, g.food_needs, g.access_needs, g.staff_note, g.origin,"
-                    " g.birth_date, g.stated_age,"
+                    " g.birth_date, g.stated_age, g.minor_age_erased,"
                     " g.details_entered_by, u.name AS entered_by_name, g.details_entered_how, g.details_entered_at"
                     " FROM guests g LEFT JOIN users u ON u.id = g.details_entered_by"
                     " WHERE g.household_id = :id AND g.removed_at IS NULL ORDER BY lower(g.name), g.id"
@@ -905,6 +928,7 @@ class Households:
             "preferred_channel": row.preferred_channel,
             "home_city": row.home_city,
             "home_location": _stored_location(row),
+            "send_each_ceremony_asset": row.send_each_ceremony_asset,
             "created_at": _iso(row.created_at),
             "removed": row.removed_at is not None,
             "planning_status": row.planning_status,
@@ -922,7 +946,7 @@ class Households:
                     "origin": g.origin,
                     "birth_date": g.birth_date.isoformat() if g.birth_date else None,
                     "stated_age": g.stated_age,
-                    "age_group": age_group(edges, g.birth_date, g.stated_age, reference),
+                    "age_group": age_group(edges, g.birth_date, g.stated_age, reference, g.minor_age_erased),
                     "details_entered": {
                         "by": {"id": str(g.details_entered_by), "name": g.entered_by_name} if g.details_entered_by else None,
                         "how": g.details_entered_how,
@@ -990,18 +1014,18 @@ class Households:
 
             where.append(not_invited_anywhere_sql("h") if not_invited else f"NOT {not_invited_anywhere_sql('h')}")
         join, status_columns = "", ""
-        if status_reach is not None:
-            from .dispatch import Dispatches  # imported here: dispatch.py builds on this module
-
-            status_sql, status_params = Dispatches.status_query(status_reach)
-            join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
-            status_columns = " min(st.status) AS invitation_status, min(st.mode) AS invitation_mode,"
-            params.update(status_params)
-            if invitation_status is not None:
-                params["invitation_status"] = invitation_status
-                where.append("st.status = :invitation_status")
-        clause = " AND ".join(where)
         with self._engine.connect() as conn:
+            if status_reach is not None:
+                from .dispatch import Dispatches, status_condition  # imported here: dispatch.py builds on this module
+
+                status_sql, status_params = Dispatches(self._engine, self._clock).status_query(conn, status_reach)
+                join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
+                status_columns = " min(st.status) AS invitation_status, min(st.mode) AS invitation_mode,"
+                params.update(status_params)
+                if invitation_status is not None:
+                    params["invitation_status"] = invitation_status
+                    where.append(status_condition(invitation_status))
+            clause = " AND ".join(where)
             total = conn.execute(sa.text(f"SELECT count(*) FROM households h{join} WHERE {clause}"), params).scalar_one()
             rows = conn.execute(
                 sa.text(
@@ -1205,45 +1229,90 @@ class Households:
         if found is None:
             return None
         guests = {g.id: g for g in conn.execute(
-            sa.text("SELECT id, birth_date, stated_age FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
+            sa.text("SELECT id, birth_date, stated_age, minor_age_erased FROM guests WHERE household_id = :id AND removed_at IS NULL"), {"id": household_id}
         )}
         if guest_id is not None:
             own = guests.get(guest_id)
             if own is None:
                 return None
             reference = first_ceremony_date(conn, now.astimezone(WEDDING_TZ).date())
-            if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference) != "adult":
+            if age_group(planning_settings.bands(conn), own.birth_date, own.stated_age, reference, own.minor_age_erased) != "adult":
                 return None
         return set(guests)
+
+    @staticmethod
+    def home_city(conn: sa.Connection, household_id: uuid.UUID) -> str | None:
+        """Where the Household travels from (Travel Legs, Spec 4.3, #201)."""
+        return conn.execute(sa.text("SELECT home_city FROM households WHERE id = :id"), {"id": household_id}).scalar()
 
     def for_link(self, conn: sa.Connection, household_id: uuid.UUID) -> dict | None:
         """What a Magic Link may show of its own Household (Spec 4.3): its name, Preferred Language and
         its Guests' names and Age Groups, nothing staff wrote. None unless it is accepted and not removed."""
-        row = conn.execute(
-            sa.text(
-                "SELECT name, preferred_language FROM households"
-                " WHERE id = :id AND removed_at IS NULL AND planning_status = 'accepted'"
-            ),
-            {"id": household_id},
-        ).one_or_none()
-        if row is None:
-            return None
+        return self.for_links(conn, [household_id]).get(household_id)
+
+    def for_links(self, conn: sa.Connection, household_ids: list) -> dict[uuid.UUID, dict]:
+        """`for_link` for many Households at once, in the same number of queries; those it would answer
+        None for are left out."""
+        found = {
+            row.id: {"name": row.name, "preferred_language": row.preferred_language, "guests": []}
+            for row in conn.execute(
+                sa.text(
+                    "SELECT id, name, preferred_language FROM households"
+                    " WHERE id = ANY(:ids) AND removed_at IS NULL AND planning_status = 'accepted'"
+                ),
+                {"ids": list(household_ids)},
+            )
+        }
+        if not found:
+            return found
         guests = conn.execute(
             sa.text(
-                "SELECT id, name, birth_date, stated_age FROM guests"
-                " WHERE household_id = :id AND removed_at IS NULL ORDER BY lower(name), id"
+                "SELECT household_id, id, name, birth_date, stated_age, minor_age_erased FROM guests"
+                " WHERE household_id = ANY(:ids) AND removed_at IS NULL ORDER BY lower(name), id"
             ),
-            {"id": household_id},
+            {"ids": list(found)},
         ).all()
         edges, reference = self._bands_and_reference(conn)
-        return {
-            "name": row.name,
-            "preferred_language": row.preferred_language,
-            "guests": [
-                {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference)}
-                for g in guests
-            ],
-        }
+        for g in guests:
+            found[g.household_id]["guests"].append(
+                {"id": g.id, "name": g.name, "age_group": age_group(edges, g.birth_date, g.stated_age, reference, g.minor_age_erased)}
+            )
+        return found
+
+    @staticmethod
+    def is_minor(conn: sa.Connection, guest_id: uuid.UUID, now: datetime) -> bool:
+        row = conn.execute(
+            sa.text("SELECT birth_date, stated_age, minor_age_erased FROM guests WHERE id = :g AND removed_at IS NULL"),
+            {"g": guest_id},
+        ).one_or_none()
+        if row is None:
+            return False
+        reference = first_ceremony_date(conn, now.astimezone(WEDDING_TZ).date())
+        return age_group(planning_settings.bands(conn), row.birth_date, row.stated_age, reference, row.minor_age_erased) != "adult"
+
+    @staticmethod
+    def erase_minor_details(conn: sa.Connection, guest_id: uuid.UUID, link_id: uuid.UUID, now: datetime) -> None:
+        """A minor's guardian consent was taken back on a link (Spec 4.1, #211): erase their birth date or
+        age, Diet, Food and Access Needs, here and from the old and new values of the Household history,
+        and add the history entry that says who (the link) and when. They stay a child
+        (`minor_age_erased`), so the details need a new consent. The caller holds the Household's row."""
+        household_id = conn.execute(sa.text("SELECT household_id FROM guests WHERE id = :g"), {"g": guest_id}).scalar_one()
+        conn.execute(
+            sa.text(
+                "UPDATE guests SET birth_date = NULL, stated_age = NULL, diet = NULL, food_needs = '{}',"
+                " access_needs = '{}', minor_age_erased = true, updated_at = :now WHERE id = :g"
+            ),
+            {"g": guest_id, "now": now},
+        )
+        for field in MINOR_DETAILS:
+            conn.execute(
+                sa.text(
+                    "UPDATE household_history SET changes = jsonb_set(changes, ARRAY[CAST(:field AS text)],"
+                    " '{\"old\": null, \"new\": null}') WHERE guest_id = :g AND jsonb_exists(changes, CAST(:field AS text))"
+                ),
+                {"g": guest_id, "field": field},
+            )
+        Households._record(conn, household_id, None, "app", "minor_details_erased", {}, now, guest_id=guest_id, link_id=link_id)
 
     def _bands_and_reference(self, conn: sa.Connection) -> tuple[dict, date]:
         """The band edges (Spec 1.2's settings, read fresh) and the reference date for Age Groups."""
@@ -1255,14 +1324,14 @@ class Households:
             return
         found = conn.execute(
             sa.text(
-                "SELECT birth_date, stated_age FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"
+                "SELECT birth_date, stated_age, minor_age_erased FROM guests WHERE id = :g AND household_id = :h AND removed_at IS NULL"
             ),
             {"g": owner, "h": household_id},
         ).one_or_none()
         if found is None:
             raise Invalid({"owner_guest_id": "invalid_owner"})
         edges, reference = self._bands_and_reference(conn)
-        if age_group(edges, found.birth_date, found.stated_age, reference) != "adult":
+        if age_group(edges, found.birth_date, found.stated_age, reference, found.minor_age_erased) != "adult":
             raise Invalid({"owner_guest_id": "minor_cannot_own_contact"})
 
     @staticmethod

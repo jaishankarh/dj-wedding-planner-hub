@@ -252,7 +252,7 @@ def _load(conn: sa.Connection, row, contacts: list[dict], added_by: str | None =
     ).one()
     guests = conn.execute(
         sa.text(
-            "SELECT id, name, side, diet, food_needs, access_needs, birth_date, stated_age,"
+            "SELECT id, name, side, diet, food_needs, access_needs, birth_date, stated_age, minor_age_erased,"
             " EXISTS (SELECT 1 FROM household_contacts hc WHERE hc.owner_guest_id = guests.id AND hc.removed_at IS NULL) AS owns_contact"
             " FROM guests WHERE household_id = :id AND removed_at IS NULL"
             " AND (CAST(:added_by AS uuid) IS NULL OR added_by_proposer = CAST(:added_by AS uuid)) ORDER BY lower(name), id"
@@ -267,7 +267,7 @@ def _load(conn: sa.Connection, row, contacts: list[dict], added_by: str | None =
             {
                 "id": str(g.id), "name": g.name, "side": g.side, "diet": g.diet, "food_needs": list(g.food_needs),
                 "access_needs": list(g.access_needs), "birth_date": g.birth_date.isoformat() if g.birth_date else None,
-                "stated_age": g.stated_age, "owns_contact": g.owns_contact,
+                "stated_age": g.stated_age, "minor_age_erased": g.minor_age_erased, "owns_contact": g.owns_contact,
             }
             for g in guests
         ],

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -99,7 +99,7 @@ describe("Guest details", () => {
     expect(screen.getByText(/disappear from this Household and its counts/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Yes, remove Suresh Rao" }));
 
-    expect(await screen.findAllByTestId("guest")).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByTestId("guest")).toHaveLength(1));
     expect(calls.some((c) => c.url === "/api/households/h1/guests/g1/remove" && c.init?.method === "POST")).toBe(true);
   });
 });

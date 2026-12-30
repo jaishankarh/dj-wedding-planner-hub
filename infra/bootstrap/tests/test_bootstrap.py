@@ -539,7 +539,7 @@ class PolicySizes(unittest.TestCase):
     HEADROOM = 0.95
 
     def size(self, reference: str) -> int:
-        name = re.fullmatch(r"\$\{data\.aws_iam_policy_document\.(\w+)\.json\}", reference).group(1)
+        name = re.fullmatch(r"\$\{data\.aws_iam_policy_document\.(\w+)(?:\[each\.key\])?\.json\}", reference).group(1)
         return len(re.sub(r"\s", "", ROOT.rendered(name)))
 
     def assert_fits(self, what: str, size: int, limit: int):

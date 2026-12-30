@@ -1,7 +1,7 @@
 """Headcount Items (Spec 6c.1, #300).
 
-Revision ID: 0049
-Revises: 0048
+Revision ID: 0063
+Revises: 0062
 
 Expand only (a new table), so the previous API version still works. One row per thing counted per
 person for a Ceremony; removal is a mark (`removed_at`), never a delete. It holds no Guest or
@@ -10,8 +10,8 @@ Household data, so it registers no eraser with #213.
 
 from alembic import op
 
-revision = "0049"
-down_revision = "0048"
+revision = "0063"
+down_revision = "0062"
 branch_labels = None
 depends_on = None
 

@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends
 from . import ceremonies, ceremony_assets, external_links, translations
 from .households import Households
 from .invitations import invited_in_household
-from .magic_links import LinkNotFound, LinkScope, link_scope
+from .magic_links import LinkNotFound, LinkScope, gated_scope
 from .providers import ObjectStorage
 
 
@@ -94,7 +94,7 @@ def link_home_router(engine: sa.Engine, clock: Callable[[], datetime], storage: 
     households = Households(engine, clock)
 
     @router.get("/api/link/home")
-    def the_home(lang: str | None = None, scope: LinkScope = Depends(link_scope)):
+    def the_home(lang: str | None = None, scope: LinkScope = Depends(gated_scope)):
         with engine.connect() as conn:
             found = home(conn, households, storage, scope, clock(), lang)
         if found is None:

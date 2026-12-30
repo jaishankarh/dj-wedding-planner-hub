@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 
 from conftest import query
-from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
+from staff_harness import no_enter_rsvps_by_default, client, clock, dev_db, make_client, outbox, sign_in_as  # noqa: F401
 from wedding_api.seed_data import KNOWN_SEED_GUEST, build_cast, household_contacts
 
 KNOWN_HOUSEHOLD = build_cast("standard").households[0]
@@ -19,7 +19,8 @@ TODAY = "2027-01-04"  # the test clock
 
 
 @pytest.fixture
-def admin(client):
+def admin(client, dev_db):
+    no_enter_rsvps_by_default(dev_db)
     sign_in_as(client, "admin-1")
     return client
 

@@ -382,10 +382,10 @@ def ready_assets(conn: sa.Connection, storage, ceremony_ids, language: str | Non
 
 def hero_asset(conn: sa.Connection, ceremony_id, language: str) -> sa.Row | None:
     """The Ceremony's Hero Asset for a language: its ready Shared-by-default asset in that language,
-    else any-language, else English (`id`, `storage_key`), or None."""
+    else any-language, else English (`id`, `storage_key`, `content_type`), or None."""
     return conn.execute(
         sa.text(
-            "SELECT id, storage_key FROM ceremony_assets WHERE ceremony_id = :c AND shared_by_default AND status = 'ready'"
+            "SELECT id, storage_key, content_type FROM ceremony_assets WHERE ceremony_id = :c AND shared_by_default AND status = 'ready'"
             " AND retired_at IS NULL AND deleted_at IS NULL AND (language IS NULL OR language IN (:lang, 'en'))"
             " ORDER BY CASE WHEN language = :lang THEN 0 WHEN language IS NULL THEN 1 ELSE 2 END LIMIT 1"
         ),
@@ -393,7 +393,9 @@ def hero_asset(conn: sa.Connection, ceremony_id, language: str) -> sa.Row | None
     ).one_or_none()
 
 
-def seed_asset(conn: sa.Connection, storage, *, asset_id, ceremony_id, kind, label, file_name, content_type, data: bytes, by) -> None:
+def seed_asset(
+    conn: sa.Connection, storage, *, asset_id, ceremony_id, kind, label, file_name, content_type, data: bytes, by, shared: bool = False
+) -> None:
     """Add a ready asset with its file (the seed's way in: no upload form). The key is fixed by the id so a re-seed
     puts back a missing file and adds no row twice; real uploads always get a random key."""
     key = f"{KEY_PREFIX}{asset_id.hex}/{safe_file_name(file_name, content_type)}"
@@ -406,12 +408,12 @@ def seed_asset(conn: sa.Connection, storage, *, asset_id, ceremony_id, kind, lab
     conn.execute(
         sa.text(
             "INSERT INTO ceremony_assets (id, ceremony_id, kind, label, status, storage_key, content_type, size_bytes, original_file_name,"
-            " uploaded_by, confirmed_at) SELECT :id, :c, :kind, :label, 'ready', :key, :type, :size, :name, :by, now()"
+            " uploaded_by, confirmed_at, shared_by_default) SELECT :id, :c, :kind, :label, 'ready', :key, :type, :size, :name, :by, now(), :shared"
             " WHERE EXISTS (SELECT 1 FROM users WHERE id = :by)"
             " ON CONFLICT DO NOTHING"
         ),
         {"id": asset_id, "c": ceremony_id, "kind": kind, "label": label, "key": key, "type": content_type, "size": len(data),
-         "name": file_name, "by": by},
+         "name": file_name, "by": by, "shared": shared},
     )
 
 

@@ -104,13 +104,13 @@ A Headcount is `{number, split}` where `split` is `{by_diet, by_food_need, plate
 
 ## Data
 
-`vendor_ceremonies` (`vendor_id`, `ceremony_id`, who and when) and `headcount_items.vendor_id` (migration `0053`, expand). Ids only, so no eraser.
+`vendor_ceremonies` (`vendor_id`, `ceremony_id`, who and when) and `headcount_items.vendor_id` (migration `0067`, expand). Ids only, so no eraser.
 
-`headcount_items` (migration `0049`): `ceremony_id`, `kind` (`meals`, `seats`, `return_gifts`, `other`), `name` (1 to 80 characters), `include_infants`, who made it and when, `removed_by`, `removed_at`. No Guest or Household data, so no eraser.
+`headcount_items` (migration `0063`): `ceremony_id`, `kind` (`meals`, `seats`, `return_gifts`, `other`), `name` (1 to 80 characters), `include_infants`, who made it and when, `removed_by`, `removed_at`. No Guest or Household data, so no eraser.
 
-`headcount_rates` (migration `0050`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)). Migration `0051` adds `ai_fallback` (default false); a change is a settings history row, `ai_fallback` `off`/`on`.
+`headcount_rates` (migration `0064`): one row of the three rates as whole percents, inserted by the migration. Each changed rate is one `settings_history` row (`rate_<rule>`, [super-admin-settings.md](super-admin-settings.md)). Migration `0065` adds `ai_fallback` (default false); a change is a settings history row, `ai_fallback` `off`/`on`.
 
-`headcounts` and `headcount_changes` (migration `0052`, expand): one `headcounts` row per Item once saved (`state`, `number`, `split` jsonb, `finalized_by`, `finalized_at`); `headcount_changes` (`item_id`, `actor_id`, `from_value`, `to_value` jsonb, `note`, `at`). Counts, staff ids and staff notes only, so no eraser.
+`headcounts` and `headcount_changes` (migration `0066`, expand): one `headcounts` row per Item once saved (`state`, `number`, `split` jsonb, `finalized_by`, `finalized_at`); `headcount_changes` (`item_id`, `actor_id`, `from_value`, `to_value` jsonb, `note`, `at`). Counts, staff ids and staff notes only, so no eraser.
 
 ## Endpoints
 

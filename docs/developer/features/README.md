@@ -26,7 +26,8 @@ One page per feature (usually per spec), named after it, e.g. `household-and-gue
 - [public-pages.md](public-pages.md): the signed-out home and privacy pages, and the public contact address (#378).
 - [seed-data.md](seed-data.md): the Seed Wedding: seed steps, staff roster (the contract for Spec 1.1), invented cast, known identities, staging `+tag` emails and refusals.
 - [logging-and-alarms.md](logging-and-alarms.md): the one logging module (JSON lines, field kinds, the pattern net), Request IDs from browser to API to the ops function, the request line, the suite-wide no-seed-person test.
-- [rsvp.md](rsvp.md): the link pages and the RSVP (Spec 4.3): `GET /api/link/home`, answer routes and the gate slot.
+- [rsvp.md](rsvp.md): the link pages and the RSVP (Spec 4.3): `GET /api/link/home`, and answer routes.
+- [privacy-and-consent.md](privacy-and-consent.md): the Privacy Notice on every link, the privacy gate, the Consent module and versioned wordings (Spec 4.1).
 - [magic-links.md](magic-links.md): the one Magic Link check (tokens, `magic_links`, the `link_scope` dependency, `GET /api/link`), the cross-Household test catalogue and how later specs add entries, `wedding-ops issue-link`, the `/h` and `/g` landing.
 - [people-and-permissions.md](people-and-permissions.md): the Permission registry, the one access check, route policy and inventory, adding people (Spec 1.1).
 - [bulk-import.md](bulk-import.md): Bulk Import (Spec 2.3): CSV upload, preview and apply: the sheet reader, mapper, normalizer, matcher, planner and applier, the Import Batch tables, the endpoints, the limits.

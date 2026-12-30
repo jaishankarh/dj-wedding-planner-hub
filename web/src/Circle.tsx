@@ -7,8 +7,9 @@ import { InvitationSending } from "./dispatch/InvitationSending";
 import { BounceBadge, StatusBadge, type InvitationStatus } from "./dispatch/status";
 import { HouseholdContacts } from "./HouseholdContacts";
 import { CHANNEL_LABELS, LANGUAGE_LABELS, SIDE_LABELS } from "./householdLabels";
-import { Link } from "./householdUi";
+import { Link, secondary } from "./householdUi";
 import { NoPermission } from "./NoPermission";
+import { RsvpPanel } from "./RsvpPanel";
 import { useMyAccess } from "./useMyAccess";
 
 // My Circle (Spec 2.2, #130): /circle lists the Households an Inviter may help (those accepted under
@@ -49,7 +50,7 @@ export function MyCircle() {
   useEffect(() => {
     let live = true;
     (async () => {
-      const response = await apiFetch(notSent ? "/circle?invitation_status=not_sent" : "/circle");
+      const response = await apiFetch(notSent ? "/circle?invitation_status=to_send" : "/circle");
       if (!live) return;
       if (response.status === 403) return setRefused(true);
       if (response.ok) setRows((await response.json()).households);
@@ -68,10 +69,11 @@ export function MyCircle() {
       </header>
       {refused ? <NoPermission /> : (
         <>
+          {maySend && <Link to="/send-run" className={`${secondary} text-center`}>Start a Send Run</Link>}
           {maySend && (
             <label className="flex items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" checked={notSent} onChange={(e) => setNotSent(e.target.checked)} className="h-5 w-5 accent-rose-700" />
-              Only those not sent the Invitation
+              Only those still to send the Invitation
             </label>
           )}
           {rows && rows.length === 0 && (
@@ -160,7 +162,8 @@ export function CircleHousehold({ id }: { id: string }) {
           </section>
           <HouseholdContacts household={view} base={`/circle/${view.id}`} onChanged={(h) => setView(h)} />
           <HouseholdInvitations householdId={view.id} readOnly />
-          {maySend && <InvitationSending householdId={view.id} />}
+          <RsvpPanel householdId={view.id} />
+          {maySend && <InvitationSending householdId={view.id} refreshOn={JSON.stringify(view.contacts)} />}
         </>
       )}
     </main>

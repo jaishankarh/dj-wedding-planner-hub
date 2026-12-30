@@ -317,7 +317,8 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 **Good to know**
 
 - Replies may hold health details ("Amma needs a wheelchair"). They never go into a log, to any AI or to a Vendor.
-- The Triage Inbox works only when the Sending Account is the Wedding domain. Receiving on the wedding domain comes in a later update; in the dev app, the Dev Outbox page has a **Receive an email** form to try it.
+- **Auto-Replies** (Admin manual) go only while the Sending Account is the Wedding domain; with Gmail the Triage Inbox says so.
+- The Triage Inbox works only when the Sending Account is the Wedding domain. Emails the app sends that expect an answer (all but sign-in codes) then carry `Reply-To: rsvp@` the wedding's domain, and what relatives send there is filed in the Inbox; on a Gmail account they carry none. In the dev app, the Dev Outbox page has a **Receive an email** form to try it.
 
 **If something goes wrong**
 
@@ -351,9 +352,29 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 - *A Permission you were given isn't listed*: it was withdrawn, or your Role changed. The list is read fresh every time you open it.
 
 
+## Record Attendance
+
+**What it's for:** seeing who is coming and recording attendance on a Household's behalf, and the **RSVP summary** screen. It is a Permission of its own, separate from Enter RSVPs.
+
+**Who can do it:** Admins and Inviters have it from the start, for the Households they can see (Inviters: their Circle). It is never part of the Coordinator Role. Holders of Enter RSVPs can do the same. So an Inviter keeps recording attendance even if you take Enter RSVPs away from Inviters.
+
+**Steps:** open a Household and use its **RSVP** section, or **RSVP summary** on the home screen; the Admin manual has the steps. You alone also see **Override** under each answer: it sets the answer so that nobody else can change it, the family included, until you tap **Override** again and **Lift override**.
+
+**If something goes wrong:** *someone has no RSVP section*: check what they can do under **My access** with them, or their Role on **People**.
+
+## Request Assistance
+
+**What it's for:** seeing a Household's stay answers, Travel Legs, Transfer Needs and Assistance Request states (on its own it shows no attendance answers). It does not let anyone enter or change them: staff can't do that in the app yet, only the family on its link. It is for Households within the person's reach, and decides nothing: approving is **Approve Travel & Stay**.
+
+**Who can do it:** Admins have it from the start. Holders of **Enter RSVPs** see the same stay and travel answers (read them as in the Admin manual, *Reading Travel Needs and stale legs* and *Reading Transfer Needs*). Only you can grant or revoke it.
+
+**Steps:** use **Granting and revoking Permissions**, choosing **Request Assistance**.
+
+**If something goes wrong:** *someone who only records attendance sees no stay answers*: that is intended; give them Request Assistance or Enter RSVPs if they need it.
+
 ## Enter RSVPs: rules and requests
 
-**What it's for:** deciding who may fill in a whole RSVP on a Household's behalf (Enter RSVPs). By default nobody holds it; Admins and Inviters may ask, with a short reason, and you approve or decline. You can also make a whole Role hold it, and take it away again.
+**What it's for:** deciding who holds Enter RSVPs: recording who is coming, ages, children's details and Health Notes on a Household's behalf, and seeing its travel, stay and ride answers. It doesn't let anyone enter or change travel, stay or rides: staff can't do that in the app yet, only the family on its link. Admins and Inviters hold it from the start. You can take it away from a whole Role; they may then ask for it with a short reason, and you approve or decline. You can also give it to a whole Role again.
 
 **Who can do it:** only you, the Super Admin.
 
@@ -362,7 +383,7 @@ The app is at https://thedjwedding.com and its docs at https://docs.thedjwedding
 1. On the home screen tap **Enter RSVPs requests**.
 2. **A request:** under **Requests** you see who asked, their Role and why. Tap **Approve**: they can enter RSVPs on their next tap, and My access and the grant history say it came from a request, with their reason. Or add a note (optional) and tap **Decline**: nothing is granted and they see your note and may ask again later. Decided requests are under **Decided**.
 3. **Who may ask:** under **Rules**, tick the Roles that may ask (Admin and Inviter at first) and add named people from other Roles. Untick or remove to stop new requests; a request already waiting stays in the queue.
-4. **Holds it by default:** tick a Role to give Enter RSVPs to everyone with that Role at once. Unticking removes it from every one of them. A Role default can't be taken from one person alone: untick the Role, then grant it to the people who should keep it from the People screen.
+4. **Holds it by default:** Admin and Inviter are ticked from the start. If you had saved anything under **Rules** before that default arrived, your choice was left as it was, even an empty one. Tick a Role to give Enter RSVPs to everyone with that Role at once. Unticking removes it from every one of them. A Role default can't be taken from one person alone: untick the Role, then grant it to the people who should keep it from the People screen.
 5. **Taking it away from one person:** under **Who holds it**, tap **Revoke** on someone who was granted it or approved by request, add a note if you like and tap **Confirm revoke**. They can ask again.
 
 **If something goes wrong**
@@ -405,7 +426,7 @@ Accepting a Household (yours, an Admin's or through the queue) also invites it s
 5. To add a Guest later, fill in **Add a Guest** at the bottom of the Household: name and Side, then **Add Guest**.
 6. To correct the Household, tap **Edit Household**, change what's wrong, and say **How were these details given?** (typed in by you, by phone, in person, or from the family's list). Changing the default Side affects only Guests added afterwards.
 
-7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept. There is no undo in the app: ask the Super Admin if it was the wrong one.
+7. To remove a Household added by mistake, tap **Remove Household** at the bottom, then **Yes, remove …**. It disappears from the list and can no longer be changed; its history is kept, and any stay, travel or ride requests its Guests made are withdrawn. There is no undo in the app: ask the Super Admin if it was the wrong one.
 8. **Home location** (optional) pins where the Household lives, for travel and cab pickups later. In Google Maps, find the home and drop a pin on it (press and hold), then copy the long link from the browser's address bar (it starts `https://www.google.com/maps/…`) or the coordinates Maps shows (e.g. `12.9716, 77.5946`), and paste it into **Home location** when adding the Household or under **Edit Household**. The app reads the pin from what you paste; it never opens the link or asks Google anything. The Household then shows **Open in Maps ↗** under Home location, which opens that spot in Maps. To remove it, empty the field under **Edit Household** and save. Like an address, a Home location is seen only by people with Manage Households and is never written to the app's logs.
 
 Every change is kept in the Household's **Household history**: who changed what, from what to what, how and when. Tap **Household history** at the bottom of a Household to read it, newest first ("From the family's list" by "Seed data" marks entries made before anyone signed in).
@@ -455,7 +476,7 @@ Every change is kept in the Household's **Household history**: who changed what,
 
 **Steps**
 
-1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**.
+1. Tap **Edit** under the Guest, then **Remove Guest**, then **Yes, remove <name>**. Any stay, travel or ride requests made for that Guest are withdrawn.
 2. The Guest disappears from the Household, its Guest count and searches. The Household history keeps the record (**Guest removed**).
 3. A phone or email that was that Guest's own becomes **The Household's**; nothing else changes.
 
@@ -471,7 +492,7 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 
 **What it's for:** so that caterers' plates, rooms and seats later know who is an adult, a teenager, a child or an infant. You never type an Age Group: the app works it out from the Guest's **birth date** or **age in years**, and shows it beside every Guest (**Adult**, **Teen**, **Child** or **Infant**).
 
-**Who can do it:** you, like every Admin, can *see* ages and Age Groups with **Manage Households**. *Entering or changing* a birth date or an age needs **Enter RSVPs** as well, because an age is something the family tells us (or someone the family trusts enters for them), and ages of minors are personal. Without Enter RSVPs the **Birth date** and **or Age in years** fields are shown greyed out, and a minor's **Diet**, **Food Needs** and **Access Needs** are greyed out too (a minor's name, Side and Staff Note you can still change). You hold Enter RSVPs already; an Admin gets it by asking you (see Enter RSVPs access). Change the bands under Settings.
+**Who can do it:** you, like every Admin, can *see* ages and Age Groups with **Manage Households**. *Entering or changing* a birth date or an age needs **Enter RSVPs** as well, because an age is something the family tells us (or someone the family trusts enters for them), and ages of minors are personal. Without Enter RSVPs the **Birth date** and **or Age in years** fields are shown greyed out, and a minor's **Diet**, **Food Needs** and **Access Needs** are greyed out too (a minor's name, Side and Staff Note you can still change). You hold Enter RSVPs already, and so do Admins unless you have taken it away (see Enter RSVPs access). Change the bands under Settings.
 
 **Steps**
 
@@ -538,25 +559,97 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 - *"This Household already has that Contact"*: it's already listed, perhaps typed differently.
 - *Also a Contact of another Household you didn't expect*: check with the family; if it's a mistake in the other Household, open that one and **Correct** or **Remove** it there.
 
+## The Invitation Message: card and wording
+
+**What it's for:** every family gets the same message in its own language. You write it once, in English, so it sounds like your family. The app translates it into Kannada, Tamil and Hindi. The **card** that goes with every Invitation is the Ceremony Asset marked **Shared by default** (see [The card](#the-card-hero-asset) below); it isn't chosen on this screen.
+
+**Who can do it:** anyone with **Manage Invitations** (you and Admins by default). Correcting a translation also needs **Edit Translations**.
+
+**Change the wording**
+1. On the home screen, tap **Invitation Message**.
+2. Edit any of **Email subject**, **Greeting**, **How the Ceremonies are introduced**, **Before the Household Link** and **Closing line**. The words in curly brackets must stay where they are shown: `{household_name}` (the family's name), `{ceremonies}` (their list of Ceremonies), `{link}` (their Household Link) and `{sender_name}` (who is sending).
+3. Tap **Save wording**. Messages made from now on use it, including Bulk emails still waiting to go. Messages already sent don't change, and the app records which version each send used.
+4. **Use the original …** puts a line back to the app's own wording; save to keep it.
+
+**Preview it**
+1. Under **Preview**, choose a Household. Only Households in your reach that are invited to a Ceremony are listed.
+2. It opens in the family's language; tap **English**, **Kannada**, **Tamil** or **Hindi** to see the others. `{household_link}` stands for the family's own link: a preview never makes one, so no earlier link stops working. The card links are there too, exactly as that Household's message will have them (one card, or one for each Ceremony if **Send each Ceremony's card separately** is ticked).
+
+**Correct a translation:** in the preview, choose the language and tap **Correct the greeting** (or another line). This opens that line on **Translations** (see *Correcting a translation*). Come back and preview again.
+
+**If it goes wrong**
+- *"Keep {…} in this line."* or *"Only … can be used in this line."*: put the placeholder back, or remove the one that doesn't belong. Nothing was saved.
+- *"The English changed after these translations were corrected"*: families still read the old correction. Open that line and correct it again, or put it back to the machine translation.
+- A line shows in English in another language: it isn't translated yet. Open it on **Translations** and tap **Translate again**.
+
+### The card (Hero Asset)
+
+**What it's for:** the wedding card goes with every Invitation. There is no separate setting: the **Hero Asset** is the Ceremony Asset marked **Shared by default** on the Ceremony's **Assets & links** ([Ceremony Assets](#ceremony-assets-and-links)).
+
+**Who can do it:** marking an asset needs **Manage Invitations**. Anyone who can send an Invitation can choose whether a Household gets each Ceremony's card separately.
+
+**Which card goes**
+- Normally: the Shared-by-default asset of the **first Ceremony the Household is invited to**, in the message's language (else *Any language*, else English).
+- For a Household with **Send each Ceremony's card separately** ticked: the Shared-by-default asset of every Ceremony it is invited to.
+
+**Steps**
+1. Open **Ceremonies**, the Ceremony, **Assets & links**, and tap **Make Shared by default** on its card (one for each language you have).
+2. Do this for every Ceremony, so that each has a card of its own to send.
+
+**If it goes wrong**
+- *"No card is set for …" on the send sheet:* that Ceremony has no Shared-by-default asset in the message's language, *Any language* or English. The message and link still send. Mark one and open the sheet again.
+
 ## Sending an Invitation
 
-**What it's for:** to send a Household its Invitation from your own mail app, with the message already written in its language.
+**What it's for:** to send a Household its Invitation from your own email, WhatsApp, Signal or Telegram, with the message already written in its language.
 
-**Who can do it:** anyone with **Send to Circle** (you hold it, for every Household). A Household must be accepted and invited to at least one Ceremony, and have an email address. Only Email is offered so far.
+**Who can do it:** anyone with **Send to Circle** (you hold it, for every Household). A Household must be accepted and invited to at least one Ceremony, and have an email address or a phone number ticked for WhatsApp, Signal or Telegram.
 
 **Steps**
 1. Open **Households** and tap the Household. Scroll to **Invitation** and tap **Send Invitation**.
-2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like, and another email address if there is more than one.
-3. Tap **Open in my email app**, then press **Send** there. The send is recorded when you tap: the app can't know whether you pressed Send.
+2. The message appears: the Household's name, its Ceremonies (or *Date to be announced*), its own Household Link and your name. It names no Guests. Choose another **Language of this message** if you like.
+3. Check **Channel**. Only the ways this Household can be reached are listed, with their Preferred Channel chosen first. If there is more than one number or email address, pick one.
+4. Tap the button for that Channel, then press **Send** in the app that opens. The send is recorded when you tap: the app can't know whether you pressed Send.
+    - **Email:** **Open in my email app**. The address, subject and message are filled in.
+    - **WhatsApp:** **Open in WhatsApp** opens their chat with the message typed in, on your phone or in WhatsApp Web on a computer.
+    - **Telegram:** **Open in Telegram** shows Telegram's share screen with the message. You pick their chat; their number is shown above the message. The Household Link appears twice, which is harmless.
+    - **Signal on a phone:** **Share to Signal** copies the message and opens your phone's share sheet. Pick Signal, then their chat. If only an empty chat opens, paste the message.
+    - **Signal on a computer:** **Copy the message and open Signal** copies the message and opens Signal on their number. Paste it into the chat.
+
+**The card** ([which card](#the-card-hero-asset)). The sheet shows which card goes; tap its name to look at it.
+- **On a phone that can share files**, for WhatsApp, Signal and Telegram: **Share the card and message** opens your phone's share sheet with the card file and the message. Pick the app, then their chat, and press **Send**. The message is also copied: if only the card arrives, paste it.
+- **On a computer, on a phone that can't share files, and for email**, the message carries a link to the card.
+- To skip the share sheet and open their chat directly, tap **Send a link to the card instead**.
+- **Send each Ceremony's card separately** (on the sheet, or under **Invitation** on the Household): for relatives who don't follow links, one card goes for each Ceremony they are invited to. It is remembered for the Household and shown in its history.
+- **A shared card is recorded as soon as you tap Share**, before you pick an app. If you close the share sheet, tap **I didn't send it**.
+- *"Couldn't attach the card":* the app has marked that try **Not sent** and the message now has a link instead; tap to send it.
+- *"Couldn't get the card file":* the message has a link instead; tap to send it.
 
 **Making a message replaces the old link.** A link is shown only once, so every new message carries a new Household Link and the link in earlier messages (or one copied from **Links**) **stops working**. If the Household already has a working link, the app says so and waits for you to tap **Write the message**. Don't write a new one unless you mean to send it. Sending again is allowed; the app shows who sent it last and when.
 
 **If it goes wrong**
 - *You didn't press Send:* tap **I didn't send it** (on the sheet or in the history). The Household goes back to **Not sent**; both events are kept. The link you made still replaced the older one, so send again soon.
+- *You changed the language or the card choice after tapping:* **I didn't send it** stays. Opening the app again with the same message, Channel and number is the same send; if what goes has changed and you tap again, that is recorded as another send.
 - *"Not recorded yet":* you were offline. It is kept on your phone and recorded once when you're back online and open the app, signed in as yourself.
 - *"This Household isn't invited to any Ceremony yet":* an Admin has to invite it first.
-- *"There's no email address":* add one under Contacts.
-- *No address in your mail app, with a TEST note:* this is the test copy of the app, which only fills in allow-listed addresses. Type your own.
+- *"This Household can't be messaged":* they have no email address and no number ticked for WhatsApp, Signal or Telegram. Add one (or tick the app on their number) under Contacts, or give the Invitation by Hand Delivery or Post/Courier.
+- *The app didn't open:* check it is installed (for Signal and Telegram) and that your browser didn't block a pop-up, then tap the button again: it is still the same send. Or tap **Copy the message** and paste it into the chat yourself.
+- *The chat opened but the message is missing:* tap **Copy the message** and paste it. On a computer, sign in to WhatsApp Web, Signal or Telegram first, then tap again.
+- *"Couldn't copy the message":* press and hold the message on the screen and copy it.
+- *A TEST note:* this is the test copy of the app. It only fills in allow-listed email addresses and never puts a phone number in a link (the note shows when the card goes as a file too): type your own address, or pick your own chat. For Signal on a computer it only copies the message, so open Signal yourself.
+
+## Send Runs
+
+**What it's for:** to send many Invitations one after another, or to cover for an Inviter who is travelling.
+
+**Who can do it:** **Send to Circle** (you hold it, for every Household).
+
+**Steps**
+1. For every Household you reach: on **Households** tap **Start a Send Run**.
+2. For one Inviter's Households: open **Sending progress**, tap a count on that Inviter's card, then **Start a Send Run for these**. The run takes exactly that status (for **Not sent** and **Some sent**, only what hasn't been sent; any other status is a resend). A run over every Household takes the not sent and the Some sent, offering only those not yet reached ([when a Household is done](inviter.md#when-a-household-is-done)).
+3. Walk it as the [Inviter manual](inviter.md#send-runs) describes: send, come back, **Skip**, **I didn't send it**, **Pause**, **Finish**. The message carries your name, not the Inviter's.
+
+**If it goes wrong:** *This Send Run is finished:* it was finished, perhaps on another device; tap **Start another run**. *You already have a Send Run open:* finish it first, then start the one you wanted. A resend gives the Household a new link, so the Inviter's earlier one stops working; **Skip** leaves it. A Bulk email still waiting for that Household is then cancelled.
 
 ## Seeing who has been sent
 
@@ -565,10 +658,20 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Who can do it:** anyone with **Send to Circle**, for the Households they can open.
 
 **Steps**
-1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; an **Email skipped** label still marks the Household with the bad address. Tick **Only those not sent the Invitation** to see who is left.
+1. **The Households list** shows each Household's **Invitation status**: **Not sent**, **Some sent** ([when a Household is done](inviter.md#when-a-household-is-done)), **Sent (Personal, not confirmable)**, and, for [Bulk sends](#bulk-send-emailing-many-households-at-once), **Queued**, **Sent**, **Delivered** or **Bounced or complained · send personally** (a cancelled or failed email counts as not sent). A Household with several addresses shows as bounced or complained only if none of them got it; an **Email skipped** label still marks the Household with the bad address. On **Households**, choose an **Invitation status** (**Not sent**, **Some sent**, **Queued**, **Sent**, **Delivered** or **Bounced or complained**) to see just those; on **My Circle**, tick **Only those still to send the Invitation**.
 2. Open a Household for its **Dispatch history**: who sent it, when, by what Channel, in which language and for which Ceremonies.
 
 **If it goes wrong:** someone else's send can be marked **Not sent** only by them or by an Admin with **Manage Invitations**. A Household that isn't in your reach won't open.
+
+## Sending progress
+
+**What it's for:** seeing how far the Invitations have got, and which Inviter needs a nudge. **Who:** holders of **Manage Invitations** (Admins by default, and the Super Admin).
+
+1. On the home screen tap **Sending progress**.
+2. **All Households** counts your Households as **Not sent**, **Some sent**, **Queued**, **Sent**, **Delivered** and **Bounced or complained**. **By Inviter** shows the same for each Proposer. The counts cover only the accepted Households within your reach (every one if you have **Reach every Household**, else your Circle).
+3. Tap a count to see exactly those Households, with each one's Proposer and status. Tap a Household to open it (needs **Manage Households**) and **Send Invitation**, or tell its Inviter.
+
+**If it goes wrong:** *You don't have permission* means you lack **Manage Invitations**; ask the Super Admin. A count that looks old was taken when the screen opened: go back to **Sending progress** to count again. A Household you expected but can't find is not accepted yet or is outside your reach.
 
 ## Bulk send (emailing many Households at once)
 
@@ -616,10 +719,38 @@ There is no undo in the app. If you removed the wrong Guest, add them again (and
 **Steps**
 1. Open the Bulk Run, or the **Households** list and look for **Email skipped** (it marks all three kinds).
 2. Open the Household. Under **Contacts** the address carries the badge.
-3. Send their Invitation personally ([Sending an Invitation](#sending-an-invitation)). Only Email is offered so far, so if it is their only address, call them.
+3. Send their Invitation personally ([Sending an Invitation](#sending-an-invitation)), by WhatsApp, Signal or Telegram if the Household has a number ticked for one; if that address is the only way to reach them, call them.
 4. For a bouncing address, ask the family for the right one and tap **Correct**: the mark clears, and a Bulk Run with **Send again** includes it.
 
 **If it goes wrong:** *a mark that seems wrong* can't be cleared by hand; correct the address to a working one. *Every email stays **Handed over** for hours on the Wedding domain:* delivery reports aren't arriving; tell a Tech Deputy (RUNBOOK, *Email isn't going out*).
+
+## Deletion Requests
+
+**What it's for:** a Household asking for all its details to be deleted. Each request has one outcome: cancelled by the Household, closed by you without erasing, or (once it is built, #213) carried out.
+
+**Who can do it:** only you (**Handle Deletion Requests**, which can't be granted to anyone).
+
+**Where they appear:** when a Household taps **Delete our details** on its Household Link you get an email at once, **A Household has asked for its details to be deleted**. It names nobody; its link opens the screen. The screen is also **Deletion Requests** on your home screen: waiting ones first, each with the Household, the day it was asked, how it reached you, its status and how long it has waited. There is no deadline in the app, so look at the oldest.
+
+**Logging one** that reached you by phone, the family mailbox or in person:
+
+1. Under **Log a request**, type part of the Household's name and tap **Search**.
+2. Choose the Household, then **How it reached you**.
+3. Tap **Log request**. The Household's link now shows **Deletion requested on** that date.
+
+**Closing one without erasing** (for example they only wanted one Guest removed, or withdrew it by phone):
+
+1. On the request tap **Close without erasing**.
+2. Write a **Note (staff only)** saying why. The Household never sees it.
+3. Tap **Close request**. The request records you, the time and the note. Nothing is erased, and the link stops showing it.
+
+**Erasing** is not in the app yet (#213). Leave the request waiting until it is.
+
+**If something goes wrong**
+
+- *"That Household already has a request waiting."*: use the one already listed.
+- *"That request is no longer waiting."*: the Household cancelled it, or it was already closed. The list is up to date now.
+- *No email arrived*: the request is still on the screen; ask a Tech Deputy to check the runbook under **Handling a Deletion Request**.
 
 ## Health Notes
 
@@ -832,6 +963,22 @@ When the problem is fixed the alarm returns to OK by itself (AWS sends no email 
 - *"Child must start at 1 or above"*: there must be an Infant band. *"Adult must start at 25 or below."*: pick a lower age.
 - *You lowered the Size Cap and a Household is above it*: lowering never removes anyone. That Household keeps its Guests but can't add more until it is under the new number.
 - *"You don't have permission to do this"* on Settings: you're not signed in as the Super Admin.
+
+## Naming the families in the Privacy Notice
+
+**What it's for:** the **Privacy Notice** every Household sees first on its link says who is responsible for their details: *Jaishankar Hebballi, on behalf of …*. This setting fills in the families, for example *the Sharma and Iyer families*. **Set it before the first links go out** (before Slice 4 goes live).
+
+**Who can do it:** only you (the `manage_settings` Permission, which can't be granted).
+
+**Steps**
+
+1. On the home screen tap **Settings**. While the families aren't named, **Privacy Notice details** shows *Privacy Notice not ready: name the families*.
+2. Type the names into **Families' names** exactly as they should read after "on behalf of" (up to 120 characters). The same words are shown in all four languages; they aren't translated.
+3. Tap **Save families' names**. The warning goes, and every link shows the names from its next visit. The change is in the **Settings history** (old, new, who and when).
+
+Until you save them, the notice says *the families of the bride and the groom*, so links keep working. Changing the names asks nobody to agree to the notice again.
+
+**If something goes wrong:** *"The families' names must be 120 characters or fewer."*: shorten them. *A spelling is wrong*: type it again and save. *You want the general wording back*: empty the field and save (the warning returns).
 
 ## Settings: Email (the Sending Account)
 
@@ -1116,7 +1263,7 @@ You hold Edit Translations and Edit Legal Translations, as you hold every Permis
 
 - **To take it from everyone in a Role**, untick the Role and tap **Save**. It applies on their next tap.
 - **To take it from one person**: a Role's default can't be removed from just one person (as with Enter RSVPs). Untick their Role, then on **People** grant Edit Translations to each person of that Role who should keep it. If the one person had it by a grant, revoke that grant on People as usual.
-- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a change there is a new wording version of that notice.
+- **Edit Legal Translations** is in no Role's default. Grant it on People to someone you trust with Privacy Notice and consent wording; a correction shows at once and asks nobody to agree again.
 
 ## Ceremony Assets and links
 

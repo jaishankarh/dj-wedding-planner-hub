@@ -34,6 +34,11 @@ ASSIGNED = {
         f"arn:aws:iam::{ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com",
     "<aws_route53_zone.wedding.zone_id>": "Z0123456789ABCDEFGHIJ",
     "<aws_s3_bucket.state.arn>": f"arn:aws:s3:::wedding-tofu-state-{ACCOUNT_ID}",
+    # The received mail's policies are one per environment (for_each): rendered for the longer name.
+    "<each.key>": "production",
+    "<aws_s3_bucket.inbound[each.key].arn>": f"arn:aws:s3:::wedding-production-inbound-mail-{ACCOUNT_ID}",
+    "<local.inbound_rule_arns[each.key]>":
+        f"arn:aws:ses:{REGION}:{ACCOUNT_ID}:receipt-rule-set/wedding-inbound:receipt-rule/wedding-production-inbound",
 }
 
 
@@ -124,7 +129,7 @@ class Root:
         return None
 
     def _document(self, expr):
-        match = re.fullmatch(r"\$\{data\.aws_iam_policy_document\.(\w+)\.json\}", expr)
+        match = re.fullmatch(r"\$\{data\.aws_iam_policy_document\.(\w+)(?:\[each\.key\])?\.json\}", expr)
         if not match:
             raise ValueError(f"policy must reference an aws_iam_policy_document: {expr}")
         body = self.data["aws_iam_policy_document"][match.group(1)]
@@ -161,7 +166,7 @@ class Root:
         text = json.dumps({"Version": "2012-10-17", "Statement": statements}, separators=(",", ":"))
         for placeholder, value in ASSIGNED.items():
             text = text.replace(placeholder, value)
-        unknown = re.findall(r"<[a-z_]+\.[a-z0-9_.]+>", text)
+        unknown = re.findall(r"<[a-z_]+\.[a-z0-9_.\[\]]+>", text)
         if unknown:
             raise ValueError(f"{name}: give these a realistic value in ASSIGNED: {sorted(set(unknown))}")
         return text

@@ -15,7 +15,7 @@ type Shown = {
   guest: { id: string; name: string };
   conditions: string[];
   note: string;
-  entered_by: { id: string; name: string };
+  entered_by: { id: string; name: string } | null; // null: added on a Household or Guest Link
   entered_at: string;
   on_behalf: boolean;
   consent: { given_by: { id: string; name: string }; given_as: string; given_via: string; relayed_by: { id: string; name: string } | null; wording_version: number; given_at: string };
@@ -212,7 +212,8 @@ export function HealthNoteActions({ guest, guests, canEnter, canView }: { guest:
               <p className="text-xs text-stone-500">
                 Consent given by {shown.consent.given_by.name} ({shown.consent.given_as === "self" ? "themself" : "as guardian"}) on {dateOf(shown.consent.given_at)}
               </p>
-              {shown.on_behalf && <p className="text-xs text-stone-500">Entered on their behalf by {shown.entered_by.name}</p>}
+              {shown.on_behalf && <p className="text-xs text-stone-500">Entered on their behalf by {shown.entered_by?.name}</p>}
+              {!shown.entered_by && <p className="text-xs text-stone-500">Added on a Household or Guest Link</p>}
             </>
           )}
           <button type="button" onClick={() => setShown(null)} className="self-start text-sm font-medium text-rose-700">Hide</button>

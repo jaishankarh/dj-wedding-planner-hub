@@ -1,7 +1,7 @@
 """The Headcount baseline's rates (Spec 6c.1, #304).
 
-Revision ID: 0050
-Revises: 0049
+Revision ID: 0064
+Revises: 0063
 
 Expand only (a new table), so the previous API version still works. One row, as whole percents, inserted
 here with the defaults so every environment (production included) has them without seeding. Changes are
@@ -10,8 +10,8 @@ recorded in `settings_history`.
 
 from alembic import op
 
-revision = "0050"
-down_revision = "0049"
+revision = "0064"
+down_revision = "0063"
 branch_labels = None
 depends_on = None
 

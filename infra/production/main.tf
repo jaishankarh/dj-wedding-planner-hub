@@ -112,7 +112,7 @@ module "stack" {
   noindex         = false
   ecr_keep_images = 50
   # Nothing reserved while the account's Lambda quota is too small for it (ADR-013, 2026-12-23).
-  # Once AWS raises the quota: API 20, ops 2, backup 1.
+  # Once AWS raises the quota: API 20, ops 2, backup 1 (docs/RUNBOOK.md, "A burst of mail").
   api_reserved_concurrency = null
   ops_reserved_concurrency = null
   image_uri                = var.image_uri
