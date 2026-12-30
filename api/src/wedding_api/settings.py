@@ -52,6 +52,11 @@ class Settings:
     # environment's topic, written to SSM by the bootstrap. Both or neither.
     ses_contact_list: str | None = None
     ses_contact_topic: str | None = None
+    # Receiving on the Wedding domain (Spec 5.3, #289), written to SSM by the stack: the domain whose
+    # mail SES receives (production the Wedding domain, staging staging.<domain>), named in Reply-To;
+    # and, on the ops path only, the bucket SES stores raw messages in.
+    reply_to_domain: str | None = None
+    inbound_mail_bucket: str | None = None
     # The ID Proofs and Health Notes KMS keys (Spec 0.2, #158), written to SSM by the stack.
     id_proofs_key_arn: str | None = None
     health_notes_key_arn: str | None = None
@@ -144,6 +149,8 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         ses_configuration_set=env.get("SES_CONFIGURATION_SET") or None,
         ses_contact_list=env.get("SES_CONTACT_LIST") or None,
         ses_contact_topic=env.get("SES_CONTACT_TOPIC") or None,
+        reply_to_domain=env.get("REPLY_TO_DOMAIN") or None,
+        inbound_mail_bucket=env.get("INBOUND_MAIL_BUCKET") or None,
         id_proofs_key_arn=env.get("ID_PROOFS_KEY_ARN") or None,
         health_notes_key_arn=env.get("HEALTH_NOTES_KEY_ARN") or None,
         fake_provider_dir=env.get("FAKE_PROVIDER_DIR") or DEFAULT_FAKE_PROVIDER_DIR,

@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { Attendance, CeremonyAttendance, EveryoneComing } from "./Attendance";
 import { CeremonyMedia } from "./CeremonyMedia";
+import { StayQuestions } from "./Stay";
 import { AGE_GROUP_KEYS, KIND_KEYS, type LinkCeremony, type LinkGuest, type LinkHomeData } from "./linkTypes";
 import { PrivacyChoices } from "./PrivacyChoices";
 import { useT } from "./useT";
@@ -40,6 +41,7 @@ export function LinkHome({ home, onStale }: { home: LinkHomeData; onStale: () =>
           {home.ceremonies.length > 0 && <Section title={t("link.ceremonies")}>{cards(home.ceremonies)}</Section>}
         </>
       )}
+      <StayQuestions guests={home.guests} ceremonies={home.ceremonies} />
     </>
   );
   // Health Notes and Your consents come after the Save answers bar, so it never covers their forms.

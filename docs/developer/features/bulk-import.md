@@ -42,7 +42,7 @@ Pure and total: never raises, no value in any error. Blank means "not given" and
 | `proposer`, `status` | an email, trimmed and lower-cased; `proposed` / `accepted` through a synonym table ("pending", "approved"…), blank = proposed | see *Proposers* below |
 | `birth date` | ISO `2010-03-15` or day/month/year with a four-digit year (`/`, `-`, `.`); not in the future (wedding time zone), not over 120 years back | `invalid_birth_date`, `birth_date_in_future`, `birth_date_too_old` |
 | `age` | whole years 0 to 120 | `invalid_age`; with a birth date too, `age_and_birth_date` |
-| ages without Enter RSVPs | upload and apply take the caller's `enter_rsvps` check; without it a given birth date or age is `needs_enter_rsvps` (nobody holds Enter RSVPs by default) | `needs_enter_rsvps` |
+| ages without Enter RSVPs | upload and apply take the caller's `enter_rsvps` check; without it a given birth date or age is `needs_enter_rsvps` (Admins hold Enter RSVPs by default, so this is when the Super Admin has taken it away) | `needs_enter_rsvps` |
 
 The tables hold nothing health-related: Diet, Food Needs and Access Needs are Spec 2.1's Guest fields, not Health Notes (ADR-023); there is no Health Note field and unmapped columns are never stored. The preview payload now also carries each Household's `preferred_channel`, `preferred_language`, `warnings`, each Guest's details and each Contact's `field` (the column it came from); `allowed` is added to a choice error only.
 

@@ -23,7 +23,7 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from .access import Reach
-from .dispatch import Dispatches
+from .dispatch import Dispatches, status_condition
 from .households import BOUNCING_SQL, Households, NotFound
 
 _LIST = (
@@ -58,15 +58,15 @@ class Circle:
         reasons_sql, reasons_params = reach.reasons("h")
         params = {**reach_params, **reasons_params, "limit": max(1, min(limit, 200)), "offset": max(0, offset)}
         status = join = only = ""
-        if status_reach is not None:
-            status_sql, status_params = Dispatches.status_query(status_reach)
-            join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
-            status = ", st.status AS invitation_status, st.mode AS invitation_mode"
-            params.update(status_params)
-            if invitation_status is not None:
-                only = " AND st.status = :invitation_status"
-                params["invitation_status"] = invitation_status
         with self._engine.connect() as conn:
+            if status_reach is not None:
+                status_sql, status_params = Dispatches(self._engine, self._clock).status_query(conn, status_reach)
+                join = f" LEFT JOIN ({status_sql}) st ON st.household_id = h.id"
+                status = ", st.status AS invitation_status, st.mode AS invitation_mode"
+                params.update(status_params)
+                if invitation_status is not None:
+                    only = f" AND {status_condition(invitation_status)}"
+                    params["invitation_status"] = invitation_status
             rows = conn.execute(
                 sa.text(_LIST.format(reasons=reasons_sql, reach=reach_sql, status=status, join=join, filter=only)), params
             ).all()

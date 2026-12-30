@@ -17,6 +17,7 @@ test("a Bulk Send holder previews, sends and finds the Bulk Run", async ({ page 
   await page.getByRole("button", { name: "Preview" }).click();
   await expect(page.getByTestId("preview-total")).toContainText("to");
   await expect(page.getByTestId("sample")).toContainText("(their family's private link)");
+  await expect(page.getByTestId("preview-links")).toContainText("with the Household Link");
   await page.getByRole("button", { name: "Continue to send" }).click();
   await expect(page.getByLabel("Keep the app ready for the next 6 hours")).toBeChecked();
   await page.getByLabel("Keep the app ready for the next 6 hours").uncheck();
@@ -27,6 +28,13 @@ test("a Bulk Send holder previews, sends and finds the Bulk Run", async ({ page 
   await expect(page.getByTestId("run-household").first()).toBeVisible();
   await page.getByRole("link", { name: /Bulk Runs/ }).click();
   await expect(page.getByTestId("bulk-run").first()).toContainText("Including those already sent");
+});
+
+// Spec #383 (#385): the seeded Household whose Guests have their own email (seed_data.member_email_household).
+test("a Household's history says which Guest an Invitation was for", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/households/d4a24af0-0875-56ee-a621-516462e7743b");
+  await expect(page.getByTestId("dispatch").filter({ hasText: "their Guest Link" }).first()).toBeVisible();
 });
 
 test("without Bulk Send there is no link and the screen says so", async ({ page }) => {

@@ -134,6 +134,15 @@ def test_the_worker_hands_emails_over_oldest_first_on_the_wedding_domain_with_no
     ]
 
 
+def test_the_worker_waits_a_tenth_of_a_second_after_each_email_on_the_wedding_domain(sending):
+    queue(sending, 3)
+    waits = []
+
+    report = email_queue.run_once(sending, pause=waits.append)
+
+    assert report["handed_over"] == 3 and waits == [0.1] * 3  # SES's 10 a second
+
+
 def test_on_gmail_the_budget_holds_emails_back_but_a_sign_in_code_still_goes_at_once(sending, dev_db, boss, make_client):
     gmail(boss)
     set_budget(boss, 2)

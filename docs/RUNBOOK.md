@@ -45,7 +45,7 @@ An alarm email ("ALARM: wedding-production-… in Asia Pacific (Mumbai)") means 
 | :-- | :-- | :-- | :-- |
 | `api-error-lines` | 5 error lines (component `api`) | "errors in the last hour by route" | One route, started at a deploy: [roll back](#roll-back-a-bad-release). A database error on every route: check Supabase status ([slow or blank](#guests-say-the-site-is-slow-or-blank)). Follow one failure with "one request ID across components" (paste a `request_id` from an error line over `REQUEST-ID-OR-REFERENCE`). |
 | `api-lambda-errors`, `ops-lambda-errors` | 1 failed invocation | same | `ops` failing: the last deploy's run summary names the step. `api` failing: the function crashed before logging; read its log group's newest stream. |
-| `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. |
+| `api-lambda-throttles`, `ops-lambda-throttles` | 1 throttled invocation | "errors in the last hour by route" | More visitors than concurrency: [Hot Period](#turn-a-hot-period-on-or-off); raise reserved concurrency in `infra/production/main.tf` only through a deploy. Many `triage-inbound` runs at the time: [a burst of mail](#a-burst-of-mail-to-rsvp-can-slow-the-site). |
 | `email-send-failed` | 1 `email send failed` line | none: filter `event = "email send failed"` in the API log group, and in the ops function's (the email queue worker and SES Rejects log there) | [Email isn't going out](#email-isnt-going-out). The line says the Email Stream and the error type (`ClientError`, `RecipientRefused`…). |
 | `client-errors` | 10 `client error` lines (component `web`) | "client errors by screen and Release" | One screen and Release: a deploy broke it, roll back. Many screens: check the CSP violations (`kind` = `csp_violation`) and the CDN. Then [Find a reference](#find-a-something-went-wrong-reference). |
 
@@ -293,6 +293,36 @@ People already signed in are **not** affected: a Session lasts 30 days and keeps
 
 Once, after the change merges: re-apply the bootstrap from CloudShell (Mumbai), `cd infra/bootstrap && TF_VAR_dmarc_report_email=<family mailbox> bash cloudshell.sh` (details: [getting-started](developer/getting-started.md#bootstrap-the-aws-account)), then deploy. Check on staging before production: send a Bulk run to one allow-listed address, confirm the email ends with an unsubscribe link, use it, and confirm the address shows **Unsubscribed** and the next preview leaves it out. Staging and production share the contact list but use separate topics; on SES's page don't choose "unsubscribe from all" unless you mean to stop both. The open checks are under Known issues in [sending account](developer/features/sending-account.md#known-issues).
 
+## Replies aren't arriving in the Triage Inbox
+
+1. **Sending Account:** Settings → Email must be the Wedding domain. On Gmail, replies sit in the Gmail inbox.
+2. **MX:** `dig MX thedjwedding.com +short` (staging: `dig MX staging.thedjwedding.com +short`) shows `10 inbound-smtp.ap-south-1.amazonaws.com.` If not, re-apply the bootstrap ([getting started](developer/getting-started.md#bootstrap-the-aws-account)).
+3. **SES → Email receiving (Mumbai):** the rule set `wedding-inbound` is **Active** and holds `wedding-production-inbound` (and `wedding-staging-inbound`). A missing rule means the bootstrap was applied before that stack was deployed: apply it again.
+4. **Bucket:** `wedding-<env>-inbound-mail-<account>` holds an `inbound-mail/` object for the message (raw mail is kept 30 days; don't open or download it, it is personal data).
+5. **Job,** in two reads ([Read the logs](#read-the-logs)):
+   1. Preset `job`, job `triage-inbound`, `minutes` long enough to reach back to when the mail was sent. Each run shows one `ops command` line with `result` `filed` or `refused` (it failed) and a `request_id`. No line at all: the job never ran, so go back to steps 2 to 4.
+   2. Preset `request` with that `request_id` shows what the run did. `reply filed` is success (`reply refiled`: it was filed already); `reply dropped` (`virus`), `staging inbound mail refused` (sender off staging's allow-list) and `inbound mail failed` say why not.
+
+   After a failure Lambda tries twice more (about 1 and then 2 minutes later) and the ops error alarm fires. A retry finishes a filing that stopped half way and sends an Auto-Reply that couldn't be queued, without doing anything twice. If all three fail, nothing tries again by itself. Fix the cause, then:
+   - `reply filed` was logged but the run failed (`auto reply failed`): the words are in the Triage Inbox and no Auto-Reply went. Open that Reply (its id is on the log line) and answer them yourself.
+   - No `reply filed` at all: the message is not in the Inbox (its raw mail stays in the bucket for 30 days). Ask the family to send it again.
+6. Mail to `codes@` is refused on purpose.
+7. **After the first bootstrap re-apply,** from an allow-listed address send `rsvp@staging.thedjwedding.com` one short email and one with a photo over 5 MB, and check both appear in the Triage Inbox: the bucket and key permissions can only be proven against AWS.
+8. **Filed but no Auto-Reply?** Normal for a second message from an address within 24 hours, an automatic email, spam, and past the day's limit (100 in all, 30 to senders who matched no Household). A sudden run of Unmatched Replies means someone may be writing with forged addresses: tell the builder.
+
+## A burst of mail to rsvp@ can slow the site
+
+SES starts the ops function once for each message it receives, and nothing limits how many run at once: **the account's Lambda concurrency is the only ceiling, and the API shares it.** On a new account that ceiling is 10, so a flood of mail (or a large Bulk run's delivery events) can leave guests and staff with errors until it passes. No mail is lost by the throttling: Lambda keeps retrying a throttled event for up to 6 hours, and the raw mail stays in the bucket for 30 days.
+
+**You see:** `ops-lambda-throttles` and `api-lambda-throttles` alarms together, with many `triage-inbound` runs ([Read the logs](#read-the-logs), preset `job`). To stop a flood at once, set the rule set `wedding-inbound`'s `wedding-production-inbound` rule to disabled in **SES → Email receiving** (Mumbai; an emergency console change: mail sent meanwhile is refused), then enable it again.
+
+**Fix it for good (once, before the Invitations go out):**
+1. **Check the quota.** CloudShell (Mumbai): `aws lambda get-account-settings --query AccountLimit.ConcurrentExecutions`.
+2. **Raise it** if it is under 1000: **Service Quotas** (Mumbai, `ap-south-1`) → **AWS services → AWS Lambda → Concurrent executions** (`L-B99A9384`) → **Request increase at account level** → **1000**. AWS may take a day or more.
+3. **Once step 1 shows the new number,** ask for a change (a pull request) that sets, in `infra/production/main.tf`, `api_reserved_concurrency = 20`, `ops_reserved_concurrency = 2` and `backup_reserved_concurrency = 1`, and updates `infra/modules/app/tests/test_roots_concurrency.py`, which pins them to `null`; then deploy. Reserving needs at least 100 left unreserved, so the quota must be at least 123: with less, the deploy's `apply-infra` step fails.
+
+A reservation both caps the ops function and keeps that much for it. The numbers are [ADR-013](adr/013-aws-mumbai-and-supabase-with-hourly-backups.md)'s (amended 2026-12-23), which also keep a burst from using up the database connections. The ops function's 2 are shared with the deploy's database steps, the email queue worker and delivery events, so during a burst of mail a deploy step can fail as throttled: run the deploy again once it has passed.
+
 ## Gmail grant refused
 
 **You see:** Settings → Email says "Google refused the grant" on the Gmail account (and "the queue is held"), the Error Alarm "failed email sends" fired with `error_code=grant_refused` (at most once an hour), or Read logs shows `email send failed` with `account=gmail`.
@@ -487,6 +517,16 @@ Rolling back is a [Deploy production](#deploy-production) run with an earlier co
 - *Stopped: "required checks did not pass"*: the old commit's checks failed, or are missing and its production image no longer exists. Checks that are only missing because they were added after that commit (`docs-build`, `api-image`, `release-compat`) don't stop a rollback while the old Release's production image still exists: the run summary lists them as **Waived** and the run is not FORCED. Otherwise, only with the builder's "force prod", tick **force**.
 - *The log comment says there is nothing to roll back to*: it was the first Release, or the same commit was redeployed. Fix forward.
 - *The rollback's smoke check fails too*: the fault is probably outside the code (database, AWS, CloudFront): [read the logs](#something-is-failing-read-the-logs) and [troubleshooting](developer/troubleshooting.md#a-deploy-fails-at-the-smoke-check).
+
+### Roll back to a Release from before email receiving
+
+This also covers deploying an older branch to staging. No stored mail is lost: the bucket and its key are the bootstrap's, which no deploy changes. The deploy removes the permission SES needs to invoke the ops function, so until a newer Release is deployed again:
+
+- mail to `rsvp@`, `invites@` and `updates@` is still stored (raw, for 30 days) but **not filed** in the Triage Inbox and gets no Auto-Reply;
+- it is **not filed later** either: there is no replay. After rolling forward, ask anyone who wrote in the meantime to send it again;
+- **don't re-apply the bootstrap** while rolled back: it would remove that environment's receipt rule and `MX` record, and mail would no longer reach us at all. (If you did, re-apply it after rolling forward.)
+
+Rolling forward is a normal deploy and needs nothing else. None of this has been tried against AWS yet; in particular, whether SES tells the sender anything when it can't invoke the function is unchecked. After rolling forward on staging, send one test email and check it appears ([Replies aren't arriving](#replies-arent-arriving-in-the-triage-inbox)).
 
 Staging is only for testing and never holds real Guests.
 

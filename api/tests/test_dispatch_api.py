@@ -5,6 +5,8 @@ PostgreSQL with the seed wedding."""
 import json
 import re
 import uuid
+from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
@@ -161,11 +163,11 @@ def test_a_household_invited_to_nothing_is_refused(sender, who):
         assert (response.status_code, response.json()) == (409, {"error": "no_invitations"})
 
 
-def test_a_household_with_no_email_cannot_be_messaged(sender, who):
+def test_a_household_with_no_email_or_app_number_cannot_be_messaged(sender, who):
     admin = who("admin-1")
     household = admin.get(base(MINE)).json()
     for contact in household["contacts"]:
-        if contact["kind"] == "email":
+        if contact["kind"] in ("email", "phone"):
             assert admin.post(f"{base(MINE)}/contacts/{contact['id']}/remove", json={}).status_code == 200
 
     for response in (preview(sender), compose(sender)):
@@ -403,3 +405,152 @@ def test_the_seed_has_every_personal_status_and_households_never_sent(dev_db):
     assert bulk == {"handed_over", "delivered", "bounced", "failed", "cancelled"}
     never = query(dev_db, "SELECT count(*) FROM households h WHERE planning_status = 'accepted' AND NOT EXISTS (SELECT 1 FROM invitation_dispatches d WHERE d.household_id = h.id)")
     assert never[0][0] > 0
+
+
+# --- WhatsApp, Signal and Telegram in Personal mode (#215) --------------------------------------
+
+
+def family(person, *contacts, preferred=None):
+    """A new accepted Household invited to the Reception, with these Contacts."""
+    body = {
+        "name": f"Chooser family {uuid.uuid4().hex[:6]}", "default_side": "groom",
+        "contacts": list(contacts), "guests": [{"name": "Chaya Chooser"}],
+        **({"preferred_channel": preferred} if preferred else {}),
+    }
+    made = person.post("/api/households", json=body)
+    assert made.status_code == 201, made.text
+    household = SimpleNamespace(id=made.json()["id"])
+    invited = person.post(f"{base(household)}/invitations", json={"ceremony_id": str(ceremony_id("reception"))})
+    assert invited.status_code == 201, invited.text
+    return household
+
+
+def phone(number, *apps):
+    return {"kind": "phone", "value": number, "apps": list(apps)}
+
+
+def offered(composed):
+    return [(c["kind"], c["value"], c["apps"]) for c in composed["contacts"]]
+
+
+def test_only_contacts_a_channel_can_use_are_offered_and_the_preferred_one_comes_first(who):
+    boss = who("super-admin")
+    household = family(
+        boss, phone("98450 22221"), phone("98450 22222", "whatsapp", "signal"), phone("98450 22223", "telegram"),
+        {"kind": "email", "value": "chooser@example.test"}, preferred="signal",
+    )
+
+    composed = preview(boss, household).json()
+
+    assert offered(composed) == [
+        ("email", "chooser@example.test", []),
+        ("phone", "+919845022222", ["whatsapp", "signal"]),
+        ("phone", "+919845022223", ["telegram"]),
+    ]
+    assert composed["preferred"] == {"channel": "signal", "contact_id": composed["contacts"][1]["id"]}
+
+
+@pytest.mark.parametrize("preferred", [None, "post"])
+def test_without_a_usable_preferred_channel_the_first_offered_is_suggested(who, preferred):
+    boss = who("super-admin")
+    household = family(boss, phone("98450 22224", "telegram"), preferred=preferred)
+
+    composed = preview(boss, household).json()
+
+    assert composed["preferred"] == {"channel": "telegram", "contact_id": composed["contacts"][0]["id"]}
+
+
+def test_a_household_reachable_only_on_a_phone_app_can_be_messaged(who):
+    boss = who("super-admin")
+
+    assert compose(boss, family(boss, phone("98450 22225", "whatsapp"))).status_code == 200
+
+
+def test_a_phone_marked_with_no_app_cannot_be_messaged(who):
+    boss = who("super-admin")
+    household = family(boss, phone("98450 22226"))
+
+    for response in (preview(boss, household), compose(boss, household)):
+        assert (response.status_code, response.json()) == (409, {"error": "not_reachable"})
+
+
+def test_outside_production_no_phone_number_is_given_for_a_link(who):
+    boss = who("super-admin")
+    composed = preview(boss, family(boss, phone("98450 22227", "whatsapp"))).json()
+
+    assert composed["test_mode"] is True
+    assert [c["link_number"] for c in composed["contacts"]] == [None]
+
+
+def test_in_production_the_phone_number_is_given_for_a_link(monkeypatch, make_client, who):
+    from wedding_api import app as app_module
+
+    household = family(who("super-admin"), phone("98450 22228", "whatsapp"))
+    # only the dispatch routes are told they run in production: the rest keeps the fake providers
+    build = app_module.dispatch_router
+    monkeypatch.setattr(
+        app_module, "dispatch_router",
+        lambda engine, links, clock, settings, storage: build(engine, links, clock, replace(settings, app_env="production"), storage),
+    )
+    live = make_client()
+    sign_in_as(live, "super-admin")
+
+    composed = preview(live, household).json()
+
+    assert composed["test_mode"] is False
+    assert [c["link_number"] for c in composed["contacts"]] == ["+919845022228"]
+
+
+@pytest.mark.parametrize("channel, with_contact", [("whatsapp", True), ("signal", True), ("signal", False), ("telegram", False)])
+def test_a_phone_app_send_records_its_channel_contact_language_and_version(who, channel, with_contact):
+    boss = who("super-admin")
+    household = family(boss, phone("98450 22229", "whatsapp", "signal", "telegram"))
+    composed = compose(boss, household, language="kn").json()
+
+    made = tap(boss, composed, household, channel=channel, contact_id=composed["contacts"][0]["id"] if with_contact else None)
+
+    assert made.status_code == 201, made.text
+    [dispatch] = history(boss, household)["dispatches"]
+    assert (dispatch["channel"], dispatch["mode"], dispatch["language"], dispatch["contact_kind"]) == (
+        channel, "personal", "kn", "phone" if with_contact else None,
+    )
+
+
+@pytest.mark.parametrize(
+    "channel, contact, fields",
+    [
+        ("post_courier", "phone", {"channel": "invalid_channel"}),
+        ("email", "phone", {"contact_id": "invalid_contact"}),
+        ("signal", "phone", {"contact_id": "invalid_contact"}),  # not marked with Signal
+        ("signal", None, {"channel": "invalid_channel"}),  # the Household has no Signal number at all
+        ("telegram", None, {"channel": "invalid_channel"}),
+        ("whatsapp", None, {"contact_id": "invalid_contact"}),
+        ("whatsapp", "elsewhere", {"contact_id": "invalid_contact"}),
+    ],
+)
+def test_a_channel_the_household_cannot_be_reached_on_is_refused(who, channel, contact, fields):
+    boss = who("super-admin")
+    household = family(boss, phone("98450 22230", "whatsapp"))
+    composed = preview(boss, household).json()
+    other = preview(boss, family(boss, phone("98450 22231", "whatsapp"))).json()
+    ids = {"phone": composed["contacts"][0]["id"], "elsewhere": other["contacts"][0]["id"], None: None}
+
+    response = tap(boss, composed, household, channel=channel, contact_id=ids[contact])
+
+    assert (response.status_code, response.json()) == (422, {"error": "invalid_request", "fields": fields})
+    assert history(boss, household)["dispatches"] == []
+
+
+def test_a_whatsapp_send_leaves_no_phone_message_or_token_in_a_log_line(who):
+    lines = []
+    with logs.watch(lambda line: lines.append(json.dumps(line))):
+        boss = who("super-admin")
+        composed = compose(boss, KNOWN).json()
+        number = next(c for c in composed["contacts"] if "whatsapp" in c["apps"])
+        made = tap(boss, composed, KNOWN, channel="whatsapp", contact_id=number["id"])
+        assert made.status_code == 201, made.text
+    written = "\n".join(lines)
+    token = composed["household_link"].split("#")[1]
+    for secret in (number["value"], number["value"].removeprefix("+91"), KNOWN_SEED_GUEST["name"], token, composed["subject"]):
+        assert secret not in written
+    assert '"channel": "whatsapp"' in written

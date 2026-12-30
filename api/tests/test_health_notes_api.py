@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from staff_harness import client, clock, dev_db, make_client, sign_in_as  # noqa: F401
+from staff_harness import no_enter_rsvps_by_default, client, clock, dev_db, make_client, sign_in_as  # noqa: F401
 from wedding_api import logs
 from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.route_policy import FORBIDDEN_BODY
@@ -23,7 +23,8 @@ NOT_FOUND = {"error": "not_found"}
 
 
 @pytest.fixture
-def who(make_client):
+def who(make_client, dev_db):
+    no_enter_rsvps_by_default(dev_db)  # this file tests the gate; grants give it
     clients = {}
 
     def get(key):

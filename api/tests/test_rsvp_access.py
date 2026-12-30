@@ -3,15 +3,16 @@
 import pytest
 
 from conftest import query
-from staff_harness import client, clock, dev_db, make_client, outbox, sign_in_as, sign_in_with  # noqa: F401
+from staff_harness import no_enter_rsvps_by_default, client, clock, dev_db, make_client, outbox, sign_in_as, sign_in_with  # noqa: F401
 from wedding_api.seed_data import staff_id
 
 BASE = "/api/rsvp-access"
 
 
 @pytest.fixture(autouse=True)
-def no_example_grants(dev_db):
+def no_example_grants_and_no_default_holder(dev_db):
     query(dev_db, "DELETE FROM grants")
+    no_enter_rsvps_by_default(dev_db)  # asking for it only matters to someone without it
 
 
 def pid(key):
@@ -44,7 +45,7 @@ def boss(client):
 
 # ---- rules ---------------------------------------------------------------------------------
 
-def test_the_rules_start_with_no_default_holder_and_admins_and_inviters_may_ask(boss):
+def test_admins_and_inviters_may_ask(boss):
     rules = boss.get(f"{BASE}/rules").json()
 
     assert rules == {"default_roles": [], "requester_roles": ["admin", "inviter"], "requester_people": []}

@@ -53,6 +53,17 @@ variable "warm_ping_target_arn" {
   type        = string
 }
 
+variable "inbound_mail_bucket" {
+  description = "The bucket SES stores received mail in (modules/inbound_mail)."
+  type        = string
+}
+
+variable "reply_to_domain" {
+  description = "The domain this environment receives mail on, named in Reply-To (<domain>, staging.<domain>); null without a domain."
+  type        = string
+  default     = null
+}
+
 variable "app_origin" {
   description = "The app's public origin: https://<domain> (staging.<domain>), else the cloudfront.net name."
   type        = string
@@ -136,6 +147,36 @@ resource "aws_ssm_parameter" "warm_ping_target_arn" {
   name  = "${local.prefix}/warm-ping-target-arn"
   type  = "String"
   value = var.warm_ping_target_arn
+}
+
+# Receiving on the wedding domain (Spec 5.3, #289). The API and the queue worker (ops) set
+# Reply-To: rsvp@<reply-to-domain>; the `triage-inbound` job reads the raw mail and puts a Reply's
+# attachments in the private bucket.
+resource "aws_ssm_parameter" "reply_to_domain" {
+  for_each = var.reply_to_domain == null ? toset([]) : toset([local.prefix, "${local.prefix}/ops"])
+  name     = "${each.value}/reply-to-domain"
+  type     = "String"
+  value    = var.reply_to_domain
+}
+
+resource "aws_ssm_parameter" "ops_inbound_mail_bucket" {
+  name  = "${local.prefix}/ops/inbound-mail-bucket"
+  type  = "String"
+  value = var.inbound_mail_bucket
+}
+
+resource "aws_ssm_parameter" "ops_private_bucket" {
+  name  = "${local.prefix}/ops/private-bucket"
+  type  = "String"
+  value = var.private_bucket
+}
+
+# How the bootstrap learns this stack can receive (infra/bootstrap/inbound.tf): nothing secret is
+# ever put under this path, which the functions don't read.
+resource "aws_ssm_parameter" "inbound_mail_marker" {
+  name  = "${local.prefix}/inbound-mail/bucket"
+  type  = "String"
+  value = var.inbound_mail_bucket
 }
 
 # The API refuses to start without these two (settings.py). Only the stack knows them,

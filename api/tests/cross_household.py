@@ -32,6 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from wedding_api.consent_wordings import current_version
+from wedding_api.health_notes import WORDING_VERSION
 from wedding_api.magic_links import NOT_FOUND_BODY
 from wedding_api.route_policy import MAGIC_LINK, household_routes, magic_link_routes
 from wedding_api.route_policy import NOT_FOUND_BODY as HOUSEHOLD_NOT_FOUND_BODY
@@ -124,6 +125,31 @@ CATALOGUE: dict[tuple[str, str], Entry] = {
             "DELETE", "/api/link/guests/{guest_id}/health-note",
             lambda t: Probe({"guest_id": t.guest.id}), ok_status=204, ids_refusal=(404, NOT_FOUND_BODY),
         ),
+        # The probing Household hasn't said it is coming, so its own link gets 409 stay_not_open: past the
+        # check, about its own Guest (the probe is live).
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/stay",
+            lambda t: Probe({"guest_id": t.guest.id}, {"need": "host_arranged"}),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # The same for a journey (#201): its own link gets 409 travel_not_open.
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/travel",
+            lambda t: Probe(
+                {"guest_id": t.guest.id},
+                {"legs": [{"direction": "return", "from": "Puducherry", "to": "Bengaluru", "need": "host_arranged"}]},
+            ),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
+        # And for a ride (#202): its own link gets 409 transfer_not_open.
+        Entry(
+            "PUT", "/api/link/rsvp/guests/{guest_id}/transfers",
+            lambda t: Probe(
+                {"guest_id": t.guest.id},
+                {"transfers": [{"ceremony_id": str(ceremony_id("reception")), "kind": "arrival", "need": "not_needed"}]},
+            ),
+            ok_status=409, ids_refusal=(404, NOT_FOUND_BODY),
+        ),
     ]
 }
 
@@ -193,6 +219,28 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
         Entry("POST", "/api/households/{household_id}/links", lambda t: Probe(_h(t), {}), ok_status=201, ids_refusal=OUTSIDE_REACH),
         Entry("POST", "/api/households/{household_id}/links/reissue", lambda t: Probe(_h(t), {}), ids_refusal=OUTSIDE_REACH),
         Entry("POST", "/api/households/{household_id}/links/revoke", lambda t: Probe(_h(t), {}), ok_status=409, ids_refusal=OUTSIDE_REACH),
+        # RSVP status and attendance on behalf (Spec 4.3, #199): Record Attendance or Enter RSVPs.
+        Entry("GET", "/api/households/{household_id}/rsvp", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "PUT", "/api/households/{household_id}/rsvp/attendance",
+            lambda t: Probe(_h(t), {"how": "phone", "answers": [{"guest_id": str(t.guest.id), "ceremony_id": str(ceremony_id("reception")), "answer": "attending"}]}),
+            ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry("GET", "/api/rsvp/summary"),
+        # Health Notes (Spec 2.4) on Enter RSVPs, Household-scoped since #199: the Guest, not a Household, is in the path.
+        Entry("GET", "/api/health-notes/consent-wording"),
+        Entry(
+            "PUT", "/api/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}, {
+                "conditions": ["diabetic"], "note": "",
+                "consent": {"given_by_guest_id": str(t.guest.id), "as": "self", "wording_version": WORDING_VERSION},
+            }),
+            ok_status=204, ids_refusal=OUTSIDE_REACH,
+        ),
+        Entry(
+            "DELETE", "/api/guests/{guest_id}/health-note",
+            lambda t: Probe({"guest_id": t.guest.id}), ok_status=204, ids_refusal=OUTSIDE_REACH,
+        ),
         # Invitations (Spec 3.3): Manage Invitations. Every seed Household is invited to the Reception, none to the Haldi.
         Entry("GET", "/api/households/{household_id}/invitations", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
         Entry(
@@ -238,10 +286,35 @@ STAFF_CATALOGUE: dict[tuple[str, str], Entry] = {
             ok_status=201, ids_refusal=OUTSIDE_REACH,
         ),
         Entry("GET", "/api/households/{household_id}/dispatches", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        # Invitation Message wording (#219): no Household in the path; the list of Households to preview joins reach.
+        Entry("GET", "/api/invitation-message"),
+        Entry(
+            "PUT", "/api/invitation-message",
+            lambda t: Probe({}, {"wording": {
+                "subject": "S", "greeting": "{household_name}", "intro": "{ceremonies}", "link": "{link}", "signoff": "{sender_name}",
+            }}),
+        ),
+        # Invitation Message preview (#219): Manage Invitations; a Household outside reach is unknown.
+        Entry("GET", "/api/households/{household_id}/invitation-message/preview", lambda t: Probe(_h(t)), ids_refusal=OUTSIDE_REACH),
+        Entry(
+            "PUT", "/api/households/{household_id}/invitation/cards",
+            lambda t: Probe(_h(t), {"send_each_ceremony_asset": True}), ids_refusal=OUTSIDE_REACH,
+        ),
         Entry(
             "POST", "/api/dispatches/{dispatch_id}/not-sent",
             lambda t: Probe({"dispatch_id": str(dispatch_id(t.household.key))}), ids_refusal=OUTSIDE_REACH,
         ),
+        # Sending progress (#218): Manage Invitations; no Household in the path, counts and lists join reach.
+        Entry("GET", "/api/sending-progress"),
+        Entry("GET", "/api/sending-progress/households"),
+        # Send Runs (#217): no Household in the path; every read cuts the run to reach. A made-up run id is
+        # unknown (404); another sender's run and reach are tried in test_send_runs.py.
+        Entry("GET", "/api/send-runs/current"),
+        Entry("POST", "/api/send-runs", lambda t: Probe({}, {}), ok_status=201),
+        Entry("POST", "/api/send-runs/{run_id}/skip", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {"household_id": str(t.household.id)}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/pause", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/resume", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
+        Entry("POST", "/api/send-runs/{run_id}/finish", lambda t: Probe({"run_id": "6f0c0b9e-0000-4000-8000-000000000000"}, {}), ok_status=404),
         # A Ceremony's Invited screen and bulk (#173): no Household in the path; counts, lists and sets join reach.
         Entry("GET", "/api/ceremonies/{ceremony_id}/invited", lambda t: Probe({"ceremony_id": str(ceremony_id("reception"))})),
         Entry(

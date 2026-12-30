@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -121,7 +121,7 @@ describe("the Privacy Notice on a link", () => {
     expect(await screen.findByText("New words.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("The notice has just changed");
     await userEvent.click(screen.getByRole("button", { name: "I agree" }));
-    expect(server.posts.at(-1)).toEqual({ version: 3, language: "en" });
+    await waitFor(() => expect(server.posts.at(-1)).toEqual({ version: 3, language: "en" })); // hashed before it is sent
   });
 
   it("keeps the notice and says so when saving fails", async () => {
@@ -147,7 +147,7 @@ describe("the Privacy Notice on a link", () => {
     expect(await screen.findByRole("button", { name: "[ಕ] I agree" })).toBeInTheDocument();
     expect(server.urls.at(-1)).toBe("/api/link/privacy-notice?lang=kn");
     await userEvent.click(screen.getByRole("button", { name: "[ಕ] I agree" }));
-    expect(server.posts).toEqual([{ version: 2, language: "kn" }]);
+    await waitFor(() => expect(server.posts).toEqual([{ version: 2, language: "kn" }])); // hashed before it is sent
   });
 });
 
@@ -178,6 +178,40 @@ describe("answering when the notice has changed meanwhile", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Attending" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Save answers" }));
+
+    expect(await screen.findByRole("button", { name: "I agree" })).toBeInTheDocument();
+  });
+});
+
+describe("travel and stay answers when the notice has changed meanwhile", () => {
+  beforeEach(() => {
+    clearBundles();
+    window.history.replaceState(null, "", `/h#${TOKEN}`);
+  });
+
+  it("shows the notice again instead of failing", async () => {
+    const server = serve();
+    server.accepted = true;
+    const home = {
+      ...HOME,
+      guests: [{ id: "g1", name: "Asha Fakename", age_group: "adult", ceremonies: ["c1"] }],
+      ceremonies: [{ id: "c1", name: "Muhurtham", kind: "marriage", city: "B", date: "d", date_tba: false, start_time: null, venue: "v", venue_tba: false, assets: [], external_links: {} }],
+    };
+    const stays = [{ guest_id: "g1", open: true, first_date: "2027-02-14", last_date: "2027-02-14", window: null, need: null, request: null }];
+    const original = window.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("/api/link/home") && server.accepted) return new Response(JSON.stringify(home));
+      if (String(input) === "/api/link/rsvp" && server.accepted) return new Response(JSON.stringify({ answers: [], stays }));
+      if (String(input).startsWith("/api/link/rsvp")) {
+        server.accepted = false;
+        return new Response(JSON.stringify({ error: "privacy_notice_required", version: 3 }), { status: 409 });
+      }
+      return original(input, init);
+    }));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Please arrange it for us" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Save travel and stay" }));
 
     expect(await screen.findByRole("button", { name: "I agree" })).toBeInTheDocument();
   });

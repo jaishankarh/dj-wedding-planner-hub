@@ -223,11 +223,11 @@ Other failures:
 
 **What you see:** `tofu apply` for a stack fails creating a Lambda function with an error that reserved concurrency would leave too little unreserved.
 
-**Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. Production reserves 20 / 2 for the API and ops functions; staging reserves nothing.
+**Why:** a new AWS account's Lambda concurrency quota is 10, and AWS keeps 10 unreserved, so nothing can be reserved. Production is to reserve 20 / 5 for the API and ops functions once the quota allows ([RUNBOOK](../RUNBOOK.md#a-burst-of-mail-to-rsvp-can-slow-the-site)); until then, and on staging, nothing is reserved.
 
 **Fix:** request a Lambda concurrent-executions quota increase in Service Quotas (Mumbai), or set `api_reserved_concurrency` and `ops_reserved_concurrency` to `null` in that root until it arrives. Put the change in code, not the console ([infrastructure](features/infrastructure.md)).
 
-**Seen (2026-12-20):** the first staging deploy failed here (5 / 1 then). Staging now reserves nothing (`infra/staging/main.tf`; `infra/modules/app/tests/test_roots_concurrency.py` pins both roots). **Before the first production deploy (#111), request the quota increase** (Service Quotas → AWS Lambda → *Concurrent executions*, Mumbai, e.g. 100), or production fails the same way.
+**Seen (2026-12-20):** the first staging deploy failed here (5 / 1 then). Staging now reserves nothing (`infra/staging/main.tf`; `infra/modules/app/tests/test_roots_concurrency.py` pins both roots). **Before the first production deploy (#111), request the quota increase** (Service Quotas → AWS Lambda → *Concurrent executions*, Mumbai; [which number](../RUNBOOK.md#a-burst-of-mail-to-rsvp-can-slow-the-site)) before setting any reservation, or production fails the same way.
 
 ## The first staging deploy fails at smoke: the API refused to start without `EMAIL_FROM_DOMAIN`
 

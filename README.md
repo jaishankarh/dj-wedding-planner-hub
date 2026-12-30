@@ -21,7 +21,8 @@ flowchart LR
     API["API Lambda<br/>FastAPI container, one access check<br/>staff sign-in: server-side Sessions, issues the Docs Pass<br/>settings from SSM at cold start"]
     OPS["Ops Lambda<br/>same image: migrate, seed, reset-and-seed,<br/>ensure-super-admin, sign-out-person, send-queue<br/>holds the migrator credential"]
     JOBS["EventBridge Scheduler → job Lambdas<br/>Email Queue worker every 5 min (Ops Lambda), Digest, Guest Notice emails,<br/>re-drafts, pin refresh; one schedule per Hot Period pings the API"]
-    INB["Inbound email Lambda<br/>replies → Triage Inbox"]
+    INB["SES receipt rules (one active set)<br/>rsvp@ invites@ updates@, spam and virus scan"]
+    S3IN[("S3 inbound bucket + KMS<br/>raw mail, 30 days")]
     BK["Backup Lambda<br/>hourly pg_dump, its own image per Release;<br/>also before every production migration"]
     ALR["SNS alerts topic, one per stack<br/>emails the builder + every Tech Deputy"]
     R53["Route 53<br/>thedjwedding.com DNS<br/>(registered at GoDaddy)"]
@@ -63,7 +64,12 @@ flowchart LR
   JOBS --> SES
   API -. "Gmail Sending Account" .-> GMAIL
   JOBS -. "queued email on Gmail" .-> GMAIL
-  SES --> INB --> DB
+  SES -->|"mail received (MX in Route 53)"| INB
+  INB -->|store| S3IN
+  INB -->|"invoke: triage-inbound"| OPS
+  S3IN --> OPS
+  OPS -->|"Replies, Triage Inbox"| DB
+  OPS -->|"Reply attachments"| S3X
   SES -->|"delivery, bounce, complaint, unsubscribe events (EventBridge rule)"| OPS
   API --> BR
   API --> GM

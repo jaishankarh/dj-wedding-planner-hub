@@ -41,6 +41,10 @@ from typing import Protocol
 
 BUCKETS = ("private", "public")
 STREAMS = ("invites", "rsvp", "codes", "updates")
+# The per-Stream Reply-To setting (Spec 5.3, #289): the Streams whose email expects a reply carry
+# `Reply-To: rsvp@<receiving domain>` when sent from the Wedding domain. Codes never do (no receipt
+# rule takes `codes@`), and a Gmail account sets none (its replies land in its own inbox).
+STREAM_REPLY_TO = {"invites": True, "rsvp": True, "codes": False, "updates": True}
 PURPOSES = ("id_proofs", "health_notes")  # each has its own KMS key (ADR-024)
 STORAGE_PURPOSES = {"id_proofs": ("private",)}  # purpose -> buckets a file may be stored in for it
 TRANSLATION_TARGETS = ("kn", "ta", "hi")  # the source is always English
@@ -285,8 +289,14 @@ class ReceivedEmail:
 
 
 class InboundMail(Protocol):
-    def fetch(self, provider_message_id: str) -> ReceivedEmail:
-        """The received message with this id; `ObjectNotFound` if there is none."""
+    def from_event(self, event: dict) -> list[ReceivedEmail]:
+        """The messages a delivery notification is about (records that aren't ones are skipped);
+        `ObjectNotFound` if a message it names isn't stored."""
+        ...
+
+    def discard(self, provider_message_id: str) -> None:
+        """Delete the stored raw message (staging's guard: nothing off the allow-list stays)."""
+        ...
 
 
 # --- Bill Reading (Spec 7.2, #256; ADR-025) ---------------------------------------------------
@@ -471,6 +481,12 @@ def private_upload_key(prefix: str, file_name: str) -> str:
         raise ProviderError(f"unknown private upload prefix {prefix!r}; expected one of {', '.join(PRIVATE_UPLOAD_PREFIXES)}")
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", file_name).lstrip(".-_")[:100] or "file"
     return f"{prefix}{secrets.token_hex(16)}/{name}"
+
+
+def reply_to_address(stream: str, domain: str | None) -> str | None:
+    """The Wedding domain's Reply-To for this Stream; None where the Stream takes no reply or no
+    domain receives mail."""
+    return f"rsvp@{domain}" if domain and STREAM_REPLY_TO.get(stream) else None
 
 
 def check_stream(stream: str) -> None:

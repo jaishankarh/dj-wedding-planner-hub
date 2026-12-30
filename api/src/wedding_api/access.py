@@ -215,9 +215,9 @@ class Access:
 
     def household_reach(self, user) -> Reach:
         """The person's Household reach whatever the Permission: every accepted Household with Reach
-        every Household, else their Circle. For Permissions that aren't registered Household-scoped
-        but must not widen what a person sees (Enter RSVPs and View Health Notes on Health Notes,
-        Spec 2.4). Ask `may` for the Permission itself first."""
+        every Household, else their Circle. For routes whose Permissions must not widen what a person
+        sees: the Health Notes routes (Spec 2.4), for Enter RSVPs (Household-scoped) and View Health
+        Notes (not registered so). Ask `may` for the Permission itself first."""
         return self._reach_from(user, self._held(user))
 
     @staticmethod

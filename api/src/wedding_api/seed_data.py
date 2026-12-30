@@ -342,6 +342,49 @@ def _cover_every_age_group(cast: Cast, ages: dict, owners: set) -> None:
         ages[guest.id] = SeedGuestAge(None, _MINOR_AGES[want][0] + 1 if want != "infant" else 2)
 
 
+def _adult(age: SeedGuestAge) -> bool:
+    if age.birth_date:
+        return AGES_ANCHOR.year - age.birth_date.year > 18
+    return age.stated_age is None or age.stated_age >= 18
+
+
+def _member_household(cast: Cast, contacts, ages) -> SeedHousehold | None:
+    """The Household whose Guests have their own email (spec #383): the first after the first three with
+    a family email and, after the first Guest, two adults."""
+    for household in cast.households[3:-1]:
+        adults = [g for g in household.guests[1:] if _adult(ages[g.id])]
+        if len(adults) >= 2 and any(c.kind == "email" and c.owner_guest_id is None for c in contacts[household.key]):
+            return household
+    return None
+
+
+def _give_members_their_own_email(cast: Cast, contacts, ages) -> None:
+    """Spec #383: beside its family address, two adults of one Household own an email. No random draws."""
+    household = _member_household(cast, contacts, ages)
+    if household is None:
+        return
+    for guest in [g for g in household.guests[1:] if _adult(ages[g.id])][:2]:
+        value = normalise_email(guest.email)
+        contacts[household.key] = (
+            *contacts[household.key],
+            SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:email:{value}"), "email", value, (), None, None, None, None, guest.id),
+        )
+
+
+def member_email_contact_ids(cast: Cast) -> set[uuid.UUID]:
+    """The Guests' own emails in that Household, which were added after every earlier Contact was drawn."""
+    household = member_email_household(cast)
+    if household is None:
+        return set()
+    return {c.id for c in household_contacts(cast)[household.key] if c.kind == "email" and c.owner_guest_id}
+
+
+def member_email_household(cast: Cast) -> SeedHousehold | None:
+    """That Household, for the seed steps and tests."""
+    _, contacts, _, _, ages = _details_stream(cast)
+    return _member_household(cast, contacts, ages)
+
+
 def _phone_contact(phone: str, apps, owner) -> SeedContact:
     value = normalise_phone(phone)
     return SeedContact(uuid.uuid5(SEED_NAMESPACE, f"contact:phone:{value}"), "phone", value, tuple(apps), None, None, None, None, owner)
@@ -445,4 +488,5 @@ def _details_stream(cast: Cast):
             born = AGES_ANCHOR.replace(year=AGES_ANCHOR.year - years) - timedelta(days=days if years else days % 100)
             ages[g.id] = SeedGuestAge(born, None) if by_date else SeedGuestAge(None, years)
     _cover_every_age_group(cast, ages, owners)
+    _give_members_their_own_email(cast, contacts, ages)
     return details, contacts, guests, locations, ages

@@ -15,6 +15,7 @@ import os
 import shutil
 import tempfile
 import re
+import time
 import pathlib
 import uuid
 
@@ -23,9 +24,12 @@ import pytest
 import sqlalchemy as sa
 from moto import mock_aws
 
-from wedding_api import logs
+import fast_routes
+from wedding_api import email_queue, logs
 from wedding_api.seed_data import KNOWN_SEED_GUEST, KNOWN_SEED_STAFF, SEED_HELP_NUMBER, staff_roster
 from wedding_api.db import script_directory
+
+fast_routes.install()  # each test builds its own app; don't analyse every route again each time
 
 HEAD = script_directory().get_current_head()  # the newest migration; tests compare against it, never a literal
 
@@ -84,6 +88,19 @@ def no_seed_person_in_any_log_line():
     with logs.watch(check):
         yield
     assert not SUITE_LOG["leaks"], f"seed person details in log lines (event, logger, details): {SUITE_LOG['leaks'][:20]}"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_waiting_between_test_emails():
+    """The Email Queue waits 0.1 s after each email to keep to SES's rate. Tests send to a fake, so by
+    default they don't wait; a test of the pace itself passes its own `pause`."""
+    defaults = email_queue.run_once.__kwdefaults__
+    waiting, defaults["pause"] = defaults["pause"], lambda _seconds: None
+    assert waiting is time.sleep  # what every real run does
+    yield
+    defaults["pause"] = waiting
+
+
 def role_url(url: str, role: str) -> str:
     """The same database as `url`, connected as `role` (dev and CI trust local connections)."""
     scheme, rest = url.split("://", 1)
@@ -124,7 +141,7 @@ def app_env(monkeypatch):
         "FAMILY_MAILBOX", "EMAIL_ALLOW_LIST", "SEED_SIZE",
         "TRANSLATION_PROVIDER", "GOOGLE_PROJECT_ID", "GOOGLE_TRANSLATION_KEY", "PLACE_SEARCH_PROVIDER", "GOOGLE_MAPS_KEY",
         "SCHEDULER_PROVIDER", "SCHEDULE_GROUP", "SCHEDULER_ROLE_ARN", "WARM_PING_TARGET_ARN",
-        "BILL_READER_PROVIDER", "BILL_READER_PROFILE_ID",
+        "BILL_READER_PROVIDER", "BILL_READER_PROFILE_ID", "REPLY_TO_DOMAIN", "INBOUND_MAIL_BUCKET",
     ):
         monkeypatch.delenv(key, raising=False)
 

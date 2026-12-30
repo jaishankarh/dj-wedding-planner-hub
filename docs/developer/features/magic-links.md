@@ -30,6 +30,7 @@ Partial unique indexes `magic_links_one_live_household` and `magic_links_one_liv
 - 16 random bytes from `secrets` (128 bits), base64url without padding: **22 characters** (`[A-Za-z0-9_-]`; the last one is always `A`, `Q`, `g` or `w`).
 - Only `HMAC-SHA-256(LINK_HASH_KEY, token)` is stored. A database leak alone gives no working link. The key is its own, never the code hash key (start-up refuses the same value).
 - The token is returned once, by `issue`/`reissue`. It never goes into a log line (the request line logs the route template, and the logging module's pattern net masks token-shaped strings anyway), never into an API address and never into the database.
+- Bulk Runs send Guest Links too (#385): a Guest's own email carries their Guest Link, through the same `sendable_link(household, guest_id, once=...)`.
 - Every token is random, Bulk email's included. A retried hand-over or a second address gets another token of the same link (`add_token_on`), so nothing delivered stops working ([Bulk Runs](sending-account.md#bulk-runs-spec-45-191)). The ops function reads the same key.
 - **Changing `LINK_HASH_KEY` breaks every link already sent.** Set it once per environment and never rotate it after invitations go out, except as a breach response ([RUNBOOK](../../RUNBOOK.md#suspected-data-breach)).
 
@@ -69,6 +70,9 @@ The handler must then reach only data inside `scope.household_id` (and, for a Gu
 | `POST /api/link/consents/{consent_id}/withdraw` | `MAGIC_LINK`, answer route | take an optional Consent back (#210) |
 | `POST /api/link/guests/{guest_id}/guardian-consent` | `MAGIC_LINK`, answer route | guardian consent for a minor (#211) |
 | `PUT` / `DELETE /api/link/guests/{guest_id}/health-note` | `MAGIC_LINK`, answer route | add, replace or withdraw a Health Note, write-only (#210) ([health-notes.md](health-notes.md)) |
+| `PUT /api/link/rsvp/guests/{guest_id}/stay` | `MAGIC_LINK`, answer route | Stay Window and Stay Need |
+| `PUT /api/link/rsvp/guests/{guest_id}/travel` | `MAGIC_LINK`, answer route | Travel Need per Travel Leg |
+| `PUT /api/link/rsvp/guests/{guest_id}/transfers` | `MAGIC_LINK`, answer route | Transfer Needs |
 
 ## Staff link management (Spec 4.3, #205)
 
@@ -95,6 +99,8 @@ managing = LinkManagement(engine, links, clock, settings.app_origin)
 sent = managing.sendable_link(household_id, guest_id=None, actor_id=user.id)   # SendableLink(address, replaced)
 managing.sendable_link(household_id, actor_id=user.id, once="bulk-run:<id>", since=confirmed_at)
 ```
+
+With `keep_live=True` (the [Auto-Reply](triage-inbox.md#auto-reply): anyone can provoke one by writing in, so it must never break a link already sent) nothing is replaced: a live link gets another token, and one is issued only where none is live; `actor_id` is `None` (the history entry names nobody).
 
 With `once`, the first call makes the link and later calls add a token to it; `LinkWithdrawn` (`link_revoked` or `link_replaced`) if it has since stopped, or if another link was issued or revoked after `since`.
 

@@ -1,6 +1,6 @@
 """The Triage module (Spec 5.3, #287): the only writer of Replies.
 
-    triage = Triage(engine, clock, storage)
+    triage = Triage(engine, clock, storage, auto_replies)
     triage.file(received)                      -> {"reply_id", "filed"}  (idempotent on provider message id)
     triage.list(state=, match=)                -> {"replies": [...], "counts": {...}}
     triage.read(reply_id, viewer_reaches)      -> Reply (marks an Unread one Read) or None
@@ -13,7 +13,8 @@ part as text), drops a virus-positive message (counted in the log only), matches
 address through Spec 2.1's contact lookup (exactly one accepted Household: `matched`; several:
 `unmatched_several`; none, or no usable address: `unmatched_none`) and stores the Reply as Unread.
 A later Contact change never re-files an old Reply. Text longer than `TEXT_MAX_BYTES` is cut and
-flagged `truncated`. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
+flagged `truncated`. Each newly filed Reply then goes to the Auto-Reply (`auto_reply.py`, #290),
+whose failure never un-files it and is raised, so a retried delivery answers it. Attachments (#293): images and PDFs up to `ATTACHMENT_MAX_BYTES`, at most
 `ATTACHMENTS_KEPT` per Reply, are put in the private bucket under `reply-attachments/<reply>/<id>`
 (the key never holds the file name); others are listed by name and type only. A Reply's view gives
 each stored one a `LINK_SECONDS` (5-minute) signed link, opened as its own page (never an inline
@@ -174,7 +175,10 @@ def _iso(value: datetime | None) -> str | None:
 
 
 class Triage:
-    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], storage=None):
+    def __init__(self, engine: sa.Engine, clock: Callable[[], datetime], storage=None, auto_replies=None):
+        """`auto_replies` (`auto_reply.AutoReplies`) answers each newly filed Reply; whoever files
+        mail passes it."""
+        self._auto_replies = auto_replies
         self._engine = engine
         self._clock = clock
         self._storage = storage
@@ -184,13 +188,21 @@ class Triage:
 
     def file(self, received) -> dict:
         """File one received message (`providers.ReceivedEmail`). `{"reply_id", "filed"}`; `filed`
-        is False for a message already filed (same provider message id) or dropped (virus)."""
+        is False for a message already filed (same provider message id) or dropped (virus).
+
+        The Reply is committed first, so its words are never lost; then its attachments are stored
+        and it is answered. A delivery of a message already filed does whatever of that is still
+        missing (the run that filed it failed or was stopped), and nothing twice. Raises when any
+        step fails, answering included, so the delivery is tried again."""
         with self._engine.connect() as conn:
             existing = conn.execute(
                 sa.text("SELECT id FROM replies WHERE provider_message_id = :pid"), {"pid": received.provider_message_id}
             ).scalar()
         if existing is not None:
-            logs.event("reply refiled", reply=existing, outcome="unchanged")
+            message = email.message_from_bytes(received.raw, policy=email.policy.default)
+            stored, listed = self._keep_attachments(existing, _attachments(message))
+            self._auto_reply(existing, message)
+            logs.event("reply refiled", reply=existing, stored=stored, listed=listed)
             return {"reply_id": str(existing), "filed": False}
         if _verdict(received.verdicts, "virus") == "fail":
             logs.event("reply dropped", outcome="virus", count=1)
@@ -229,7 +241,22 @@ class Triage:
         logs.event(
             "reply filed", reply=reply_id, match=match, household=household_id, count=len(households), stored=stored, listed=listed,
         )
+        self._auto_reply(reply_id, message)
         return {"reply_id": str(reply_id), "filed": True}
+
+    def _auto_reply(self, reply_id: uuid.UUID, message) -> None:
+        if self._auto_replies is None:
+            return
+        headers = {
+            name: _header(message, name)
+            for name in ("auto-submitted", "precedence", "list-id", "return-path")
+            if name in message
+        }
+        try:
+            self._auto_replies.answer(reply_id, headers)
+        except Exception as failure:  # the Reply is filed; failing the delivery has it answered on the retry
+            logs.event("auto reply failed", level="warning", exc=failure, reply=reply_id)
+            raise
 
     # --- reading --------------------------------------------------------------------------------
 
@@ -266,7 +293,11 @@ class Triage:
                     " FROM replies WHERE state <> 'not_a_reply'"
                 )
             ).one()
-        return {"replies": [self._row(r) for r in rows], "counts": dict(counts._mapping)}
+            # With a Gmail Sending Account new replies land in that inbox and get no Auto-Reply.
+            gmail_inbox = conn.execute(
+                sa.text("SELECT gmail_address FROM sending_account_settings WHERE id = 1 AND chosen_account = 'gmail'")
+            ).scalar()
+        return {"replies": [self._row(r) for r in rows], "counts": dict(counts._mapping), "gmail_inbox": gmail_inbox}
 
     def read(self, reply_id: uuid.UUID, viewer_reaches: Callable[[uuid.UUID], bool], mark_read: bool = True) -> dict | None:
         """One Reply, whole. Opening an Unread one marks it Read."""
@@ -309,11 +340,19 @@ class Triage:
     # --- internals ------------------------------------------------------------------------------
 
     def _keep_attachments(self, reply_id: uuid.UUID, found: list[tuple[str, str, bytes]]) -> tuple[int, int]:
-        """Store what may be kept, list the rest. (stored, listed only)."""
+        """Store what may be kept, list the rest. (stored, listed only) by this call: nothing when
+        the Reply's attachments are recorded already. Each has the same id and key every time, so
+        a retry writes over what a failed run stored."""
+        if not found:
+            return 0, 0
+        with self._engine.connect() as conn:
+            done = conn.execute(sa.text("SELECT 1 FROM reply_attachments WHERE reply_id = :id LIMIT 1"), {"id": reply_id}).scalar()
+        if done:
+            return 0, 0
         stored = 0
         rows = []
         for position, (name, content_type, data) in enumerate(found):
-            attachment_id = uuid.uuid4()
+            attachment_id = uuid.uuid5(reply_id, str(position))
             key = None
             if self._storage is not None and stored < ATTACHMENTS_KEPT and _keepable(content_type, len(data)):
                 key = f"{ATTACHMENT_PREFIX}{reply_id}/{attachment_id}"
@@ -323,12 +362,12 @@ class Triage:
                 "id": attachment_id, "reply": reply_id, "position": position, "key": key, "name": name,
                 "type": content_type, "size": len(data),
             })
-        if rows:
+        if rows:  # all or none, after every `put`
             with self._engine.begin() as conn:
                 conn.execute(
                     sa.text(
                         "INSERT INTO reply_attachments (id, reply_id, position, object_key, file_name, content_type, size)"
-                        " VALUES (:id, :reply, :position, :key, :name, :type, :size)"
+                        " VALUES (:id, :reply, :position, :key, :name, :type, :size) ON CONFLICT DO NOTHING"
                     ),
                     rows,
                 )

@@ -23,11 +23,11 @@ export type Route =
       fail?: boolean;
       upload?: { name: string; mimeType: string; text: string };
       pickFile?: { label: string; name: string; text?: string; file?: string; expect?: string; then?: string[] };
-      gmail?: "not_connected" | "connected" | "grant_refused";
+      gmail?: "not_connected" | "connected" | "chosen" | "grant_refused";
     };
 // `as` signs in as another seeded staff person by roster key (`admin-1`, `inviter-1`) instead of the Super Admin.
 // `fillFirst` types each [field label, text] into the first matching field, before any `click`.
-// `click` presses each button (or tab) whose name contains the given text (or ticks a checkbox of that label), in order, before the screenshot.
+// `click` presses each button (or tab, or opens each disclosure) whose name contains the given text (or ticks a checkbox of that label), in order, before the screenshot.
 // `select` then picks, in order, each [field label, option value] in the first select whose label contains it;
 // then `fill` types each [label, text] into the field with that exact label, and `thenClick` presses buttons by exact name.
 // `gmail` first puts Settings → Email's Gmail account in that state through the real Connect flow against the fake Google (signedIn only).
@@ -41,8 +41,14 @@ export type Route =
 export const KNOWN_SEED_HOUSEHOLD_ID = "6a25e01d-5aec-539a-ab8f-5f5eb1379dea";
 // The 2nd seed Household (uuid5 of "household:household-002"); its first Guest has a seed Health Note (dev only).
 export const SECOND_SEED_HOUSEHOLD_ID = "de628070-bbd6-582f-b48e-1b0761e05905";
+// The 13th seed Household (uuid5 of "household:household-013"): seeded attendance, a mix (seed_rsvps.py).
+export const ANSWERED_SEED_HOUSEHOLD_ID = "19850eee-b2e5-5362-afde-b3888d26661c";
 // The seed Household filled to exactly the default Size Cap (#141).
 export const FULL_SEED_HOUSEHOLD_ID = "c9b80145-6288-578b-ac74-3c91a8c90daf";
+
+// The 12th seed Household (one number on WhatsApp, Signal and Telegram) and the 8th (no app, no email).
+export const ALL_APPS_SEED_HOUSEHOLD_ID = "da3b2da4-ee03-52a3-93c8-87f545f176da";
+export const UNREACHABLE_SEED_HOUSEHOLD_ID = "29c56006-67ce-5459-bf1c-7cf24090d025";
 
 export const IMPORT_SHEET = [
   "Household name,Guest name,Side,phone,email,phone 2,address,city,postal code,preferred channel,preferred language,diet,food needs,access needs,birth date,age,proposer,status",
@@ -116,7 +122,29 @@ export const routes: Record<string, Route> = {
   // and a live link makes the sheet ask before making another. `dispatch-history` is its history on the Circle view.
   "send-invitation-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation"] },
   "send-invitation": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message"] },
+  // WhatsApp, Signal and Telegram (#215): the 12th seed Household's number is on all three (Signal preferred);
+  // the 8th's is on none and it has no email address, so it can't be messaged.
+  "send-invitation-signal": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"] },
+  "send-invitation-whatsapp": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"], select: [["Channel", "whatsapp"]] },
+  "send-invitation-telegram": { path: `/circle/${ALL_APPS_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-012" }, click: ["Send Invitation", "Write the message"], select: [["Channel", "telegram"]] },
+  "send-invitation-unreachable": { path: `/circle/${UNREACHABLE_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-2", click: ["Send Invitation"] },
+  // Ceremony Assets (#216): the sheet with a card for each Ceremony. It ticks the Household's switch for good;
+  // reseed (`wedding-ops reset-and-seed`) before taking the sheets above again.
+  "send-invitation-each-card": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001" }, click: ["Send Invitation", "Write the message", "Send each Ceremony's card separately"] },
   "dispatch-history": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1" },
+  // Send Runs (#217): the start screen (with the resend warning), one item of a run (left open, so
+  // reseed before a second pass) and the end of a finished run with who can't be messaged.
+  "send-run-start": { path: "/send-run", signedIn: true, as: "inviter-1", click: ["Also resend to those already sent"] },
+  "send-run-item": { path: "/send-run", signedIn: true, as: "inviter-2", click: ["Start the Send Run"] },
+  "send-run-end": { path: "/send-run", signedIn: true, as: "admin-1", click: ["Start the Send Run", "Finish"] },
+  // Spec #383 (#386): one Guest sent their own Guest Link. Its live link makes the sheet ask first;
+  // the second picks WhatsApp among their own Contacts.
+  "member-send-warning": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" }, click: ["Send to Priya Testwani"] },
+  "member-send": {
+    path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", link: { household: "household-001", guest: "guest-known" },
+    click: ["Send to Priya Testwani", "Write the message"], select: [["Channel", "whatsapp"]],
+  },
+  "member-send-household": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
   "circle-contact-correct": { path: `/circle/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-1", click: ["Correct"] },
   // Spec 2.2 (#131): an Admin's Inviter's Circle panel (Own Household and an Admin-added entry are seeded for inviter-3), My Circle with those reasons, Change Proposer.
   "circles-panel": { path: "/people", signedIn: true, as: "admin-1", click: ["Rohan Makebelieve"] },
@@ -131,6 +159,7 @@ export const routes: Record<string, Route> = {
   "proposal-merged": { path: `/proposals/${MERGED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
   // Spec 5.3 (#287): the Triage Inbox, a matched Reply (Admin: Open Household; Coordinator: the name only) and an Unmatched one.
   "triage-inbox": { path: "/triage", signedIn: true, as: "admin-1" },
+  "triage-inbox-gmail": { path: "/triage", signedIn: true, gmail: "chosen" }, // the Gmail note (#290)
   "triage-reply": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "admin-1" },
   "triage-reply-coordinator": { path: `/triage/${SEED_REPLY_MATCHED_ID}`, signedIn: true, as: "coordinator-1" },
   "triage-reply-unmatched": { path: `/triage/${SEED_REPLY_UNMATCHED_ID}`, signedIn: true, as: "admin-1" },
@@ -143,8 +172,6 @@ export const routes: Record<string, Route> = {
   "household-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Remove Household"] },
   "household-guest-edit": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani"] },
   "household-guest-remove": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Edit Priya Testwani", "Remove Guest"] },
-  // #140: the age fields read-only for an Admin without Enter RSVPs (the Super Admin's `household-guest-edit` shows them open).
-  "household-guest-age-readonly": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Edit Priya Testwani"] },
   "household-full": {
     path: `/households/${FULL_SEED_HOUSEHOLD_ID}`, signedIn: true, fillFirst: [["Guest name", "A Ninth Guest"]], click: ["Add Guest"],
   },
@@ -165,6 +192,15 @@ export const routes: Record<string, Route> = {
   "household-link-shown": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, link: { household: "household-001" }, click: ["New link: Household Link", "Yes, make a new link"],
   },
+  // Spec 4.3 (#199): the RSVP panel (the 13th seed Household, partly Attending), recording on its behalf from the
+  // Household and from the Circle view, the Super Admin's override, and the RSVP summary.
+  "household-rsvp": { path: `/households/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1" },
+  "household-rsvp-record": { path: `/households/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "admin-1", click: ["Record attendance"] },
+  "household-rsvp-override": { path: `/households/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, click: ["Override Indu Bhat (seed 13-1), Reception"] },
+  "circle-rsvp": { path: `/circle/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3" },
+  "circle-rsvp-record": { path: `/circle/${ANSWERED_SEED_HOUSEHOLD_ID}`, signedIn: true, as: "inviter-3", click: ["Record attendance"] },
+  "rsvp-summary": { path: "/rsvp", signedIn: true, as: "admin-1" },
+  "rsvp-summary-inviter": { path: "/rsvp", signedIn: true, as: "inviter-3" },
   "household-history": { path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}/history`, signedIn: true },
   "household-contact-add-abroad": {
     path: `/households/${KNOWN_SEED_HOUSEHOLD_ID}`, signedIn: true, select: [["Kind", "postal"], ["Country", "GB"]],
@@ -191,7 +227,8 @@ export const routes: Record<string, Route> = {
   // Kannada, a Guest Link, and one that doesn't work.
   "link-household": { path: "/h?lang=en", link: { household: "household-007" } },
   "link-household-kn": { path: "/h?lang=kn", link: { household: "household-007" } },
-  "link-household-answered": { path: "/h?lang=en", link: { household: "household-013" } }, // seeded attendance answers (#196)
+  "link-household-answered": { path: "/h?lang=en", link: { household: "household-013" } }, // seeded attendance answers (#196) and local rides (#202)
+  "link-stay-kn": { path: "/h?lang=kn", link: { household: "household-013" } }, // seeded stay answers and a request (#200), local rides (#202)
   "link-guest": { path: "/g?lang=en", link: { household: "household-002", guest: "guest-002-1" } },
   // #206: the Muhurtham's card, clip, photo album and live stream on its card.
   "link-assets": { path: "/h?lang=en", link: { household: "household-005" } },
@@ -229,7 +266,14 @@ export const routes: Record<string, Route> = {
   "settings-families-named": { path: "/settings", signedIn: true, fill: [["Families' names", "the Testwani and Placeholder families"]], thenClick: ["Save families' names"] },
   // Spec 4.5 (#191): Bulk send's filters, preview and confirm, the Bulk Runs list and the seeded run (seed_bulk.py).
   "bulk-send": { path: "/bulk-send", signedIn: true },
+  // Spec 4.4 (#218): Sending progress, the Households behind a count, and the Households list filtered by status.
+  "sending-progress": { path: "/sending-progress", signedIn: true, as: "admin-1" },
+  "sending-progress-households": { path: "/sending-progress/households?status=sent", signedIn: true, as: "admin-1" },
+  "households-sent": { path: "/households", signedIn: true, as: "admin-1", select: [["Invitation status", "sent"]] },
   "bulk-send-preview": { path: "/bulk-send", signedIn: true, click: ["Preview"] },
+  // Spec #383 (#385): who gets which link, and the seeded Household whose Guests have their own email.
+  "bulk-send-recipients": { path: "/bulk-send", signedIn: true, click: ["Preview", "Who gets it"] },
+  "household-member-dispatch": { path: "/households/d4a24af0-0875-56ee-a621-516462e7743b", signedIn: true },
   "bulk-send-confirm": { path: "/bulk-send", signedIn: true, click: ["Preview", "Continue to send"] },
   "bulk-runs": { path: "/bulk-send/runs", signedIn: true },
   "bulk-run-detail": { path: "/bulk-send/runs/4068d9c3-2b24-549a-988b-219a32935e02", signedIn: true },
@@ -314,6 +358,10 @@ export const routes: Record<string, Route> = {
   "hot-periods-edit": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Edit Bulk send evening"] },
   "hot-periods-delete": { path: "/hot-periods", signedIn: true, as: "admin-1", click: ["Delete Bulk send evening"] },
   "hot-periods-coordinator": { path: "/hot-periods", signedIn: true, as: "coordinator-1" },
+  // Spec 4.4 (#219): the Invitation Message settings and its preview (no link is made).
+  "invitation-message": { path: "/invitation-message", signedIn: true, as: "admin-1" },
+  "invitation-message-preview": { path: "/invitation-message", signedIn: true, as: "admin-1", select: [["Household to preview", KNOWN_SEED_HOUSEHOLD_ID]] },
+  "invitation-message-kannada": { path: "/invitation-message", signedIn: true, as: "admin-1", select: [["Household to preview", KNOWN_SEED_HOUSEHOLD_ID]], thenClick: ["Kannada"] },
   // Spec 4.2: Guest text through the translation layer (dev-only preview), one per language.
   "guest-text": "/dev/guest-text",
   "guest-text-kn": "/dev/guest-text?lang=kn",

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -60,8 +60,9 @@ describe("the link pages (/h and /g)", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Fakename family" })).toBeInTheDocument();
-    expect(calls.map((c) => c.url)).toEqual(["/api/link/home", "/api/link"]); // the second: whether a Deletion Request waits
-    expect(calls[0].headers.get("X-Link-Token")).toBe(TOKEN);
+    // The second: whether a Deletion Request waits. An effect asks, so it may go after the heading shows.
+    await waitFor(() => expect(calls.map((c) => c.url)).toEqual(["/api/link/home", "/api/link"]));
+    expect(calls.map((c) => c.headers.get("X-Link-Token"))).toEqual([TOKEN, TOKEN]);
   });
 
   it("shows each Guest with their Age Group and the Ceremonies they are invited to", async () => {
