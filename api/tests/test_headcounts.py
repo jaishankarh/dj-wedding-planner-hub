@@ -218,7 +218,7 @@ def rates(who):
     return answered.json()
 
 
-DEFAULT_RATES = {"answered_elsewhere": 90, "local_silent": 60, "out_of_town_silent": 35, "ai_fallback": False}
+DEFAULT_RATES = {"answered_elsewhere": 90, "local_silent": 60, "out_of_town_silent": 35}
 
 
 def test_changing_a_rate_changes_expected_and_is_in_the_settings_history(admin, boss, counted):

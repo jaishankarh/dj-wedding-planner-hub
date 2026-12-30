@@ -61,7 +61,6 @@ LABELS = {
     "rate_answered_elsewhere": "Headcount rate: answered for another Ceremony",
     "rate_local_silent": "Headcount rate: local, no answer",
     "rate_out_of_town_silent": "Headcount rate: out of town, no answer",
-    "ai_fallback": "Headcount AI: fallback outside India",
     "families_names": "Families' names in the Privacy Notice",  # text (Spec 4.1, #208)
 }
 

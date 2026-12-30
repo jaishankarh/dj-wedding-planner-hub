@@ -101,12 +101,6 @@ variable "scheduler_role_name" {
   type        = string
 }
 
-variable "headcount_fallback_profile_id" {
-  description = "Bedrock's global inference profile for Headcount suggestions, when India is unavailable (modules/parameters); `unset` (or anything else than global.anthropic.…) grants nothing."
-  type        = string
-  default     = "unset"
-}
-
 variable "log_retention_days" {
   type    = number
   default = 30
@@ -283,40 +277,6 @@ resource "aws_iam_role_policy" "api" {
   name   = "api"
   role   = aws_iam_role.api.id
   policy = data.aws_iam_policy_document.api.json
-}
-
-# Headcount suggestions may fall back outside India (ADR-018 §4): de-identified aggregates only, to the
-# one global profile a person named, and only when the Super Admin's setting also allows it (the API
-# checks that). The model ARNs carry no region when the profile routes globally. Bill images never
-# leave India (ADR-025): the Bill Reader refuses any profile but India's.
-locals {
-  headcount_fallback_profile = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/${var.headcount_fallback_profile_id}"
-}
-
-data "aws_iam_policy_document" "api_headcount_fallback" {
-  statement {
-    sid       = "HeadcountFallbackProfile"
-    actions   = ["bedrock:InvokeModel"]
-    resources = [local.headcount_fallback_profile]
-  }
-
-  statement {
-    sid       = "HeadcountFallbackModels"
-    actions   = ["bedrock:InvokeModel"]
-    resources = ["arn:aws:bedrock:${local.region}::foundation-model/anthropic.*", "arn:aws:bedrock:::foundation-model/anthropic.*"]
-    condition {
-      test     = "StringEquals"
-      variable = "bedrock:InferenceProfileArn"
-      values   = [local.headcount_fallback_profile]
-    }
-  }
-}
-
-resource "aws_iam_role_policy" "api_headcount_fallback" {
-  count  = startswith(var.headcount_fallback_profile_id, "global.anthropic.") ? 1 : 0
-  name   = "api-headcount-fallback"
-  role   = aws_iam_role.api.id
-  policy = data.aws_iam_policy_document.api_headcount_fallback.json
 }
 
 # --- Ops role ---------------------------------------------------------------------

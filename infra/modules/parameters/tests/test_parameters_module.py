@@ -132,11 +132,11 @@ class HeadcountModelIds(unittest.TestCase):
     def setUp(self):
         self.headcount = ssm_parameters()["headcount"]
 
-    def test_three_plain_strings_with_the_placeholder_on_the_api_path(self):
+    def test_two_plain_strings_with_the_placeholder_on_the_api_path(self):
         self.assertEqual(unquote(self.headcount["name"]), "${local.prefix}/${each.value}")
         self.assertEqual(unquote(self.headcount["type"]), "String")
         self.assertEqual(unquote(self.headcount["value"]), "unset")
-        for name in ("headcount-model-id", "headcount-profile-id", "headcount-fallback-profile-id"):
+        for name in ("headcount-model-id", "headcount-profile-id"):
             self.assertIn(name, str(self.headcount["for_each"]))
 
     def test_the_values_set_by_hand_are_never_overwritten(self):

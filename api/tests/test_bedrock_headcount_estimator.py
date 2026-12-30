@@ -69,8 +69,8 @@ def stub():
     return Stub()
 
 
-def estimator(stub, fallback=GLOBAL):
-    return BedrockHeadcountEstimator(stub.client, INDIA, fallback)
+def estimator(stub):
+    return BedrockHeadcountEstimator(stub.client, INDIA)
 
 
 def test_the_request_goes_to_the_india_profile_and_holds_only_the_prompt_and_the_aggregates(stub):
@@ -97,64 +97,15 @@ def test_the_same_aggregates_are_asked_about_once(stub):
     assert (first.cached, again.cached, again.number, len(stub.sent)) == (False, True, 9, 1)
 
 
-def test_nothing_goes_outside_india_unless_the_fallback_is_switched_on(stub):
-    stub.fails("ThrottlingException")
-
-    assert estimator(stub).suggest(AGGREGATES) == HeadcountUnavailable("throttled")
-    assert stub.models() == [INDIA]
-
-
-def test_switched_on_the_fallback_is_tried_after_india_fails(stub):
-    stub.fails("ServiceUnavailableException")
-    stub.answers()
-
-    found = estimator(stub).suggest(AGGREGATES, allow_fallback=True)
-
-    assert (found.number, found.outside_india, found.fell_back_from) == (9, True, "service")
-    assert stub.models() == [INDIA, GLOBAL]
-
-
-@pytest.mark.parametrize("code", ["ThrottlingException", "InternalServerException", "ModelTimeoutException"])
-def test_the_fallback_is_for_an_unavailable_india_profile(stub, code):
-    stub.fails(code)
-    stub.answers()
-
-    assert estimator(stub).suggest(AGGREGATES, allow_fallback=True).outside_india
-    assert stub.models() == [INDIA, GLOBAL]
-
-
-@pytest.mark.parametrize("code", ["ValidationException", "AccessDeniedException", "ModelErrorException"])
-def test_a_refusal_by_india_never_goes_outside_india(stub, code):
+@pytest.mark.parametrize(
+    "code", ["ThrottlingException", "ServiceUnavailableException", "ModelTimeoutException", "AccessDeniedException"]
+)
+def test_when_india_is_unavailable_nothing_else_is_called(stub, code):
+    """No fallback outside India (ADR-018, amended 2026-12-30): one call, to India's profile."""
     stub.fails(code)
 
-    assert isinstance(estimator(stub).suggest(AGGREGATES, allow_fallback=True), HeadcountUnavailable)
+    assert isinstance(estimator(stub).suggest(AGGREGATES), HeadcountUnavailable)
     assert stub.models() == [INDIA]
-
-
-@pytest.mark.parametrize("text, stop", [("About nine.", "end_turn"), (json.dumps(ANSWER), "max_tokens")])
-def test_a_bad_answer_from_india_never_goes_outside_india(stub, text, stop):
-    stub.answers(text, stop)
-
-    assert estimator(stub).suggest(AGGREGATES, allow_fallback=True) == HeadcountUnavailable("bad_answer")
-    assert stub.models() == [INDIA]
-
-
-def test_switched_on_but_no_fallback_profile_is_configured(stub):
-    stub.fails("ThrottlingException")
-
-    assert estimator(stub, fallback=None).suggest(AGGREGATES, allow_fallback=True) == HeadcountUnavailable("throttled")
-    assert stub.models() == [INDIA]
-
-
-def test_a_fallback_answer_is_not_reused_once_the_switch_is_off(stub):
-    stub.fails("ThrottlingException")
-    stub.answers()
-    stub.fails("ThrottlingException")
-    one = estimator(stub)
-
-    one.suggest(AGGREGATES, allow_fallback=True)
-
-    assert one.suggest(AGGREGATES) == HeadcountUnavailable("throttled")
 
 
 def test_a_failure_is_not_cached(stub):
@@ -199,17 +150,17 @@ def test_an_answer_wrapped_in_a_code_fence_is_read(stub):
 
 
 def test_the_client_is_in_mumbai_with_one_attempt_and_ten_seconds():
-    built = build_bedrock_headcount_estimator(INDIA, GLOBAL)
+    built = build_bedrock_headcount_estimator(INDIA)
 
     config = built.client.meta.config
     assert built.client.meta.region_name == "ap-south-1"
     assert (config.read_timeout, config.retries["total_max_attempts"]) == (10, 1)
 
 
-@pytest.mark.parametrize("profile, fallback", [(GLOBAL, None), (f"apac.{MODEL}", None), (INDIA, INDIA), (INDIA, f"apac.{MODEL}")])
-def test_a_profile_in_the_wrong_place_is_refused(stub, profile, fallback):
+@pytest.mark.parametrize("profile", [GLOBAL, f"apac.{MODEL}", MODEL])
+def test_a_profile_in_the_wrong_place_is_refused(stub, profile):
     with pytest.raises(ProviderError):
-        BedrockHeadcountEstimator(stub.client, profile, fallback)
+        BedrockHeadcountEstimator(stub.client, profile)
 
 
 def settings(**parameters):
@@ -239,15 +190,15 @@ class _EmptySsm:
 def test_until_a_model_is_set_up_properly_nothing_is_called(parameters, reason):
     built = build_headcount_estimator(settings(**parameters))
 
-    assert built.suggest(AGGREGATES, allow_fallback=True) == HeadcountUnavailable(reason)
+    assert built.suggest(AGGREGATES) == HeadcountUnavailable(reason)
 
 
-def test_the_configured_profiles_reach_the_adapter():
+def test_the_configured_profile_reaches_the_adapter():
     built = build_headcount_estimator(
-        settings(HEADCOUNT_MODEL_ID=MODEL, HEADCOUNT_PROFILE_ID=INDIA, HEADCOUNT_FALLBACK_PROFILE_ID="unset")
+        settings(HEADCOUNT_MODEL_ID=MODEL, HEADCOUNT_PROFILE_ID=INDIA)
     )
 
-    assert (built.inner.profile_id, built.inner.fallback_profile_id) == (INDIA, None)
+    assert built.inner.profile_id == INDIA
 
 
 def test_the_log_line_says_how_it_went_and_never_what_was_said(stub):
@@ -260,8 +211,8 @@ def test_the_log_line_says_how_it_went_and_never_what_was_said(stub):
         one.suggest(AGGREGATES)
 
     said = [line for line in lines if line["event"] == "headcount estimate"]
-    assert [(s["provider"], s["outcome"], s["cache_hit"], s["outside_india"]) for s in said] == [
-        ("bedrock", "ok", False, False), ("bedrock", "ok", True, False),
+    assert [(s["provider"], s["outcome"], s["cache_hit"]) for s in said] == [
+        ("bedrock", "ok", False), ("bedrock", "ok", True),
     ]
     assert all("duration_ms" in s for s in said)
     text = json.dumps(lines)

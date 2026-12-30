@@ -502,8 +502,6 @@ class HeadcountSuggestion:
     number: int
     explanation: str  # the model's words: shown as text, never as HTML, never logged
     cached: bool = False
-    outside_india: bool = False  # answered by the fallback profile
-    fell_back_from: str | None = None  # why India didn't answer (an enum for logs)
 
 
 @dataclass(frozen=True)
@@ -514,7 +512,6 @@ class HeadcountUnavailable:
 class HeadcountEstimator(Protocol):
     provider: str
 
-    def suggest(self, aggregates: dict, allow_fallback: bool = False) -> HeadcountSuggestion | HeadcountUnavailable:
-        """Never raises for a model or network failure. `allow_fallback` is the Super Admin's setting:
-        only with it may the aggregates leave India."""
+    def suggest(self, aggregates: dict) -> HeadcountSuggestion | HeadcountUnavailable:
+        """Never raises for a model or network failure. The aggregates never leave India (ADR-018)."""
         ...

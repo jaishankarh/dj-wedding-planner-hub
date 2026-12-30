@@ -1,7 +1,7 @@
 """Which Ceremonies each Vendor serves, and an Item's Vendor (Spec 6c.1, #325).
 
-Revision ID: 0067
-Revises: 0066
+Revision ID: 0066
+Revises: 0065
 
 Expand only (one new table and one nullable column), so the previous API version still works. The
 composite foreign key keeps an Item's Vendor to one serving its Ceremony (a null on either side is not
@@ -10,8 +10,8 @@ checked). Vendor and Ceremony ids only, no Guest or Household data, so no eraser
 
 from alembic import op
 
-revision = "0067"
-down_revision = "0066"
+revision = "0066"
+down_revision = "0065"
 branch_labels = None
 depends_on = None
 

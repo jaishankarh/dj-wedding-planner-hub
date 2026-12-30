@@ -11,7 +11,6 @@
     status(conn, today, ceremony_id=None)             every Item: finalized or not, moved (the Digest)
     proposal(conn, item_id, today)                    the Proposed Headcount of one Item
     proposal_and_question(conn, item_id, today)       the same, and what to ask the AI estimator
-    ai_fallback(conn), change_ai_fallback(conn, on, by)  the Super Admin's fallback switch
 
     invited_guest_facts(conn, ceremony_id, today)     who is counted: one `InvitedGuest` per invited Guest
     baseline(guests, rates, city)                   each unanswered Guest's chance of coming, pure
@@ -497,28 +496,6 @@ def proposal_and_question(conn: sa.Connection, item_id, today: date) -> tuple[di
         days_to_rsvp_deadline=(first - timedelta(days=DEADLINE_BEFORE_C) - today).days if first else None,
     )
     return found, question
-
-
-# ---- the fallback switch ----------------------------------------------------------------------------
-
-
-def ai_fallback(conn: sa.Connection, lock: bool = False) -> bool:
-    """Whether the aggregates may go to a model outside India (the Super Admin's setting; off by default)."""
-    return conn.execute(
-        sa.text("SELECT ai_fallback FROM headcount_rates WHERE id = 1" + (" FOR UPDATE" if lock else ""))
-    ).scalar_one()
-
-
-def change_ai_fallback(conn: sa.Connection, on: bool, by) -> bool:
-    """Returns whether it changed; a change goes in the settings history."""
-    if ai_fallback(conn, lock=True) == on:
-        return False
-    conn.execute(
-        sa.text("UPDATE headcount_rates SET ai_fallback = :on, updated_at = now(), updated_by = :by WHERE id = 1"),
-        {"on": on, "by": by.id},
-    )
-    planning_settings.record_text_change(conn, "ai_fallback", "off" if on else "on", "on" if on else "off", by)
-    return True
 
 
 # ---- the Headcount: revise, finalize, history, status (#317) -----------------------------------------

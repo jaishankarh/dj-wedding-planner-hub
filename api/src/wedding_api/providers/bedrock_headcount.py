@@ -2,14 +2,11 @@
 
 One `Converse` call in Mumbai to the **India geographic inference profile** (`in.anthropic.…`), which
 serves only in Mumbai and Hyderabad, with the fixed prompt and the allow-listed aggregates and nothing
-else. Only when the caller allows it (the Super Admin's setting, off by default) and a fallback profile
-is configured, an India call that found the profile unavailable (timeout, connection, service or
-throttling error; never a bad answer or a refused request) is followed by one call to the **global**
-profile (`global.anthropic.…`, outside India). One attempt each, 10 seconds, no botocore retries.
+else. One attempt, 10 seconds, no botocore retries. Never a model outside India: if India's profile is
+unavailable, there is no suggestion and the baseline stands (ADR-018, amended 2026-12-30).
 
 A suggestion is cached in this process by the aggregates' fingerprint, so reopening a page doesn't call
-again; failures aren't cached, and an answer from outside India is reused only while the fallback is
-still allowed. Every failure is `HeadcountUnavailable`; nothing here logs (`headcount_log.py` does).
+again; failures aren't cached. Every failure is `HeadcountUnavailable`; nothing here logs (`headcount_log.py` does).
 """
 
 from __future__ import annotations
@@ -31,7 +28,6 @@ CONNECT_TIMEOUT_SECONDS = 3
 CACHE_SIZE = 128
 
 _INDIA = re.compile(r"^in\.anthropic\.[a-z0-9][a-z0-9.:-]*$")
-_GLOBAL = re.compile(r"^global\.anthropic\.[a-z0-9][a-z0-9.:-]*$")
 _UNAVAILABLE = {
     "ThrottlingException": "throttled",
     "ServiceQuotaExceededException": "throttled",
@@ -42,16 +38,11 @@ _UNAVAILABLE = {
     "AccessDeniedException": "access",  # model access not enabled, or IAM
     "ResourceNotFoundException": "access",
 }
-# Why India's profile may count as unavailable, so that the fallback may be tried. A refusal of the
-# request (configuration, access, model error) or a bad answer never takes the counts outside India.
-_FALL_BACK = frozenset({"throttled", "timeout", "network", "service"})
 
 
-def check_profiles(profile_id: str, fallback_profile_id: str | None = None) -> None:
+def check_india_profile(profile_id: str) -> None:
     if not _INDIA.fullmatch(profile_id or ""):
-        raise ProviderError("Headcount suggestions use the India inference profile (in.anthropic.…) first (ADR-018)")
-    if fallback_profile_id is not None and not _GLOBAL.fullmatch(fallback_profile_id):
-        raise ProviderError("the Headcount fallback is a global inference profile (global.anthropic.…)")
+        raise ProviderError("Headcount suggestions use only the India inference profile, in.anthropic.… (ADR-018)")
 
 
 def _key(aggregates: dict) -> str:
@@ -65,39 +56,33 @@ def _key(aggregates: dict) -> str:
 class BedrockHeadcountEstimator:
     provider = "bedrock"
 
-    def __init__(self, client, profile_id: str, fallback_profile_id: str | None = None):
-        check_profiles(profile_id, fallback_profile_id)
+    def __init__(self, client, profile_id: str):
+        check_india_profile(profile_id)
         if client.meta.region_name != REGION:
             raise ProviderError(f"Headcount suggestions call Bedrock in {REGION} only (ADR-018)")
         self.client = client
-        self.profile_id, self.fallback_profile_id = profile_id, fallback_profile_id
+        self.profile_id = profile_id
         self._cache: OrderedDict[str, HeadcountSuggestion] = OrderedDict()
 
-    def suggest(self, aggregates: dict, allow_fallback: bool = False):
+    def suggest(self, aggregates: dict):
         key = _key(aggregates)
         known = self._cache.get(key)
-        if known is not None and (allow_fallback or not known.outside_india):
+        if known is not None:
             self._cache.move_to_end(key)
-            return replace(known, cached=True, fell_back_from=None)
-        found = self._ask(self.profile_id, aggregates)
-        unavailable = isinstance(found, HeadcountUnavailable) and found.reason in _FALL_BACK
-        if unavailable and allow_fallback and self.fallback_profile_id:
-            why = found.reason
-            found = self._ask(self.fallback_profile_id, aggregates)
-            if isinstance(found, HeadcountSuggestion):
-                found = replace(found, outside_india=True, fell_back_from=why)
+            return replace(known, cached=True)
+        found = self._ask(aggregates)
         if isinstance(found, HeadcountSuggestion):
             self._cache[key] = found
             while len(self._cache) > CACHE_SIZE:
                 self._cache.popitem(last=False)
         return found
 
-    def _ask(self, profile_id: str, aggregates: dict):
+    def _ask(self, aggregates: dict):
         from botocore.exceptions import BotoCoreError, ClientError, ConnectTimeoutError, ReadTimeoutError
 
         try:
             response = self.client.converse(
-                modelId=profile_id,
+                modelId=self.profile_id,
                 system=[{"text": PROMPT}],
                 messages=[{"role": "user", "content": [{"text": json.dumps(aggregates, sort_keys=True)}]}],
                 inferenceConfig={"maxTokens": MAX_TOKENS},
@@ -123,11 +108,11 @@ class UnavailableHeadcountEstimator:
     def __init__(self, reason: str):
         self.reason = reason
 
-    def suggest(self, aggregates: dict, allow_fallback: bool = False):
+    def suggest(self, aggregates: dict):
         return HeadcountUnavailable(self.reason)
 
 
-def build_bedrock_headcount_estimator(profile_id: str, fallback_profile_id: str | None = None):
+def build_bedrock_headcount_estimator(profile_id: str):
     import boto3
     from botocore.config import Config
 
@@ -138,4 +123,4 @@ def build_bedrock_headcount_estimator(profile_id: str, fallback_profile_id: str 
         read_timeout=TIMEOUT_SECONDS,
     )
     client = boto3.client("bedrock-runtime", region_name=REGION, config=config)
-    return BedrockHeadcountEstimator(client, profile_id, fallback_profile_id)
+    return BedrockHeadcountEstimator(client, profile_id)

@@ -83,7 +83,7 @@ def test_the_request_holds_only_allow_listed_counts(admin, boss, counted, dev_db
 
     [call] = estimator(admin).calls()
     sent = call["aggregates"]
-    assert call["allow_fallback"] is False
+    assert set(call) == {"aggregates"}
     assert headcount_ai.allow_listed(sent) == sent
     text = json.dumps(sent)
     ids = [r[0] for r in query(dev_db, "SELECT id FROM guests UNION SELECT id FROM households UNION SELECT id FROM ceremonies UNION SELECT id FROM users")]
@@ -105,41 +105,3 @@ def test_the_route_logs_neither_the_request_nor_the_answer(admin, counted):
     assert (said["provider"], said["outcome"], said["cache_hit"]) == ("fake", "ok", False)
     text = json.dumps(lines)
     assert "Stand-in" not in text and "buckets" not in text and "days_to" not in text
-
-
-# ---- the Super Admin's fallback switch --------------------------------------------------------------
-
-
-def settings(who):
-    return who.get("/api/settings/headcounts").json()
-
-
-def test_the_fallback_is_off_until_the_super_admin_switches_it_on(admin, boss, counted):
-    item = add_item(admin, counted["ceremony"])
-    assert settings(boss)["ai_fallback"] is False
-
-    switched = boss.put("/api/settings/headcounts", json={"ai_fallback": True})
-
-    assert switched.status_code == 200 and switched.json()["ai_fallback"] is True, switched.text
-    proposal(admin, item)
-    assert estimator(admin).calls()[-1]["allow_fallback"] is True
-    [change] = boss.get("/api/settings/history", params={"setting": "ai_fallback"}).json()["changes"]
-    assert (change["old"], change["new"]) == ("off", "on")
-    assert change["setting_label"] == "Headcount AI: fallback outside India"
-
-
-@pytest.mark.parametrize("body", [{"ai_fallback": True}, {"ai_fallback": False, "local_silent": 10}])
-def test_only_the_super_admin_touches_the_switch(admin, boss, body):
-    before = settings(boss)
-
-    refused = admin.put("/api/settings/headcounts", json=body)
-
-    assert refused.status_code == 403
-    assert settings(boss) == before
-
-
-def test_the_switch_is_on_or_off(boss):
-    refused = boss.put("/api/settings/headcounts", json={"ai_fallback": "yes", "local_silent": 10})
-
-    assert refused.status_code == 422 and refused.json()["fields"] == {"ai_fallback": "invalid"}
-    assert (settings(boss)["ai_fallback"], settings(boss)["local_silent"]) == (False, 60)

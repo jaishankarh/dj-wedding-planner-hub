@@ -653,10 +653,10 @@ class FakeHeadcountEstimator:
         else:
             flag.unlink(missing_ok=True)
 
-    def suggest(self, aggregates: dict, allow_fallback: bool = False):
+    def suggest(self, aggregates: dict):
         self._dir.mkdir(parents=True, exist_ok=True)
         with (self._dir / "calls.jsonl").open("a", encoding="utf-8") as log:
-            log.write(json.dumps({"aggregates": aggregates, "allow_fallback": allow_fallback}) + "\n")
+            log.write(json.dumps({"aggregates": aggregates}) + "\n")
         if (self._dir / "unavailable").exists():
             return HeadcountUnavailable("throttled")
         attending = sum(b["attending"] for b in aggregates["buckets"])

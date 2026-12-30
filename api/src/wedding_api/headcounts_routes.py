@@ -6,8 +6,7 @@
     GET/PUT      /api/headcount-items/{item_id}/headcount  the saved number; PUT revises or finalizes
     GET          /api/headcount-items/{item_id}/history    the changes since first finalizing
     GET          /api/vendors/{vendor_id}/sheet?ceremony=  the Vendor sheet (#325); `&format=csv`
-    GET/PUT      /api/settings/headcounts     the rules baseline's rates, as whole percents, and
-                                              `ai_fallback` (changed by the Super Admin only)
+    GET/PUT      /api/settings/headcounts     the rules baseline's rates, as whole percents
 
 A proposal's `ai` is null (not asked, nothing to ask, or no model set up), `{number, explanation}` or
 `{unavailable: reason}`. The page reads the numbers with `?ai=false` first, so they never wait.
@@ -32,7 +31,7 @@ from fastapi.responses import JSONResponse, Response
 from . import headcounts, logs, override_lock, vendor_sheet_csv, vendors
 from .households import WEDDING_TZ
 from .providers import HeadcountEstimator, HeadcountSuggestion, HeadcountUnavailable
-from .route_policy import SUPER_ADMIN, parse_uuid, refuse, require
+from .route_policy import parse_uuid, refuse, require
 from .setup_routes import read_json
 
 logs.register_field("code", "enum")
@@ -119,7 +118,6 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
                 found, question = headcounts.proposal_and_question(
                     conn, parse_uuid(item_id), today()
                 )
-                allow_fallback = headcounts.ai_fallback(conn)
         except headcounts.HeadcountError as error:
             return refused(error, actor)
         logs.event(
@@ -127,7 +125,7 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
             count=found["maximum"], by=actor.id,
         )
         if ai and question is not None:  # the database connection is closed: the model may take seconds
-            found["ai"] = _suggestion(estimator.suggest(question, allow_fallback))
+            found["ai"] = _suggestion(estimator.suggest(question))
         return found
 
     @router.get("/api/headcount-items/{item_id}/headcount")
@@ -182,37 +180,22 @@ def headcounts_router(engine: sa.Engine, clock: Callable[[], datetime], estimato
             headers={"Content-Disposition": 'attachment; filename="vendor-sheet.csv"'},
         )
 
-    def settings(conn) -> dict:
-        return {**asdict(headcounts.rates(conn)), "ai_fallback": headcounts.ai_fallback(conn)}
-
     @router.get("/api/settings/headcounts")
     def read_rates(actor=require(NEEDS)):
         with engine.connect() as conn:
-            return settings(conn)
+            return asdict(headcounts.rates(conn))
 
     @router.put("/api/settings/headcounts")
     async def write_rates(request: Request, actor=require(NEEDS)):
         body = await read_json(request)
-        body = body if isinstance(body, dict) else {}
-        switch = "ai_fallback" in body
-        if switch and actor.role != SUPER_ADMIN:  # by identity, never a Permission (ADR-018, ADR-022)
-            return refuse(request, actor, "super_admin_only")
-        rest = {key: value for key, value in body.items() if key != "ai_fallback"}
-        switched = False
         try:
             with engine.begin() as conn:
-                if switch and not isinstance(body["ai_fallback"], bool):
-                    raise headcounts.HeadcountError("invalid_request", 422, {"ai_fallback": "invalid"})
-                changed = headcounts.change_rates(conn, rest, actor) if rest or not switch else []
-                if switch:
-                    switched = headcounts.change_ai_fallback(conn, body["ai_fallback"], actor)
-                result = settings(conn)
+                changed = headcounts.change_rates(conn, body, actor)
+                result = asdict(headcounts.rates(conn))
         except headcounts.HeadcountError as error:
             return refused(error, actor)
         if changed:
             logs.event("headcount rates changed", count=len(changed), by=actor.id)
-        if switched:
-            logs.event("headcount ai fallback changed", outcome="on" if result["ai_fallback"] else "off", by=actor.id)
         return result
 
     return router

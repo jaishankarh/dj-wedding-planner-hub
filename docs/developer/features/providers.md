@@ -75,7 +75,7 @@ For the few things that must be encrypted with their own key beyond the database
   - `translate(texts, target_language) -> list[str]`: up to `MAX_TRANSLATION_BATCH` (128) short English texts into `kn`, `ta` or `hi`, one result per text, in order, every `{placeholder}` kept as it was.
   - More than 128 texts, an unknown target (English included), an unreachable service or a rate limit raises `ProviderError`. The store then leaves the strings pending (shown in English) and retries them; a result that lost a placeholder is rejected by the store, not the provider ([translations.md](translations.md#the-catalogue-sync)).
 
-- **Headcount estimator** (`HeadcountEstimator`, Spec 6c.1): `suggest(aggregates, allow_fallback) -> HeadcountSuggestion | HeadcountUnavailable`. Fake: deterministic. Real: `BedrockHeadcountEstimator`, India profile first, a global profile only when allowed. Details: [headcounts.md](headcounts.md#ai-suggestion-adr-018).
+- **Headcount estimator** (`HeadcountEstimator`, Spec 6c.1): `suggest(aggregates) -> HeadcountSuggestion | HeadcountUnavailable`. Fake: deterministic. Real: `BedrockHeadcountEstimator`, India profile only. Details: [headcounts.md](headcounts.md#ai-suggestion-adr-018).
 - **Bill Reader** (`BillReader`, Spec 7.2): `read(files) -> BillReading` for one bill's files as `(content_type, bytes)`; raises `BillUnreadable` (files outside the caps, or an answer that isn't a reading) or `BillReaderUnavailable` (can't be reached; never tries elsewhere). Fake: fixed answers for the seed bills by SHA-256, `make_unavailable()`. Real: `BedrockBillReader`, the India inference profile in `ap-south-1` only. Details: [bill-reading.md](bill-reading.md).
 
 ### Fakes (dev and tests)
@@ -189,7 +189,6 @@ Each kind is chosen by a setting (environment variable, or SSM parameter under `
 | `BILL_READER_PROFILE_ID` | Bedrock's India inference profile id (`in.anthropic.…`), or `unset` | required when `BILL_READER_PROVIDER=bedrock`; the stack writes `unset` |
 | `HEADCOUNT_ESTIMATOR_PROVIDER` | `fake`, `bedrock` | `fake` in dev, `bedrock` elsewhere |
 | `HEADCOUNT_MODEL_ID`, `HEADCOUNT_PROFILE_ID` | the Claude model id and its India profile (`in.<model id>`), or `unset` | optional: unset means only the baseline |
-| `HEADCOUNT_FALLBACK_PROFILE_ID` | a `global.anthropic.…` profile, or `unset` | optional; also the IAM switch for the fallback |
 | `FAKE_PROVIDER_DIR` | a directory | `/tmp/wedding-fakes` |
 
 `create_app` calls `build_providers(settings)` before anything else, so a bad mix stops the API at cold start with `ProviderConfigError` naming every problem:
@@ -209,7 +208,7 @@ Kinds arrive with the slices that need them (translation: Spec 4.2; place search
 
 1. Add the interface (a `Protocol`) and any errors to `providers/__init__.py`, in domain terms, never the SDK's.
 2. Write the fake in `fake.py`: deterministic, local, no network. If people need to see what it did, add a dev-only route in `dev_routes.py`.
-3. Write the real adapter in its own module (e.g. `providers/bedrock.py`, `providers/google.py`), taking the SDK client in its constructor plus a `build_...` function that creates the client. Add the module to `ALLOWED` in `api/tests/test_provider_imports.py`. Bedrock must use the India profile; only Headcount aggregates may fall back outside India (ADR-018, 025).
+3. Write the real adapter in its own module (e.g. `providers/bedrock.py`, `providers/google.py`), taking the SDK client in its constructor plus a `build_...` function that creates the client. Add the module to `ALLOWED` in `api/tests/test_provider_imports.py`. Bedrock must use the India profile, with no fallback outside India (ADR-018, 025).
 4. Add a `Kind` to `KINDS` in `registry.py` (with `needs` for required settings), a field to `Providers`, and the kind's name to `PROVIDER_KINDS` in `settings.py`. A choice name other than `fake`/`aws` (e.g. `google`) is fine: dev refuses anything but `fake`, staging and production refuse `fake`.
 5. Write one contract suite (`api/tests/test_<kind>_contract.py`) run against both, through the `provider_harness` fixture; extend `api/tests/providers_harness.py`. Third-party services without a moto equivalent get a stubbed client in the harness (the translator's `translator` fixture and `translator_harness.StubGoogle` are the example).
 7. Outside dev a new kind's settings are needed at start-up: give staging and production a stack-written placeholder (as `GOOGLE_PROJECT_ID=unset` and `GOOGLE_MAPS_KEY=unset`) so a merge doesn't stop the API before the human setup is done.

@@ -194,7 +194,6 @@ describe("A Headcount Item's proposal", () => {
 
 describe("The Headcount rates", () => {
   const defaults = { answered_elsewhere: 90, local_silent: 60, out_of_town_silent: 35 };
-  const settings = { ...defaults, ai_fallback: false };
 
   it("shows the rates and saves a change", async () => {
     const calls = serve({
@@ -211,32 +210,6 @@ describe("The Headcount rates", () => {
     const call = await sent(calls, (c) => c.path.startsWith("PUT"));
     expect(JSON.parse(String(call.init?.body))).toEqual({ ...defaults, local_silent: 50 });
     expect(await screen.findByRole("status")).toHaveTextContent("Saved");
-  });
-
-  it("offers the fallback outside India to the Super Admin only", async () => {
-    const calls = serve(
-      { "GET /settings/headcounts": { body: settings }, "PUT /settings/headcounts": { body: { ...settings, ai_fallback: true } } },
-      ["manage_headcounts"],
-      "super_admin",
-    );
-    render(<HeadcountRates />);
-
-    const box = await screen.findByRole("checkbox", { name: /outside India/ });
-    await vi.waitFor(() => expect(box).toBeEnabled());
-    expect(box).not.toBeChecked();
-    fireEvent.click(box);
-
-    const call = await sent(calls, (c) => c.path.startsWith("PUT"));
-    expect(JSON.parse(String(call.init?.body))).toEqual({ ai_fallback: true });
-    await vi.waitFor(() => expect(box).toBeChecked());
-  });
-
-  it("shows an Admin no fallback switch", async () => {
-    serve({ "GET /settings/headcounts": { body: settings } });
-    render(<HeadcountRates />);
-
-    await vi.waitFor(() => expect(screen.getByLabelText(/Local, no answer yet/)).toHaveValue(60));
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("says when a rate is refused", async () => {

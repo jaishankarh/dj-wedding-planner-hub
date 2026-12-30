@@ -105,11 +105,9 @@ class Settings:
     # SSM; the stack writes the placeholder `unset` until model access is enabled (#258).
     bill_reader_profile_id: str | None = None
     # The Headcount estimator (Spec 6c.1, #310), from SSM, each `unset` until a person fills it in
-    # (#312): the Claude model's id, its India inference profile id (`in.<model id>`) and, only to allow
-    # a fallback outside India, a global profile id (`global.anthropic.…`).
+    # (#312): the Claude model's id and its India inference profile id (`in.<model id>`).
     headcount_model_id: str | None = None
     headcount_profile_id: str | None = None
-    headcount_fallback_profile_id: str | None = None
 
     def __repr__(self) -> str:  # never print connection URLs (they hold passwords)
         return f"Settings(app_env={self.app_env!r}, release={self.release!r})"
@@ -187,7 +185,6 @@ def load_settings(environ: Mapping[str, str] | None = None, ssm_client=None) -> 
         bill_reader_profile_id=env.get("BILL_READER_PROFILE_ID") or None,
         headcount_model_id=env.get("HEADCOUNT_MODEL_ID") or None,
         headcount_profile_id=env.get("HEADCOUNT_PROFILE_ID") or None,
-        headcount_fallback_profile_id=env.get("HEADCOUNT_FALLBACK_PROFILE_ID") or None,
     )
 
 

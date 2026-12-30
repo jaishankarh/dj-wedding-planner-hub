@@ -171,7 +171,7 @@ def _fake_headcount_estimator(settings):
 
 
 def build_headcount_estimator(settings):
-    """Bedrock, India first (ADR-018). Unlike Bill Reading this never stops the API from starting: until
+    """Bedrock, India only (ADR-018). Unlike Bill Reading this never stops the API from starting: until
     the model and profile ids are set (`unset`, #312), or if they don't fit, only the baseline shows."""
     from .bedrock_headcount import NOT_SET_UP, UnavailableHeadcountEstimator, build_bedrock_headcount_estimator
     from .headcount_log import LoggedHeadcountEstimator
@@ -186,7 +186,7 @@ def build_headcount_estimator(settings):
     try:
         if profile != f"in.{model}":
             raise ProviderError("HEADCOUNT_PROFILE_ID is the India profile of HEADCOUNT_MODEL_ID")
-        built = build_bedrock_headcount_estimator(profile, value("headcount_fallback_profile_id"))
+        built = build_bedrock_headcount_estimator(profile)
     except ProviderError:
         logs.event("headcount estimator misconfigured", level="error")
         built = UnavailableHeadcountEstimator("misconfigured")

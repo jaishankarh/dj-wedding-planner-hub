@@ -292,15 +292,12 @@ function Ai({ suggestion }: { suggestion: Suggestion | "asking" | null }) {
 }
 
 export function HeadcountRates() {
-  const superAdmin = useMyAccess()?.role === "super_admin";
-  const [fallback, setFallback] = useState<boolean | null>(null);
   const refused = useRefused();
   const [rates, setRates] = useState<Record<string, string> | null>(null);
   const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
 
-  const shown = (values: Record<string, number | boolean>) => {
+  const shown = (values: Record<string, number>) => {
     setRates(Object.fromEntries(RATES.map((key) => [key, String(values[key])])));
-    setFallback(values.ai_fallback === true);
   };
 
   useEffect(() => {
@@ -329,13 +326,6 @@ export function HeadcountRates() {
     setMessage({ kind: "status", text: "Saved." });
   }
 
-  async function switchFallback(on: boolean) {
-    const response = await apiFetch("/settings/headcounts", { method: "PUT", body: JSON.stringify({ ai_fallback: on }) });
-    if (!response.ok) return setMessage({ kind: "alert", text: FAILED });
-    setFallback((await response.json()).ai_fallback === true);
-    setMessage({ kind: "status", text: "Saved." });
-  }
-
   return (
     <Page eyebrow="Settings" title="Headcounts" back={{ to: "/ceremonies", label: "Ceremonies" }}>
       <p className="text-sm text-stone-600">
@@ -354,18 +344,6 @@ export function HeadcountRates() {
         ))}
         <button type="submit" disabled={!rates} className={primary}>Save rates</button>
       </form>
-      {superAdmin && (
-        <section aria-labelledby="fallback-heading" className={card}>
-          <h2 id="fallback-heading" className="text-base font-semibold text-stone-900">AI suggestion</h2>
-          <label className="flex items-start gap-3 text-base text-stone-900">
-            <input type="checkbox" className="mt-1.5" checked={fallback === true} disabled={fallback === null} onChange={(e) => switchFallback(e.target.checked)} />
-            Allow a model outside India when India's is unavailable
-          </label>
-          <p className="text-sm text-stone-600">
-            Off: the AI runs in India only. On: the same counts (never names, contacts or Health Notes) may be sent outside India. Bills are never affected.
-          </p>
-        </section>
-      )}
     </Page>
   );
 }

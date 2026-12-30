@@ -86,14 +86,6 @@ test("an Admin reads the rates behind Expected and saves them", async ({ page })
   await expect(page.getByRole("status")).toContainText("Saved");
 });
 
-test("only the Super Admin sees the AI fallback switch, which starts off", async ({ page }) => {
-  await signIn(page);
-  await page.goto("/settings/headcounts");
-  const box = page.getByRole("checkbox", { name: /outside India/ });
-  await expect(box).toBeEnabled();
-  await expect(box).not.toBeChecked();
-});
-
 test("an Inviter sees no Vendors and Headcounts, and a stale link says they don't have permission", async ({ page }) => {
   await signInAsSeed(page, "inviter-1", "/ceremonies");
   await page.getByRole("link", { name: "Reception Reception & Party" }).click();

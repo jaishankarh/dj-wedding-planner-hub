@@ -1221,17 +1221,6 @@ Only you see anyone's Quota. Admins and Inviters see their own on My access; nob
 
 The Item's own **History** records the change with the note *Super Admin Override*, never your reason. Finalizing and changing numbers otherwise works as in the [Admin manual](admin.md#vendors-and-headcounts). If it says *That didn't work*, reload the page and check the number before trying again.
 
-## Headcounts: letting the AI run outside India
-
-**What it's for:** each Headcount has an AI suggestion beside it, worked out by a model in India from counts only (never names, Contacts, addresses or Health Notes). If India's model is unavailable you may let the same counts go to a model outside India. **Off** unless you switch it on. Bills are never affected: they never leave India.
-
-**Who can:** only you. Admins see the rates on the same page but not this switch.
-
-1. Open **Settings** → **Headcounts** (or **Rates behind Expected** on **Vendors and Headcounts**).
-2. Under **AI suggestion**, tick **Allow a model outside India when India's is unavailable**. It saves at once, and the change is kept in the settings history. Untick to stop.
-
-**If it goes wrong:** ticking it has no effect until a model outside India has also been set up (ask your Tech Deputy). Without one, you simply see *AI suggestion unavailable* when India's model is down.
-
 ## Correcting a translation
 
 **What it's for:** Guests read the app and its messages in English, Kannada, Tamil or Hindi. The other three languages are machine-translated, and a machine sometimes picks a clumsy or wrong word. If you read one of those languages, you can fix any wording in a minute, and every Guest sees your wording from then on. Nobody has to review it first.
