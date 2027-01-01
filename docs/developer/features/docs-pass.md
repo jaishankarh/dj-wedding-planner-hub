@@ -33,8 +33,8 @@ reader opens docs.<domain>/manuals/admin/
 | Request | Answer |
 | :-- | :-- |
 | no pass, expired, tampered, wrong key, wrong environment, unknown version | 302 to `<appOrigin>/api/auth/docs-pass?next=<docsOrigin + the wanted path and query>` |
-| `all` pass | the request, unchanged |
-| `manuals` pass, path under `/manuals/` | the request, unchanged |
+| `all` pass | the page: a folder address (`/RUNBOOK/`) is fetched as its `index.html`, anything else unchanged |
+| `manuals` pass, path under `/manuals/` | the page, in the same way |
 | `manuals` pass, `/` or `/manuals` | 302 to `<docsOrigin>/manuals/` |
 | `manuals` pass, any other path | 403 with a static friendly page ("ask the Super Admin for View Developer Docs"), never the content |
 
@@ -59,15 +59,16 @@ None beyond "signed in": the docs area is the only decision, in `docs_area`. The
 ## Tests
 
 - `api/tests/test_docs_pass.py` (HTTP API, real PostgreSQL, injectable clock): no Session goes to sign in and back; the Super Admin gets `all` and each other Role `manuals`; any `next` off the docs host goes to the root; a pass keeps working until 15 minutes after issue even after sign-out, then stops; a deactivated person gets none; the pass carries no email or name; wrong key, wrong environment, tampered and previous-key passes.
-- `docs-site/edge/edge.test.mjs` (Node, `node --test`; in CI's `docs-build` job and `scripts/dev/test-all.sh`): replays `docs-site/edge/vectors.json`, which Python wrote with its own signer, so both sides agree: valid, `manuals` outside the manuals path, dot-segment tricks, expired (to the second), tampered, wrong key, wrong environment, previous key (and its removal), open-redirect attempts and a hostile Host header.
+- `docs-site/edge/edge.test.mjs` (Node, `node --test`; in CI's `docs-build` job and `scripts/dev/test-all.sh`): replays `docs-site/edge/vectors.json`, which Python wrote with its own signer, so both sides agree: valid, `manuals` outside the manuals path, dot-segment tricks, expired (to the second), tampered, wrong key, wrong environment, previous key (and its removal), open-redirect attempts and a hostile Host header. It also runs `handler` with a stand-in key store, and checks the module import and where `await` is used (CloudFront's engine is stricter than Node).
 - `api/tests/test_docs_pass_vectors.py`: the committed vectors equal what the signer produces now. After changing the pass format run `uv run --project api python docs-site/edge/make_vectors.py` and commit the result.
 - `web/src/Sign.test.tsx`: after sign-in a `/api/…` link is opened as a full page load.
 
 ## Known issues
 
 - A revoked View Developer Docs grant keeps working on the docs site until the holder's current pass expires (at most 15 minutes); the next pass is `manuals`. Accepted, as for sign-out.
-- The hosting (#95) is code only so far: nothing has been applied, so the CloudFront Functions runtime has not run the function yet.
-- The CloudFront Functions runtime itself (`require("crypto")`, `base64url`, `kvs`) is covered only by Node's equivalents in tests; check it on first deploy.
+- **Fixed (2026-12-30): every docs page answered CloudFront's `503` ("The CloudFront function … is invalid or could not run").** The handler had `keys.push(await kvs.get(…))`, and CloudFront's engine refuses `await` inside a call's arguments, so the whole file failed to load; Node accepts it, and no test ran `handler`. The key is now awaited into a variable first, the key store is loaded with the documented `import cf from "cloudfront"`, and `edge.test.mjs` runs `handler` and allows `await` only as `var x = await …;`.
+- **Fixed (2026-12-30): folder addresses had no page.** The bucket is private S3 with no folder index, so `/manuals/admin/` would have been refused once the `503` was gone. The function now asks for `/manuals/admin/index.html`.
+- Tests run the function in Node, not in CloudFront's own engine. A change to `edge.js` can pass them and still fail there: open the docs site on staging after deploying one. The smoke check does not open the docs site.
 - A skew between the app's and the edge's clocks shortens or lengthens a pass slightly. The expiry is a point in time set by the app and judged by CloudFront, so a reader's own device clock doesn't matter. See [troubleshooting](../troubleshooting.md#docs-site-redirect-loop-or-not-open-to-you-for-someone-who-should-get-in).
 
 ### The cookie's domain

@@ -11,6 +11,8 @@
 // Redirects only ever go to the docs origin or to the Docs Pass endpoint on the app
 // origin, both from config, never from anything in the request.
 
+import cf from "cloudfront";
+
 var crypto = require("crypto");
 
 var AREA_PAGE =
@@ -77,6 +79,14 @@ function plainPath(uri) {
   return uri.charAt(0) === "/" && !/\\|%|\/\/|\/\.\.?(\/|$)/.test(uri);
 }
 
+// The page to fetch from the private bucket, which has no folder index of its own: /manuals/ is
+// the file /manuals/index.html (CloudFront's default root object covers only /).
+function page(request) {
+  var uri = request.uri || "/";
+  if (uri.charAt(uri.length - 1) === "/") request.uri = uri + "index.html";
+  return request;
+}
+
 // config: { environment, keys: [current, previous?], docsOrigin, appOrigin }
 function decide(request, config, now) {
   var uri = request.uri || "/";
@@ -88,10 +98,10 @@ function decide(request, config, now) {
     var wanted = config.docsOrigin + (plainPath(uri) ? uri + queryString(request.querystring) : "/");
     return redirect(config.appOrigin + "/api/auth/docs-pass?next=" + encodeURIComponent(wanted));
   }
-  if (claims.a === "all") return request;
+  if (claims.a === "all") return page(request);
 
   if (uri === "/" || uri === "/manuals") return redirect(config.docsOrigin + "/manuals/");
-  if (plainPath(uri) && uri.indexOf("/manuals/") === 0) return request;
+  if (plainPath(uri) && uri.indexOf("/manuals/") === 0) return page(request);
   return {
     statusCode: 403,
     statusDescription: "Forbidden",
@@ -105,12 +115,14 @@ function decide(request, config, now) {
 var EDGE_CONFIG = { environment: "__ENVIRONMENT__", docsOrigin: "__DOCS_ORIGIN__", appOrigin: "__APP_ORIGIN__" };
 
 async function handler(event) {
-  var kvs = require("cloudfront").kvs();
+  var kvs = cf.kvs();
   var keys = [];
   var names = ["docs-pass-current", "docs-pass-previous"];
   for (var i = 0; i < names.length; i++) {
     try {
-      keys.push(await kvs.get(names[i]));
+      // Not keys.push(await ...): CloudFront's engine refuses await inside a call's arguments.
+      var key = await kvs.get(names[i]);
+      keys.push(key);
     } catch (e) {
       // A missing previous key is normal outside a rotation.
     }
