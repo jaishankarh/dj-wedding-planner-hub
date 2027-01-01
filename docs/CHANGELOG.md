@@ -4,6 +4,7 @@ What changed, newest first: one line per merged change, naming the feature, its 
 
 ## Unreleased
 
+- Accepted until 2027-01-19: CVE-2026-159452 (SQLite FTS5, no Debian 12 fix yet) in the API image; updated Accepted Findings (#413).
 - Fixed: the docs site answered CloudFront's `503` on every page (its edge function used `await` where CloudFront's engine doesn't allow it), and folder addresses such as `/manuals/admin/` now open their page; updated Docs Pass and troubleshooting (#95).
 - Faster API tests: route analysis is remembered between the apps tests build, the Email Queue does not wait between fake emails, and test PostgreSQL doesn't wait for the disk; the `api-tests` limit is 30 minutes; updated Dev environment.
 - Fixed before release: **Enter RSVPs** is described as recording attendance, ages, children's details and Health Notes and seeing travel, stay and ride answers, not as filling in a whole RSVP; updated the glossary, the Super Admin, Admin and Inviter manuals, RSVP and People and Permissions.
